@@ -1,0 +1,129 @@
+import Link from "next/link";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Eye, MapPin, Pencil, Plus, UsersRound } from "lucide-react";
+import { Panel, buttonClass } from "@/components/ui";
+import { ApiError, crmApi, requireUser } from "@/lib/api";
+import { appointmentStatuses, dayKey, longDay, monthGrid, shiftMonth, shortTime, timeRange, type Appointment } from "@/lib/follow-up";
+import { requestTime } from "@/lib/work";
+
+export const metadata = { title: "Calendar" };
+
+const notices: Record<string, string> = { booked: "Appointment booked. Everyone you added has been notified.", updated: "Appointment saved.", deleted: "Appointment moved to Trash." };
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export default async function Calendar({ searchParams }: { searchParams: Promise<{ month?: string; day?: string; appointment?: string; mine?: string; saved?: string }> }) {
+  await requireUser("staff");
+  const query = await searchParams;
+  const today = dayKey(new Date(requestTime()));
+  const selectedId = query.appointment && /^\d{1,15}$/.test(query.appointment) ? Number(query.appointment) : null;
+  const selected = selectedId ? await crmApi<{ data: Appointment }>(`/appointments/${selectedId}`).then((r) => r.data).catch((error) => {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }) : null;
+  const focusDay = query.day && /^\d{4}-\d{2}-\d{2}$/.test(query.day) ? query.day : selected ? dayKey(selected.starts_at) : null;
+  const month = query.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month) ? query.month : (focusDay ?? today).slice(0, 7);
+  const day = focusDay && focusDay.startsWith(month) ? focusDay : today.startsWith(month) ? today : `${month}-01`;
+  const mine = query.mine === "1";
+  const cells = monthGrid(month);
+  const { data: appointments } = await crmApi<{ data: Appointment[] }>(`/appointments?${new URLSearchParams({ from: cells[0], to: cells[cells.length - 1], ...(mine ? { mine: "1" } : {}) })}`);
+  const byDay = new Map<string, Appointment[]>();
+  for (const appointment of appointments) {
+    for (let key = dayKey(appointment.starts_at); key <= dayKey(appointment.ends_at) && key <= cells[cells.length - 1]; key = nextDay(key)) {
+      byDay.set(key, [...(byDay.get(key) ?? []), appointment]);
+    }
+  }
+  const href = (params: Record<string, string | undefined>) => {
+    const search = new URLSearchParams(Object.entries({ month, ...(mine ? { mine: "1" } : {}), ...params }).filter((entry): entry is [string, string] => Boolean(entry[1])));
+    return `/admin/calendar?${search}`;
+  };
+  const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T12:00:00Z`));
+  const agenda = byDay.get(day) ?? [];
+  const upcoming = appointments.filter((a) => dayKey(a.starts_at) >= today && a.status === "scheduled").length;
+
+  return <>
+    <div className="page-heading"><div><h1>Calendar</h1><p>{upcoming ? `${upcoming} upcoming in ${monthLabel}.` : `Nothing else booked in ${monthLabel}.`}</p></div>
+      <div className="calendar-tools">
+        <nav className="segmented" aria-label="Whose appointments">
+          <Link href={href({ mine: undefined, day: query.day })} aria-current={!mine ? "page" : undefined}>Everyone</Link>
+          <Link href={href({ mine: "1", day: query.day })} aria-current={mine ? "page" : undefined}>Just mine</Link>
+        </nav>
+        <Link className={buttonClass({ variant: "primary" })} href={`/admin/calendar/new?date=${day}`}><Plus size={16} aria-hidden="true" />Book appointment</Link>
+      </div>
+    </div>
+    {query.saved && notices[query.saved] && <p className="notice success" role="status">{notices[query.saved]}</p>}
+    {selectedId && !selected && <p className="notice error" role="alert">That appointment is no longer on your calendar.</p>}
+    <div className="calendar-layout">
+      <Panel className="month-panel" aria-label={monthLabel}>
+        <header className="month-head">
+          <h2>{monthLabel}</h2>
+          <nav className="week-nav" aria-label="Month">
+            <Link className={buttonClass({ size: "compact" })} href={href({ month: shiftMonth(month, -1) })} aria-label="Previous month"><ChevronLeft size={15} /></Link>
+            <Link className={buttonClass({ size: "compact" })} href={href({ month: today.slice(0, 7), day: today })}>Today</Link>
+            <Link className={buttonClass({ size: "compact" })} href={href({ month: shiftMonth(month, 1) })} aria-label="Next month"><ChevronRight size={15} /></Link>
+          </nav>
+        </header>
+        <div className="month-grid" role="grid" aria-label={`${monthLabel} appointments`}>
+          <div className="month-row weekdays" role="row">{weekdays.map((w) => <span key={w} role="columnheader">{w}</span>)}</div>
+          {Array.from({ length: cells.length / 7 }, (_, week) => <div className="month-row" role="row" key={week}>
+            {cells.slice(week * 7, week * 7 + 7).map((cell) => {
+              const items = byDay.get(cell) ?? [];
+              const classes = ["month-cell", cell.slice(0, 7) !== month && "outside", cell === today && "today", cell === day && "selected"].filter(Boolean).join(" ");
+              return <div key={cell} className={classes} role="gridcell" aria-selected={cell === day}>
+                <Link className="cell-day" href={href({ day: cell })} aria-label={`${longDay(cell)}${items.length ? `, ${items.length} appointment${items.length > 1 ? "s" : ""}` : ""}`}>{Number(cell.slice(8))}</Link>
+                {items.length > 0 && <span className="cell-dots" aria-hidden="true">{items.slice(0, 3).map((a) => <i key={a.id} className={`dot-${a.status}`} />)}</span>}
+                <ul className="cell-items">{items.slice(0, 3).map((a) => <li key={a.id}>
+                  <Link className={`cal-chip status-${a.status}${a.id === selected?.id ? " active" : ""}`} href={href({ day: cell, appointment: String(a.id) })} title={`${a.title}, ${timeRange(a.starts_at, a.ends_at)}`}>
+                    <time>{shortTime(a.starts_at)}</time><span>{a.title}</span></Link></li>)}
+                  {items.length > 3 && <li><Link className="cal-more" href={href({ day: cell })}>+{items.length - 3} more</Link></li>}
+                </ul>
+              </div>;
+            })}
+          </div>)}
+        </div>
+      </Panel>
+      <aside className="calendar-side">
+        {selected ? <AppointmentCard appointment={selected} back={href({ day })} /> : <Panel className="work-panel agenda-panel" aria-labelledby="agenda-heading">
+          <header className="work-heading"><CalendarDays size={17} aria-hidden="true" /><h2 id="agenda-heading">{day === today ? "Today" : longDay(day)}</h2>
+            {day === today && <span className="work-count">{longDay(day)}</span>}</header>
+          {agenda.length ? <ol className="agenda">{agenda.map((a) => <li key={a.id} className={`status-${a.status}`}>
+            <Link href={href({ day, appointment: String(a.id) })}>
+              <span className="agenda-time"><strong>{shortTime(a.starts_at)}</strong><small>{shortTime(a.ends_at)}</small></span>
+              <span className="agenda-body"><strong>{a.title}</strong>
+                <small>{[a.location, a.attendees.map((p) => p.name.split(" ")[0]).join(", ")].filter(Boolean).join(" · ")}</small>
+                {a.status !== "scheduled" && <span className={`pill pill-${a.status === "completed" ? "completed" : "lost"}`}>{appointmentStatuses[a.status]}</span>}</span>
+            </Link></li>)}</ol>
+            : <div className="agenda-empty"><CalendarDays size={22} aria-hidden="true" /><p>Nothing booked{mine ? " for you" : ""}.</p></div>}
+          <Link className={buttonClass({ size: "compact", className: "agenda-add" })} href={`/admin/calendar/new?date=${day}`}><Plus size={14} aria-hidden="true" />Book on this day</Link>
+        </Panel>}
+      </aside>
+    </div>
+  </>;
+}
+
+function nextDay(day: string) {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function AppointmentCard({ appointment: a, back }: { appointment: Appointment; back: string }) {
+  return <Panel className="work-panel appointment-card" aria-labelledby="appointment-heading">
+    <Link className="back-link" href={back}><ChevronLeft size={15} aria-hidden="true" />Back to the day</Link>
+    <div className="appointment-title">
+      <h2 id="appointment-heading">{a.title}</h2>
+      <span className={`pill ${a.status === "scheduled" ? "pill-published" : a.status === "completed" ? "pill-completed" : "pill-lost"}`}>{appointmentStatuses[a.status]}</span>
+    </div>
+    <dl className="appointment-facts">
+      <div><dt><Clock3 size={15} aria-label="When" /></dt><dd>{longDay(dayKey(a.starts_at))}<small>{timeRange(a.starts_at, a.ends_at)}</small></dd></div>
+      {a.location && <div><dt><MapPin size={15} aria-label="Where" /></dt><dd>{a.location}</dd></div>}
+      <div><dt><UsersRound size={15} aria-label="Who" /></dt><dd>{a.attendees.map((p) => p.name).join(", ") || "No one yet"}</dd></div>
+      {a.client_visible && <div><dt><Eye size={15} aria-label="Portal" /></dt><dd>Visible in the customer portal</dd></div>}
+    </dl>
+    {(a.project || a.lead || a.customer) && <ul className="appointment-links">
+      {a.project && <li><span>Project</span><Link href={`/admin/projects/${a.project.id}`}>{a.project.name}</Link></li>}
+      {a.lead && <li><span>Lead</span><Link href={`/admin/leads/${a.lead.id}`}>{a.lead.name}</Link></li>}
+      {a.customer && <li><span>Customer</span>{a.customer.name}</li>}
+    </ul>}
+    {a.notes && <p className="appointment-notes">{a.notes}</p>}
+    {a.can_edit && <Link className={buttonClass({ size: "compact" })} href={`/admin/calendar/${a.id}`}><Pencil size={14} aria-hidden="true" />Edit or reschedule</Link>}
+  </Panel>;
+}

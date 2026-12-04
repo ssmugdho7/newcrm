@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/api";
+import { requirePermission } from "@/lib/api";
 import { ConversionForm } from "../../_components/forms";
 import { fetchConversion, validId } from "../../_components/server";
 
 export const metadata = { title: "Convert lead to customer" };
 export default async function ConvertLeadPage({ params }: { params: Promise<{ leadId: string }> }) {
-  await requireAdmin();
+  await requirePermission("customers.manage");
   const lead = await fetchConversion(validId((await params).leadId));
   if (lead.customer_id !== null) redirect(`/admin/customers/${lead.customer_id}`);
   return <>

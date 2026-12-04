@@ -5,23 +5,34 @@ use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DirectoryController;
 use App\Http\Controllers\Api\V1\LeadController;
 use App\Http\Controllers\Api\V1\ProjectController;
+use App\Http\Controllers\Api\V1\StaffMemberController;
 use App\Http\Controllers\Api\V1\TrashController;
-use App\Http\Middleware\EnsurePortalContactActive;
+use App\Http\Middleware\EnsureAccountActive;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     require __DIR__.'/features/public-appearance.php';
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:crm-login');
+    Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:crm-password');
+    Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:crm-password');
 
-    Route::middleware(['auth:sanctum', EnsurePortalContactActive::class, 'cache.headers:private;no_store'])->group(function (): void {
+    Route::middleware(['auth:sanctum', EnsureAccountActive::class, 'cache.headers:private;no_store'])->group(function (): void {
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
+        Route::patch('auth/profile', [AuthController::class, 'updateProfile']);
+        Route::put('auth/password', [AuthController::class, 'updatePassword'])->middleware('throttle:crm-password');
+
+        Route::get('staff-members', [StaffMemberController::class, 'index']);
+        Route::post('staff-members', [StaffMemberController::class, 'store']);
+        Route::patch('staff-members/{member}', [StaffMemberController::class, 'update'])->whereNumber('member');
+        Route::post('staff-members/{member}/invite', [StaffMemberController::class, 'resendInvite'])->whereNumber('member');
 
         Route::get('dashboard', DashboardController::class);
         Route::get('staff', DirectoryController::class);
         Route::get('leads', [LeadController::class, 'index']);
         Route::post('leads', [LeadController::class, 'store']);
+        Route::get('leads/{lead}', [LeadController::class, 'show'])->whereNumber('lead');
         Route::patch('leads/{lead}', [LeadController::class, 'update'])->whereNumber('lead');
 
         Route::delete('leads/{lead}', [LeadController::class, 'destroy'])->whereNumber('lead');
@@ -36,6 +47,9 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/support.php';
         require __DIR__.'/features/files.php';
         require __DIR__.'/features/sales.php';
+        require __DIR__.'/features/finance.php';
+        require __DIR__.'/features/task-work.php';
+        require __DIR__.'/features/follow-up.php';
 
         Route::get('portal/projects', [ProjectController::class, 'index']);
     });

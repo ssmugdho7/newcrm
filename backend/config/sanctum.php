@@ -50,7 +50,8 @@ return [
     |
     */
 
-    'expiration' => 480,
+    // Upper bound for any token. Each token also gets its own expires_at (see config/crm.php).
+    'expiration' => (int) env('CRM_REMEMBER_MINUTES', 43200),
 
     /*
     |--------------------------------------------------------------------------

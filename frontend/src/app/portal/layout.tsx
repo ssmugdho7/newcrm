@@ -16,7 +16,7 @@ export default async function PortalLayout({ children }: { children: React.React
       <PortalNav variant="header" />
       <div className="portal-header-actions">
         <ThemeToggle initial={theme} />
-        <span className="portal-user"><span className="avatar" aria-hidden="true">{initials(user.name)}</span><strong>{user.name}</strong></span>
+        <Link className="portal-user" href="/portal/profile" title="Your profile"><span className="avatar" aria-hidden="true">{initials(user.name)}</span><strong>{user.name}</strong></Link>
         <form action={signOut.bind(null, "customer")}>
           <button className="icon-button" title="Sign out" aria-label="Sign out"><LogOut size={17} /></button>
         </form>

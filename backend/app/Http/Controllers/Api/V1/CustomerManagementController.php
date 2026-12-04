@@ -10,6 +10,7 @@ use App\Http\Resources\CustomerContactResource;
 use App\Models\CustomerAccount;
 use App\Models\Lead;
 use App\Models\User;
+use App\Support\Permissions;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -27,7 +28,7 @@ class CustomerManagementController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize('pick-customers');
         $input = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['sometimes', 'integer', 'min:1']]);
         $accounts = CustomerAccount::query()->addSelect([
             'contacts_count' => User::query()->selectRaw('count(*)')
@@ -44,7 +45,7 @@ class CustomerManagementController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $account = new CustomerAccount;
         $account->forceFill($request->validate($this->accountRules()))->save();
 
@@ -53,7 +54,7 @@ class CustomerManagementController extends Controller
 
     public function show(int $customer): CustomerAccountResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize('pick-customers');
         $customer = CustomerAccount::findOrFail($customer);
 
         return new CustomerAccountResource($customer);
@@ -61,7 +62,7 @@ class CustomerManagementController extends Controller
 
     public function update(Request $request, int $customer): CustomerAccountResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $customer = CustomerAccount::findOrFail($customer);
         $customer->forceFill($request->validate($this->accountRules()))->save();
 
@@ -70,7 +71,7 @@ class CustomerManagementController extends Controller
 
     public function contacts(Request $request, int $customer): AnonymousResourceCollection
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $customer = CustomerAccount::findOrFail($customer);
         $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
 
@@ -79,7 +80,7 @@ class CustomerManagementController extends Controller
 
     public function contact(int $customer, int $contact): CustomerContactResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $customer = CustomerAccount::findOrFail($customer);
 
         return new CustomerContactResource($this->accountContacts($customer)->findOrFail($contact));
@@ -87,7 +88,7 @@ class CustomerManagementController extends Controller
 
     public function createContact(Request $request, int $customer): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $customer = CustomerAccount::findOrFail($customer);
         $this->normalizeEmail($request, 'email');
         $data = $request->validate($this->contactRules());
@@ -98,7 +99,7 @@ class CustomerManagementController extends Controller
 
     public function updateContact(Request $request, int $customer, int $contact): CustomerContactResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $customer = CustomerAccount::findOrFail($customer);
         $this->normalizeEmail($request, 'email');
         $updated = $this->withUniqueEmail('email', fn () => DB::transaction(function () use ($request, $customer, $contact): User {
@@ -120,7 +121,7 @@ class CustomerManagementController extends Controller
 
     public function conversion(int $lead): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $lead = Lead::findOrFail($lead);
 
         return response()->json(['data' => [
@@ -134,7 +135,7 @@ class CustomerManagementController extends Controller
 
     public function convert(Request $request, int $lead): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $this->normalizeEmail($request, 'contact.email');
 
         [$customer, $created] = $this->withUniqueEmail('contact.email', fn () => DB::transaction(function () use ($request, $lead): array {

@@ -8,6 +8,7 @@ import { WorkspaceNav } from "@/components/workspace-nav";
 import { CommandMenu, openCommandMenuEvent } from "./command-menu";
 import { ThemeToggle } from "./theme-toggle";
 import { currentLink, navGroups, type AddonLink } from "./nav";
+import type { Permission } from "@/lib/crm";
 import { sidebarCookie, type Theme } from "@/lib/theme";
 
 const noop = () => () => {};
@@ -15,8 +16,10 @@ const macShortcut = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" :
 
 type Props = {
   brand: ReactNode;
+  timer?: ReactNode;
   user: { name: string; initials: string; role: string };
   isAdmin: boolean;
+  permissions: Permission[];
   addons: AddonLink[];
   theme: Theme;
   initialCollapsed: boolean;
@@ -25,9 +28,10 @@ type Props = {
 };
 
 /** Staff shell: collapsible sidebar (remembered per browser), a drawer on narrow screens, a sticky top bar and the command menu. */
-export function WorkspaceFrame({ brand, user, isAdmin, addons, theme, initialCollapsed, signOut, children }: Props) {
+export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, theme, initialCollapsed, signOut, timer, children }: Props) {
   const path = usePathname();
-  const groups = useMemo(() => navGroups(isAdmin, addons), [isAdmin, addons]);
+  const access = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
+  const groups = useMemo(() => navGroups(access, addons), [access, addons]);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   // The drawer belongs to the page it was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -71,8 +75,10 @@ export function WorkspaceFrame({ brand, user, isAdmin, addons, theme, initialCol
       </button>
       <WorkspaceNav groups={groups} collapsed={collapsed} />
       <div className="sidebar-footer">
-        <span className="avatar" aria-hidden="true">{user.initials}</span>
-        <span className="sidebar-user"><strong>{user.name}</strong><small>{user.role}</small></span>
+        <Link href="/admin/profile" className="sidebar-profile" title="Your profile" aria-label={`Your profile: ${user.name}`}>
+          <span className="avatar" aria-hidden="true">{user.initials}</span>
+          <span className="sidebar-user"><strong>{user.name}</strong><small>{user.role}</small></span>
+        </Link>
         <form action={signOut}>
           <button className="icon-button" title="Sign out" aria-label="Sign out"><LogOut size={17} /></button>
         </form>
@@ -86,6 +92,7 @@ export function WorkspaceFrame({ brand, user, isAdmin, addons, theme, initialCol
         </button>
         <p className="topbar-title"><span>Staff workspace</span>{current && <><ChevronRight size={14} aria-hidden="true" /><strong>{current.label}</strong></>}</p>
         <div className="topbar-actions">
+          {timer}
           <button type="button" className="topbar-search" onClick={openSearch} aria-label="Search or jump to">
             <Search size={16} aria-hidden="true" /><span>Search or jump to…</span><kbd>{shortcut}</kbd>
           </button>
@@ -94,6 +101,6 @@ export function WorkspaceFrame({ brand, user, isAdmin, addons, theme, initialCol
       </header>
       <main className="content" id="main-content">{children}</main>
     </div>
-    <CommandMenu groups={groups} isAdmin={isAdmin} />
+    <CommandMenu groups={groups} access={access} />
   </div>;
 }

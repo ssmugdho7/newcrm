@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\Enums\UserRole;
 use App\Support\HasCrmTrash;
+use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -25,7 +25,7 @@ class CustomerFile extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): void
     {
-        if ($user->role === UserRole::Admin) {
+        if ($user->hasPermission(Permissions::FILES_MANAGE)) {
             return;
         }
 

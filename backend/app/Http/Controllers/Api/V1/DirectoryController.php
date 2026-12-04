@@ -15,7 +15,7 @@ class DirectoryController extends Controller
         Gate::authorize('view-staff-directory');
 
         $staff = User::query()
-            ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])
+            ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name']);

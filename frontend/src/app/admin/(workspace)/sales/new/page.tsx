@@ -2,12 +2,12 @@ import Link from "next/link";
 import { ArrowRight, Building2, Search } from "lucide-react";
 import { notFound } from "next/navigation";
 import { SalesForm } from "@/components/sales/sales-form";
-import { ApiError, crmApi, requireAdmin } from "@/lib/api";
+import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import type { Page } from "@/lib/crm";
 
 type Account = { id: number; name: string };
 export default async function NewSalesDocument({ searchParams }: { searchParams: Promise<{ customer?: string; q?: string }> }) {
-  await requireAdmin();
+  await requirePermission("sales.manage");
   const { customer, q } = await searchParams;
   const search = typeof q === "string" ? q.slice(0, 100) : "";
   if (typeof customer === "string" && /^\d{1,15}$/.test(customer)) {

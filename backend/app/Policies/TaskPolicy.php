@@ -2,15 +2,15 @@
 
 namespace App\Policies;
 
-use App\Enums\UserRole;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Permissions;
 
 class TaskPolicy
 {
     public function updateStatus(User $user, Task $task): bool
     {
-        return $user->role === UserRole::Admin
+        return $user->hasPermission(Permissions::PROJECTS_MANAGE)
             || ($user->isStaff() && $task->assignees()->whereKey($user->id)->exists());
     }
 }

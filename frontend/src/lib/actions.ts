@@ -27,10 +27,11 @@ export async function signIn(area: Area, _: FormState, data: FormData): Promise<
   const email = field(data, "email").trim();
   const password = field(data, "password");
   if (!email || !password) return { message: "Enter your email and password." };
-  let session: { token: string; user: User };
+  const remember = data.get("remember") === "on";
+  let session: { token: string; expires_in?: number; user: User };
   try {
     session = await crmApi("/auth/login", {
-      method: "POST", body: { email, password, area }, authenticated: false,
+      method: "POST", body: { email, password, area, remember }, authenticated: false,
     });
   } catch (error) {
     if (error instanceof ApiError) {
@@ -42,7 +43,7 @@ export async function signIn(area: Area, _: FormState, data: FormData): Promise<
   const jar = await cookies();
   if (jar.has(sessionCookie)) await crmApi("/auth/logout", { method: "POST" }).catch(() => undefined);
   jar.set(sessionCookie, session.token, {
-    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: sessionSeconds,
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: session.expires_in ?? sessionSeconds,
   });
   redirect(session.user.role === "customer" ? "/portal" : "/admin");
 }

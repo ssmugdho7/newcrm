@@ -7,7 +7,9 @@ use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LeadResource;
+use App\Models\CrmNotification;
 use App\Models\Lead;
+use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -58,7 +60,7 @@ class LeadController extends Controller
             'source' => ['required', Rule::enum(LeadSource::class)],
             'assignee_ids' => ['sometimes', 'array', 'list', 'max:30'],
             'assignee_ids.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('users', 'id')
-                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])],
+                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
 
         $lead = DB::transaction(function () use ($input, $request) {
@@ -69,8 +71,17 @@ class LeadController extends Controller
 
             return $lead;
         });
+        CrmNotification::send($input['assignee_ids'] ?? [], $request->user(), 'lead.assigned',
+            "{$request->user()->name} assigned you a lead", $lead->name, "/admin/leads/{$lead->id}");
 
         return new LeadResource($lead->load('assignees:id,name'));
+    }
+
+    public function show(Request $request, int $lead): LeadResource
+    {
+        Gate::authorize('viewAny', Lead::class);
+
+        return new LeadResource(Lead::query()->visibleTo($request->user())->with('assignees:id,name')->findOrFail($lead));
     }
 
     public function update(Request $request, int $lead): LeadResource
@@ -90,7 +101,7 @@ class LeadController extends Controller
 
     public function destroy(Request $request, int $lead): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::LEADS_DELETE);
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
 
         DB::transaction(function () use ($request, $lead): void {

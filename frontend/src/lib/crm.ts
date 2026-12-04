@@ -1,6 +1,13 @@
 export type Area = "staff" | "customer";
 export type StaffMember = { id: number; name: string };
-export type User = StaffMember & { email: string; role: "admin" | "staff" | "customer" };
+export type User = StaffMember & { email: string; role: "admin" | "staff" | "customer"; permissions: Permission[] };
+
+/** Feature grants (see backend app/Support/Permissions.php). Administrators hold all of them. */
+export const permissions = ["leads.view_all", "leads.delete", "customers.manage", "projects.manage", "support.manage", "files.manage", "sales.manage", "appointments.manage"] as const;
+export type Permission = (typeof permissions)[number];
+export function can(user: Pick<User, "role" | "permissions">, permission: Permission) {
+  return user.role === "admin" || (user.role === "staff" && (user.permissions ?? []).includes(permission));
+}
 
 export const leadStatuses = {
   new: "New", contacted: "Contacted", qualified: "Qualified", won: "Won", lost: "Lost",

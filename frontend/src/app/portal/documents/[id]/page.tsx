@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SalesDetail } from "@/components/sales/sales-view";
+import { PrintButton } from "@/components/print-button";
+import { PaymentsPanel } from "@/components/sales/payments";
+import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
 import { salesLabels, type SalesDocument } from "@/lib/sales";
 
@@ -12,8 +14,10 @@ export default async function CustomerDocument({ params }: { params: Promise<{ i
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
-  return <><Link href="/portal/documents" className="back-link">Back to documents</Link>
-    <div className="page-heading"><div><p className="eyebrow">{data.number} · {salesLabels[data.status]}</p><h1>{data.title}</h1></div></div>
+  return <><Link href="/portal/documents" className="back-link no-print">Back to documents</Link>
+    <div className="page-heading sales-heading"><div><p className="eyebrow">{salesLabels[data.kind]} {data.number}</p><h1>{data.title}</h1><StatusPills document={data} /></div><PrintButton /></div>
+    <SalesFacts document={data} />
     <SalesDetail document={data} />
+    {data.kind === "invoice" && data.status === "published" && (data.payments?.length ?? 0) > 0 && <PaymentsPanel document={data} editable={false} />}
   </>;
 }

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Support\HasCrmTrash;
+use App\Support\Permissions;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -53,7 +54,7 @@ class Project extends Model
             return;
         }
 
-        if ($user->role !== UserRole::Admin) {
+        if (! $user->hasPermission(Permissions::PROJECTS_MANAGE)) {
             $query->whereHas('members', fn (Builder $member) => $member->whereKey($user->id));
         }
     }

@@ -4,6 +4,12 @@ import { CountUp } from "@/components/count-up";
 import { Panel, buttonClass } from "@/components/ui";
 import { crmApi, requireUser } from "@/lib/api";
 import { formatDate, type Project, type Page } from "@/lib/crm";
+import { businessZone, dayKey, timeRange, type PortalAppointment } from "@/lib/follow-up";
+import { requestTime } from "@/lib/work";
+
+const monthShort = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", timeZone: businessZone }).format(new Date(iso));
+const dayLabel = (iso: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: businessZone }).format(new Date(iso));
+const dayNumber = (iso: string) => new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: businessZone }).format(new Date(iso));
 
 export const metadata = { title: "Customer portal" };
 const projectStatuses: Record<string, string> = { planning: "Planning", in_progress: "In progress", completed: "Completed" };
@@ -13,11 +19,14 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   const { page } = await searchParams;
   const pageNumber = page && /^\d{1,6}$/.test(page) ? Math.max(1, Number(page)) : 1;
   const total = (path: string) => crmApi<{ meta?: { total: number } }>(path).then((result) => result.meta?.total ?? 0).catch(() => null);
-  const [{ data, meta }, documents, waiting] = await Promise.all([
+  const [{ data, meta }, documents, waiting, appointments] = await Promise.all([
     crmApi<{ data: Project[]; meta?: Page<Project>["meta"] }>(`/portal/projects?page=${pageNumber}`),
     total("/portal/documents?page=1"),
     total("/support/tickets?page=1&status=awaiting_customer"),
+    crmApi<{ data: PortalAppointment[] }>("/portal/appointments").then((result) => result.data).catch(() => []),
   ]);
+  const today = dayKey(new Date(requestTime()));
+  const upcoming = appointments.filter((a) => a.status === "scheduled" && dayKey(a.ends_at) >= today).slice(0, 4);
   const glance = [
     { label: "Projects", value: meta?.total ?? data.length, href: "/portal", icon: FolderOpen, tone: "blue" },
     { label: "Shared documents", value: documents, href: "/portal/documents", icon: FileText, tone: "violet" },
@@ -33,6 +42,15 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
           <span className={`metric-icon ${tone}`}><Icon size={19} aria-hidden="true" /></span><p>{label}</p><strong>{value === null ? "—" : <CountUp value={value} />}</strong>
         </Link>)}
       </section>
+      {upcoming.length > 0 && <Panel className="portal-visits" aria-labelledby="visits-heading">
+        <header className="work-heading"><CalendarDays size={17} aria-hidden="true" /><h2 id="visits-heading">Upcoming visits</h2></header>
+        <ol className="visit-list">{upcoming.map((visit) => <li key={visit.id}>
+          <span className="visit-date" aria-hidden="true"><small>{monthShort(visit.starts_at)}</small><strong>{dayNumber(visit.starts_at)}</strong></span>
+          <div><strong>{visit.title}</strong><p>{dayLabel(visit.starts_at)} · {timeRange(visit.starts_at, visit.ends_at)}{visit.location && <> · {visit.location}</>}</p>
+            {visit.staff.length > 0 && <small>With {visit.staff.join(", ")}</small>}</div>
+        </li>)}</ol>
+        <p className="portal-visit-hint">Need to change a time? <Link href="/portal/support/new">Send us a message</Link>.</p>
+      </Panel>}
       <div className="page-heading"><div><h2>Your projects</h2><p>Open a project to see its progress, milestones and updates.</p></div><nav aria-label="Quick links" className="portal-actions"><Link href="/portal/support/new" className={buttonClass({ variant: "primary" })}><Headphones size={16} />Get help</Link></nav></div>
       {data.length ? <div className="project-grid">{data.map((project) => <article className="panel project-card" key={project.id}>
         <div className="project-top"><span className="metric-icon blue"><FolderOpen size={19} /></span>

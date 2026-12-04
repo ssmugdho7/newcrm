@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requireAdmin, requireUser } from "./api";
+import { ApiError, crmApi, requirePermission, requireUser } from "./api";
 import { fileId, type CustomerFileState } from "./customer-files";
 
 function errorState(error: unknown): CustomerFileState {
@@ -21,7 +21,7 @@ function refresh() {
 export async function uploadCustomerFile(accountId: number | null, _: CustomerFileState, data: FormData): Promise<CustomerFileState> {
   if (accountId === null) await requireUser("customer");
   else {
-    await requireAdmin();
+    await requirePermission("files.manage");
     if (fileId(accountId) === null) return { message: "Choose a valid account." };
   }
   const file = data.get("file");
@@ -44,7 +44,7 @@ export async function uploadCustomerFile(accountId: number | null, _: CustomerFi
 }
 
 export async function changeCustomerSharing(id: number, share: boolean): Promise<CustomerFileState> {
-  await requireAdmin();
+  await requirePermission("files.manage");
   if (fileId(id) === null || typeof share !== "boolean") return { message: "Invalid file setting." };
   try {
     await crmApi(`/files/${id}/sharing`, { method: "PATCH", body: { customer_visible: share } });
@@ -56,7 +56,7 @@ export async function changeCustomerSharing(id: number, share: boolean): Promise
 }
 
 export async function deleteCustomerFile(id: number, administrator: boolean, _: CustomerFileState, data: FormData): Promise<CustomerFileState> {
-  if (administrator) await requireAdmin();
+  if (administrator) await requirePermission("files.manage");
   else await requireUser("customer");
   if (fileId(id) === null) return { message: "Invalid file." };
   const confirmation = data.get("confirmation");

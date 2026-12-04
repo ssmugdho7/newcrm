@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\UserRole;
 use App\Models\SupportTicket;
 use App\Models\User;
+use App\Support\Permissions;
 
 class SupportTicketPolicy
 {
@@ -20,7 +21,7 @@ class SupportTicketPolicy
 
     public function manage(User $user, SupportTicket $ticket): bool
     {
-        return $user->role === UserRole::Admin
+        return $user->hasPermission(Permissions::SUPPORT_MANAGE)
             || ($user->role === UserRole::Staff && (int) $ticket->assigned_to === $user->id);
     }
 }

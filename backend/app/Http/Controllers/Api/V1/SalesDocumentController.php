@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\SalesDocumentResource;
 use App\Models\SalesDocument;
 use App\Models\User;
+use App\Support\Permissions;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,27 +23,27 @@ class SalesDocumentController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
 
         return $this->listing($request, $this->summaryQuery(), SalesDocument::STATUSES);
     }
 
     public function show(int $document): SalesDocumentResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
 
-        return new SalesDocumentResource(SalesDocument::with('customerAccount:id,name')->findOrFail($document));
+        return new SalesDocumentResource($this->detailQuery()->findOrFail($document));
     }
 
     public function store(Request $request): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->draftRules() + [
             'customer_account_id' => ['required', 'integer', 'exists:customer_accounts,id'],
             'kind' => ['required', 'string', Rule::in(SalesDocument::KINDS)],
         ]);
         $document = new SalesDocument;
-        $document->forceFill($this->draftValues($input) + [
+        $document->forceFill($this->draftValues($input, $input['kind']) + [
             'customer_account_id' => $input['customer_account_id'],
             'created_by' => $request->user()->id,
             'kind' => $input['kind'],
@@ -54,13 +56,12 @@ class SalesDocumentController extends Controller
 
     public function update(Request $request, int $document): SalesDocumentResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->draftRules() + ['revision' => ['required', 'integer', 'min:1']]);
-        $values = $this->draftValues($input);
-        $updated = DB::transaction(function () use ($document, $input, $values): SalesDocument {
+        $updated = DB::transaction(function () use ($document, $input): SalesDocument {
             $record = $this->lockRevision($document, (int) $input['revision']);
             abort_unless($record->status === 'draft', 409, 'Only a draft can be edited.');
-            $record->forceFill($values + ['revision' => $record->revision + 1])->save();
+            $record->forceFill($this->draftValues($input, $record->kind) + ['revision' => $record->revision + 1])->save();
 
             return $record;
         }, 3);
@@ -70,7 +71,7 @@ class SalesDocumentController extends Controller
 
     public function transition(Request $request, int $document): SalesDocumentResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate([
             'revision' => ['required', 'integer', 'min:1'],
             'action' => ['required', 'string', Rule::in(['publish', 'void'])],
@@ -79,11 +80,20 @@ class SalesDocumentController extends Controller
             $record = $this->lockRevision($document, (int) $input['revision']);
             $publish = $input['action'] === 'publish';
             abort_unless($record->status === ($publish ? 'draft' : 'published'), 409, 'This document cannot make that status change.');
-            $record->forceFill([
+            abort_if(! $publish && $record->paid_cents > 0, 409, 'Remove the payments on this invoice before voiding it.');
+            $values = [
                 'status' => $publish ? 'published' : 'void',
                 $publish ? 'published_at' : 'voided_at' => now(),
                 'revision' => $record->revision + 1,
-            ])->save();
+            ];
+            if ($publish) {
+                $issued = $record->issue_date ?? CarbonImmutable::today();
+                $values['issue_date'] = $issued;
+                $values['next_recurs_on'] = $record->advanceRecurrence($issued);
+            } else {
+                $values['next_recurs_on'] = null;
+            }
+            $record->forceFill($values)->save();
 
             return $record;
         }, 3);
@@ -93,7 +103,7 @@ class SalesDocumentController extends Controller
 
     public function destroy(Request $request, int $document): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
         if ($request->input('confirmation') !== 'DELETE') {
             throw ValidationException::withMessages(['confirmation' => 'Type DELETE exactly to move this draft to Trash.']);
@@ -108,6 +118,37 @@ class SalesDocumentController extends Controller
         return response()->noContent();
     }
 
+    /** Create a draft invoice from a published estimate. */
+    public function convert(Request $request, int $document): JsonResponse
+    {
+        Gate::authorize(Permissions::SALES_MANAGE);
+        $invoice = DB::transaction(function () use ($request, $document): SalesDocument {
+            $estimate = SalesDocument::query()->lockForUpdate()->findOrFail($document);
+            abort_unless($estimate->kind === 'estimate' && $estimate->status === 'published', 409, 'Only a published estimate can become an invoice.');
+            abort_if($estimate->convertedInvoice()->withTrashed()->exists(), 409, 'This estimate already has an invoice.');
+
+            return $estimate->copyAsDraft('invoice', $request->user()->id, CarbonImmutable::today());
+        }, 3);
+
+        return (new SalesDocumentResource($invoice))->response()->setStatusCode(201);
+    }
+
+    /** Stop a published invoice from creating further recurring drafts. */
+    public function stopRecurring(Request $request, int $document): SalesDocumentResource
+    {
+        Gate::authorize(Permissions::SALES_MANAGE);
+        $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
+        $updated = DB::transaction(function () use ($document, $input): SalesDocument {
+            $record = $this->lockRevision($document, (int) $input['revision']);
+            abort_unless($record->recurrence !== null, 409, 'This invoice does not repeat.');
+            $record->forceFill(['recurrence' => null, 'next_recurs_on' => null, 'recurrence_ends_on' => null, 'revision' => $record->revision + 1])->save();
+
+            return $record;
+        }, 3);
+
+        return new SalesDocumentResource($this->detailQuery()->findOrFail($updated->id));
+    }
+
     public function portalIndex(Request $request): AnonymousResourceCollection
     {
         return $this->listing($request, $this->customerScope($this->summaryQuery(), $request->user()), ['published', 'void']);
@@ -115,7 +156,7 @@ class SalesDocumentController extends Controller
 
     public function portalShow(Request $request, int $document): SalesDocumentResource
     {
-        return new SalesDocumentResource($this->customerScope(SalesDocument::query(), $request->user())->findOrFail($document));
+        return new SalesDocumentResource($this->customerScope($this->detailQuery(), $request->user())->findOrFail($document));
     }
 
     private function customerScope(Builder $query, User $user): Builder
@@ -128,8 +169,19 @@ class SalesDocumentController extends Controller
     private function summaryQuery(): Builder
     {
         return SalesDocument::query()->select([
-            'id', 'kind', 'status', 'title', 'total_cents', 'customer_account_id', 'revision', 'published_at', 'voided_at',
+            'id', 'kind', 'status', 'title', 'subtotal_cents', 'discount_cents', 'tax_basis_points', 'tax_cents', 'total_cents', 'paid_cents',
+            'customer_account_id', 'revision', 'issue_date', 'due_date', 'recurrence', 'next_recurs_on', 'published_at', 'voided_at',
         ])->with('customerAccount:id,name');
+    }
+
+    private function detailQuery(): Builder
+    {
+        return SalesDocument::with([
+            'customerAccount:id,name',
+            'source:id,kind',
+            'convertedInvoice:id,kind,source_document_id',
+            'payments.recorder:id,name',
+        ]);
     }
 
     private function listing(Request $request, Builder $query, array $statuses): AnonymousResourceCollection
@@ -137,12 +189,27 @@ class SalesDocumentController extends Controller
         $input = $request->validate([
             'kind' => ['nullable', 'string', Rule::in(SalesDocument::KINDS)],
             'status' => ['nullable', 'string', Rule::in($statuses)],
+            'payment' => ['nullable', 'string', Rule::in(['due', 'overdue', 'paid'])],
+            'q' => ['nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         foreach (['kind', 'status'] as $filter) {
             if (isset($input[$filter])) {
                 $query->where($filter, $input[$filter]);
             }
+        }
+        match ($input['payment'] ?? null) {
+            'due' => $query->receivable(),
+            'overdue' => $query->receivable()->where('due_date', '<', CarbonImmutable::today()->toDateString()),
+            'paid' => $query->where('kind', 'invoice')->where('status', 'published')->whereColumn('paid_cents', '>=', 'total_cents'),
+            default => null,
+        };
+        if (filled($input['q'] ?? null)) {
+            $term = '%'.$input['q'].'%';
+            $number = preg_match('/^(?:INV|EST)?-?0*(\d{1,15})$/i', trim($input['q']), $match) ? (int) $match[1] : null;
+            $query->where(fn (Builder $inner) => $inner->where('title', 'like', $term)
+                ->orWhereHas('customerAccount', fn (Builder $account) => $account->where('name', 'like', $term))
+                ->when($number !== null, fn (Builder $byId) => $byId->orWhere('id', $number)));
         }
 
         return SalesDocumentResource::collection($query->latest('id')->paginate(20)->withQueryString());
@@ -161,6 +228,12 @@ class SalesDocumentController extends Controller
         return [
             'title' => ['required', 'string', 'max:180'],
             'notes' => ['nullable', 'string', 'max:3000'],
+            'issue_date' => ['nullable', 'date_format:Y-m-d'],
+            'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
+            'discount_cents' => ['nullable', 'integer', 'between:0,100000000000'],
+            'tax_basis_points' => ['nullable', 'integer', 'between:0,5000'],
+            'recurrence' => ['nullable', 'string', Rule::in(array_keys(SalesDocument::RECURRENCES))],
+            'recurrence_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
             'items' => ['required', 'list', 'array', 'min:1', 'max:40'],
             'items.*' => ['required', 'array:description,quantity,unit_cents'],
             'items.*.description' => ['required', 'string', 'max:200'],
@@ -169,20 +242,30 @@ class SalesDocumentController extends Controller
         ];
     }
 
-    private function draftValues(array $input): array
+    private function draftValues(array $input, string $kind): array
     {
-        $total = 0;
         $items = [];
         foreach ($input['items'] as $item) {
-            $quantity = (int) $item['quantity'];
-            $unit = (int) $item['unit_cents'];
-            $total += $quantity * $unit;
-            $items[] = ['description' => $item['description'], 'quantity' => $quantity, 'unit_cents' => $unit];
+            $items[] = ['description' => $item['description'], 'quantity' => (int) $item['quantity'], 'unit_cents' => (int) $item['unit_cents']];
         }
-        if ($total > 100_000_000_000) {
+        $totals = SalesDocument::totals($items, (int) ($input['discount_cents'] ?? 0), (int) ($input['tax_basis_points'] ?? 0));
+        if ($totals['subtotal_cents'] > 100_000_000_000) {
             throw ValidationException::withMessages(['items' => 'The total exceeds the document limit.']);
         }
+        if ((int) ($input['discount_cents'] ?? 0) > $totals['subtotal_cents']) {
+            throw ValidationException::withMessages(['discount_cents' => 'The discount can’t be more than the subtotal.']);
+        }
+        $recurrence = $kind === 'invoice' ? ($input['recurrence'] ?? null) : null;
 
-        return ['title' => $input['title'], 'notes' => $input['notes'] ?? null, 'items' => $items, 'total_cents' => $total];
+        return [
+            'title' => $input['title'],
+            'notes' => $input['notes'] ?? null,
+            'items' => $items,
+            'issue_date' => $input['issue_date'] ?? null,
+            'due_date' => $input['due_date'] ?? null,
+            'tax_basis_points' => (int) ($input['tax_basis_points'] ?? 0),
+            'recurrence' => $recurrence,
+            'recurrence_ends_on' => $recurrence === null ? null : ($input['recurrence_ends_on'] ?? null),
+        ] + $totals;
     }
 }

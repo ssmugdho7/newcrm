@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\Appointment;
+use App\Models\CallLog;
 use App\Models\CustomerFile;
+use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
@@ -10,6 +13,9 @@ use App\Models\Task;
 
 return [
     'types' => [
+        'appointment' => ['model' => Appointment::class, 'label' => 'Appointments', 'title_column' => 'title'],
+        'call-log' => ['model' => CallLog::class, 'label' => 'Call logs', 'title_column' => 'outcome'],
+        'expense' => ['model' => Expense::class, 'label' => 'Expenses', 'title_column' => 'title'],
         'lead' => ['model' => Lead::class, 'label' => 'Leads', 'title_column' => 'name'],
         'customer-file' => ['model' => CustomerFile::class, 'label' => 'Customer files', 'title_column' => 'name'],
         'milestone' => ['model' => ProjectMilestone::class, 'label' => 'Milestones', 'title_column' => 'name'],

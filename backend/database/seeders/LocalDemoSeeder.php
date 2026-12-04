@@ -5,10 +5,22 @@ namespace Database\Seeders;
 use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
 use App\Enums\UserRole;
+use App\Models\Appointment;
+use App\Models\CallLog;
+use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
+use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\Project;
+use App\Models\ProjectActivity;
+use App\Models\Reminder;
+use App\Models\SalesDocument;
+use App\Models\SalesPayment;
+use App\Models\TaskChecklistItem;
+use App\Models\TaskComment;
+use App\Models\TimeEntry;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -90,7 +102,139 @@ class LocalDemoSeeder extends Seeder
                 'status' => 'completed',
                 'summary' => 'The final exterior walkthrough is complete.',
             ]);
+
+            $this->seedFinance($admin, [$customerAccount, $anotherAccount]);
+            $this->seedDelivery($project, $staff, $coordinator);
+            $this->seedFollowUp($project, $admin, $staff, $coordinator);
         });
+    }
+
+    private function seedDelivery(Project $project, User $staff, User $coordinator): void
+    {
+        $task = $project->tasks()->where('name', 'Cabinet installation')->first();
+        if ($task === null || TaskChecklistItem::where('task_id', $task->id)->exists()) {
+            return;
+        }
+        $today = CarbonImmutable::today();
+        foreach (['Confirm cabinet delivery', 'Remove old cabinets', 'Hang upper cabinets', 'Install base cabinets', 'Final level and hardware'] as $index => $body) {
+            (new TaskChecklistItem)->forceFill([
+                'task_id' => $task->id, 'body' => $body, 'position' => $index + 1, 'created_by' => $coordinator->id,
+                'done_at' => $index < 2 ? $today->subDays(3 - $index) : null, 'done_by' => $index < 2 ? $staff->id : null,
+            ])->save();
+        }
+        foreach ([[$coordinator, 'Cabinets were delivered this morning. Two upper boxes are damaged; replacements are on order.', 2], [$staff, 'Thanks. I will start with the base run and leave the two uppers for Thursday.', 1]] as [$author, $body, $daysAgo]) {
+            $comment = new TaskComment;
+            $comment->forceFill(['task_id' => $task->id, 'user_id' => $author->id, 'body' => $body])->save();
+            $comment->forceFill(['created_at' => $today->subDays($daysAgo)->setTime(10, 15)])->saveQuietly();
+        }
+        foreach ([[3, 240, 'Demo and haul-away'], [2, 300, 'Base cabinets'], [1, 150, 'Leveling']] as [$daysAgo, $minutes, $note]) {
+            $start = $today->subDays($daysAgo)->setTime(8, 30);
+            (new TimeEntry)->forceFill([
+                'task_id' => $task->id, 'project_id' => $project->id, 'user_id' => $staff->id,
+                'started_at' => $start, 'ended_at' => $start->addMinutes($minutes), 'minutes' => $minutes, 'note' => $note,
+            ])->save();
+        }
+        foreach ([[$coordinator, 'task.created', 'added task Cabinet installation'], [$staff, 'task.status', 'moved Cabinet installation from Not started to In progress'], [$staff, 'checklist.done', 'checked off “Remove old cabinets” on Cabinet installation'], [$coordinator, 'comment.added', 'commented on Cabinet installation'], [$staff, 'time.logged', 'logged 2h 30m on Cabinet installation']] as [$actor, $action, $summary]) {
+            ProjectActivity::record($project->id, $actor, $action, $summary, $task->id);
+        }
+    }
+
+    private function seedFollowUp(Project $project, User $admin, User $staff, User $coordinator): void
+    {
+        if (Appointment::withTrashed()->exists()) {
+            return;
+        }
+        $day = CarbonImmutable::now('America/New_York')->startOfDay();
+        $lead = Lead::where('name', 'Lakeside Bathroom Renovation')->first();
+        $plans = [
+            ['Countertop measurement', 1, 10, 60, 'Morgan residence', $project->id, null, true, [$staff, $coordinator]],
+            ['Bathroom walkthrough', 2, 14, 90, '42 Lakeside Dr', null, $lead?->id, false, [$staff]],
+            ['Weekly site check', 0, 15, 45, 'Morgan residence', $project->id, null, false, [$coordinator]],
+            ['Cabinet hardware pick-up', 3, 9, 30, 'Cabinet Supply Co.', $project->id, null, false, [$staff]],
+            ['Design consult follow-up', -2, 11, 60, 'Video call', null, null, false, [$admin, $coordinator]],
+        ];
+        foreach ($plans as [$title, $offset, $hour, $minutes, $where, $projectId, $leadId, $visible, $people]) {
+            $start = $day->addDays($offset)->setTime($hour, 0)->utc();
+            $appointment = new Appointment;
+            $appointment->forceFill([
+                'title' => $title, 'starts_at' => $start, 'ends_at' => $start->addMinutes($minutes), 'location' => $where,
+                'project_id' => $projectId, 'lead_id' => $leadId, 'customer_account_id' => $projectId ? $project->customer_account_id : null,
+                'client_visible' => $visible, 'status' => $offset < 0 ? 'completed' : 'scheduled', 'created_by' => $coordinator->id,
+            ])->save();
+            $appointment->attendees()->sync(collect($people)->pluck('id'));
+        }
+        if ($lead !== null) {
+            foreach ([[$staff, 'outbound', 'voicemail', 1, 'Left a message about the walkthrough time.', 3], [$staff, 'inbound', 'answered', 12, 'Wants a walk-in shower and double vanity. Budget around $25K.', 1]] as [$by, $direction, $outcome, $minutes, $notes, $daysAgo]) {
+                (new CallLog)->forceFill([
+                    'subject_type' => 'lead', 'subject_id' => $lead->id, 'user_id' => $by->id, 'direction' => $direction, 'outcome' => $outcome,
+                    'phone' => $lead->phone, 'duration_minutes' => $minutes, 'notes' => $notes, 'called_at' => $day->subDays($daysAgo)->setTime(10, 20)->utc(),
+                ])->save();
+            }
+            (new Reminder)->forceFill([
+                'user_id' => $staff->id, 'created_by' => $staff->id, 'subject_type' => 'lead', 'subject_id' => $lead->id,
+                'remind_at' => $day->addDays(1)->setTime(9, 0)->utc(), 'note' => 'Send the vanity options before the walkthrough.',
+            ])->save();
+        }
+        (new Reminder)->forceFill([
+            'user_id' => $staff->id, 'created_by' => $coordinator->id, 'subject_type' => 'project', 'subject_id' => $project->id,
+            'remind_at' => now()->subHour(), 'notified_at' => now()->subHour(), 'note' => 'Confirm the replacement upper cabinets shipped.',
+        ])->save();
+        CrmNotification::send([$staff->id], null, 'reminder.due', "Reminder: {$project->name}", 'Confirm the replacement upper cabinets shipped.', "/admin/projects/{$project->id}");
+        CrmNotification::send([$staff->id], $coordinator, 'appointment.invited', "{$coordinator->name} added you to Countertop measurement", null, '/admin/calendar');
+    }
+
+    /** @param  list<CustomerAccount>  $accounts */
+    private function seedFinance(User $admin, array $accounts): void
+    {
+        if (Expense::withTrashed()->exists()) {
+            return;
+        }
+        $today = CarbonImmutable::today();
+        $plans = [
+            [0, 'Kitchen cabinets and install', 9, 1840000, 1840000],
+            [1, 'Exterior paint, phase 1', 8, 620000, 620000],
+            [0, 'Bathroom remodel deposit', 6, 1250000, 1250000],
+            [1, 'Exterior paint, phase 2', 4, 540000, 300000],
+            [0, 'Deck framing and boards', 2, 980000, 400000],
+            [1, 'Gutter replacement', 1, 265000, 0],
+            [0, 'Monthly maintenance plan', 0, 45000, 0],
+        ];
+        foreach ($plans as [$account, $title, $monthsAgo, $cents, $paid]) {
+            $issued = min($today, $today->subMonthsNoOverflow($monthsAgo)->startOfMonth()->addDays(4));
+            $invoice = new SalesDocument;
+            $invoice->forceFill([
+                'customer_account_id' => $accounts[$account]->id, 'created_by' => $admin->id, 'kind' => 'invoice', 'status' => 'published',
+                'title' => $title, 'items' => [['description' => $title, 'quantity' => 1, 'unit_cents' => $cents]],
+                'subtotal_cents' => $cents, 'total_cents' => $cents, 'paid_cents' => $paid, 'issue_date' => $issued, 'due_date' => $issued->addDays(30),
+                'published_at' => $issued, 'revision' => 2,
+                'recurrence' => $monthsAgo === 0 ? 'monthly' : null, 'next_recurs_on' => $monthsAgo === 0 ? $issued->addMonthNoOverflow() : null,
+            ])->save();
+            if ($paid > 0) {
+                (new SalesPayment)->forceFill([
+                    'sales_document_id' => $invoice->id, 'amount_cents' => $paid, 'paid_on' => $issued->addDays(12),
+                    'method' => $account === 0 ? 'bank_transfer' : 'check', 'reference' => $account === 0 ? null : 'CHK '.(1000 + $monthsAgo), 'recorded_by' => $admin->id,
+                ])->save();
+            }
+        }
+        $expenses = [
+            ['materials', 'Cabinet order', 'Cabinet Supply Co.', 9, 760000],
+            ['subcontractor', 'Electrical rough-in', 'Bright Line Electric', 8, 210000],
+            ['materials', 'Exterior paint and primer', 'Sherwin-Williams', 7, 148000],
+            ['equipment', 'Scaffold rental', 'United Rentals', 5, 64000],
+            ['permits', 'Bathroom permit', 'City permit office', 6, 32500],
+            ['vehicle', 'Truck fuel', 'Shell', 3, 41200],
+            ['materials', 'Composite deck boards', 'Home Depot', 2, 388000],
+            ['software', 'Design software', 'SketchUp', 1, 34900],
+            ['marketing', 'Yard signs', 'Vistaprint', 0, 18900],
+        ];
+        foreach ($expenses as [$category, $title, $vendor, $monthsAgo, $cents]) {
+            (new Expense)->forceFill([
+                'category' => $category, 'title' => $title, 'vendor' => $vendor, 'amount_cents' => $cents,
+                'spent_on' => min($today, $today->subMonthsNoOverflow($monthsAgo)->startOfMonth()->addDays(9)), 'billable' => $category === 'materials',
+                'customer_account_id' => in_array($category, ['materials', 'subcontractor', 'permits'], true) ? $accounts[0]->id : null,
+                'recorded_by' => $admin->id,
+            ])->save();
+        }
     }
 
     private function demoUser(string $email, string $name, UserRole $role, ?int $accountId = null): User

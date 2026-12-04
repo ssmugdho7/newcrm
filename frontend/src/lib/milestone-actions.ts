@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requireAdmin } from "./api";
+import { ApiError, crmApi, requirePermission } from "./api";
 import type { DeliveryState } from "./delivery-actions";
 
 function refresh(project: number) {
@@ -9,7 +9,7 @@ function refresh(project: number) {
 }
 
 export async function saveMilestone(project: number, milestone: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
-  await requireAdmin();
+  await requirePermission("projects.manage");
   try {
     await crmApi(`/projects/${project}/milestones${milestone ? `/${milestone}` : ""}`, {
       method: milestone ? "PUT" : "POST",
@@ -30,7 +30,7 @@ export async function saveMilestone(project: number, milestone: number | null, _
 }
 
 export async function deleteMilestone(project: number, milestone: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
-  await requireAdmin();
+  await requirePermission("projects.manage");
   if (form.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to confirm." };
   try {
     await crmApi(`/projects/${project}/milestones/${milestone}`, { method: "DELETE", body: { confirmation: "DELETE" } });

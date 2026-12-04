@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus, Search, UsersRound } from "lucide-react";
 import { Button, buttonClass, DataTable, Panel } from "@/components/ui";
-import { crmApi, requireAdmin } from "@/lib/api";
+import { crmApi, requirePermission } from "@/lib/api";
 import type { Page } from "@/lib/crm";
 import { pageNumber } from "./_components/server";
 import type { Account } from "./_components/types";
@@ -9,7 +9,7 @@ import type { Account } from "./_components/types";
 export const metadata = { title: "Customers" };
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
-  await requireAdmin();
+  await requirePermission("customers.manage");
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const page = pageNumber(params.page);

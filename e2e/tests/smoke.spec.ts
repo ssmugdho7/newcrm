@@ -7,8 +7,10 @@ const adminPages = [
   "/admin", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
+  "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
+  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders",
 ];
-const portalPages = ["/portal", "/portal/documents", "/portal/files", "/portal/support", "/portal/support/new"];
+const portalPages = ["/portal", "/portal/documents", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
 test("every administrator page renders", async ({ page }) => {
   const crashes = watchForCrashes(page);

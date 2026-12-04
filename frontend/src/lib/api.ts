@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import type { Area, User } from "./crm";
+import { can, type Area, type Permission, type User } from "./crm";
 
 export const sessionCookie = "smart_choice_session";
 export const sessionSeconds = 8 * 60 * 60;
@@ -61,6 +61,13 @@ export async function requireUser(area: Area) {
   if (!user) redirect(area === "staff" ? "/admin/sign-in" : "/sign-in");
   if (area === "staff" && user.role === "customer") redirect("/portal");
   if (area === "customer" && user.role !== "customer") redirect("/admin");
+  return user;
+}
+
+/** Staff page or action guard for one feature grant. The API enforces the same rule. */
+export async function requirePermission(permission: Permission) {
+  const user = await requireUser("staff");
+  if (!can(user, permission)) redirect("/admin");
   return user;
 }
 

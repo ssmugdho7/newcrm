@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\SupportTicketStatus;
 use App\Enums\UserRole;
 use App\Support\HasCrmTrash;
+use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,7 +28,7 @@ class SupportTicket extends Model
     {
         match ($user->role) {
             UserRole::Admin => null,
-            UserRole::Staff => $query->where('assigned_to', $user->id),
+            UserRole::Staff => $user->hasPermission(Permissions::SUPPORT_MANAGE) ? null : $query->where('assigned_to', $user->id),
             UserRole::Customer => $query->where('contact_id', $user->id)
                 ->where('customer_account_id', $user->customer_account_id),
         };

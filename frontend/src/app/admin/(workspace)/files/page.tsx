@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { FileTable } from "@/components/customer-files/file-table";
 import { UploadFileForm } from "@/components/customer-files/forms";
-import { crmApi, requireAdmin } from "@/lib/api";
+import { crmApi, requirePermission } from "@/lib/api";
 import { fileId, filePage, type Account, type CustomerFile, type FilesQuery } from "@/lib/customer-files";
 import type { Page } from "@/lib/crm";
 import styles from "@/components/customer-files/files.module.css";
@@ -10,7 +10,7 @@ import styles from "@/components/customer-files/files.module.css";
 export const metadata = { title: "Customer files" };
 
 export default async function AdminFiles({ searchParams }: { searchParams: Promise<FilesQuery> }) {
-  await requireAdmin();
+  await requirePermission("files.manage");
   const query = await searchParams;
   const accountId = typeof query.account === "string" ? fileId(query.account) : null;
   const search = typeof query.q === "string" ? query.q.slice(0, 120).trim() : "";

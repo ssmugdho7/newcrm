@@ -1,3 +1,4 @@
+import { can } from "@/lib/crm";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import { crmApi, requireUser } from "@/lib/api";
@@ -13,7 +14,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const query = { q: typeof q === "string" ? q.slice(0, 120).trim() : "" };
   const result = await crmApi<DeliveryPage<Project>>(`/projects?${new URLSearchParams({ ...query, page: String(pageNumber(page)) })}`);
   return <><div className="page-heading"><div><h1>Projects</h1><p>Manage delivery, project teams, and customer visibility.</p></div>
-    {user.role === "admin" && <Link className={buttonClass({ variant: "primary" })} href="/admin/projects/new"><Plus size={17} /> New project</Link>}</div>
+    {can(user, "projects.manage") && <Link className={buttonClass({ variant: "primary" })} href="/admin/projects/new"><Plus size={17} /> New project</Link>}</div>
     <Panel>
       <form className="filter-bar" action="/admin/projects">
         <label className="search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">Search projects</span>

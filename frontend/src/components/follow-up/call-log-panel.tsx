@@ -1,0 +1,55 @@
+"use client";
+import { useActionState, useState, useTransition } from "react";
+import { Phone, PhoneIncoming, PhoneOutgoing, Plus } from "lucide-react";
+import { Button, Panel } from "@/components/ui";
+import { logCall, removeCall } from "@/lib/follow-up-actions";
+import { callOutcomes, type CallLog, type Subject } from "@/lib/follow-up";
+import { timeAgo } from "@/lib/work";
+
+export function CallLogPanel({ subject, calls, phone, now }: { subject: Subject; calls: CallLog[]; phone?: string | null; now: number }) {
+  const [open, setOpen] = useState(false);
+  const [direction, setDirection] = useState<"outbound" | "inbound">("outbound");
+  const [removal, setRemoval] = useState<string>();
+  const [removing, start] = useTransition();
+  const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof logCall>>, data: FormData) => {
+    const result = await logCall(subject, previous, data);
+    if (result.saved) setOpen(false);
+    return result;
+  }, {});
+  return <Panel className="work-panel" aria-labelledby={`calls-${subject.type}`}>
+    <header className="work-heading"><Phone size={17} aria-hidden="true" /><h2 id={`calls-${subject.type}`}>Calls</h2>
+      {calls.length > 0 && <span className="work-count">{calls.length}</span>}
+      {!open && <Button type="button" size="compact" className="heading-action" onClick={() => setOpen(true)}><Plus size={14} aria-hidden="true" />Log a call</Button>}</header>
+    {open && <form action={action} className="follow-form">
+      <fieldset className="segmented-choice"><legend>Direction</legend>
+        {(["outbound", "inbound"] as const).map((value) => <label key={value} className={direction === value ? "selected" : undefined}>
+          <input type="radio" name="direction" value={value} checked={direction === value} onChange={() => setDirection(value)} />{value === "outbound" ? "We called" : "They called"}</label>)}
+      </fieldset>
+      <div className="form-grid">
+        <label className="field">Outcome<select name="outcome" defaultValue="answered">{Object.entries(callOutcomes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="field">Minutes<input name="duration_minutes" type="number" min={0} max={600} inputMode="numeric" placeholder="5" /></label>
+        <label className="field">Number<input name="phone" maxLength={50} defaultValue={phone ?? ""} /></label>
+        <label className="field">When<input type="datetime-local" name="called_at" aria-describedby="call-when-hint" /><small id="call-when-hint" className="field-hint">Leave empty for now</small></label>
+      </div>
+      <label className="field">Notes<textarea name="notes" rows={3} maxLength={5000} placeholder="What was discussed, next steps…" /></label>
+      {state.message && !state.saved && <p className="field-error" role="alert">{state.message}</p>}
+      <div className="form-actions compact"><Button type="button" size="compact" onClick={() => setOpen(false)}>Cancel</Button>
+        <Button type="submit" variant="primary" size="compact" disabled={pending}>{pending ? "Saving…" : "Save call"}</Button></div>
+    </form>}
+    {calls.length ? <ol className="call-list">{calls.map((call) => {
+      const Icon = call.direction === "outbound" ? PhoneOutgoing : PhoneIncoming;
+      return <li key={call.id}>
+        <span className={`call-icon outcome-${call.outcome}`} aria-hidden="true"><Icon size={15} /></span>
+        <div>
+          <p className="call-meta"><strong>{call.direction === "outbound" ? "Outgoing" : "Incoming"} · {callOutcomes[call.outcome]}</strong>
+            {call.duration_minutes ? <span>{call.duration_minutes} min</span> : null}
+            <time dateTime={call.called_at}>{timeAgo(call.called_at, now)}</time></p>
+          {call.notes && <p className="call-notes">{call.notes}</p>}
+          <small>{call.by?.name ?? "Former staff"}{call.phone && <> · {call.phone}</>}
+            {call.can_delete && <> · <button type="button" className="text-button" disabled={removing} onClick={() => { if (window.confirm("Delete this call?")) start(async () => setRemoval((await removeCall(subject, call.id)).message)); }}>Delete</button></>}</small>
+        </div>
+      </li>;
+    })}</ol> : !open && <p className="work-empty">No calls logged yet.</p>}
+    {removal && <p className="field-error" role="alert">{removal}</p>}
+  </Panel>;
+}
