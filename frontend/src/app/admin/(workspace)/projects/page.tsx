@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { crmApi, requireUser } from "@/lib/api";
 import { pageNumber, type DeliveryPage, type Project } from "@/lib/delivery";
 import { DeliveryPagination, Status } from "@/components/delivery/list";
@@ -15,9 +15,11 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   return <><div className="page-heading"><div><h1>Projects</h1><p>Manage delivery, project teams, and customer visibility.</p></div>
     {user.role === "admin" && <Link className={buttonClass({ variant: "primary" })} href="/admin/projects/new"><Plus size={17} /> New project</Link>}</div>
     <Panel>
-      <form className="table-footer" action="/admin/projects">
-        <label className="field">Search projects<input name="q" defaultValue={query.q} maxLength={120} /></label>
+      <form className="filter-bar" action="/admin/projects">
+        <label className="search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">Search projects</span>
+          <input name="q" defaultValue={query.q} maxLength={120} placeholder="Search projects…" /></label>
         <Button type="submit">Search</Button>
+        {query.q && <Link href="/admin/projects" className={buttonClass({ variant: "ghost", className: "text-button" })}>Clear</Link>}
       </form>
       {result.data.length ? <DataTable label="Projects">
         <thead><tr><th scope="col">Project</th><th scope="col">Customer</th><th scope="col">Status</th><th scope="col">Tasks</th></tr></thead>
@@ -25,7 +27,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           <th scope="row"><Link href={`/admin/projects/${project.id}`}>{project.name}</Link></th>
           <td>{project.customer_account.name}</td><td><Status value={project.status} /></td><td>{project.tasks_count}</td>
         </tr>)}</tbody>
-      </DataTable> : <div className="empty-state">No projects found.</div>}
+      </DataTable> : <div className="empty-state"><h3>No projects found</h3><p>{query.q ? "Try another search." : "Projects you can access will appear here."}</p></div>}
       <DeliveryPagination result={result} href="/admin/projects" query={query} />
     </Panel>
   </>;

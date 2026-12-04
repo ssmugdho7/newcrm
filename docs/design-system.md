@@ -32,6 +32,12 @@ Appearance settings only set the `--brand-*` inputs (`src/lib/appearance.ts`). W
 - Hover lifts cards by 2 to 3 px; buttons press down by 1 px. Dialogs pop in. Status pills animate their colour.
 - `prefers-reduced-motion: reduce` turns all movement off while keeping every state change.
 
+## Shared patterns
+
+- `CountUp` (`src/components/count-up.tsx`) animates a number once. The real value renders first, so it is correct without JavaScript and for screen readers.
+- The leads board (`src/components/lead-board.tsx`, `/admin/leads?view=board`) loads each status column through the same `/leads` API as the list, so visibility rules are identical. Cards move by drag and drop or the "Move to" menu, and both call the existing `updateLeadStatus` server action.
+- `.segmented` is the view switcher, `.picker-list` is a list of choices to click, and `.back-link` adds the back arrow itself.
+
 ## Rules for new screens
 
 1. Build from the shared classes (`panel`, `page-heading`, `button`, `field`, `pill`, `notice`, `empty-state`, `DataTable`) before writing a CSS module.

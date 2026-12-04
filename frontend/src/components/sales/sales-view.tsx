@@ -22,7 +22,7 @@ export function SalesDetail({ document }: { document: SalesDocument }) {
     <DataTable label="Document line items"><thead><tr><th>Description</th><th>Quantity</th><th>Unit price</th><th>Amount</th></tr></thead>
       <tbody>{document.items?.map((item, index) => <tr key={index}><th scope="row">{item.description}</th><td>{item.quantity}</td><td>{usd(item.unit_cents)}</td><td>{usd(item.quantity * item.unit_cents)}</td></tr>)}</tbody>
     </DataTable>
-    <div className="panel-heading"><strong>Total {usd(document.total_cents)}</strong></div>
+    <div className="panel-heading sales-total"><span>Total</span><strong>{usd(document.total_cents)}</strong></div>
     {document.notes && <p className="sales-notes">{document.notes}</p>}
   </Panel>;
 }

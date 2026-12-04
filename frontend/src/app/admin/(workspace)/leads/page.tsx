@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Columns3, List, Plus, Search } from "lucide-react";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";
+import { LeadBoard, type BoardColumn } from "@/components/lead-board";
 import { crmApi, requireUser } from "@/lib/api";
-import { isLeadStatus, leadStatuses, type Page, type Lead } from "@/lib/crm";
+import { isLeadStatus, leadStatuses, type Page, type Lead, type LeadStatus } from "@/lib/crm";
 
 export const metadata = { title: "Leads" };
 type Query = Record<string, string | string[] | undefined>;
@@ -22,14 +23,48 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Qu
     if (number > 1) target.set("page", String(number));
     return "/admin/leads" + (target.size ? `?${target}` : "");
   }
+  const board = params.view === "board";
+  const viewUrl = (view: "list" | "board") => {
+    const target = new URLSearchParams(q ? { q } : {});
+    if (view === "board") target.set("view", "board"); else if (status) target.set("status", status);
+    return "/admin/leads" + (target.size ? `?${target}` : "");
+  };
+  const heading = <div className="page-heading">
+    <div><p className="eyebrow">Pipeline</p><h1>Leads</h1><p>Find inquiries, review assignments and update progress.</p></div>
+    <div className="page-actions">
+      <nav className="segmented" aria-label="Lead view">
+        <Link href={viewUrl("list")} aria-current={!board ? "page" : undefined}><List size={16} aria-hidden="true" /> List</Link>
+        <Link href={viewUrl("board")} aria-current={board ? "page" : undefined}><Columns3 size={16} aria-hidden="true" /> Board</Link>
+      </nav>
+      <Link className={buttonClass({ variant: "primary" })} href="/admin/leads/new"><Plus size={18} /> New lead</Link>
+    </div>
+  </div>;
+
+  if (board) {
+    // One request per status keeps the board on the same visibility rules as the list.
+    const columns: BoardColumn[] = await Promise.all((Object.keys(leadStatuses) as LeadStatus[]).map(async (value) => {
+      const columnQuery = new URLSearchParams(q ? { q } : {});
+      columnQuery.set("status", value);
+      const result = await crmApi<Page<Lead>>(`/leads?${columnQuery}`);
+      return { status: value, leads: result.data, total: result.meta.total };
+    }));
+    return <>
+      {heading}
+      <form action="/admin/leads" className="filter-bar board-filter">
+        <input type="hidden" name="view" value="board" />
+        <label className="search-field"><Search size={18} /><span className="visually-hidden">Search leads</span><input name="q" defaultValue={q} placeholder="Search leads…" maxLength={100} /></label>
+        <Button>Search</Button>
+        {q && <Link href="/admin/leads?view=board" className={buttonClass({ variant: "ghost", className: "text-button" })}>Clear</Link>}
+      </form>
+      <LeadBoard key={columns.map((column) => column.leads.map((lead) => `${lead.id}:${lead.status}`).join()).join("|")} columns={columns} query={q} />
+    </>;
+  }
+
   const apiQuery = new URLSearchParams(query);
   apiQuery.set("page", String(page));
   const { data, meta } = await crmApi<Page<Lead>>(`/leads?${apiQuery}`);
   return <>
-    <div className="page-heading">
-      <div><p className="eyebrow">Pipeline</p><h1>Leads</h1><p>Find inquiries, review assignments and update progress.</p></div>
-      <Link className={buttonClass({ variant: "primary" })} href="/admin/leads/new"><Plus size={18} /> New lead</Link>
-    </div>
+    {heading}
     {params.created === "1" && <p className="notice success" role="status">Lead created successfully.</p>}
     <Panel>
       <form action="/admin/leads" className="filter-bar">

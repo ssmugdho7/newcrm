@@ -11,8 +11,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const tasks = await crmApi<DeliveryPage<Task>>(`/tasks?${new URLSearchParams({ ...query, page: String(pageNumber(page)) })}`);
   return <><div className="page-heading"><div><h1>Tasks</h1><p>Track tasks across your assigned projects. Create new tasks from a project.</p></div></div>
     <Panel>
-      <form action="/admin/tasks" className="table-footer">
-        <div className="field"><label htmlFor="task-status-filter">Status</label><select id="task-status-filter" name="status" defaultValue={query.status ?? ""}>
+      <form action="/admin/tasks" className="filter-bar">
+        <div className="field"><label htmlFor="task-status-filter" className="visually-hidden">Status</label><select id="task-status-filter" name="status" defaultValue={query.status ?? ""}>
           <option value="">All statuses</option>
           {Object.entries(taskStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></div>

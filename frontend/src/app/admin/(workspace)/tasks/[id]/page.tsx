@@ -14,7 +14,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   const id = recordId((await params).id);
   const task = await deliveryRecord<Task>(`/tasks/${id}`);
   const project = user.role === "admin" ? await deliveryRecord<Project>(`/projects/${task.project_id}`) : null;
-  return <div className="delivery-stack"><Link href={`/admin/projects/${task.project_id}`}>Back to {task.project.name}</Link>
+  return <div className="delivery-stack"><Link href={`/admin/projects/${task.project_id}`} className="back-link">Back to {task.project.name}</Link>
     <div className="page-heading"><div><h1>{task.name}</h1><p><Status value={task.status} /></p></div>
       {user.role === "admin" && <DeleteDialog label="Delete task" title="Move this task to Trash?"
         description="The task will disappear from staff and customer views until it is restored."

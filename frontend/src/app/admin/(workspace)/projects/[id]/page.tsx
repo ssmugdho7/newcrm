@@ -25,7 +25,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     crmApi<DeliveryPage<Milestone>>(`/projects/${id}/milestones?milestone_page=${milestonePage}`),
     user.role === "admin" ? deliveryRecord<StaffMember[]>("/staff") : Promise.resolve([]),
   ]);
-  return <div className="delivery-stack"><Link href="/admin/projects">Back to projects</Link>
+  return <div className="delivery-stack"><Link href="/admin/projects" className="back-link">Back to projects</Link>
     <div className="page-heading"><div><h1>{project.name}</h1><p>{project.customer_account.name} · <Status value={project.status} /></p></div>
       {user.role === "admin" && <DeleteDialog label="Delete project" title="Move this project to Trash?"
         description="The project, tasks and milestones will disappear from the active workspace. Restore the project to make its active items available again."

@@ -12,7 +12,7 @@ export default async function NewProjectPage() {
     deliveryRecord<StaffMember[]>("/staff"),
     deliveryRecord<StaffMember[]>("/project-account-options"),
   ]);
-  return <><Link href="/admin/projects">Back to projects</Link>
+  return <><Link href="/admin/projects" className="back-link">Back to projects</Link>
     <div className="page-heading"><div><h1>New project</h1><p>Choose a customer account and project team.</p></div></div>
     <DeliveryPanel>{accounts.length ? <ProjectForm accounts={accounts} staff={staff} /> : <p>Create a customer account before starting a project.</p>}</DeliveryPanel>
   </>;

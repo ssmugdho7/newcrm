@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, FolderOpen, HardHat, Headphones } from "lucide-react";
+import { ArrowRight, CalendarDays, FileText, FolderOpen, HardHat, Headphones, MessageCircleQuestion } from "lucide-react";
+import { CountUp } from "@/components/count-up";
 import { Panel, buttonClass } from "@/components/ui";
 import { crmApi, requireUser } from "@/lib/api";
 import { formatDate, type Project, type Page } from "@/lib/crm";
@@ -11,12 +12,27 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   const user = await requireUser("customer");
   const { page } = await searchParams;
   const pageNumber = page && /^\d{1,6}$/.test(page) ? Math.max(1, Number(page)) : 1;
-  const { data, meta } = await crmApi<{ data: Project[]; meta?: Page<Project>["meta"] }>(`/portal/projects?page=${pageNumber}`);
+  const total = (path: string) => crmApi<{ meta?: { total: number } }>(path).then((result) => result.meta?.total ?? 0).catch(() => null);
+  const [{ data, meta }, documents, waiting] = await Promise.all([
+    crmApi<{ data: Project[]; meta?: Page<Project>["meta"] }>(`/portal/projects?page=${pageNumber}`),
+    total("/portal/documents?page=1"),
+    total("/support/tickets?page=1&status=awaiting_customer"),
+  ]);
+  const glance = [
+    { label: "Projects", value: meta?.total ?? data.length, href: "/portal", icon: FolderOpen, tone: "blue" },
+    { label: "Shared documents", value: documents, href: "/portal/documents", icon: FileText, tone: "violet" },
+    { label: "Tickets waiting on you", value: waiting, href: "/portal/support?status=awaiting_customer", icon: MessageCircleQuestion, tone: waiting ? "gold" : "green" },
+  ];
   return <>
       <div className="overview-banner">
         <div><p className="eyebrow">Customer portal</p><h1>Welcome, {user.name.split(/\s+/)[0]}</h1><p>See the latest status of your Smart Choice projects.</p></div>
         <HardHat size={52} className="portal-banner-icon" aria-hidden="true" />
       </div>
+      <section className="metrics portal-glance" aria-label="At a glance">
+        {glance.map(({ label, value, href, icon: Icon, tone }) => <Link className="panel metric" href={href} key={label}>
+          <span className={`metric-icon ${tone}`}><Icon size={19} aria-hidden="true" /></span><p>{label}</p><strong>{value === null ? "—" : <CountUp value={value} />}</strong>
+        </Link>)}
+      </section>
       <div className="page-heading"><div><h2>Your projects</h2><p>Open a project to see its progress, milestones and updates.</p></div><nav aria-label="Quick links" className="portal-actions"><Link href="/portal/support/new" className={buttonClass({ variant: "primary" })}><Headphones size={16} />Get help</Link></nav></div>
       {data.length ? <div className="project-grid">{data.map((project) => <article className="panel project-card" key={project.id}>
         <div className="project-top"><span className="metric-icon blue"><FolderOpen size={19} /></span>

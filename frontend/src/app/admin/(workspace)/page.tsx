@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, CircleDot, Plus, Target, Trophy, UsersRound } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";
+import { CountUp } from "@/components/count-up";
 import { crmApi, requireUser } from "@/lib/api";
 import type { Dashboard } from "@/lib/crm";
 
@@ -30,13 +31,36 @@ export default async function Overview() {
     </div>
     <section className="metrics" aria-label="Lead totals">
       {metrics.map(({ label, value, icon: Icon, tone }) => <article className="panel metric" key={label}>
-        <span className={`metric-icon ${tone}`}><Icon size={19} /></span><p>{label}</p><strong>{value}</strong>
+        <span className={`metric-icon ${tone}`}><Icon size={19} /></span><p>{label}</p><strong><CountUp value={value} /></strong>
       </article>)}
     </section>
+    <PipelineMix metrics={data.metrics} />
     <Panel>
       <div className="panel-heading"><div><h2>Recent leads</h2><p>Latest inquiries in your workspace</p></div>
         <Link href="/admin/leads" className={buttonClass()}>View all <ArrowRight size={16} /></Link></div>
       <LeadTable leads={data.recent_leads} />
     </Panel>
   </>;
+}
+
+function PipelineMix({ metrics }: { metrics: Dashboard["metrics"] }) {
+  const total = metrics.leads;
+  if (!total) return null;
+  const other = Math.max(0, total - metrics.new_leads - metrics.qualified_leads - metrics.won_leads);
+  const parts = [
+    { label: "New", value: metrics.new_leads, tone: "blue" },
+    { label: "Qualified", value: metrics.qualified_leads, tone: "gold" },
+    { label: "Won", value: metrics.won_leads, tone: "green" },
+    { label: "Contacted or lost", value: other, tone: "muted" },
+  ].filter((part) => part.value > 0);
+  const winRate = Math.round((metrics.won_leads / total) * 100);
+  return <Panel className="pipeline-mix">
+    <div className="pipeline-mix-head"><h2>Pipeline mix</h2><p><strong>{winRate}%</strong> of leads won</p></div>
+    <div className="pipeline-bar" role="img" aria-label={parts.map((part) => `${part.label}: ${part.value}`).join(", ")}>
+      {parts.map((part, index) => <span key={part.label} className={`tone-${part.tone}`} style={{ flexGrow: part.value, animationDelay: `${index * 90}ms` }} />)}
+    </div>
+    <ul className="pipeline-legend">
+      {parts.map((part) => <li key={part.label}><span className={`dot tone-${part.tone}`} aria-hidden="true" />{part.label}<strong>{part.value}</strong></li>)}
+    </ul>
+  </Panel>;
 }
