@@ -1,0 +1,104 @@
+name: Deploy
+
+# Manual production deploy from main. It reruns CI first, then deploys the Laravel API to
+# Bluehost (newcrm.justsmartchoice.com only) and the Next.js frontend to Netlify.
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   BLUEHOST_SSH_KEY       private key authorized for scusawco@162.144.17.232
+#   BLUEHOST_KNOWN_HOSTS   output of `ssh-keyscan 162.144.17.232`
+#   NETLIFY_AUTH_TOKEN     personal access token for the smart-choice-crm site
+#   NETLIFY_SITE_ID        the smart-choice-crm site ID
+# Protect the "production" environment with required reviewers so each run needs approval.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to deploy
+        type: choice
+        options: [backend-and-frontend, backend-only, frontend-only]
+        default: backend-and-frontend
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  only-main:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "Deploys run only from main (got ${GITHUB_REF})." >&2
+          exit 1
+
+  ci:
+    needs: only-main
+    uses: ./.github/workflows/ci.yml
+
+  backend:
+    name: Laravel API → Bluehost
+    needs: ci
+    if: inputs.target != 'frontend-only'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://newcrm.justsmartchoice.com/up
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_mysql
+          coverage: none
+          tools: composer:v2
+      - name: Install SSH key
+        env:
+          BLUEHOST_SSH_KEY: ${{ secrets.BLUEHOST_SSH_KEY }}
+          BLUEHOST_KNOWN_HOSTS: ${{ secrets.BLUEHOST_KNOWN_HOSTS }}
+        run: |
+          test -n "$BLUEHOST_SSH_KEY" || { echo "BLUEHOST_SSH_KEY secret is not set" >&2; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BLUEHOST_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$BLUEHOST_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy (backup, migrate, activate, health check)
+        run: bash ops/deploy-bluehost.sh
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
+
+  frontend:
+    name: Next.js → Netlify
+    needs: [ci, backend]
+    if: always() && needs.ci.result == 'success' && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && inputs.target != 'backend-only'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://smart-choice-crm.netlify.app
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Deploy to Netlify production
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          test -n "$NETLIFY_AUTH_TOKEN" && test -n "$NETLIFY_SITE_ID" || { echo "Netlify secrets are not set" >&2; exit 1; }
+          npx --yes netlify-cli deploy --prod --build --site "$NETLIFY_SITE_ID"
+      - name: Smoke check
+        run: |
+          curl -fsS --max-time 20 -o /dev/null https://smart-choice-crm.netlify.app/sign-in
+          curl -fsS --max-time 20 -o /dev/null https://smart-choice-crm.netlify.app/admin/sign-in

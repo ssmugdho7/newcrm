@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import { accounts, signIn, watchForCrashes } from "./helpers";
+
+test.describe("signed-out visitors", () => {
+  for (const [path, signInPath] of [["/admin", "/admin/sign-in"], ["/admin/leads", "/admin/sign-in"], ["/portal", "/sign-in"], ["/portal/files", "/sign-in"]]) {
+    test(`${path} redirects to ${signInPath}`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page).toHaveURL(new RegExp(`${signInPath}$`));
+    });
+  }
+
+  test("wrong password shows an error and stays on sign-in", async ({ page }) => {
+    await signIn(page, "staff", accounts.admin, "not-the-password");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  });
+
+  test("a customer cannot sign in to the staff workspace", async ({ page }) => {
+    await signIn(page, "staff", accounts.customer);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  });
+});
+
+test("staff members are kept out of administrator pages", async ({ page }) => {
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  for (const path of ["/admin/customers", "/admin/sales", "/admin/addons", "/admin/appearance", "/admin/trash"]) {
+    await page.goto(path);
+    await expect(page, `${path} should send staff back to the overview`).toHaveURL(/\/admin$/);
+  }
+});
+
+test("customers are kept out of the staff workspace", async ({ page }) => {
+  await signIn(page, "customer", accounts.customer);
+  await expect(page).toHaveURL(/\/portal$/);
+  await page.goto("/admin/leads");
+  await expect(page).not.toHaveURL(/\/admin\/leads/);
+});
+
+test("signing out ends the staff session", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  await crashes.assertHealthy();
+});
