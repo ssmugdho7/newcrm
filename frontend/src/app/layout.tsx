@@ -1,9 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 import { themeStyle } from "@/lib/appearance";
 import { getAppearance } from "@/lib/appearance-server";
+import { parseTheme, themeCookie } from "@/lib/theme";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f4f6fa" }, { media: "(prefers-color-scheme: dark)", color: "#0b111c" }],
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const { brand_name: brand } = await getAppearance();
@@ -15,6 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const appearance = await getAppearance();
-  return <html lang="en" style={themeStyle(appearance)}><body><a className="skip-link" href="#main-content">Skip to content</a>{children}</body></html>;
+  const [appearance, jar] = await Promise.all([getAppearance(), cookies()]);
+  const theme = parseTheme(jar.get(themeCookie)?.value);
+  return <html lang="en" style={themeStyle(appearance)} data-theme={theme === "system" ? undefined : theme}><body><a className="skip-link" href="#main-content">Skip to content</a>{children}</body></html>;
 }

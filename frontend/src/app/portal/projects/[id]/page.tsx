@@ -1,14 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Brand } from "@/components/brand";
 import { DeliveryPagination, DeliveryPanel, Status } from "@/components/delivery/list";
-import { Button, DataTable, Panel } from "@/components/ui";
+import { DataTable, Panel } from "@/components/ui";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
 import { recordId } from "@/lib/delivery-api";
 import { pageNumber, type DeliveryPage, type PortalProject } from "@/lib/delivery";
 import { ProjectMilestones } from "@/components/delivery/milestones";
 import type { PublicMilestone } from "@/lib/milestones";
-import { signOut } from "@/lib/actions";
 
 export const metadata = { title: "My project" };
 export default async function PortalProjectPage({ params, searchParams }: {
@@ -28,9 +26,7 @@ export default async function PortalProjectPage({ params, searchParams }: {
     throw error;
   });
   const milestones = await crmApi<DeliveryPage<PublicMilestone>>(`/portal/projects/${id}/milestones?milestone_page=${milestonePage}`);
-  return <div className="portal">
-    <header className="portal-header"><Brand /><form action={signOut.bind(null, "customer")}><Button>Sign out</Button></form></header>
-    <main className="portal-main delivery-stack" id="main-content"><Link href="/portal">Back to your projects</Link>
+  return <div className="delivery-stack"><Link href="/portal" className="back-link">Back to your projects</Link>
       <div className="page-heading"><div><h1>{project.name}</h1><p><Status value={project.status} /></p></div></div>
       <DeliveryPanel><h2>Project summary</h2><p className="delivery-text">{project.summary}</p></DeliveryPanel>
       <Panel><div className="panel-heading"><h2>Project updates</h2></div>
@@ -42,6 +38,5 @@ export default async function PortalProjectPage({ params, searchParams }: {
         <DeliveryPagination result={{ ...task_meta, data: project.tasks, total: project.tasks.length }} href={href} query={{ milestone_page: String(milestonePage) }} />
       </Panel>
       <ProjectMilestones result={milestones} project={id} canManage={false} href={href} query={{ page: String(page) }} />
-    </main>
   </div>;
 }

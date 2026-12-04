@@ -1,0 +1,40 @@
+# Design system: "Calm command"
+
+The staff workspace and customer portal share one design system. It is light-first with a full dark mode, uses one brand accent, and keeps motion short and purposeful.
+
+## Tokens
+
+All colours, radii, shadows and motion timings are CSS variables at the top of `frontend/src/app/globals.css`. Use a token rather than a hex value in any new style.
+
+| Token group | Examples | Notes |
+| --- | --- | --- |
+| Surfaces and text | `--page`, `--paper`, `--surface-2`, `--surface-3`, `--ink`, `--muted`, `--subtle`, `--line`, `--line-strong` | Derived from the Appearance settings in light mode. Dark mode has its own values. |
+| Brand | `--accent`, `--accent-dark`, `--accent-soft`, `--accent-line`, `--accent-ink` | `--accent` is the Appearance primary colour, lightened in dark mode. |
+| Status | `--blue-bg` / `--blue-ink`, `--violet-*`, `--gold-*`, `--green-*`, `--red-*`, `--danger` | Mixed with the surface, so they work in both themes. |
+| Depth | `--shadow-sm`, `--shadow-md`, `--shadow-lg`, `--radius`, `--radius-sm` | One shadow per layer: resting, hovered, floating. |
+| Motion | `--ease`, `--ease-spring`, `--dur-1` (140 ms), `--dur-2` (240 ms), `--dur-3` (420 ms) | Use these for every transition and animation. |
+
+Appearance settings only set the `--brand-*` inputs (`src/lib/appearance.ts`). Wrap a preview in `.theme-scope` to re-derive the tokens from different brand inputs.
+
+## Themes
+
+`data-theme` on `<html>` is `light`, `dark`, or absent to follow the device. The choice is stored in the `crm_theme` cookie and applied by the root layout, so pages never flash. `ThemeToggle` in `src/components/shell/` cycles the three options.
+
+## Shell
+
+- Staff: `WorkspaceFrame` renders the collapsible sidebar (remembered in the `crm_sidebar_collapsed` cookie), the mobile drawer, the sticky top bar and the command menu. Navigation and its visibility rules live in `src/components/shell/nav.ts`.
+- Command menu: Ctrl or Cmd + K, or the search buttons. It lists pages the user can see, quick create actions and list searches. Add entries in `command-menu.tsx`; never add a page the current role cannot open.
+- Customer portal: `src/app/portal/layout.tsx` renders the header tabs and the phone bottom tab bar. Portal pages render only their content.
+
+## Motion
+
+- `template.tsx` in the staff workspace and portal wraps each page in `.page-enter`, so top-level blocks rise in with a short stagger on navigation.
+- Hover lifts cards by 2 to 3 px; buttons press down by 1 px. Dialogs pop in. Status pills animate their colour.
+- `prefers-reduced-motion: reduce` turns all movement off while keeping every state change.
+
+## Rules for new screens
+
+1. Build from the shared classes (`panel`, `page-heading`, `button`, `field`, `pill`, `notice`, `empty-state`, `DataTable`) before writing a CSS module.
+2. Use tokens only. Check the screen in light and dark mode and at 390 px wide.
+3. Every interactive element needs a visible focus style, a label, and a 34 px or larger hit area.
+4. Do not add an animation library. CSS transitions and keyframes cover the motion in this system.

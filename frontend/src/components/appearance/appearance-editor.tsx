@@ -140,7 +140,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
               aria-pressed={!staffPreview} onClick={() => setStaffPreview(false)}>Customer</Button>
           </div>
         </div>
-        <div className={styles.preview} style={themeStyle(preview)}>
+        <div className={`theme-scope ${styles.preview}`} style={themeStyle(preview)}>
           <div className={`${styles.cover} ${preview.background_image ? styles.withImage : ""}`}>
             <span className={styles.previewBrand}>{preview.brand_name}</span>
             {preview.foreground_image && <div className={styles.art}>

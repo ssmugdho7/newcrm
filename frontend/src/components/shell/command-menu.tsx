@@ -1,0 +1,87 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CornerDownLeft, FilePlus2, FolderPlus, Search, UserPlus, type LucideIcon } from "lucide-react";
+import type { NavGroup } from "./nav";
+
+type Command = { id: string; label: string; group: string; href: string; icon: LucideIcon; hint?: string };
+
+export const openCommandMenuEvent = "crm:open-command-menu";
+
+/** Ctrl/Cmd + K jump-to menu: pages the user can already see, quick create actions, and searches the list pages support. */
+export function CommandMenu({ groups, isAdmin }: { groups: NavGroup[]; isAdmin: boolean }) {
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+
+  const commands = useMemo(() => {
+    const term = query.trim();
+    const pages: Command[] = groups.flatMap((group) => group.links.map((link) => ({ id: link.href, label: link.label, group: "Go to", href: link.href, icon: link.icon })));
+    const create: Command[] = [
+      { id: "new-lead", label: "New lead", group: "Create", href: "/admin/leads/new", icon: UserPlus },
+      ...(isAdmin ? [
+        { id: "new-customer", label: "New customer", group: "Create", href: "/admin/customers/new", icon: UserPlus },
+        { id: "new-project", label: "New project", group: "Create", href: "/admin/projects/new", icon: FolderPlus },
+        { id: "new-sale", label: "New estimate or invoice", group: "Create", href: "/admin/sales/new", icon: FilePlus2 },
+      ] : []),
+    ];
+    const lower = term.toLowerCase();
+    const matches = [...pages, ...create].filter((command) => !lower || command.label.toLowerCase().includes(lower));
+    const searches: Command[] = term ? [
+      { id: "search-leads", label: `Search leads for “${term}”`, group: "Search", href: `/admin/leads?${new URLSearchParams({ q: term })}`, icon: Search },
+      { id: "search-projects", label: `Search projects for “${term}”`, group: "Search", href: `/admin/projects?${new URLSearchParams({ q: term })}`, icon: Search },
+      ...(isAdmin ? [{ id: "search-customers", label: `Search customers for “${term}”`, group: "Search", href: `/admin/customers?${new URLSearchParams({ q: term })}`, icon: Search }] : []),
+    ] : [];
+    return [...matches, ...searches];
+  }, [groups, isAdmin, query]);
+
+  useEffect(() => {
+    function open() { setQuery(""); setIndex(0); dialog.current?.showModal(); }
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); open(); }
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(openCommandMenuEvent, open);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(openCommandMenuEvent, open); };
+  }, []);
+
+  function run(command: Command | undefined, from: Element) {
+    if (!command) return;
+    from.closest("dialog")?.close();
+    router.push(command.href);
+  }
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === "ArrowDown") { event.preventDefault(); setIndex((value) => Math.min(value + 1, commands.length - 1)); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); setIndex((value) => Math.max(value - 1, 0)); }
+    else if (event.key === "Enter") { event.preventDefault(); run(commands[index], event.currentTarget); }
+  }
+
+  let lastGroup = "";
+  return <dialog ref={dialog} className="command-dialog" aria-label="Search and jump to" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+    <div className="command-input"><Search size={18} aria-hidden="true" />
+      <input autoFocus value={query} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={onKeyDown}
+        placeholder="Search or jump to…" aria-label="Search or jump to" role="combobox" aria-expanded="true" aria-controls="command-list"
+        aria-activedescendant={commands[index] ? `command-${commands[index].id}` : undefined} maxLength={120} />
+      <kbd>Esc</kbd>
+    </div>
+    <div className="command-list" id="command-list" role="listbox" aria-label="Results">
+      {commands.length ? commands.map((command, position) => {
+        const heading = command.group !== lastGroup ? command.group : null;
+        lastGroup = command.group;
+        const Icon = command.icon;
+        return <div key={command.id}>
+          {heading && <p className="command-group" role="presentation">{heading}</p>}
+          <button type="button" id={`command-${command.id}`} role="option" aria-selected={position === index} className="command-item"
+            onMouseMove={() => setIndex(position)} onClick={(event) => run(command, event.currentTarget)} tabIndex={-1}>
+            <Icon size={17} aria-hidden="true" /><span>{command.label}</span>
+            {position === index && <CornerDownLeft size={14} aria-hidden="true" />}
+          </button>
+        </div>;
+      }) : <p className="command-empty">No matches. Try another word.</p>}
+    </div>
+    <div className="command-footer" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>
+  </dialog>;
+}

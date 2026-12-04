@@ -1,30 +1,21 @@
-import Link from "next/link";
-import { LogOut } from "lucide-react";
-import { IconButton } from "@/components/ui";
 import { Brand } from "@/components/brand";
-import { WorkspaceNav } from "@/components/workspace-nav";
+import { WorkspaceFrame } from "@/components/shell/workspace-frame";
 import { crmApi, requireUser } from "@/lib/api";
 import { signOut } from "@/lib/actions";
 import { initials } from "@/lib/crm";
+import { currentTheme, sidebarCollapsed } from "@/lib/theme-server";
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const user = await requireUser("staff");
-  const { data: addons } = await crmApi<{ data: { href: string; label: string }[] }>("/addons/navigation");
-  return <div className="workspace">
-    <aside className="sidebar">
-      <Link href="/admin" aria-label="Smart Choice overview"><Brand /></Link>
-      <WorkspaceNav isAdmin={user.role === "admin"} addons={addons} />
-      <div className="sidebar-footer">
-        <span className="avatar" aria-hidden="true">{initials(user.name)}</span>
-        <span className="sidebar-user"><strong>{user.name}</strong><small>{user.role === "admin" ? "Administrator" : "Staff"}</small></span>
-        <form action={signOut.bind(null, "staff")}>
-          <IconButton title="Sign out" aria-label="Sign out"><LogOut size={17} /></IconButton>
-        </form>
-      </div>
-    </aside>
-    <div className="workspace-body">
-      <header className="topbar"><span>Staff workspace</span><span className="topbar-user">{user.name}</span></header>
-      <main className="content" id="main-content">{children}</main>
-    </div>
-  </div>;
+  const [{ data: addons }, theme, collapsed] = await Promise.all([
+    crmApi<{ data: { href: string; label: string }[] }>("/addons/navigation"),
+    currentTheme(),
+    sidebarCollapsed(),
+  ]);
+  return <WorkspaceFrame brand={<Brand />} theme={theme} initialCollapsed={collapsed} isAdmin={user.role === "admin"}
+    addons={addons.map(({ href, label }) => ({ href, label }))}
+    user={{ name: user.name, initials: initials(user.name), role: user.role === "admin" ? "Administrator" : "Staff" }}
+    signOut={signOut.bind(null, "staff")}>
+    {children}
+  </WorkspaceFrame>;
 }

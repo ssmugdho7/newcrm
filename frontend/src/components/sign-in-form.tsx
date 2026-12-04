@@ -10,7 +10,7 @@ export function SignInForm({ area }: { area: Area }) {
   const [visible, setVisible] = useState(false);
   const [email, setEmail] = useState("");
   return <form action={action} className="form-stack">
-    <label className="field">Email address<input name="email" type="email" autoComplete="username" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
+    <label className="field">Email address<input name="email" type="email" autoComplete="username" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" autoFocus /></label>
     <div className="field">
       <label htmlFor="password">Password</label>
       <div className="password-field">
@@ -19,6 +19,8 @@ export function SignInForm({ area }: { area: Area }) {
       </div>
     </div>
     {state.message && <p className="notice error" role="alert">{state.message}</p>}
-    <Button type="submit" variant="primary" className="sign-in-button" disabled={pending}>{pending ? "Signing in…" : "Sign in"}<ArrowRight size={17} /></Button>
+    <Button type="submit" variant="primary" className="sign-in-button" disabled={pending} aria-busy={pending}>
+      {pending ? <><span className="spinner" aria-hidden="true" />Signing in…</> : <>Sign in<ArrowRight size={17} aria-hidden="true" /></>}
+    </Button>
   </form>;
 }

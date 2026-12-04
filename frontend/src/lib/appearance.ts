@@ -35,15 +35,18 @@ export const appearanceColorFields = [
   ["text_color", "Text color"],
 ] as const;
 
+/**
+ * Appearance settings feed the design tokens through --brand-* inputs only.
+ * globals.css derives every surface, border and status colour from them, so
+ * the same settings drive light mode, and dark mode keeps the brand accent.
+ */
 export function themeStyle(appearance: Appearance): CSSProperties {
-  const primary = appearance.primary_color;
   return {
-    "--accent": primary,
-    "--accent-dark": `color-mix(in srgb, ${primary}, black 20%)`,
-    "--accent-ink": appearance.primary_text_color,
-    "--page": appearance.background_color,
-    "--paper": appearance.surface_color,
-    "--ink": appearance.text_color,
+    "--brand-accent": appearance.primary_color,
+    "--brand-accent-ink": appearance.primary_text_color,
+    "--brand-page": appearance.background_color,
+    "--brand-paper": appearance.surface_color,
+    "--brand-ink": appearance.text_color,
     "--appearance-background": appearance.background_image ? `url("${appearance.background_image}")` : "none",
   } as CSSProperties;
 }
