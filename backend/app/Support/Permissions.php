@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * Feature grants an administrator can give to individual staff members.
+ * Administrators hold all of them. Workspace settings (staff, trash, appearance,
+ * add-ons and hosting) stay administrator-only and are not grantable.
+ */
+final class Permissions
+{
+    public const LEADS_VIEW_ALL = 'leads.view_all';
+
+    public const LEADS_DELETE = 'leads.delete';
+
+    public const CUSTOMERS_MANAGE = 'customers.manage';
+
+    public const PROJECTS_MANAGE = 'projects.manage';
+
+    public const SUPPORT_MANAGE = 'support.manage';
+
+    public const FILES_MANAGE = 'files.manage';
+
+    public const SALES_MANAGE = 'sales.manage';
+
+    /** @return array<string, array{label: string, description: string}> */
+    public static function catalog(): array
+    {
+        return [
+            self::LEADS_VIEW_ALL => ['label' => 'See every lead', 'description' => 'View and update all leads, not only the ones they created or are assigned to.'],
+            self::LEADS_DELETE => ['label' => 'Delete leads', 'description' => 'Move leads to Trash.'],
+            self::CUSTOMERS_MANAGE => ['label' => 'Manage customers', 'description' => 'Create and edit customer accounts and contacts, and convert leads.'],
+            self::PROJECTS_MANAGE => ['label' => 'Manage projects', 'description' => 'See every project, and create, edit or delete projects, milestones and tasks.'],
+            self::SUPPORT_MANAGE => ['label' => 'Manage support', 'description' => 'See every ticket, reassign tickets and delete them.'],
+            self::FILES_MANAGE => ['label' => 'Manage customer files', 'description' => 'Upload, share and remove files for any customer account.'],
+            self::SALES_MANAGE => ['label' => 'Manage sales documents', 'description' => 'Create, publish, void and delete estimates and invoices.'],
+        ];
+    }
+
+    /** @return list<string> */
+    public static function keys(): array
+    {
+        return array_keys(self::catalog());
+    }
+}

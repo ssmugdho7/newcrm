@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Pencil, Plus, UsersRound } from "lucide-react";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
-import { crmApi, requireAdmin } from "@/lib/api";
+import { crmApi, requirePermission } from "@/lib/api";
 import type { Page } from "@/lib/crm";
 import { AccountForm } from "../_components/forms";
 import { fetchAccount, pageNumber, validId } from "../_components/server";
@@ -14,7 +14,7 @@ export default async function CustomerPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ saved?: string; edit?: string; page?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission("customers.manage");
   const id = validId((await params).id);
   const query = await searchParams;
   const base = `/admin/customers/${id}`;

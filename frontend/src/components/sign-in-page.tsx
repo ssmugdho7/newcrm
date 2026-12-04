@@ -6,6 +6,7 @@ import { ThemeToggle } from "./shell/theme-toggle";
 import { AppearanceImage } from "@/components/appearance/appearance-image";
 import { getAppearance } from "@/lib/appearance-server";
 import { currentTheme } from "@/lib/theme-server";
+import type { ReactNode } from "react";
 import type { Area } from "@/lib/crm";
 
 const copy: Record<Area, { badge: string; title: string; lede: string; points: [LucideIcon, string][]; switchLabel: string; switchTitle: string; switchHref: string }> = {
@@ -25,7 +26,7 @@ const copy: Record<Area, { badge: string; title: string; lede: string; points: [
   },
 };
 
-export async function SignInPage({ area }: { area: Area }) {
+export async function AuthShell({ area, title, lede, children, footer }: { area: Area; title: string; lede: string; children: ReactNode; footer?: ReactNode }) {
   const [appearance, theme] = await Promise.all([getAppearance(), currentTheme()]);
   const text = copy[area];
   const headline = area === "staff" ? appearance.staff_headline : appearance.customer_headline;
@@ -51,16 +52,26 @@ export async function SignInPage({ area }: { area: Area }) {
           <AppearanceImage src={appearance.foreground_image} alt={appearance.foreground_alt} />
         </div>}
         <p className="eyebrow">{text.badge}</p>
-        <h1>{text.title}</h1>
-        <p className="sign-in-lede">{text.lede}</p>
-        <SignInForm area={area} />
-        <p className="sign-in-divider">or</p>
-        <Link className="sign-in-switch" href={text.switchHref}>
-          <span>{text.switchLabel}<strong>{text.switchTitle}</strong></span>
-          <ArrowRight size={18} aria-hidden="true" />
-        </Link>
-        <p className="sign-in-secure"><LockKeyhole size={13} aria-hidden="true" /> Encrypted connection. Sessions end after 8 hours.</p>
+        <h1>{title}</h1>
+        <p className="sign-in-lede">{lede}</p>
+        {children}
+        {footer}
+        <p className="sign-in-secure"><LockKeyhole size={13} aria-hidden="true" /> Encrypted connection. Sessions end after 8 hours unless you choose to stay signed in.</p>
       </div>
     </div>
   </main>;
+}
+
+export async function SignInPage({ area, notice }: { area: Area; notice?: string }) {
+  const text = copy[area];
+  return <AuthShell area={area} title={text.title} lede={text.lede} footer={<>
+    <p className="sign-in-divider">or</p>
+    <Link className="sign-in-switch" href={text.switchHref}>
+      <span>{text.switchLabel}<strong>{text.switchTitle}</strong></span>
+      <ArrowRight size={18} aria-hidden="true" />
+    </Link>
+  </>}>
+    {notice && <p className="notice success" role="status">{notice}</p>}
+    <SignInForm area={area} />
+  </AuthShell>;
 }

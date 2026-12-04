@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { ProjectForm } from "@/components/delivery/forms";
 import { DeliveryPanel } from "@/components/delivery/list";
-import { requireAdmin } from "@/lib/api";
+import { requirePermission } from "@/lib/api";
 import { deliveryRecord } from "@/lib/delivery-api";
 import type { StaffMember } from "@/lib/crm";
 
 export const metadata = { title: "New project" };
 export default async function NewProjectPage() {
-  await requireAdmin();
+  await requirePermission("projects.manage");
   const [staff, accounts] = await Promise.all([
     deliveryRecord<StaffMember[]>("/staff"),
     deliveryRecord<StaffMember[]>("/project-account-options"),

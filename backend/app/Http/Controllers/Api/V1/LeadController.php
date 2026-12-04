@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LeadResource;
 use App\Models\Lead;
+use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -58,7 +59,7 @@ class LeadController extends Controller
             'source' => ['required', Rule::enum(LeadSource::class)],
             'assignee_ids' => ['sometimes', 'array', 'list', 'max:30'],
             'assignee_ids.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('users', 'id')
-                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])],
+                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
 
         $lead = DB::transaction(function () use ($input, $request) {
@@ -90,7 +91,7 @@ class LeadController extends Controller
 
     public function destroy(Request $request, int $lead): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::LEADS_DELETE);
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
 
         DB::transaction(function () use ($request, $lead): void {

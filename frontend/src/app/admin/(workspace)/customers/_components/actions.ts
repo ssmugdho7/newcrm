@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
-import { ApiError, crmApi, requireAdmin } from "@/lib/api";
+import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import type { Account } from "./types";
 
 type FieldErrors = Record<string, string[]>;
@@ -50,7 +50,7 @@ function errorState(error: unknown): CustomerFormState {
 }
 
 export async function saveAccount(id: number | null, _: CustomerFormState, form: FormData): Promise<CustomerFormState> {
-  await requireAdmin();
+  await requirePermission("customers.manage");
   const path = id === null ? "/customers" : `/customers/${knownId(id)}`;
   let account: Account;
   try {
@@ -66,7 +66,7 @@ export async function saveAccount(id: number | null, _: CustomerFormState, form:
 }
 
 export async function saveContact(accountId: number, contactId: number | null, _: CustomerFormState, form: FormData): Promise<CustomerFormState> {
-  await requireAdmin();
+  await requirePermission("customers.manage");
   const base = `/customers/${knownId(accountId)}/contacts`;
   try {
     await crmApi(contactId === null ? base : `${base}/${knownId(contactId)}`, {
@@ -80,7 +80,7 @@ export async function saveContact(accountId: number, contactId: number | null, _
 }
 
 export async function convertLead(id: number, _: CustomerFormState, form: FormData): Promise<CustomerFormState> {
-  await requireAdmin();
+  await requirePermission("customers.manage");
   let account: Account;
   try {
     const result = await crmApi<{ data: Account }>(`/leads/${knownId(id)}/conversion`, {

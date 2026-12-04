@@ -4,8 +4,8 @@ namespace App\Models;
 
 use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
-use App\Enums\UserRole;
 use App\Support\HasCrmTrash;
+use App\Support\Permissions;
 use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -41,7 +41,7 @@ class Lead extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): void
     {
-        if ($user->role === UserRole::Admin) {
+        if ($user->hasPermission(Permissions::LEADS_VIEW_ALL)) {
             return;
         }
 

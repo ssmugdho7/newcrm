@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
-import { formatDate, type Area, type StaffMember } from "@/lib/crm";
+import { can, formatDate, type Area, type StaffMember } from "@/lib/crm";
 import { ticketId, ticketPage, ticketStatuses, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";
 import { trashTicket } from "@/lib/support-actions";
 import { ManageTicketForm, ReplyForm } from "./forms";
@@ -17,7 +17,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
-  const staff = user.role === "admin" ? (await crmApi<{ data: StaffMember[] }>("/staff")).data : undefined;
+  const staff = can(user, "support.manage") ? (await crmApi<{ data: StaffMember[] }>("/staff")).data : undefined;
   const root = area === "staff" ? "/admin/support" : "/portal/support";
   const laterPage = meta.current_page > 1 ? Math.min(meta.current_page - 1, meta.last_page) : undefined;
   return <div className={styles.stack}>
@@ -47,6 +47,6 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
       <h2>Manage ticket</h2>
       <ManageTicketForm key={`${ticket.status}-${ticket.assigned_to}`} ticket={ticket} staff={staff} />
     </Panel>}
-    {user.role === "admin" && <div><DeleteDialog label="Delete ticket" title="Delete this ticket?" description="The ticket and its conversation will move to Trash and can be restored by an administrator." action={trashTicket.bind(null, ticket.id)} quiet /></div>}
+    {can(user, "support.manage") && <div><DeleteDialog label="Delete ticket" title="Delete this ticket?" description="The ticket and its conversation will move to Trash and can be restored by an administrator." action={trashTicket.bind(null, ticket.id)} quiet /></div>}
   </div>;
 }

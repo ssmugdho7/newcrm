@@ -12,7 +12,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     currentTheme(),
     sidebarCollapsed(),
   ]);
-  return <WorkspaceFrame brand={<Brand />} theme={theme} initialCollapsed={collapsed} isAdmin={user.role === "admin"}
+  return <WorkspaceFrame brand={<Brand />} theme={theme} initialCollapsed={collapsed} isAdmin={user.role === "admin"} permissions={user.permissions ?? []}
     addons={addons.map(({ href, label }) => ({ href, label }))}
     user={{ name: user.name, initials: initials(user.name), role: user.role === "admin" ? "Administrator" : "Staff" }}
     signOut={signOut.bind(null, "staff")}>

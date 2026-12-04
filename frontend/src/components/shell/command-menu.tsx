@@ -2,15 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CornerDownLeft, FilePlus2, FolderPlus, Search, UserPlus, type LucideIcon } from "lucide-react";
-import type { NavGroup } from "./nav";
+import { CircleUserRound, CornerDownLeft, FilePlus2, FolderPlus, Search, UserPlus, type LucideIcon } from "lucide-react";
+import { allows, type Access, type NavGroup } from "./nav";
 
 type Command = { id: string; label: string; group: string; href: string; icon: LucideIcon; hint?: string };
 
 export const openCommandMenuEvent = "crm:open-command-menu";
 
 /** Ctrl/Cmd + K jump-to menu: pages the user can already see, quick create actions, and searches the list pages support. */
-export function CommandMenu({ groups, isAdmin }: { groups: NavGroup[]; isAdmin: boolean }) {
+export function CommandMenu({ groups, access }: { groups: NavGroup[]; access: Access }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
@@ -21,21 +21,20 @@ export function CommandMenu({ groups, isAdmin }: { groups: NavGroup[]; isAdmin: 
     const pages: Command[] = groups.flatMap((group) => group.links.map((link) => ({ id: link.href, label: link.label, group: "Go to", href: link.href, icon: link.icon })));
     const create: Command[] = [
       { id: "new-lead", label: "New lead", group: "Create", href: "/admin/leads/new", icon: UserPlus },
-      ...(isAdmin ? [
-        { id: "new-customer", label: "New customer", group: "Create", href: "/admin/customers/new", icon: UserPlus },
-        { id: "new-project", label: "New project", group: "Create", href: "/admin/projects/new", icon: FolderPlus },
-        { id: "new-sale", label: "New estimate or invoice", group: "Create", href: "/admin/sales/new", icon: FilePlus2 },
-      ] : []),
+      ...(allows(access, "customers.manage") ? [{ id: "new-customer", label: "New customer", group: "Create", href: "/admin/customers/new", icon: UserPlus }] : []),
+      ...(allows(access, "projects.manage") ? [{ id: "new-project", label: "New project", group: "Create", href: "/admin/projects/new", icon: FolderPlus }] : []),
+      ...(allows(access, "sales.manage") ? [{ id: "new-sale", label: "New estimate or invoice", group: "Create", href: "/admin/sales/new", icon: FilePlus2 }] : []),
     ];
+    pages.push({ id: "profile", label: "Your profile and password", group: "Go to", href: "/admin/profile", icon: CircleUserRound });
     const lower = term.toLowerCase();
     const matches = [...pages, ...create].filter((command) => !lower || command.label.toLowerCase().includes(lower));
     const searches: Command[] = term ? [
       { id: "search-leads", label: `Search leads for “${term}”`, group: "Search", href: `/admin/leads?${new URLSearchParams({ q: term })}`, icon: Search },
       { id: "search-projects", label: `Search projects for “${term}”`, group: "Search", href: `/admin/projects?${new URLSearchParams({ q: term })}`, icon: Search },
-      ...(isAdmin ? [{ id: "search-customers", label: `Search customers for “${term}”`, group: "Search", href: `/admin/customers?${new URLSearchParams({ q: term })}`, icon: Search }] : []),
+      ...(allows(access, "customers.manage") ? [{ id: "search-customers", label: `Search customers for “${term}”`, group: "Search", href: `/admin/customers?${new URLSearchParams({ q: term })}`, icon: Search }] : []),
     ] : [];
     return [...matches, ...searches];
-  }, [groups, isAdmin, query]);
+  }, [groups, access, query]);
 
   useEffect(() => {
     function open() { setQuery(""); setIndex(0); dialog.current?.showModal(); }

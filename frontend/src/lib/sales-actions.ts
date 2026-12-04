@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requireAdmin } from "./api";
+import { ApiError, crmApi, requirePermission } from "./api";
 import type { SalesDocument } from "./sales";
 
 type State = { message?: string; saved?: boolean };
@@ -21,7 +21,7 @@ function refresh(id: number) {
 }
 
 export async function saveSalesDocument(id: number | null, _: State, data: FormData): Promise<State> {
-  await requireAdmin();
+  await requirePermission("sales.manage");
   const prices = data.getAll("price").map(String);
   const quantities = data.getAll("quantity");
   const descriptions = data.getAll("description");
@@ -45,7 +45,7 @@ export async function saveSalesDocument(id: number | null, _: State, data: FormD
 }
 
 export async function changeSalesDocument(id: number, revision: number, operation: "publish" | "void" | "delete", _: State, data: FormData): Promise<State> {
-  await requireAdmin();
+  await requirePermission("sales.manage");
   if (operation === "delete" && data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
   try {
     if (operation === "delete") await crmApi(`/sales/documents/${id}`, { method: "DELETE", body: { revision, confirmation: "DELETE" } });

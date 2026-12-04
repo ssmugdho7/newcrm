@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { SalesList } from "@/components/sales/sales-view";
 import { buttonClass } from "@/components/ui";
-import { crmApi, requireAdmin } from "@/lib/api";
+import { crmApi, requirePermission } from "@/lib/api";
 import type { Page } from "@/lib/crm";
 import type { SalesDocument } from "@/lib/sales";
 
 export default async function Sales({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  await requireAdmin();
+  await requirePermission("sales.manage");
   const { page } = await searchParams;
   const number = typeof page === "string" && /^\d{1,6}$/.test(page) ? Math.max(1, Number(page)) : 1;
   const records = await crmApi<Page<SalesDocument>>(`/sales/documents?page=${number}`);

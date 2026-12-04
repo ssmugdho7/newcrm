@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\SalesDocumentResource;
 use App\Models\SalesDocument;
 use App\Models\User;
+use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,21 +22,21 @@ class SalesDocumentController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
 
         return $this->listing($request, $this->summaryQuery(), SalesDocument::STATUSES);
     }
 
     public function show(int $document): SalesDocumentResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
 
         return new SalesDocumentResource(SalesDocument::with('customerAccount:id,name')->findOrFail($document));
     }
 
     public function store(Request $request): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->draftRules() + [
             'customer_account_id' => ['required', 'integer', 'exists:customer_accounts,id'],
             'kind' => ['required', 'string', Rule::in(SalesDocument::KINDS)],
@@ -54,7 +55,7 @@ class SalesDocumentController extends Controller
 
     public function update(Request $request, int $document): SalesDocumentResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->draftRules() + ['revision' => ['required', 'integer', 'min:1']]);
         $values = $this->draftValues($input);
         $updated = DB::transaction(function () use ($document, $input, $values): SalesDocument {
@@ -70,7 +71,7 @@ class SalesDocumentController extends Controller
 
     public function transition(Request $request, int $document): SalesDocumentResource
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate([
             'revision' => ['required', 'integer', 'min:1'],
             'action' => ['required', 'string', Rule::in(['publish', 'void'])],
@@ -93,7 +94,7 @@ class SalesDocumentController extends Controller
 
     public function destroy(Request $request, int $document): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
         if ($request->input('confirmation') !== 'DELETE') {
             throw ValidationException::withMessages(['confirmation' => 'Type DELETE exactly to move this draft to Trash.']);

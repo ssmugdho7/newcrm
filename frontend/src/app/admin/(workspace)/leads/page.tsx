@@ -4,7 +4,7 @@ import { Button, Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";
 import { LeadBoard, type BoardColumn } from "@/components/lead-board";
 import { crmApi, requireUser } from "@/lib/api";
-import { isLeadStatus, leadStatuses, type Page, type Lead, type LeadStatus } from "@/lib/crm";
+import { can, isLeadStatus, leadStatuses, type Page, type Lead, type LeadStatus } from "@/lib/crm";
 
 export const metadata = { title: "Leads" };
 type Query = Record<string, string | string[] | undefined>;
@@ -76,7 +76,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Qu
         <Button>Apply filters</Button>
         {(q || status) && <Link href="/admin/leads" className={buttonClass({ variant: "ghost", className: "text-button" })}>Clear</Link>}
       </form>
-      <LeadTable leads={data} editable canDelete={user.role === "admin"} />
+      <LeadTable leads={data} editable canDelete={can(user, "leads.delete")} canConvert={can(user, "customers.manage")} />
       <div className="table-footer"><span>{meta.total} {meta.total === 1 ? "lead" : "leads"}</span>
         {meta.last_page > 1 && <nav className="pager" aria-label="Lead pages">
           {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageUrl(meta.current_page - 1)}><ChevronLeft size={15} /> Previous</Link>}

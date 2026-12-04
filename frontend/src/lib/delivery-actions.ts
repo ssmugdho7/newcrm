@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requireAdmin, requireUser } from "./api";
+import { ApiError, crmApi, requirePermission, requireUser } from "./api";
 
 export type DeliveryState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };
 
@@ -25,7 +25,7 @@ function refresh() {
 }
 
 export async function saveProject(id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
-  await requireAdmin();
+  await requirePermission("projects.manage");
   let response: { data: { id: number } };
   try {
     response = await crmApi(id ? `/projects/${id}` : "/projects", {
@@ -48,7 +48,7 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
 }
 
 export async function saveTask(projectId: number, id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
-  await requireAdmin();
+  await requirePermission("projects.manage");
   let response: { data: { id: number } };
   try {
     response = await crmApi(id ? `/tasks/${id}` : "/tasks", {
@@ -83,7 +83,7 @@ export async function setTaskStatus(id: number, _: DeliveryState, form: FormData
 }
 
 export async function deleteDeliveryRecord(type: "projects" | "tasks", id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
-  await requireAdmin();
+  await requirePermission("projects.manage");
   if (type !== "projects" && type !== "tasks") return { message: "Record type is unavailable." };
   if (form.get("confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
   try {

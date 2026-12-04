@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Support\Permissions;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,6 +18,26 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('manage-crm', fn (User $user): bool => $user->role === UserRole::Admin);
         Gate::define('view-staff-directory', fn (User $user): bool => $user->isStaff());
+
+        foreach (Permissions::keys() as $permission) {
+            Gate::define($permission, fn (User $user): bool => $user->hasPermission($permission));
+        }
+
+        // Choosing a customer account is needed to sell to it, deliver for it or manage it.
+        Gate::define('pick-customers', fn (User $user): bool => $user->hasPermission(Permissions::CUSTOMERS_MANAGE)
+            || $user->hasPermission(Permissions::SALES_MANAGE)
+            || $user->hasPermission(Permissions::PROJECTS_MANAGE)
+            || $user->hasPermission(Permissions::FILES_MANAGE));
+
+        RateLimiter::for('crm-password', function (Request $request): array {
+            $email = $request->input('email');
+            $key = is_string($email) ? Str::lower(trim($email)) : '';
+
+            return [
+                Limit::perMinute(30)->by('ip:'.$request->ip()),
+                Limit::perMinute(3)->by('email:'.hash('sha256', $key)),
+            ];
+        });
 
         RateLimiter::for('crm-login', function (Request $request): array {
             $email = $request->input('email');

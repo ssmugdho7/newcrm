@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CustomerAccount;
 use App\Models\CustomerFile;
 use App\Models\User;
+use App\Support\Permissions;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,7 @@ class CustomerFileController extends Controller
             'customer_account_id' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = CustomerFile::query()->visibleTo($user)->with('account:id,name');
-        if ($user->role === UserRole::Admin && isset($input['customer_account_id'])) {
+        if ($user->hasPermission(Permissions::FILES_MANAGE) && isset($input['customer_account_id'])) {
             $query->where('customer_account_id', $input['customer_account_id']);
         }
 
@@ -39,7 +40,7 @@ class CustomerFileController extends Controller
 
     public function accounts(Request $request): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::FILES_MANAGE);
         $input = $request->validate([
             'q' => ['sometimes', 'nullable', 'string', 'max:120'],
             'page' => ['sometimes', 'integer', 'min:1', 'max:999999'],
@@ -56,7 +57,7 @@ class CustomerFileController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $this->viewer($request);
-        $administrator = $user->role === UserRole::Admin;
+        $administrator = $user->hasPermission(Permissions::FILES_MANAGE);
         $input = $request->validate([
             'file' => ['required', File::types(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt'])->max(2048)],
             'customer_account_id' => $administrator ? ['required', 'integer', Rule::exists('customer_accounts', 'id')] : ['prohibited'],
@@ -104,7 +105,7 @@ class CustomerFileController extends Controller
 
     public function share(Request $request, int $id): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::FILES_MANAGE);
         $request->validate(['customer_visible' => ['required', 'boolean']]);
 
         DB::transaction(function () use ($request, $id): void {
@@ -166,7 +167,7 @@ class CustomerFileController extends Controller
     {
         $user = $request->user();
 
-        return $user->role === UserRole::Admin ? $user : $this->contact($request);
+        return $user->hasPermission(Permissions::FILES_MANAGE) ? $user : $this->contact($request);
     }
 
     private function page(LengthAwarePaginator $page, User $user): JsonResponse
@@ -190,10 +191,10 @@ class CustomerFileController extends Controller
             'size' => $file->size,
             'uploaded_at' => $file->created_at->toISOString(),
             'deleted_at' => $file->deleted_at?->toISOString(),
-            'can_delete' => $user->role === UserRole::Admin || ($file->customer_upload && (int) $file->uploaded_by === $user->id),
+            'can_delete' => $user->hasPermission(Permissions::FILES_MANAGE) || ($file->customer_upload && (int) $file->uploaded_by === $user->id),
         ];
 
-        if ($user->role === UserRole::Admin) {
+        if ($user->hasPermission(Permissions::FILES_MANAGE)) {
             $data['account'] = $file->account?->name;
             $data['customer_visible'] = $file->customer_visible;
             $data['customer_upload'] = $file->customer_upload;

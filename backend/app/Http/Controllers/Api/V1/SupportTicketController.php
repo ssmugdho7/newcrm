@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SupportReply;
 use App\Models\SupportTicket;
 use App\Models\User;
+use App\Support\Permissions;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -122,14 +123,14 @@ class SupportTicketController extends Controller
         $input = $request->validate([
             'status' => ['sometimes', 'required', Rule::enum(SupportTicketStatus::class)],
             'assigned_to' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')
-                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])],
+                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
         if ($input === []) {
             throw ValidationException::withMessages(['status' => 'Choose a status or an assignee.']);
         }
         $user = $request->user();
         if (array_key_exists('assigned_to', $input)) {
-            Gate::authorize('manage-crm');
+            Gate::authorize(Permissions::SUPPORT_MANAGE);
         }
 
         $ticket = DB::transaction(function () use ($user, $id, $input): SupportTicket {
@@ -145,7 +146,7 @@ class SupportTicketController extends Controller
 
     public function destroy(Request $request, int $id): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::SUPPORT_MANAGE);
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
         DB::transaction(fn () => SupportTicket::query()->lockForUpdate()->findOrFail($id)->moveToTrash($request->user()));
 

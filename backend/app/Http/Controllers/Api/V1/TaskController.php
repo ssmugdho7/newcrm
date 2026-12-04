@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class TaskController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateTask($request, creating: true);
         $task = DB::transaction(function () use ($input): Task {
             $project = Project::query()->lockForUpdate()->findOrFail($input['project_id']);
@@ -61,7 +62,7 @@ class TaskController extends Controller
 
     public function update(Request $request, int $task): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateTask($request, creating: false);
         $record = DB::transaction(function () use ($request, $task, $input): Task {
             $record = $this->forStaff($request->user())->findOrFail($task);
@@ -96,7 +97,7 @@ class TaskController extends Controller
 
     public function destroy(Request $request, int $task): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
         DB::transaction(function () use ($request, $task): void {
             $this->forStaff($request->user())->lockForUpdate()->findOrFail($task)->moveToTrash($request->user());

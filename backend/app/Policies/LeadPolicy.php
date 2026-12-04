@@ -2,9 +2,9 @@
 
 namespace App\Policies;
 
-use App\Enums\UserRole;
 use App\Models\Lead;
 use App\Models\User;
+use App\Support\Permissions;
 
 class LeadPolicy
 {
@@ -20,7 +20,7 @@ class LeadPolicy
 
     public function update(User $user, Lead $lead): bool
     {
-        return $user->role === UserRole::Admin
+        return $user->hasPermission(Permissions::LEADS_VIEW_ALL)
             || ($user->isStaff() && (
                 $lead->created_by === $user->id
                 || $lead->assignees()->whereKey($user->id)->exists()

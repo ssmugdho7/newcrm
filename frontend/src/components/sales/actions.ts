@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requireAdmin } from "@/lib/api";
+import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { parseCents, type SalesForm, type SalesSummary } from "./types";
 
 function failure(error: unknown): SalesForm {
@@ -22,7 +22,7 @@ function refresh() {
 }
 
 export async function saveSalesDraft(id: number | null, revision: number | null, _: SalesForm, form: FormData): Promise<SalesForm> {
-  await requireAdmin();
+  await requirePermission("sales.manage");
   const descriptions = form.getAll("description");
   const quantities = form.getAll("quantity");
   const prices = form.getAll("unit_price");
@@ -49,7 +49,7 @@ export async function saveSalesDraft(id: number | null, revision: number | null,
 }
 
 export async function transitionSalesDocument(id: number, revision: number, action: "publish" | "void"): Promise<SalesForm> {
-  await requireAdmin();
+  await requirePermission("sales.manage");
   try {
     await crmApi(`/sales/documents/${id}/transition`, { method: "POST", body: { revision, action } });
   } catch (error) {
@@ -60,7 +60,7 @@ export async function transitionSalesDocument(id: number, revision: number, acti
 }
 
 export async function trashSalesDraft(id: number, revision: number, _: SalesForm, form: FormData): Promise<SalesForm> {
-  await requireAdmin();
+  await requirePermission("sales.manage");
   const confirmation = form.get("confirmation");
   if (confirmation !== "DELETE") return { message: "Type DELETE exactly as shown." };
   try {

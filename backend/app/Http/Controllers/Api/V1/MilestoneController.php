@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
+use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,7 +38,7 @@ class MilestoneController extends Controller
 
     public function store(Request $request, int $project): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateMilestone($request);
         $record = DB::transaction(function () use ($project, $input): ProjectMilestone {
             $parent = Project::query()->lockForUpdate()->findOrFail($project);
@@ -53,7 +54,7 @@ class MilestoneController extends Controller
 
     public function update(Request $request, int $project, int $milestone): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateMilestone($request);
         $record = DB::transaction(function () use ($project, $milestone, $input): ProjectMilestone {
             $parent = Project::query()->lockForUpdate()->findOrFail($project);
@@ -68,7 +69,7 @@ class MilestoneController extends Controller
 
     public function destroy(Request $request, int $project, int $milestone): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
         DB::transaction(function () use ($request, $project, $milestone): void {
             $parent = Project::query()->lockForUpdate()->findOrFail($project);

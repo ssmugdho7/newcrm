@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requireAdmin, requireUser } from "./api";
+import { can } from "./crm";
+import { ApiError, crmApi, requirePermission, requireUser } from "./api";
 import type { Area } from "./crm";
 import type { Ticket, TicketActionState } from "./support";
 
@@ -58,7 +59,7 @@ export async function updateTicket(id: number, _: TicketActionState, data: FormD
   const user = await requireUser("staff");
   if (!Number.isSafeInteger(id) || id <= 0) return { message: "Invalid ticket." };
   const body: Record<string, FormDataEntryValue | null> = { status: data.get("status") };
-  if (user.role === "admin" && data.has("assigned_to")) body.assigned_to = data.get("assigned_to") || null;
+  if (can(user, "support.manage") && data.has("assigned_to")) body.assigned_to = data.get("assigned_to") || null;
   try {
     await crmApi(`/support/tickets/${id}`, { method: "PATCH", body });
   } catch (error) {
@@ -69,7 +70,7 @@ export async function updateTicket(id: number, _: TicketActionState, data: FormD
 }
 
 export async function trashTicket(id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
-  await requireAdmin();
+  await requirePermission("support.manage");
   if (!Number.isSafeInteger(id) || id <= 0) return { message: "Invalid ticket." };
   const confirmation = data.get("confirmation");
   if (confirmation !== "DELETE") return { message: "Type DELETE exactly as shown." };

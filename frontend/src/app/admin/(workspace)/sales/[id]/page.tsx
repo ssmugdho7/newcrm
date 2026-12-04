@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SalesControls, SalesForm } from "@/components/sales/sales-form";
 import { SalesDetail } from "@/components/sales/sales-view";
-import { ApiError, crmApi, requireAdmin } from "@/lib/api";
+import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { salesLabels, type SalesDocument } from "@/lib/sales";
 
 export default async function SalesDocumentDetail({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin();
+  await requirePermission("sales.manage");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
   const { data } = await crmApi<{ data: SalesDocument }>(`/sales/documents/${id}`).catch((error) => {

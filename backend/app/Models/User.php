@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Support\Permissions;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -25,7 +26,36 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
+            'disabled_at' => 'datetime',
+            'permissions' => 'array',
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === UserRole::Admin;
+    }
+
+    public function isDisabled(): bool
+    {
+        return $this->disabled_at !== null
+            || ($this->role === UserRole::Customer && $this->portal_access_disabled_at !== null);
+    }
+
+    /** Administrators hold every grant; other staff hold what an administrator gave them; customers hold none. */
+    public function hasPermission(string $permission): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return $this->role === UserRole::Staff && in_array($permission, $this->permissions ?? [], true);
+    }
+
+    /** @return list<string> */
+    public function effectivePermissions(): array
+    {
+        return array_values(array_filter(Permissions::keys(), fn (string $key): bool => $this->hasPermission($key)));
     }
 
     public function isStaff(): bool

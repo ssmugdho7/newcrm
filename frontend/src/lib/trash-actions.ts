@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requireAdmin } from "./api";
+import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
 
 type MutationState = { message?: string; saved?: boolean };
 
@@ -10,7 +10,7 @@ function refreshRecords() {
 }
 
 export async function trashLead(id: number, _: MutationState, data: FormData): Promise<MutationState> {
-  await requireAdmin();
+  await requirePermission("leads.delete");
   const confirmation = data.get("confirmation");
   if (confirmation !== "DELETE") return { message: "Type DELETE exactly as shown." };
 

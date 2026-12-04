@@ -1,4 +1,5 @@
-import { Building2, ClipboardList, FileText, Files, FolderOpen, Headphones, LayoutDashboard, Link2, Palette, Puzzle, Server, Trash2, UsersRound, type LucideIcon } from "lucide-react";
+import { Building2, ClipboardList, FileText, Files, FolderOpen, Headphones, LayoutDashboard, Link2, Palette, Puzzle, Server, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
 export type AddonLink = { href: string; label: string };
@@ -12,21 +13,27 @@ const workspaceLinks: NavLink[] = [
   { href: "/admin/support", label: "Support", icon: Headphones },
 ];
 
-const managementLinks: NavLink[] = [
-  { href: "/admin/customers", label: "Customers", icon: Building2 },
-  { href: "/admin/sales", label: "Sales", icon: FileText },
-  { href: "/admin/files", label: "Files", icon: Files },
-  { href: "/admin/addons", label: "Add-ons", icon: Puzzle },
-  { href: "/admin/appearance", label: "Appearance", icon: Palette },
-  { href: "/admin/trash", label: "Trash", icon: Trash2 },
+/** Each management link names the grant that opens it; "admin" links are for administrators only. */
+const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
+  { href: "/admin/customers", label: "Customers", icon: Building2, access: "customers.manage" },
+  { href: "/admin/sales", label: "Sales", icon: FileText, access: "sales.manage" },
+  { href: "/admin/files", label: "Files", icon: Files, access: "files.manage" },
+  { href: "/admin/staff", label: "Staff", icon: UserCog, access: "admin" },
+  { href: "/admin/addons", label: "Add-ons", icon: Puzzle, access: "admin" },
+  { href: "/admin/appearance", label: "Appearance", icon: Palette, access: "admin" },
+  { href: "/admin/trash", label: "Trash", icon: Trash2, access: "admin" },
 ];
 
-/** Same visibility as before the redesign: management links are for administrators only; the hosting add-on sits with management. */
-export function navGroups(isAdmin: boolean, addons: AddonLink[]): NavGroup[] {
+export type Access = { isAdmin: boolean; permissions: Permission[] };
+export const allows = (access: Access, need: Permission | "admin") => access.isAdmin || (need !== "admin" && access.permissions.includes(need));
+
+/** Links mirror the API's rules, which remain the real check. The hosting add-on sits with management for administrators. */
+export function navGroups(access: Access, addons: AddonLink[]): NavGroup[] {
   const hosting = addons.filter((link) => link.href === "/admin/hosting").map((link) => ({ ...link, icon: Server }));
   const others = addons.filter((link) => link.href !== "/admin/hosting").map((link) => ({ ...link, icon: Link2 }));
   const groups: NavGroup[] = [{ title: "Workspace", links: [...workspaceLinks, ...others] }];
-  if (isAdmin) groups.push({ title: "Management", links: [...managementLinks, ...hosting] });
+  const management = [...managementLinks.filter((link) => allows(access, link.access)).map(({ href, label, icon }) => ({ href, label, icon })), ...(access.isAdmin ? hosting : [])];
+  if (management.length) groups.push({ title: "Management", links: management });
   return groups;
 }
 

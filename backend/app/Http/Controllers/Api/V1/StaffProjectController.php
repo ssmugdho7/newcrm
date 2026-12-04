@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerAccount;
 use App\Models\Project;
+use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -31,7 +32,7 @@ class StaffProjectController extends Controller
 
     public function accounts(): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
 
         return response()->json(['data' => CustomerAccount::query()->orderBy('name')->get(['id', 'name'])]);
     }
@@ -45,7 +46,7 @@ class StaffProjectController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateProject($request, creating: true);
         $project = DB::transaction(function () use ($input): Project {
             $project = new Project(Arr::except($input, ['member_ids', 'customer_account_id']));
@@ -61,7 +62,7 @@ class StaffProjectController extends Controller
 
     public function update(Request $request, int $project): JsonResponse
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateProject($request, creating: false);
         $record = DB::transaction(function () use ($project, $input): Project {
             $record = Project::query()->lockForUpdate()->findOrFail($project);
@@ -82,7 +83,7 @@ class StaffProjectController extends Controller
 
     public function destroy(Request $request, int $project): Response
     {
-        Gate::authorize('manage-crm');
+        Gate::authorize(Permissions::PROJECTS_MANAGE);
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
         DB::transaction(function () use ($request, $project): void {
             Project::query()->lockForUpdate()->findOrFail($project)->moveToTrash($request->user());
@@ -105,7 +106,7 @@ class StaffProjectController extends Controller
             'status' => ['required', Rule::in(Project::STATUSES)],
             'client_visible' => ['required', 'boolean'],
             'member_ids' => ['sometimes', 'array', 'list', 'max:100'],
-            'member_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])],
+            'member_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
     }
 }
