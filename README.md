@@ -39,8 +39,9 @@ For a fresh checkout, follow the [backend setup](backend/README.md), then run `n
 - [Legacy CRM behavior and migration map](docs/legacy-crm-map.md) traces staff and customer permissions, sales, projects, tasks, files, payments, reminders, scheduling and key modules.
 - [Architecture and staging](docs/architecture-and-staging.md) explains the API boundary, proposed hosting setup and migration sequence.
 - [Backend README](backend/README.md) includes the API routes, isolated MySQL testing and Bluehost preparation.
+- [Collaborating with Claude](docs/collaborating.md) explains how to write a change request, the guardrails and CI checks, and the `build-feature`, `qa` and `deploy` skills.
 
-Run `npm run lint` and `npm run build` in `frontend`. In `backend`, run `composer test` and `vendor/bin/pint --test`. The backend README has the separate MySQL test command. All starter records are synthetic.
+Run `npm run lint` and `npm run build` in `frontend`. In `backend`, run `composer test` and `vendor/bin/pint --test`. Run `bash ops/check-guardrails.sh` and `bash ops/e2e-local.sh` for the repository guardrails and browser checks. GitHub Actions runs all of these on every pull request. The backend README has the separate MySQL test command. All starter records are synthetic.
 
 ## Hosted staging
 

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(./backend/.env)",
+      "Read(./backend/.env.testing)",
+      "Read(./backend/.env.production)",
+      "Read(./frontend/.env.local)",
+      "Read(./frontend/.env.production)",
+      "Read(~/.ssh/**)",
+      "Bash(php artisan migrate:fresh*)",
+      "Bash(php artisan migrate:reset*)",
+      "Bash(php artisan db:wipe*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)"
+    ],
+    "ask": [
+      "Bash(bash ops/deploy-bluehost.sh*)",
+      "Bash(npx netlify-cli deploy*)",
+      "Bash(netlify deploy*)",
+      "Bash(git push origin main*)",
+      "Bash(ssh *)",
+      "Bash(php artisan migrate:rollback*)"
+    ]
+  }
+}

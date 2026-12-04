@@ -1,0 +1,253 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\UserRole;
+use App\Models\CustomerAccount;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Route as RouteDefinition;
+use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+/**
+ * Guardrail: every API route must be declared here with the roles allowed to reach it.
+ *
+ * Adding an endpoint without updating this matrix fails the suite, so each new route gets an
+ * explicit access decision. "Reachable" means the role passes authorization (any status other
+ * than 401/403/404 for a placeholder record). Record-level scoping is covered by the feature tests.
+ */
+class AccessMatrixTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** @var list<string> Routes that intentionally work without a session. */
+    private const PUBLIC = [
+        'GET api/v1/public/appearance',
+        'GET api/v1/public/appearance/media/{id}',
+        'POST api/v1/auth/login',
+    ];
+
+    /** @var list<string> Protected routes a customer contact may reach. */
+    private const CUSTOMER = [
+        'GET api/v1/auth/me',
+        'POST api/v1/auth/logout',
+        'GET api/v1/portal/projects',
+        'GET api/v1/portal/projects/{project}',
+        'GET api/v1/portal/projects/{project}/milestones',
+        'GET api/v1/portal/documents',
+        'GET api/v1/portal/documents/{document}',
+        'GET api/v1/support/tickets',
+        'POST api/v1/support/tickets',
+        'GET api/v1/support/tickets/{id}',
+        'POST api/v1/support/tickets/{id}/replies',
+        'GET api/v1/files',
+        'POST api/v1/files',
+        'GET api/v1/files/trash',
+        'POST api/v1/files/trash/{id}/restore',
+        'GET api/v1/files/{id}/download',
+        'DELETE api/v1/files/{id}',
+    ];
+
+    /** @var list<string> Protected routes a non-administrator staff member may reach. */
+    private const STAFF = [
+        'GET api/v1/auth/me',
+        'POST api/v1/auth/logout',
+        'GET api/v1/dashboard',
+        'GET api/v1/staff',
+        'GET api/v1/leads',
+        'POST api/v1/leads',
+        'PATCH api/v1/leads/{lead}',
+        'GET api/v1/addons/navigation',
+        'GET api/v1/addons/workspace-notice',
+        'GET api/v1/addons/quick-resources',
+        'GET api/v1/projects',
+        'GET api/v1/projects/{project}',
+        'GET api/v1/projects/{project}/milestones',
+        'GET api/v1/tasks',
+        'GET api/v1/tasks/{task}',
+        'PATCH api/v1/tasks/{task}/status',
+        'GET api/v1/support/tickets',
+        'GET api/v1/support/tickets/{id}',
+        'PATCH api/v1/support/tickets/{id}',
+        'POST api/v1/support/tickets/{id}/replies',
+    ];
+
+    /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
+    private const ADMIN_ONLY = [
+        'DELETE api/v1/leads/{lead}',
+        'GET api/v1/trash',
+        'POST api/v1/trash/{type}/{id}/restore',
+        'GET api/v1/addons',
+        'POST api/v1/addons/{key}/install',
+        'POST api/v1/addons/{key}/test-connection',
+        'PUT api/v1/addons/{key}/settings',
+        'DELETE api/v1/addons/{key}',
+        'GET api/v1/appearance',
+        'POST api/v1/appearance',
+        'DELETE api/v1/appearance/images/{slot}',
+        'GET api/v1/hosting/connection',
+        'PUT api/v1/hosting/connection',
+        'DELETE api/v1/hosting/connection',
+        'GET api/v1/hosting/domains',
+        'GET api/v1/hosting/mailboxes',
+        'POST api/v1/hosting/mailboxes',
+        'PATCH api/v1/hosting/mailboxes/password',
+        'PATCH api/v1/hosting/mailboxes/quota',
+        'DELETE api/v1/hosting/mailboxes',
+        'GET api/v1/hosting/forwarders',
+        'POST api/v1/hosting/forwarders',
+        'DELETE api/v1/hosting/forwarders',
+        'GET api/v1/customers',
+        'POST api/v1/customers',
+        'GET api/v1/customers/{customer}',
+        'PATCH api/v1/customers/{customer}',
+        'GET api/v1/customers/{customer}/contacts',
+        'POST api/v1/customers/{customer}/contacts',
+        'GET api/v1/customers/{customer}/contacts/{contact}',
+        'PATCH api/v1/customers/{customer}/contacts/{contact}',
+        'GET api/v1/leads/{lead}/conversion',
+        'POST api/v1/leads/{lead}/conversion',
+        'GET api/v1/project-account-options',
+        'POST api/v1/projects',
+        'PUT api/v1/projects/{project}',
+        'DELETE api/v1/projects/{project}',
+        'POST api/v1/projects/{project}/milestones',
+        'PUT api/v1/projects/{project}/milestones/{milestone}',
+        'DELETE api/v1/projects/{project}/milestones/{milestone}',
+        'POST api/v1/tasks',
+        'PUT api/v1/tasks/{task}',
+        'DELETE api/v1/tasks/{task}',
+        'DELETE api/v1/support/tickets/{id}',
+        'GET api/v1/files/accounts',
+        'PATCH api/v1/files/{id}/sharing',
+        'GET api/v1/sales/documents',
+        'POST api/v1/sales/documents',
+        'GET api/v1/sales/documents/{document}',
+        'PATCH api/v1/sales/documents/{document}',
+        'POST api/v1/sales/documents/{document}/transition',
+        'DELETE api/v1/sales/documents/{document}',
+    ];
+
+    public function test_every_api_route_has_an_access_decision(): void
+    {
+        $declared = array_unique([...self::PUBLIC, ...self::CUSTOMER, ...self::STAFF, ...self::ADMIN_ONLY]);
+        $actual = array_keys($this->apiRoutes());
+
+        $this->assertSame([], array_values(array_diff($actual, $declared)),
+            'New API routes need an entry in AccessMatrixTest (PUBLIC, CUSTOMER, STAFF or ADMIN_ONLY).');
+        $this->assertSame([], array_values(array_diff($declared, $actual)),
+            'AccessMatrixTest lists routes that no longer exist. Remove them.');
+    }
+
+    public function test_api_routes_are_versioned_and_protected_routes_are_private(): void
+    {
+        foreach ($this->apiRoutes() as $signature => $route) {
+            $this->assertStringStartsWith('api/v1/', $route->uri(), "$signature must be versioned under /api/v1");
+
+            if (in_array($signature, self::PUBLIC, true)) {
+                continue;
+            }
+
+            $middleware = $route->gatherMiddleware();
+            $this->assertContains('auth:sanctum', $middleware, "$signature must require a Sanctum session");
+            $this->assertContains('cache.headers:private;no_store', $middleware, "$signature must not be cached");
+        }
+    }
+
+    public function test_signed_out_requests_to_protected_routes_are_rejected(): void
+    {
+        foreach ($this->apiRoutes() as $signature => $route) {
+            if (in_array($signature, self::PUBLIC, true)) {
+                continue;
+            }
+
+            $this->app['auth']->forgetGuards();
+            $status = $this->json($this->method($route), $this->placeholderUri($route))->status();
+            $this->assertSame(401, $status, "$signature answered HTTP $status without a session");
+        }
+    }
+
+    public function test_customers_reach_only_portal_routes(): void
+    {
+        $account = CustomerAccount::factory()->create();
+        $customer = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => $account->id]);
+
+        $this->assertRoleBoundary($customer, self::CUSTOMER);
+    }
+
+    public function test_staff_cannot_reach_administrator_or_portal_routes(): void
+    {
+        $staff = User::factory()->create(['role' => UserRole::Staff]);
+
+        $this->assertRoleBoundary($staff, self::STAFF);
+    }
+
+    public function test_administrators_cannot_use_the_customer_portal(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        Sanctum::actingAs($admin);
+
+        foreach ($this->apiRoutes() as $signature => $route) {
+            if (! str_starts_with($route->uri(), 'api/v1/portal/')) {
+                continue;
+            }
+
+            $this->assertContains($this->json($this->method($route), $this->placeholderUri($route))->status(), [403, 404], $signature);
+        }
+    }
+
+    /**
+     * @param  list<string>  $allowed
+     */
+    private function assertRoleBoundary(User $user, array $allowed): void
+    {
+        foreach ($this->apiRoutes() as $signature => $route) {
+            if (in_array($signature, self::PUBLIC, true) || in_array($signature, $allowed, true) || str_ends_with($signature, '/logout')) {
+                continue;
+            }
+
+            $this->app['auth']->forgetGuards();
+            Sanctum::actingAs($user);
+            $status = $this->json($this->method($route), $this->placeholderUri($route))->status();
+
+            $this->assertContains($status, [403, 404], "{$user->role->value} reached $signature (HTTP $status)");
+        }
+    }
+
+    /**
+     * @return array<string, RouteDefinition>
+     */
+    private function apiRoutes(): array
+    {
+        $routes = [];
+        foreach (Route::getRoutes() as $route) {
+            if (str_starts_with($route->uri(), 'api/')) {
+                $routes[$this->method($route).' '.$route->uri()] = $route;
+            }
+        }
+        ksort($routes);
+
+        return $routes;
+    }
+
+    private function method(RouteDefinition $route): string
+    {
+        return $route->methods()[0];
+    }
+
+    private function placeholderUri(RouteDefinition $route): string
+    {
+        return '/'.preg_replace_callback('/\{([^}?]+)\??\}/', function (array $match) use ($route): string {
+            $pattern = $route->wheres[$match[1]] ?? null;
+
+            // A whereIn() constraint such as "background|foreground" takes its first allowed value.
+            if (is_string($pattern) && preg_match('/^[a-z_-]+(\|[a-z_-]+)*$/', $pattern) === 1) {
+                return explode('|', $pattern)[0];
+            }
+
+            return '1';
+        }, $route->uri());
+    }
+}

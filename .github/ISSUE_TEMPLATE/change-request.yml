@@ -1,0 +1,61 @@
+name: Change request (prompt for Claude or a developer)
+description: Describe a feature, fix or redesign so Claude or a developer can build it without breaking existing CRM behavior.
+title: "[Change] "
+labels: [change-request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write this the way you'd brief a teammate. The issue body becomes the prompt: paste it into Claude Code, or ask Claude to "work on issue #N". Claude follows `CLAUDE.md`, runs the QA skill, and opens a pull request for review. Nothing deploys without the owner's approval.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Staff workspace (/admin)
+        - Customer portal
+        - Sign-in pages
+        - Laravel API or database
+        - Design system / UI polish
+        - Deploy, CI or tooling
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What should happen?
+      description: The outcome, in plain words. Mention the legacy crm.justsmartchoice.com screen if this ports an existing feature.
+      placeholder: "Staff can filter leads by source on the Leads page, like the old CRM's Leads → Filter by source."
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who can see or do this?
+      description: Administrators, staff, customers. Who must NOT be able to?
+      placeholder: "Admins and staff. Staff only see leads they created or are assigned to. Customers never see leads."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Done when
+      description: A short checklist that a tester can verify.
+      placeholder: |
+        - [ ] Source filter appears next to the status filter
+        - [ ] Filter persists after reload
+        - [ ] Works at phone width
+    validations:
+      required: true
+  - type: textarea
+    id: protect
+    attributes:
+      label: Must not break
+      description: Existing behavior that has to keep working. Leave blank if unsure; the standard checks still run.
+      placeholder: "Search, status filter and pagination on Leads."
+  - type: textarea
+    id: design
+    attributes:
+      label: Design notes or references
+      description: Screenshots, Figma links, motion ideas.

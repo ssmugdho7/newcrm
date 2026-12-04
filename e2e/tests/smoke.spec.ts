@@ -1,0 +1,72 @@
+import { expect, test } from "@playwright/test";
+import { accounts, assertNoHorizontalScroll, signIn, watchForCrashes } from "./helpers";
+
+// Every page in the staff navigation and customer portal must render without the error
+// boundary or a browser exception. Add new top-level pages here when you add them.
+const adminPages = [
+  "/admin", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
+  "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
+  "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
+];
+const portalPages = ["/portal", "/portal/documents", "/portal/files", "/portal/support", "/portal/support/new"];
+
+test("every administrator page renders", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  for (const path of adminPages) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBeLessThan(400);
+    await expect(page).toHaveURL(new RegExp(`${path.replace(/\//g, "\\/")}$`));
+    await expect(page.locator("h1, h2").first(), path).toBeVisible();
+  }
+  await crashes.assertHealthy();
+});
+
+test("every customer portal page renders", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "customer", accounts.customer);
+  await expect(page).toHaveURL(/\/portal$/);
+  for (const path of portalPages) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBeLessThan(400);
+    await expect(page.locator("h1, h2").first(), path).toBeVisible();
+  }
+  await crashes.assertHealthy();
+});
+
+test("staff can create a lead and see it in the list", async ({ page }) => {
+  const name = `E2E lead ${Date.now()}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/leads/new");
+  const nameField = page.locator('input[name="name"]');
+  await nameField.fill(name);
+  await nameField.press("Enter");
+  await expect(page).not.toHaveURL(/\/admin\/leads\/new$/);
+  await page.goto(`/admin/leads?q=${encodeURIComponent(name)}`);
+  await expect(page.getByText(name).first()).toBeVisible();
+});
+
+test.describe("phone width", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("sign-in pages and the portal fit without sideways scrolling", async ({ page }) => {
+    for (const path of ["/admin/sign-in", "/sign-in"]) {
+      await page.goto(path);
+      await assertNoHorizontalScroll(page);
+    }
+    await signIn(page, "customer", accounts.customer);
+    await expect(page).toHaveURL(/\/portal$/);
+    await assertNoHorizontalScroll(page);
+  });
+});
+
+test("frontend sends baseline security headers", async ({ request }) => {
+  const response = await request.get("/sign-in");
+  const headers = response.headers();
+  expect(headers["x-powered-by"]).toBeUndefined();
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+});
