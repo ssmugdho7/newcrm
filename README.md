@@ -54,6 +54,7 @@ See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netli
 - [Add-ons](docs/addons.md) installs, configures and uninstalls optional modules.
 - [Appearance](docs/appearance.md) manages brand copy, shared colors and public theme images.
 - [Trash](docs/trash.md) restores leads removed with typed confirmation.
+- [Sales and finance](docs/sales-documents.md) covers estimates, invoices, payments, recurring invoices, expenses and reports.
 - [Staff access](docs/staff-access.md) covers roles, per-feature grants, invites, password resets and session length.
 - [Design system](docs/design-system.md) explains the tokens, themes, shell, motion and rules for new screens.
 

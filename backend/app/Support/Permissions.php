@@ -33,7 +33,7 @@ final class Permissions
             self::PROJECTS_MANAGE => ['label' => 'Manage projects', 'description' => 'See every project, and create, edit or delete projects, milestones and tasks.'],
             self::SUPPORT_MANAGE => ['label' => 'Manage support', 'description' => 'See every ticket, reassign tickets and delete them.'],
             self::FILES_MANAGE => ['label' => 'Manage customer files', 'description' => 'Upload, share and remove files for any customer account.'],
-            self::SALES_MANAGE => ['label' => 'Manage sales documents', 'description' => 'Create, publish, void and delete estimates and invoices.'],
+            self::SALES_MANAGE => ['label' => 'Manage sales and finance', 'description' => 'Estimates, invoices, payments, expenses and finance reports.'],
         ];
     }
 

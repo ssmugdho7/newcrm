@@ -1,18 +1,60 @@
 import Link from "next/link";
+import { Plus, Search } from "lucide-react";
 import { SalesList } from "@/components/sales/sales-view";
 import { buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
 import type { Page } from "@/lib/crm";
 import type { SalesDocument } from "@/lib/sales";
 
-export default async function Sales({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+const views = {
+  all: { label: "All", query: {} },
+  estimates: { label: "Estimates", query: { kind: "estimate" } },
+  invoices: { label: "Invoices", query: { kind: "invoice" } },
+  due: { label: "Awaiting payment", query: { payment: "due" } },
+  overdue: { label: "Overdue", query: { payment: "overdue" } },
+  paid: { label: "Paid", query: { payment: "paid" } },
+  drafts: { label: "Drafts", query: { status: "draft" } },
+} as const;
+type View = keyof typeof views;
+
+export const metadata = { title: "Sales" };
+
+export default async function Sales({ searchParams }: { searchParams: Promise<{ page?: string; view?: string; q?: string }> }) {
   await requirePermission("sales.manage");
-  const { page } = await searchParams;
+  const { page, view: rawView, q } = await searchParams;
+  const view: View = rawView && rawView in views ? rawView as View : "all";
+  const search = typeof q === "string" ? q.trim().slice(0, 100) : "";
   const number = typeof page === "string" && /^\d{1,6}$/.test(page) ? Math.max(1, Number(page)) : 1;
-  const records = await crmApi<Page<SalesDocument>>(`/sales/documents?page=${number}`);
+  const params = new URLSearchParams({ ...views[view].query, page: String(number), ...(search ? { q: search } : {}) });
+  const [records, due, overdue] = await Promise.all([
+    crmApi<Page<SalesDocument>>(`/sales/documents?${params}`),
+    crmApi<Page<SalesDocument>>("/sales/documents?payment=due").then((r) => r.meta.total).catch(() => null),
+    crmApi<Page<SalesDocument>>("/sales/documents?payment=overdue").then((r) => r.meta.total).catch(() => null),
+  ]);
+  const href = (next: { view?: View; page?: number }) => {
+    const query = new URLSearchParams();
+    const target = next.view ?? view;
+    if (target !== "all") query.set("view", target);
+    if (search) query.set("q", search);
+    if (next.page && next.page > 1) query.set("page", String(next.page));
+    const text = query.toString();
+    return `/admin/sales${text ? `?${text}` : ""}`;
+  };
+  const counts: Partial<Record<View, number | null>> = { due, overdue };
   return <>
-    <div className="page-heading"><div><h1>Sales documents</h1><p>Prepare estimates and invoices and publish them to customer accounts.</p></div>
-      <Link href="/admin/sales/new" className={buttonClass({ variant: "primary" })}>New document</Link></div>
-    <SalesList records={records} base="/admin/sales" />
+    <div className="page-heading"><div><h1>Sales</h1><p>Estimates and invoices, what&apos;s been paid and what&apos;s still owed.</p></div>
+      <Link href="/admin/sales/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New document</Link></div>
+    <div className="filter-bar sales-filters">
+      <nav className="segmented scroll-x" aria-label="Sales views">
+        {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>
+          {views[key].label}{counts[key] ? <span className={`count${key === "overdue" ? " alert" : ""}`}>{counts[key]}</span> : null}</Link>)}
+      </nav>
+      <form action="/admin/sales" className="search-inline">
+        {view !== "all" && <input type="hidden" name="view" value={view} />}
+        <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">Search documents</span>
+          <input name="q" defaultValue={search} placeholder="Search title, customer or number…" maxLength={100} /></label>
+      </form>
+    </div>
+    <SalesList records={records} base="/admin/sales" pageHref={(next) => href({ page: next })} />
   </>;
 }

@@ -3,40 +3,61 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, requirePermission } from "./api";
-import type { SalesDocument } from "./sales";
+import { parseCents, paymentMethods, type SalesDocument } from "./sales";
 
-type State = { message?: string; saved?: boolean };
-function salesError(error: unknown): State {
-  if (error instanceof ApiError && error.status === 409) return { message: "The document changed. Reload and try again." };
-  if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the document fields and try again." };
-  return { message: "The document could not be saved. Try again." };
+export type SalesState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
+
+function salesError(error: unknown): SalesState {
+  if (error instanceof ApiError && error.status === 409) return { message: "The document changed or can't do that right now. Reload and try again." };
+  if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the document fields and try again.", fields: error.fields };
+  if (error instanceof ApiError && error.status === 403) return { message: "You don't have access to sales and finance." };
+  return { message: "The change could not be saved. Try again." };
 }
 
-function refresh(id: number) {
+function refresh(id?: number) {
   revalidatePath("/admin/sales");
-  revalidatePath(`/admin/sales/${id}`);
+  revalidatePath("/admin/reports");
+  revalidatePath("/admin");
   revalidatePath("/portal/documents");
-  revalidatePath(`/portal/documents/${id}`);
+  if (id) {
+    revalidatePath(`/admin/sales/${id}`);
+    revalidatePath(`/portal/documents/${id}`);
+  }
   revalidatePath("/admin/trash");
 }
 
-export async function saveSalesDocument(id: number | null, _: State, data: FormData): Promise<State> {
+const text = (data: FormData, name: string) => {
+  const value = data.get(name);
+  return typeof value === "string" ? value.trim() : "";
+};
+const day = (data: FormData, name: string) => /^\d{4}-\d{2}-\d{2}$/.test(text(data, name)) ? text(data, name) : null;
+
+export async function saveSalesDocument(id: number | null, _: SalesState, data: FormData): Promise<SalesState> {
   await requirePermission("sales.manage");
   const prices = data.getAll("price").map(String);
   const quantities = data.getAll("quantity");
   const descriptions = data.getAll("description");
-  if (!prices.length || prices.length !== descriptions.length || prices.length !== quantities.length ||
-      prices.some((price) => !/^\d{1,8}(\.\d{1,2})?$/.test(price))) return { message: "Enter a valid price for each item." };
-  const items = prices.map((price, index) => {
-    const [dollars, cents = ""] = price.split(".");
-    return { description: descriptions[index], quantity: Number(quantities[index]), unit_cents: Number(dollars) * 100 + Number(cents.padEnd(2, "0")) };
-  });
+  if (!prices.length || prices.length !== descriptions.length || prices.length !== quantities.length) return { message: "Add at least one line item." };
+  const cents = prices.map(parseCents);
+  if (cents.some((value) => value === null)) return { message: "Enter a valid price for each item, like 1250 or 1250.50." };
+  const items = cents.map((unit, index) => ({ description: descriptions[index], quantity: Number(quantities[index]), unit_cents: unit }));
+  const discount = text(data, "discount") ? parseCents(text(data, "discount")) : 0;
+  if (discount === null) return { message: "Enter the discount as an amount, like 250 or 250.00.", fields: { discount_cents: ["Enter an amount, like 250.00."] } };
+  const taxText = text(data, "tax_rate");
+  const taxRate = taxText ? Number(taxText) : 0;
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 50 || !/^\d{1,2}(\.\d{1,2})?$/.test(taxText || "0")) return { message: "Enter a tax rate between 0 and 50%.", fields: { tax_basis_points: ["Enter a rate between 0 and 50, like 8.25."] } };
+  const recurrence = ["monthly", "quarterly", "yearly"].includes(text(data, "recurrence")) ? text(data, "recurrence") : null;
   let result: { data: SalesDocument };
   try {
     result = await crmApi(id ? `/sales/documents/${id}` : "/sales/documents", {
       method: id ? "PATCH" : "POST",
-      body: { title: data.get("title"), notes: data.get("notes"), items,
-        ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind"), customer_account_id: Number(data.get("customer")) }) },
+      body: {
+        title: data.get("title"), notes: data.get("notes"), items,
+        issue_date: day(data, "issue_date"), due_date: day(data, "due_date"),
+        discount_cents: discount, tax_basis_points: Math.round(taxRate * 100),
+        recurrence, recurrence_ends_on: recurrence ? day(data, "recurrence_ends_on") : null,
+        ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind"), customer_account_id: Number(data.get("customer")) }),
+      },
     });
   } catch (error) { return salesError(error); }
   refresh(result.data.id);
@@ -44,7 +65,7 @@ export async function saveSalesDocument(id: number | null, _: State, data: FormD
   return { saved: true, message: "Draft saved." };
 }
 
-export async function changeSalesDocument(id: number, revision: number, operation: "publish" | "void" | "delete", _: State, data: FormData): Promise<State> {
+export async function changeSalesDocument(id: number, revision: number, operation: "publish" | "void" | "delete", _: SalesState, data: FormData): Promise<SalesState> {
   await requirePermission("sales.manage");
   if (operation === "delete" && data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
   try {
@@ -54,4 +75,47 @@ export async function changeSalesDocument(id: number, revision: number, operatio
   refresh(id);
   if (operation === "delete") redirect("/admin/sales");
   return { saved: true };
+}
+
+export async function convertEstimate(id: number): Promise<SalesState> {
+  await requirePermission("sales.manage");
+  let invoice: { data: SalesDocument };
+  try {
+    invoice = await crmApi(`/sales/documents/${id}/convert`, { method: "POST" });
+  } catch (error) { return salesError(error); }
+  refresh(id);
+  redirect(`/admin/sales/${invoice.data.id}`);
+}
+
+export async function stopRecurring(id: number, revision: number): Promise<SalesState> {
+  await requirePermission("sales.manage");
+  try {
+    await crmApi(`/sales/documents/${id}/stop-recurring`, { method: "POST", body: { revision } });
+  } catch (error) { return salesError(error); }
+  refresh(id);
+  redirect(`/admin/sales/${id}?saved=stopped`);
+}
+
+export async function recordPayment(id: number, _: SalesState, data: FormData): Promise<SalesState> {
+  await requirePermission("sales.manage");
+  const amount = parseCents(text(data, "amount"));
+  if (!amount) return { message: "Enter the amount received.", fields: { amount_cents: ["Enter an amount, like 1500.00."] } };
+  const method = text(data, "method");
+  if (!(method in paymentMethods)) return { message: "Choose how it was paid." };
+  try {
+    await crmApi(`/sales/documents/${id}/payments`, { method: "POST", body: {
+      amount_cents: amount, paid_on: day(data, "paid_on"), method, reference: text(data, "reference") || null, note: text(data, "note") || null,
+    } });
+  } catch (error) { return salesError(error); }
+  refresh(id);
+  return { saved: true, message: "Payment recorded." };
+}
+
+export async function removePayment(documentId: number, paymentId: number): Promise<SalesState> {
+  await requirePermission("sales.manage");
+  try {
+    await crmApi(`/sales/payments/${paymentId}`, { method: "DELETE" });
+  } catch (error) { return salesError(error); }
+  refresh(documentId);
+  return { saved: true, message: "Payment removed." };
 }

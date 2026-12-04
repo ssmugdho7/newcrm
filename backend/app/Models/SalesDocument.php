@@ -3,8 +3,12 @@
 namespace App\Models;
 
 use App\Support\HasCrmTrash;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SalesDocument extends Model
 {
@@ -14,12 +18,25 @@ class SalesDocument extends Model
 
     public const STATUSES = ['draft', 'published', 'void'];
 
+    public const RECURRENCES = ['monthly' => 1, 'quarterly' => 3, 'yearly' => 12];
+
+    public const PAYMENT_STATUSES = ['unpaid', 'partial', 'paid', 'overdue'];
+
     protected function casts(): array
     {
         return [
             'items' => 'array',
+            'subtotal_cents' => 'integer',
+            'discount_cents' => 'integer',
+            'tax_basis_points' => 'integer',
+            'tax_cents' => 'integer',
             'total_cents' => 'integer',
+            'paid_cents' => 'integer',
             'revision' => 'integer',
+            'issue_date' => 'immutable_date',
+            'due_date' => 'immutable_date',
+            'next_recurs_on' => 'immutable_date',
+            'recurrence_ends_on' => 'immutable_date',
             'published_at' => 'datetime',
             'voided_at' => 'datetime',
         ];
@@ -30,8 +47,111 @@ class SalesDocument extends Model
         return $this->belongsTo(CustomerAccount::class);
     }
 
+    public function source(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'source_document_id');
+    }
+
+    /** The invoice created from this estimate, if any. */
+    public function convertedInvoice(): HasOne
+    {
+        return $this->hasOne(self::class, 'source_document_id')->where('kind', 'invoice');
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalesPayment::class)->orderByDesc('paid_on')->orderByDesc('id');
+    }
+
     public function number(): string
     {
         return strtoupper($this->kind === 'estimate' ? 'EST-' : 'INV-').str_pad((string) $this->id, 6, '0', STR_PAD_LEFT);
+    }
+
+    public function balanceCents(): int
+    {
+        return max(0, $this->total_cents - $this->paid_cents);
+    }
+
+    /** Payment state for published invoices; null for estimates, drafts and void documents. */
+    public function paymentStatus(?CarbonImmutable $today = null): ?string
+    {
+        if ($this->kind !== 'invoice' || $this->status !== 'published') {
+            return null;
+        }
+        if ($this->balanceCents() === 0) {
+            return 'paid';
+        }
+        $today ??= CarbonImmutable::today();
+        if ($this->due_date !== null && $this->due_date->lt($today)) {
+            return 'overdue';
+        }
+
+        return $this->paid_cents > 0 ? 'partial' : 'unpaid';
+    }
+
+    /** Published invoices with money still owed. */
+    public function scopeReceivable(Builder $query): Builder
+    {
+        return $query->where('kind', 'invoice')->where('status', 'published')->whereColumn('paid_cents', '<', 'total_cents');
+    }
+
+    /**
+     * Server-side totals for a set of lines, a discount and a tax rate in basis points.
+     *
+     * @param  list<array{quantity: int, unit_cents: int}>  $items
+     * @return array{subtotal_cents: int, discount_cents: int, tax_cents: int, total_cents: int}
+     */
+    public static function totals(array $items, int $discountCents, int $taxBasisPoints): array
+    {
+        $subtotal = 0;
+        foreach ($items as $item) {
+            $subtotal += $item['quantity'] * $item['unit_cents'];
+        }
+        $discount = min($discountCents, $subtotal);
+        $taxable = $subtotal - $discount;
+        $tax = intdiv($taxable * $taxBasisPoints + 5000, 10000);
+
+        return ['subtotal_cents' => $subtotal, 'discount_cents' => $discount, 'tax_cents' => $tax, 'total_cents' => $taxable + $tax];
+    }
+
+    public function advanceRecurrence(CarbonImmutable $from): ?CarbonImmutable
+    {
+        $months = self::RECURRENCES[$this->recurrence] ?? null;
+        if ($months === null) {
+            return null;
+        }
+        $next = $from->addMonthsNoOverflow($months);
+
+        return $this->recurrence_ends_on !== null && $next->gt($this->recurrence_ends_on) ? null : $next;
+    }
+
+    /**
+     * Copy a document's lines and terms into a new draft. Used for estimate conversion and recurring invoices.
+     */
+    public function copyAsDraft(string $kind, int $actorId, CarbonImmutable $issued): self
+    {
+        $terms = $this->issue_date !== null && $this->due_date !== null ? (int) $this->issue_date->diffInDays($this->due_date) : null;
+        $copy = new self;
+        $copy->forceFill([
+            'customer_account_id' => $this->customer_account_id,
+            'source_document_id' => $this->id,
+            'created_by' => $actorId,
+            'kind' => $kind,
+            'status' => 'draft',
+            'title' => $this->title,
+            'notes' => $this->notes,
+            'items' => $this->items,
+            'subtotal_cents' => $this->subtotal_cents,
+            'discount_cents' => $this->discount_cents,
+            'tax_basis_points' => $this->tax_basis_points,
+            'tax_cents' => $this->tax_cents,
+            'total_cents' => $this->total_cents,
+            'issue_date' => $issued,
+            'due_date' => $terms === null ? null : $issued->addDays($terms),
+            'revision' => 1,
+        ])->save();
+
+        return $copy;
     }
 }

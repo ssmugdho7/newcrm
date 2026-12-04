@@ -19,8 +19,8 @@ Track shipped features in the [local README](../README.md). Hosting and add-on m
 
 ## Implemented in the rebuild
 
-Staff screens now cover lead intake and conversion, customer accounts and contacts, project and task assignments, milestones, support, private files, basic sales documents, and CRM administration. The customer portal includes account-scoped projects, published tasks and milestones, its own tickets, private document sharing, and published estimates and invoices.
+Staff screens now cover lead intake and conversion, customer accounts and contacts, project and task assignments, milestones, support, private files, sales and finance (estimates, invoices, payments, recurring invoices, expenses and reports), staff roles with per-feature access, and CRM administration. The customer portal includes account-scoped projects, published tasks and milestones, its own tickets, private document sharing, and published estimates and invoices.
 
-Sales documents currently support drafts, server-calculated USD totals, publication, voiding, and recoverable draft deletion. Legacy tax, discounts, numbering and PDF templates, proposals, contracts, signatures, payments, and accounting reconciliation remain separate work.
+Sales documents support drafts, issue and due dates, discounts and a tax rate, server-calculated USD totals, publication, voiding, estimate-to-invoice conversion, recorded payments with balances and overdue status, recurring invoice drafts, browser print/PDF, expenses, and a yearly finance report (see [sales and finance](sales-documents.md)). Legacy numbering and PDF templates, proposals, contracts, signatures, credit notes, payment schedules, online payment providers, emailed invoices and reminders, and accounting reconciliation remain separate work.
 
 The [active legacy inventory](legacy-active-modules.md) contains 104 enabled module entries from the production registry. Use it with the acceptance gates above to track parity by behavior rather than by menu label.

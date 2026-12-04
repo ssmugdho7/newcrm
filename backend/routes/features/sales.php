@@ -9,6 +9,8 @@ Route::prefix('sales/documents')->controller(SalesDocumentController::class)->gr
     Route::get('{document}', 'show')->whereNumber('document')->name('sales.show');
     Route::patch('{document}', 'update')->whereNumber('document');
     Route::post('{document}/transition', 'transition')->whereNumber('document');
+    Route::post('{document}/convert', 'convert')->whereNumber('document');
+    Route::post('{document}/stop-recurring', 'stopRecurring')->whereNumber('document');
     Route::delete('{document}', 'destroy')->whereNumber('document');
 });
 

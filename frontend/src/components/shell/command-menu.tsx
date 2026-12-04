@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleUserRound, CornerDownLeft, FilePlus2, FolderPlus, Search, UserPlus, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CircleUserRound, CornerDownLeft, FilePlus2, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
 import { allows, type Access, type NavGroup } from "./nav";
 
 type Command = { id: string; label: string; group: string; href: string; icon: LucideIcon; hint?: string };
@@ -23,7 +23,9 @@ export function CommandMenu({ groups, access }: { groups: NavGroup[]; access: Ac
       { id: "new-lead", label: "New lead", group: "Create", href: "/admin/leads/new", icon: UserPlus },
       ...(allows(access, "customers.manage") ? [{ id: "new-customer", label: "New customer", group: "Create", href: "/admin/customers/new", icon: UserPlus }] : []),
       ...(allows(access, "projects.manage") ? [{ id: "new-project", label: "New project", group: "Create", href: "/admin/projects/new", icon: FolderPlus }] : []),
-      ...(allows(access, "sales.manage") ? [{ id: "new-sale", label: "New estimate or invoice", group: "Create", href: "/admin/sales/new", icon: FilePlus2 }] : []),
+      ...(allows(access, "sales.manage") ? [{ id: "new-sale", label: "New estimate or invoice", group: "Create", href: "/admin/sales/new", icon: FilePlus2 },
+        { id: "new-expense", label: "Add an expense", group: "Create", href: "/admin/expenses/new", icon: Receipt },
+        { id: "overdue", label: "Overdue invoices", group: "Go to", href: "/admin/sales?view=overdue", icon: AlertTriangle }] : []),
     ];
     pages.push({ id: "profile", label: "Your profile and password", group: "Go to", href: "/admin/profile", icon: CircleUserRound });
     const lower = term.toLowerCase();
