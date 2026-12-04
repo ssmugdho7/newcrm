@@ -16,6 +16,7 @@ const macShortcut = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" :
 
 type Props = {
   brand: ReactNode;
+  timer?: ReactNode;
   user: { name: string; initials: string; role: string };
   isAdmin: boolean;
   permissions: Permission[];
@@ -27,7 +28,7 @@ type Props = {
 };
 
 /** Staff shell: collapsible sidebar (remembered per browser), a drawer on narrow screens, a sticky top bar and the command menu. */
-export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, theme, initialCollapsed, signOut, children }: Props) {
+export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, theme, initialCollapsed, signOut, timer, children }: Props) {
   const path = usePathname();
   const access = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
   const groups = useMemo(() => navGroups(access, addons), [access, addons]);
@@ -91,6 +92,7 @@ export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, them
         </button>
         <p className="topbar-title"><span>Staff workspace</span>{current && <><ChevronRight size={14} aria-hidden="true" /><strong>{current.label}</strong></>}</p>
         <div className="topbar-actions">
+          {timer}
           <button type="button" className="topbar-search" onClick={openSearch} aria-label="Search or jump to">
             <Search size={16} aria-hidden="true" /><span>Search or jump to…</span><kbd>{shortcut}</kbd>
           </button>

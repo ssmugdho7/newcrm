@@ -9,8 +9,12 @@ use App\Models\CustomerAccount;
 use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\Project;
+use App\Models\ProjectActivity;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
+use App\Models\TaskChecklistItem;
+use App\Models\TaskComment;
+use App\Models\TimeEntry;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -96,7 +100,38 @@ class LocalDemoSeeder extends Seeder
             ]);
 
             $this->seedFinance($admin, [$customerAccount, $anotherAccount]);
+            $this->seedDelivery($project, $staff, $coordinator);
         });
+    }
+
+    private function seedDelivery(Project $project, User $staff, User $coordinator): void
+    {
+        $task = $project->tasks()->where('name', 'Cabinet installation')->first();
+        if ($task === null || TaskChecklistItem::where('task_id', $task->id)->exists()) {
+            return;
+        }
+        $today = CarbonImmutable::today();
+        foreach (['Confirm cabinet delivery', 'Remove old cabinets', 'Hang upper cabinets', 'Install base cabinets', 'Final level and hardware'] as $index => $body) {
+            (new TaskChecklistItem)->forceFill([
+                'task_id' => $task->id, 'body' => $body, 'position' => $index + 1, 'created_by' => $coordinator->id,
+                'done_at' => $index < 2 ? $today->subDays(3 - $index) : null, 'done_by' => $index < 2 ? $staff->id : null,
+            ])->save();
+        }
+        foreach ([[$coordinator, 'Cabinets were delivered this morning. Two upper boxes are damaged; replacements are on order.', 2], [$staff, 'Thanks. I will start with the base run and leave the two uppers for Thursday.', 1]] as [$author, $body, $daysAgo]) {
+            $comment = new TaskComment;
+            $comment->forceFill(['task_id' => $task->id, 'user_id' => $author->id, 'body' => $body])->save();
+            $comment->forceFill(['created_at' => $today->subDays($daysAgo)->setTime(10, 15)])->saveQuietly();
+        }
+        foreach ([[3, 240, 'Demo and haul-away'], [2, 300, 'Base cabinets'], [1, 150, 'Leveling']] as [$daysAgo, $minutes, $note]) {
+            $start = $today->subDays($daysAgo)->setTime(8, 30);
+            (new TimeEntry)->forceFill([
+                'task_id' => $task->id, 'project_id' => $project->id, 'user_id' => $staff->id,
+                'started_at' => $start, 'ended_at' => $start->addMinutes($minutes), 'minutes' => $minutes, 'note' => $note,
+            ])->save();
+        }
+        foreach ([[$coordinator, 'task.created', 'added task Cabinet installation'], [$staff, 'task.status', 'moved Cabinet installation from Not started to In progress'], [$staff, 'checklist.done', 'checked off “Remove old cabinets” on Cabinet installation'], [$coordinator, 'comment.added', 'commented on Cabinet installation'], [$staff, 'time.logged', 'logged 2h 30m on Cabinet installation']] as [$actor, $action, $summary]) {
+            ProjectActivity::record($project->id, $actor, $action, $summary, $task->id);
+        }
     }
 
     /** @param  list<CustomerAccount>  $accounts */

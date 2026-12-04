@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Project;
+use App\Models\ProjectActivity;
 use App\Models\ProjectMilestone;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,11 +41,12 @@ class MilestoneController extends Controller
     {
         Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateMilestone($request);
-        $record = DB::transaction(function () use ($project, $input): ProjectMilestone {
+        $record = DB::transaction(function () use ($request, $project, $input): ProjectMilestone {
             $parent = Project::query()->lockForUpdate()->findOrFail($project);
             $record = new ProjectMilestone($input);
             $record->project_id = $parent->id;
             $record->save();
+            ProjectActivity::record($parent->id, $request->user(), 'milestone.created', "added milestone {$record->name}");
 
             return $record;
         });
@@ -56,10 +58,14 @@ class MilestoneController extends Controller
     {
         Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateMilestone($request);
-        $record = DB::transaction(function () use ($project, $milestone, $input): ProjectMilestone {
+        $record = DB::transaction(function () use ($request, $project, $milestone, $input): ProjectMilestone {
             $parent = Project::query()->lockForUpdate()->findOrFail($project);
             $record = $this->milestones($parent)->lockForUpdate()->findOrFail($milestone);
+            $before = $record->status;
             $record->update($input);
+            ProjectActivity::record($parent->id, $request->user(), 'milestone.updated', $before !== $record->status
+                ? "marked milestone {$record->name} as ".str_replace('_', ' ', $record->status)
+                : "updated milestone {$record->name}");
 
             return $record;
         });

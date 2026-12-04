@@ -5,7 +5,7 @@ The staging release of the Smart Choice CRM rebuild. Next.js renders the staff w
 | Workspace | Working features |
 | --- | --- |
 | Staff | Sign in, view pipeline counts and recent leads, search and filter leads, create a lead with one status and source and multiple staff assignees, and update lead status. Administrators see all leads. Staff see the leads they created or were assigned. |
-| Staff delivery | Manage customers and contacts, convert leads, create projects and tasks, publish milestones, handle support tickets, share private files, and publish estimates or invoices. |
+| Staff delivery | Manage customers and contacts, convert leads, create projects and tasks, track checklists, discussion and time, publish milestones, handle support tickets, share private files, and publish estimates or invoices. |
 | Customer | Sign in and follow published projects and milestones, submit tickets, upload and download permitted files, and view account documents. |
 
 ## Run on this Mac

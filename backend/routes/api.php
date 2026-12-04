@@ -47,6 +47,7 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/files.php';
         require __DIR__.'/features/sales.php';
         require __DIR__.'/features/finance.php';
+        require __DIR__.'/features/task-work.php';
 
         Route::get('portal/projects', [ProjectController::class, 'index']);
     });
