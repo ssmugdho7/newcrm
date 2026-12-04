@@ -5,11 +5,15 @@ namespace Database\Seeders;
 use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
 use App\Enums\UserRole;
+use App\Models\Appointment;
+use App\Models\CallLog;
+use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\ProjectActivity;
+use App\Models\Reminder;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Models\TaskChecklistItem;
@@ -101,6 +105,7 @@ class LocalDemoSeeder extends Seeder
 
             $this->seedFinance($admin, [$customerAccount, $anotherAccount]);
             $this->seedDelivery($project, $staff, $coordinator);
+            $this->seedFollowUp($project, $admin, $staff, $coordinator);
         });
     }
 
@@ -132,6 +137,50 @@ class LocalDemoSeeder extends Seeder
         foreach ([[$coordinator, 'task.created', 'added task Cabinet installation'], [$staff, 'task.status', 'moved Cabinet installation from Not started to In progress'], [$staff, 'checklist.done', 'checked off “Remove old cabinets” on Cabinet installation'], [$coordinator, 'comment.added', 'commented on Cabinet installation'], [$staff, 'time.logged', 'logged 2h 30m on Cabinet installation']] as [$actor, $action, $summary]) {
             ProjectActivity::record($project->id, $actor, $action, $summary, $task->id);
         }
+    }
+
+    private function seedFollowUp(Project $project, User $admin, User $staff, User $coordinator): void
+    {
+        if (Appointment::withTrashed()->exists()) {
+            return;
+        }
+        $day = CarbonImmutable::now('America/New_York')->startOfDay();
+        $lead = Lead::where('name', 'Lakeside Bathroom Renovation')->first();
+        $plans = [
+            ['Countertop measurement', 1, 10, 60, 'Morgan residence', $project->id, null, true, [$staff, $coordinator]],
+            ['Bathroom walkthrough', 2, 14, 90, '42 Lakeside Dr', null, $lead?->id, false, [$staff]],
+            ['Weekly site check', 0, 15, 45, 'Morgan residence', $project->id, null, false, [$coordinator]],
+            ['Cabinet hardware pick-up', 3, 9, 30, 'Cabinet Supply Co.', $project->id, null, false, [$staff]],
+            ['Design consult follow-up', -2, 11, 60, 'Video call', null, null, false, [$admin, $coordinator]],
+        ];
+        foreach ($plans as [$title, $offset, $hour, $minutes, $where, $projectId, $leadId, $visible, $people]) {
+            $start = $day->addDays($offset)->setTime($hour, 0)->utc();
+            $appointment = new Appointment;
+            $appointment->forceFill([
+                'title' => $title, 'starts_at' => $start, 'ends_at' => $start->addMinutes($minutes), 'location' => $where,
+                'project_id' => $projectId, 'lead_id' => $leadId, 'customer_account_id' => $projectId ? $project->customer_account_id : null,
+                'client_visible' => $visible, 'status' => $offset < 0 ? 'completed' : 'scheduled', 'created_by' => $coordinator->id,
+            ])->save();
+            $appointment->attendees()->sync(collect($people)->pluck('id'));
+        }
+        if ($lead !== null) {
+            foreach ([[$staff, 'outbound', 'voicemail', 1, 'Left a message about the walkthrough time.', 3], [$staff, 'inbound', 'answered', 12, 'Wants a walk-in shower and double vanity. Budget around $25K.', 1]] as [$by, $direction, $outcome, $minutes, $notes, $daysAgo]) {
+                (new CallLog)->forceFill([
+                    'subject_type' => 'lead', 'subject_id' => $lead->id, 'user_id' => $by->id, 'direction' => $direction, 'outcome' => $outcome,
+                    'phone' => $lead->phone, 'duration_minutes' => $minutes, 'notes' => $notes, 'called_at' => $day->subDays($daysAgo)->setTime(10, 20)->utc(),
+                ])->save();
+            }
+            (new Reminder)->forceFill([
+                'user_id' => $staff->id, 'created_by' => $staff->id, 'subject_type' => 'lead', 'subject_id' => $lead->id,
+                'remind_at' => $day->addDays(1)->setTime(9, 0)->utc(), 'note' => 'Send the vanity options before the walkthrough.',
+            ])->save();
+        }
+        (new Reminder)->forceFill([
+            'user_id' => $staff->id, 'created_by' => $coordinator->id, 'subject_type' => 'project', 'subject_id' => $project->id,
+            'remind_at' => now()->subHour(), 'notified_at' => now()->subHour(), 'note' => 'Confirm the replacement upper cabinets shipped.',
+        ])->save();
+        CrmNotification::send([$staff->id], null, 'reminder.due', "Reminder: {$project->name}", 'Confirm the replacement upper cabinets shipped.', "/admin/projects/{$project->id}");
+        CrmNotification::send([$staff->id], $coordinator, 'appointment.invited', "{$coordinator->name} added you to Countertop measurement", null, '/admin/calendar');
     }
 
     /** @param  list<CustomerAccount>  $accounts */

@@ -4,7 +4,9 @@ import { DeleteDialog } from "@/components/delete-dialog";
 import { TaskForm, TaskStatusForm } from "@/components/delivery/forms";
 import { DeliveryPanel, Status } from "@/components/delivery/list";
 import { ChecklistPanel, CommentsPanel, TimePanel } from "@/components/delivery/task-work";
+import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { crmApi, requireUser } from "@/lib/api";
+import type { Reminder } from "@/lib/follow-up";
 import { can, initials } from "@/lib/crm";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
 import { deleteDeliveryRecord } from "@/lib/delivery-actions";
@@ -18,9 +20,10 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   const user = await requireUser("staff");
   const canManage = can(user, "projects.manage");
   const id = recordId((await params).id);
-  const [task, timer] = await Promise.all([
+  const [task, timer, reminders] = await Promise.all([
     deliveryRecord<Task & TaskWork>(`/tasks/${id}`),
     crmApi<{ data: TimeEntry | null }>("/timer").then((result) => result.data).catch(() => null),
+    crmApi<{ data: Reminder[] }>(`/reminders?subject_type=task&subject_id=${id}`).then((result) => result.data).catch(() => []),
   ]);
   const project = canManage ? await deliveryRecord<Project>(`/projects/${task.project_id}`) : null;
   const assigned = task.assignees.some(({ id: assignee }) => assignee === user.id);
@@ -50,6 +53,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
           <p className="task-visibility">{task.client_visible ? "Visible to the customer in their portal" : "Staff only"}</p>
         </section>
         <TimePanel taskId={id} projectId={task.project_id} entries={task.time.entries} total={task.time.total_minutes} running={timer} now={now} />
+        <RemindersPanel subject={{ type: "task", id }} reminders={reminders} staff={task.assignees} viewerId={user.id} now={now} />
       </aside>
     </div>
     {project && <DeliveryPanel><details><summary>Edit task</summary><TaskForm task={task} projectId={project.id} staff={project.members ?? []} /></details></DeliveryPanel>}

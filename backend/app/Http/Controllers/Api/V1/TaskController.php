@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\CrmNotification;
 use App\Models\Project;
 use App\Models\ProjectActivity;
 use App\Models\Task;
@@ -70,6 +71,7 @@ class TaskController extends Controller
             $task = $project->tasks()->create(Arr::except($input, ['project_id', 'assignee_ids']));
             $task->assignees()->sync($input['assignee_ids'] ?? []);
             ProjectActivity::record($project->id, $request->user(), 'task.created', "added task {$task->name}", $task->id);
+            self::notifyAssigned($input['assignee_ids'] ?? [], $request->user(), $task, $project->name);
 
             return $task;
         });
@@ -88,7 +90,8 @@ class TaskController extends Controller
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $before = $record->status;
             $record->update(Arr::except($input, ['assignee_ids']));
-            $record->assignees()->sync($input['assignee_ids'] ?? []);
+            $changes = $record->assignees()->sync($input['assignee_ids'] ?? []);
+            self::notifyAssigned($changes['attached'], $request->user(), $record, $project->name);
             ProjectActivity::record($record->project_id, $request->user(), 'task.updated', $before !== $record->status
                 ? "moved {$record->name} from ".self::statusLabel($before).' to '.self::statusLabel($record->status)
                 : "updated {$record->name}", $record->id);
@@ -131,6 +134,12 @@ class TaskController extends Controller
         });
 
         return response()->noContent();
+    }
+
+    /** @param  array<int>  $userIds */
+    private static function notifyAssigned(array $userIds, User $actor, Task $task, string $projectName): void
+    {
+        CrmNotification::send($userIds, $actor, 'task.assigned', "{$actor->name} assigned you {$task->name}", $projectName, "/admin/tasks/{$task->id}");
     }
 
     private static function statusLabel(string $status): string

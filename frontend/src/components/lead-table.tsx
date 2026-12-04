@@ -16,7 +16,7 @@ export function LeadTable({ leads, editable = false, canDelete = false, canConve
       <tbody>{leads.map((lead) => <tr key={lead.id}>
         <th scope="row"><div className="lead-identity">
           <span className={`avatar lead-avatar tone-${lead.id % 5}`} aria-hidden="true">{initials(lead.name)}</span>
-          <span><strong>{lead.name}</strong>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</span>
+          <span><Link className="lead-link" href={`/admin/leads/${lead.id}`}><strong>{lead.name}</strong></Link>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</span>
         </div></th>
         <td>{editable ? <LeadStatusForm key={lead.status} lead={lead} /> : <span className={`pill pill-${lead.status}`}>{leadStatuses[lead.status]}</span>}</td>
         <td><span className="assignees">{lead.assignees.map((member) => member.name).join(", ") || "Unassigned"}</span></td>

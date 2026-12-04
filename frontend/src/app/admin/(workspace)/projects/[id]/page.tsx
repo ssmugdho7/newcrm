@@ -6,7 +6,10 @@ import { ProjectMilestones } from "@/components/delivery/milestones";
 import { ActivityTimeline, ProjectTimeSummary } from "@/components/delivery/project-activity";
 import { requestTime, type Activity, type ProjectTime } from "@/lib/work";
 import type { Milestone } from "@/lib/milestones";
-import { Panel } from "@/components/ui";
+import { Panel, buttonClass } from "@/components/ui";
+import { RemindersPanel } from "@/components/follow-up/reminders-panel";
+import type { Reminder } from "@/lib/follow-up";
+import { CalendarPlus } from "lucide-react";
 import { crmApi, requireUser } from "@/lib/api";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
 import { pageNumber, type DeliveryPage, type Project, type Task } from "@/lib/delivery";
@@ -24,21 +27,23 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const href = `/admin/projects/${id}`;
   const project = await deliveryRecord<Project>(`/projects/${id}`);
   const activityLimit = Math.min(100, Math.max(15, Number(/^\d{1,3}$/.test(query.activity ?? "") ? query.activity : 15)));
-  const [tasks, milestones, staff, activity, time] = await Promise.all([
+  const [tasks, milestones, staff, activity, time, reminders] = await Promise.all([
     crmApi<DeliveryPage<Task>>(`/tasks?project_id=${id}&page=${page}`),
     crmApi<DeliveryPage<Milestone>>(`/projects/${id}/milestones?milestone_page=${milestonePage}`),
     canManage ? deliveryRecord<StaffMember[]>("/staff") : Promise.resolve([]),
     crmApi<{ data: Activity[]; meta: { total: number } }>(`/projects/${id}/activity?limit=${activityLimit}`),
     crmApi<{ data: ProjectTime }>(`/projects/${id}/time`).then((result) => result.data),
+    crmApi<{ data: Reminder[] }>(`/reminders?subject_type=project&subject_id=${id}`).then((result) => result.data),
   ]);
   const now = requestTime();
   const moreActivity = activity.meta.total > activity.data.length && activityLimit < 100
     ? `${href}?${new URLSearchParams({ page: String(page), milestone_page: String(milestonePage), activity: String(activityLimit + 25) })}` : undefined;
   return <div className="delivery-stack"><Link href="/admin/projects" className="back-link">Back to projects</Link>
     <div className="page-heading"><div><h1>{project.name}</h1><p>{project.customer_account.name} · <Status value={project.status} /></p></div>
+      <div className="calendar-tools"><Link className={buttonClass()} href={`/admin/calendar/new?project=${id}`}><CalendarPlus size={16} aria-hidden="true" />Book appointment</Link>
       {canManage && <DeleteDialog label="Delete project" title="Move this project to Trash?"
         description="The project, tasks and milestones will disappear from the active workspace. Restore the project to make its active items available again."
-        action={deleteDeliveryRecord.bind(null, "projects", id)} />}</div>
+        action={deleteDeliveryRecord.bind(null, "projects", id)} />}</div></div>
     <DeliveryPanel><h2>Summary</h2><p className="delivery-text">{project.summary}</p>
       <p>Project team: {project.members?.map(({ name }) => name).join(", ") || "Unassigned"}</p>
       <p>{project.client_visible ? "Visible in customer portal" : "Staff only"}</p></DeliveryPanel>
@@ -47,7 +52,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     <ProjectMilestones result={milestones} project={id} canManage={canManage} href={href} query={{ page: String(page) }} />
     <div className="project-insights">
       <ActivityTimeline items={activity.data} now={now} moreHref={moreActivity} />
-      <ProjectTimeSummary time={time} />
+      <div className="insight-side">
+        <ProjectTimeSummary time={time} />
+        <RemindersPanel subject={{ type: "project", id }} reminders={reminders} staff={project.members ?? []} viewerId={user.id} now={now} />
+      </div>
     </div>
     {canManage && <>
       <DeliveryPanel><details><summary>Create task</summary><TaskForm projectId={id} staff={project.members ?? []} /></details></DeliveryPanel>

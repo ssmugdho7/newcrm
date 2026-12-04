@@ -1,0 +1,88 @@
+"use client";
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import { Button, Panel, buttonClass } from "@/components/ui";
+import { DeleteDialog } from "@/components/delete-dialog";
+import { deleteAppointment, saveAppointment } from "@/lib/follow-up-actions";
+import { appointmentStatuses, toLocalInput, type Appointment, type Ref } from "@/lib/follow-up";
+
+export type AppointmentOptions = { projects: (Ref & { customer_account_id: number })[]; leads: Ref[]; customers: Ref[]; staff: Ref[] };
+type Defaults = { starts_at?: string; ends_at?: string; project?: string; lead?: string; customer?: string };
+
+export function AppointmentForm({ appointment, options, viewerId, defaults = {} }: { appointment?: Appointment; options: AppointmentOptions; viewerId: number; defaults?: Defaults }) {
+  const [state, action, pending] = useActionState(saveAppointment.bind(null, appointment?.id ?? null), {});
+  const [values, setValues] = useState({
+    title: appointment?.title ?? "", location: appointment?.location ?? "", notes: appointment?.notes ?? "",
+    starts_at: appointment ? toLocalInput(appointment.starts_at) : defaults.starts_at ?? "",
+    ends_at: appointment ? toLocalInput(appointment.ends_at) : defaults.ends_at ?? "",
+    project: appointment?.project ? String(appointment.project.id) : defaults.project ?? "",
+    lead: appointment?.lead ? String(appointment.lead.id) : defaults.lead ?? "",
+    customer: appointment?.customer ? String(appointment.customer.id) : defaults.customer ?? "",
+    status: appointment?.status ?? "scheduled", client_visible: appointment?.client_visible ?? false,
+  });
+  const [attendees, setAttendees] = useState<number[]>(appointment ? appointment.attendees.map((a) => a.id) : [viewerId]);
+  const set = (name: keyof typeof values) => (event: { target: { value: string } }) => setValues({ ...values, [name]: event.target.value });
+  const error = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{state.fields[name][0]}</small>;
+  const project = options.projects.find((p) => String(p.id) === values.project);
+  const customerId = project ? String(project.customer_account_id) : values.customer;
+  const hasCustomer = Boolean(customerId);
+  // Keep the end time an hour after the start until someone sets it themselves.
+  const changeStart = (value: string) => {
+    const next = { ...values, starts_at: value };
+    if (value && (!values.ends_at || values.ends_at <= value || values.ends_at === shiftHour(values.starts_at))) next.ends_at = shiftHour(value);
+    setValues(next);
+  };
+  const projectCustomer = project && (options.customers.find((c) => c.id === project.customer_account_id)?.name ?? "the project's customer");
+
+  return <Panel className="lead-form"><form action={action} className="form-stack">
+    <div className="form-grid">
+      <label className="field span-2">Title<input name="title" required maxLength={150} value={values.title} onChange={set("title")} placeholder="Countertop measurement" />{error("title")}</label>
+      <label className="field">Starts<input type="datetime-local" name="starts_at" required value={values.starts_at} onChange={(e) => changeStart(e.target.value)} />{error("starts_at")}</label>
+      <label className="field">Ends<input type="datetime-local" name="ends_at" required value={values.ends_at} min={values.starts_at || undefined} onChange={set("ends_at")} />{error("ends_at")}</label>
+      <label className="field span-2">Where<input name="location" maxLength={255} value={values.location} onChange={set("location")} placeholder="Address, phone or video link" />{error("location")}</label>
+      {appointment && <label className="field">Status<select name="status" value={values.status} onChange={set("status")}>
+        {Object.entries(appointmentStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>{error("status")}</label>}
+    </div>
+    <fieldset className="recurring-box">
+      <legend>Who&apos;s going</legend>
+      <div className="attendee-picker">{options.staff.map((member) => {
+        const on = attendees.includes(member.id);
+        return <label key={member.id} className={on ? "chip selected" : "chip"}>
+          <input type="checkbox" name="attendees" value={member.id} checked={on} onChange={() => setAttendees(on ? attendees.filter((id) => id !== member.id) : [...attendees, member.id])} />
+          {member.name}{member.id === viewerId && " (you)"}</label>;
+      })}</div>
+      {error("attendee_ids")}
+      <small className="field-hint">Everyone added gets a notification.</small>
+    </fieldset>
+    <fieldset className="recurring-box">
+      <legend>Link it (optional)</legend>
+      <div className="form-grid">
+        <label className="field">Project<select name="project" value={values.project} onChange={set("project")}>
+          <option value="">No project</option>{options.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{error("project_id")}</label>
+        <label className="field">Lead<select name="lead" value={values.lead} onChange={set("lead")}>
+          <option value="">No lead</option>{options.leads.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>{error("lead_id")}</label>
+        {options.customers.length > 0 && !project && <label className="field">Customer<select name="customer" value={values.customer} onChange={set("customer")}>
+          <option value="">No customer</option>{options.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>{error("customer_account_id")}</label>}
+      </div>
+      {project && <small className="field-hint">Linked to {projectCustomer} through the project.</small>}
+      <label className={hasCustomer ? "checkbox-row" : "checkbox-row disabled"}><input type="checkbox" name="client_visible" disabled={!hasCustomer} checked={hasCustomer && values.client_visible}
+        onChange={(e) => setValues({ ...values, client_visible: e.target.checked })} /> Show it in the customer&apos;s portal</label>
+      {error("client_visible")}
+    </fieldset>
+    <label className="field">Notes for the team<textarea name="notes" rows={3} maxLength={5000} value={values.notes} onChange={set("notes")} placeholder="Gate code, what to bring…" /></label>
+    {state.message && <p className="notice error" role="alert">{state.message}</p>}
+    <div className="form-actions">
+      {appointment && <DeleteDialog label="Delete" title="Delete this appointment?" description="It moves to Trash and disappears from everyone's calendar. To keep a record, set the status to Cancelled instead." action={deleteAppointment.bind(null, appointment.id)} quiet />}
+      <Link className={buttonClass()} href={appointment ? `/admin/calendar?appointment=${appointment.id}` : "/admin/calendar"}>Cancel</Link>
+      <Button variant="primary" disabled={pending}>{pending ? "Saving…" : appointment ? "Save changes" : "Book appointment"}</Button>
+    </div>
+  </form></Panel>;
+}
+
+function shiftHour(value: string) {
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/);
+  if (!match) return "";
+  const hour = Number(match[2]) + 1;
+  if (hour > 23) return `${match[1]}T23:59`;
+  return `${match[1]}T${String(hour).padStart(2, "0")}:${match[3]}`;
+}

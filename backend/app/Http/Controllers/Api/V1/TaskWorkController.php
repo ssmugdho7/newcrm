@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\CrmNotification;
 use App\Models\ProjectActivity;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
@@ -81,6 +82,8 @@ class TaskWorkController extends Controller
         $comment = new TaskComment;
         $comment->forceFill(['task_id' => $record->id, 'user_id' => $request->user()->id, 'body' => trim($input['body'])])->save();
         ProjectActivity::record($record->project_id, $request->user(), 'comment.added', "commented on {$record->name}", $record->id);
+        CrmNotification::send($record->assignees()->pluck('users.id'), $request->user(), 'task.comment',
+            "{$request->user()->name} commented on {$record->name}", $comment->body, "/admin/tasks/{$record->id}");
 
         return response()->json(['data' => $this->presentComment($comment->load('author:id,name'), $request->user())], 201);
     }

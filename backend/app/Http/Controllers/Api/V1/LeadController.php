@@ -7,6 +7,7 @@ use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LeadResource;
+use App\Models\CrmNotification;
 use App\Models\Lead;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
@@ -70,8 +71,17 @@ class LeadController extends Controller
 
             return $lead;
         });
+        CrmNotification::send($input['assignee_ids'] ?? [], $request->user(), 'lead.assigned',
+            "{$request->user()->name} assigned you a lead", $lead->name, "/admin/leads/{$lead->id}");
 
         return new LeadResource($lead->load('assignees:id,name'));
+    }
+
+    public function show(Request $request, int $lead): LeadResource
+    {
+        Gate::authorize('viewAny', Lead::class);
+
+        return new LeadResource(Lead::query()->visibleTo($request->user())->with('assignees:id,name')->findOrFail($lead));
     }
 
     public function update(Request $request, int $lead): LeadResource

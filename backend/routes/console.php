@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::command('crm:recurring-invoices')->dailyAt('06:00')->withoutOverlapping();
+Schedule::command('crm:send-reminders')->everyMinute()->withoutOverlapping();
 
 Artisan::command('crm:create-admin {email} {--name=CRM Administrator}', function (): int {
     $email = strtolower(trim($this->argument('email')));

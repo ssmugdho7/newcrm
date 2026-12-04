@@ -32,6 +32,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('staff', DirectoryController::class);
         Route::get('leads', [LeadController::class, 'index']);
         Route::post('leads', [LeadController::class, 'store']);
+        Route::get('leads/{lead}', [LeadController::class, 'show'])->whereNumber('lead');
         Route::patch('leads/{lead}', [LeadController::class, 'update'])->whereNumber('lead');
 
         Route::delete('leads/{lead}', [LeadController::class, 'destroy'])->whereNumber('lead');
@@ -48,6 +49,7 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/sales.php';
         require __DIR__.'/features/finance.php';
         require __DIR__.'/features/task-work.php';
+        require __DIR__.'/features/follow-up.php';
 
         Route::get('portal/projects', [ProjectController::class, 'index']);
     });

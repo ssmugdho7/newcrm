@@ -1,8 +1,12 @@
 import Link from "next/link";
-import { ArrowLeft, Pencil, Plus, UsersRound } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Pencil, Plus, UsersRound } from "lucide-react";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
-import { crmApi, requirePermission } from "@/lib/api";
-import type { Page } from "@/lib/crm";
+import { CallLogPanel } from "@/components/follow-up/call-log-panel";
+import { RemindersPanel } from "@/components/follow-up/reminders-panel";
+import { crmApi, requirePermission, requireUser } from "@/lib/api";
+import type { Page, StaffMember } from "@/lib/crm";
+import type { CallLog, Reminder } from "@/lib/follow-up";
+import { requestTime } from "@/lib/work";
 import { AccountForm } from "../_components/forms";
 import { fetchAccount, pageNumber, validId } from "../_components/server";
 import type { Contact } from "../_components/types";
@@ -25,14 +29,22 @@ export default async function CustomerPage({ params, searchParams }: {
     <AccountForm account={account} />
   </>;
 
-  const { data: contacts, meta } = await crmApi<Page<Contact>>(`/customers/${id}/contacts?page=${pageNumber(query.page)}`);
+  const [{ data: contacts, meta }, calls, reminders, staff, viewer] = await Promise.all([
+    crmApi<Page<Contact>>(`/customers/${id}/contacts?page=${pageNumber(query.page)}`),
+    crmApi<{ data: CallLog[] }>(`/call-logs?subject_type=customer&subject_id=${id}`).then((r) => r.data),
+    crmApi<{ data: Reminder[] }>(`/reminders?subject_type=customer&subject_id=${id}`).then((r) => r.data),
+    crmApi<{ data: StaffMember[] }>("/staff").then((r) => r.data).catch(() => []),
+    requireUser("staff"),
+  ]);
+  const now = requestTime();
   const notice = query.saved === "contact" ? "Contact saved." : query.saved === "conversion" ? "Lead converted to customer." : query.saved === "account" ? "Customer saved." : null;
 
   return <>
     <Link className="back-link" href="/admin/customers"><ArrowLeft size={16} /> Back to customers</Link>
     <div className="page-heading">
       <div><p className="eyebrow">Customer account</p><h1>{account.name}</h1></div>
-      <Link href={`${base}?edit=1`} className={buttonClass()}><Pencil size={16} /> Edit customer</Link>
+      <div className="calendar-tools"><Link href={`/admin/calendar/new?customer=${id}`} className={buttonClass()}><CalendarPlus size={16} aria-hidden="true" /> Book appointment</Link>
+        <Link href={`${base}?edit=1`} className={buttonClass()}><Pencil size={16} /> Edit customer</Link></div>
     </div>
     {notice && <p className="notice success" role="status">{notice}</p>}
     <div className={styles.sections}>
@@ -60,6 +72,10 @@ export default async function CustomerPage({ params, searchParams }: {
           {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${base}?page=${meta.current_page + 1}`}>Next</Link>}
         </nav></div>}
       </Panel>
+      <div className="follow-up-pair">
+        <CallLogPanel subject={{ type: "customer", id }} calls={calls} phone={account.phone} now={now} />
+        <RemindersPanel subject={{ type: "customer", id }} reminders={reminders} staff={staff} viewerId={viewer.id} now={now} />
+      </div>
     </div>
   </>;
 }

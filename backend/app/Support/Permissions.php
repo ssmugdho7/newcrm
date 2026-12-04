@@ -23,6 +23,8 @@ final class Permissions
 
     public const SALES_MANAGE = 'sales.manage';
 
+    public const APPOINTMENTS_MANAGE = 'appointments.manage';
+
     /** @return array<string, array{label: string, description: string}> */
     public static function catalog(): array
     {
@@ -34,6 +36,7 @@ final class Permissions
             self::SUPPORT_MANAGE => ['label' => 'Manage support', 'description' => 'See every ticket, reassign tickets and delete them.'],
             self::FILES_MANAGE => ['label' => 'Manage customer files', 'description' => 'Upload, share and remove files for any customer account.'],
             self::SALES_MANAGE => ['label' => 'Manage sales and finance', 'description' => 'Estimates, invoices, payments, expenses and finance reports.'],
+            self::APPOINTMENTS_MANAGE => ['label' => 'Manage every appointment', 'description' => 'See and change everyone\'s appointments, not only the ones they booked or attend.'],
         ];
     }
 

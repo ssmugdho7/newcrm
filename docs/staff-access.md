@@ -13,6 +13,7 @@ There are two staff roles. **Administrators** can use every feature, plus the wo
 | `support.manage` | See every ticket, reassign and delete tickets |
 | `files.manage` | Upload, share and remove files for any customer |
 | `sales.manage` | Estimates, invoices, payments, expenses and finance reports |
+| `appointments.manage` | See and change everyone's appointments, not only the ones they booked or attend |
 
 The catalog lives in `backend/app/Support/Permissions.php`. Each key is a Laravel Gate, so controllers call `Gate::authorize(Permissions::SALES_MANAGE)` and the frontend guards pages with `requirePermission("sales.manage")` and hides links with `can(user, ...)`. The API is always the real check; the frontend only hides what would be refused.
 

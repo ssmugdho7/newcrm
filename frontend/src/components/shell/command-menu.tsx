@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CircleUserRound, CornerDownLeft, FilePlus2, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CalendarPlus, CircleUserRound, CornerDownLeft, FilePlus2, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
 import { allows, type Access, type NavGroup } from "./nav";
 
 type Command = { id: string; label: string; group: string; href: string; icon: LucideIcon; hint?: string };
@@ -21,6 +21,7 @@ export function CommandMenu({ groups, access }: { groups: NavGroup[]; access: Ac
     const pages: Command[] = groups.flatMap((group) => group.links.map((link) => ({ id: link.href, label: link.label, group: "Go to", href: link.href, icon: link.icon })));
     const create: Command[] = [
       { id: "new-lead", label: "New lead", group: "Create", href: "/admin/leads/new", icon: UserPlus },
+      { id: "new-appointment", label: "Book an appointment", group: "Create", href: "/admin/calendar/new", icon: CalendarPlus },
       ...(allows(access, "customers.manage") ? [{ id: "new-customer", label: "New customer", group: "Create", href: "/admin/customers/new", icon: UserPlus }] : []),
       ...(allows(access, "projects.manage") ? [{ id: "new-project", label: "New project", group: "Create", href: "/admin/projects/new", icon: FolderPlus }] : []),
       ...(allows(access, "sales.manage") ? [{ id: "new-sale", label: "New estimate or invoice", group: "Create", href: "/admin/sales/new", icon: FilePlus2 },

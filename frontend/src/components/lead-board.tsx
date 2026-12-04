@@ -61,7 +61,7 @@ export function LeadBoard({ columns: initial, query }: { columns: BoardColumn[];
             onDragEnd={() => { setDragging(null); setOver(null); }}>
             <div className="board-card-top">
               <span className={`avatar lead-avatar tone-${lead.id % 5}`} aria-hidden="true">{initials(lead.name)}</span>
-              <div><strong>{lead.name}</strong>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</div>
+              <div><Link className="lead-link" href={`/admin/leads/${lead.id}`}><strong>{lead.name}</strong></Link>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</div>
               <GripVertical size={16} className="board-grip" aria-hidden="true" />
             </div>
             <p className="board-meta">{leadSources[lead.source]} · {formatDate(lead.created_at)}</p>

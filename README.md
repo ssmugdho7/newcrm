@@ -5,8 +5,8 @@ The staging release of the Smart Choice CRM rebuild. Next.js renders the staff w
 | Workspace | Working features |
 | --- | --- |
 | Staff | Sign in, view pipeline counts and recent leads, search and filter leads, create a lead with one status and source and multiple staff assignees, and update lead status. Administrators see all leads. Staff see the leads they created or were assigned. |
-| Staff delivery | Manage customers and contacts, convert leads, create projects and tasks, track checklists, discussion and time, publish milestones, handle support tickets, share private files, and publish estimates or invoices. |
-| Customer | Sign in and follow published projects and milestones, submit tickets, upload and download permitted files, and view account documents. |
+| Staff delivery | Manage customers and contacts, convert leads, create projects and tasks, track checklists, discussion and time, book appointments, set reminders, log calls, publish milestones, handle support tickets, share private files, and publish estimates or invoices. |
+| Customer | Sign in and follow published projects, milestones and upcoming visits, submit tickets, upload and download permitted files, and view account documents. |
 
 ## Run on this Mac
 
@@ -55,6 +55,7 @@ See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netli
 - [Appearance](docs/appearance.md) manages brand copy, shared colors and public theme images.
 - [Trash](docs/trash.md) restores leads removed with typed confirmation.
 - [Sales and finance](docs/sales-documents.md) covers estimates, invoices, payments, recurring invoices, expenses and reports.
+- [Scheduling and follow-up](docs/scheduling-and-follow-up.md) covers the calendar, reminders, the notification bell and call logs.
 - [Staff access](docs/staff-access.md) covers roles, per-feature grants, invites, password resets and session length.
 - [Design system](docs/design-system.md) explains the tokens, themes, shell, motion and rules for new screens.
 
