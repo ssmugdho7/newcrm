@@ -1,0 +1,32 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { crmApi, requireUser } from "@/lib/api";
+import { pageNumber, type DeliveryPage, type Project } from "@/lib/delivery";
+import { DeliveryPagination, Status } from "@/components/delivery/list";
+import { Button, DataTable, Panel, buttonClass } from "@/components/ui";
+
+export const metadata = { title: "Projects" };
+
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
+  const user = await requireUser("staff");
+  const { page, q } = await searchParams;
+  const query = { q: typeof q === "string" ? q.slice(0, 120).trim() : "" };
+  const result = await crmApi<DeliveryPage<Project>>(`/projects?${new URLSearchParams({ ...query, page: String(pageNumber(page)) })}`);
+  return <><div className="page-heading"><div><h1>Projects</h1><p>Manage delivery, project teams, and customer visibility.</p></div>
+    {user.role === "admin" && <Link className={buttonClass({ variant: "primary" })} href="/admin/projects/new"><Plus size={17} /> New project</Link>}</div>
+    <Panel>
+      <form className="table-footer" action="/admin/projects">
+        <label className="field">Search projects<input name="q" defaultValue={query.q} maxLength={120} /></label>
+        <Button type="submit">Search</Button>
+      </form>
+      {result.data.length ? <DataTable label="Projects">
+        <thead><tr><th scope="col">Project</th><th scope="col">Customer</th><th scope="col">Status</th><th scope="col">Tasks</th></tr></thead>
+        <tbody>{result.data.map((project) => <tr key={project.id}>
+          <th scope="row"><Link href={`/admin/projects/${project.id}`}>{project.name}</Link></th>
+          <td>{project.customer_account.name}</td><td><Status value={project.status} /></td><td>{project.tasks_count}</td>
+        </tr>)}</tbody>
+      </DataTable> : <div className="empty-state">No projects found.</div>}
+      <DeliveryPagination result={result} href="/admin/projects" query={query} />
+    </Panel>
+  </>;
+}

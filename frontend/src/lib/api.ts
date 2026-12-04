@@ -1,0 +1,71 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import type { Area, User } from "./crm";
+
+export const sessionCookie = "smart_choice_session";
+export const sessionSeconds = 8 * 60 * 60;
+
+export class ApiError extends Error {
+  constructor(public status: number, public fields: Record<string, string[]> = {}) {
+    super("CRM API request failed");
+  }
+}
+
+export async function crmApi<T>(path: string, options: { method?: string; body?: unknown; authenticated?: boolean } = {}): Promise<T> {
+  const origin = process.env.CRM_API_ORIGIN;
+  if (!origin) throw new ApiError(503);
+  const headers = new Headers({ Accept: "application/json" });
+  if (options.authenticated !== false) {
+    const token = (await cookies()).get(sessionCookie)?.value;
+    if (!token) throw new ApiError(401);
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const body = options.body instanceof FormData
+    ? options.body
+    : options.body === undefined ? undefined : JSON.stringify(options.body);
+  if (typeof body === "string") headers.set("Content-Type", "application/json");
+
+  let response: Response;
+  try {
+    response = await fetch(new URL(`/api/v1${path}`, origin), {
+      method: options.method ?? "GET",
+      body,
+      headers,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new ApiError(503);
+  }
+  if (!response.ok) {
+    const details = response.status === 422 ? await response.json().catch(() => ({})) : {};
+    throw new ApiError(response.status, details.errors);
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+const currentUser = cache(async () => {
+  try {
+    return (await crmApi<{ data: User }>("/auth/me")).data;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+});
+
+export async function requireUser(area: Area) {
+  const user = await currentUser();
+  if (!user) redirect(area === "staff" ? "/admin/sign-in" : "/sign-in");
+  if (area === "staff" && user.role === "customer") redirect("/portal");
+  if (area === "customer" && user.role !== "customer") redirect("/admin");
+  return user;
+}
+
+export async function requireAdmin() {
+  const user = await requireUser("staff");
+  if (user.role !== "admin") redirect("/admin");
+  return user;
+}

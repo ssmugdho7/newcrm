@@ -1,0 +1,92 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { ApiError, crmApi, sessionCookie, sessionSeconds } from "./api";
+import { isLeadStatus, type Area, type User } from "./crm";
+
+type FormState = { message?: string; fields?: Record<string, string[]>; saved?: boolean };
+
+function field(data: FormData, name: string) {
+  const value = data.get(name);
+  return typeof value === "string" ? value : "";
+}
+
+function mutationError(error: unknown): FormState {
+  if (error instanceof ApiError) {
+    if (error.status === 401) redirect("/admin/sign-in");
+    if (error.status === 403 || error.status === 404) return { message: "This lead is unavailable in your workspace." };
+    if (error.status === 422) return { message: "Review the highlighted fields and try again.", fields: error.fields };
+  }
+  return { message: "The workspace could not save your changes. Please try again." };
+}
+
+export async function signIn(area: Area, _: FormState, data: FormData): Promise<FormState> {
+  if (area !== "staff" && area !== "customer") return { message: "Choose a workspace and try again." };
+  const email = field(data, "email").trim();
+  const password = field(data, "password");
+  if (!email || !password) return { message: "Enter your email and password." };
+  let session: { token: string; user: User };
+  try {
+    session = await crmApi("/auth/login", {
+      method: "POST", body: { email, password, area }, authenticated: false,
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 429) return { message: "Too many sign-in attempts. Wait and try again." };
+      if ([401, 403, 422].includes(error.status)) return { message: "We couldn't sign you in to this workspace. Check your email and password." };
+    }
+    return { message: "The sign-in service is currently unavailable. Please try again." };
+  }
+  const jar = await cookies();
+  if (jar.has(sessionCookie)) await crmApi("/auth/logout", { method: "POST" }).catch(() => undefined);
+  jar.set(sessionCookie, session.token, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: sessionSeconds,
+  });
+  redirect(session.user.role === "customer" ? "/portal" : "/admin");
+}
+
+export async function signOut(area: Area) {
+  try {
+    await crmApi("/auth/logout", { method: "POST" });
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+  }
+  (await cookies()).delete(sessionCookie);
+  redirect(area === "customer" ? "/sign-in" : "/admin/sign-in");
+}
+
+export async function createLead(_: FormState, data: FormData): Promise<FormState> {
+  try {
+    await crmApi("/leads", {
+      method: "POST",
+      body: {
+        name: field(data, "name").trim(),
+        email: field(data, "email").trim() || null,
+        phone: field(data, "phone").trim() || null,
+        status: field(data, "status"),
+        source: field(data, "source"),
+        assignee_ids: data.getAll("assignee_ids").map(Number),
+      },
+    });
+  } catch (error) {
+    return mutationError(error);
+  }
+  revalidatePath("/admin");
+  revalidatePath("/admin/leads");
+  redirect("/admin/leads?created=1");
+}
+
+export async function updateLeadStatus(id: number, _: FormState, data: FormData): Promise<FormState> {
+  const status = field(data, "status");
+  if (!Number.isSafeInteger(id) || id < 1 || !isLeadStatus(status)) return { message: "Choose a valid lead status." };
+  try {
+    await crmApi(`/leads/${id}`, { method: "PATCH", body: { status } });
+  } catch (error) {
+    return mutationError(error);
+  }
+  revalidatePath("/admin");
+  revalidatePath("/admin/leads");
+  return { saved: true };
+}

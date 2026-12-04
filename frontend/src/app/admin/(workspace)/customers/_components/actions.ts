@@ -1,0 +1,101 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { notFound, redirect } from "next/navigation";
+import { ApiError, crmApi, requireAdmin } from "@/lib/api";
+import type { Account } from "./types";
+
+type FieldErrors = Record<string, string[]>;
+export type CustomerFormState = { message?: string; fields?: FieldErrors };
+
+function value(form: FormData, name: string) {
+  const raw = form.get(name);
+  return typeof raw === "string" ? raw : "";
+}
+
+function optional(form: FormData, name: string) {
+  return value(form, name).trim() || null;
+}
+
+function accountBody(form: FormData) {
+  return {
+    name: value(form, "name").trim(),
+    phone: optional(form, "phone"),
+    billing_address: optional(form, "billing_address"),
+    service_address: optional(form, "service_address"),
+  };
+}
+
+function contactBody(form: FormData, prefix = "") {
+  return {
+    name: value(form, prefix + "name").trim(),
+    email: value(form, prefix + "email").trim(),
+    phone: optional(form, prefix + "phone"),
+    title: optional(form, prefix + "title"),
+    password: value(form, prefix + "password") || null,
+    portal_enabled: form.get(prefix + "portal_enabled") === "on",
+  };
+}
+
+function knownId(id: number) {
+  if (!Number.isSafeInteger(id) || id < 1) notFound();
+  return id;
+}
+
+function errorState(error: unknown): CustomerFormState {
+  if (error instanceof ApiError && error.status === 422) return { message: "Review the marked fields.", fields: error.fields };
+  if (error instanceof ApiError && error.status === 401) redirect("/admin/sign-in");
+  if (error instanceof ApiError && error.status === 404) return { message: "This record is unavailable. It may have changed while you were editing." };
+  return { message: "We couldn’t save this change. Try again." };
+}
+
+export async function saveAccount(id: number | null, _: CustomerFormState, form: FormData): Promise<CustomerFormState> {
+  await requireAdmin();
+  const path = id === null ? "/customers" : `/customers/${knownId(id)}`;
+  let account: Account;
+  try {
+    const result = await crmApi<{ data: Account }>(path, {
+      method: id === null ? "POST" : "PATCH", body: accountBody(form),
+    });
+    account = result.data;
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath("/admin/customers");
+  redirect(`/admin/customers/${account.id}?saved=account`);
+}
+
+export async function saveContact(accountId: number, contactId: number | null, _: CustomerFormState, form: FormData): Promise<CustomerFormState> {
+  await requireAdmin();
+  const base = `/customers/${knownId(accountId)}/contacts`;
+  try {
+    await crmApi(contactId === null ? base : `${base}/${knownId(contactId)}`, {
+      method: contactId === null ? "POST" : "PATCH", body: contactBody(form),
+    });
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath("/admin/customers");
+  redirect(`/admin/customers/${accountId}?saved=contact`);
+}
+
+export async function convertLead(id: number, _: CustomerFormState, form: FormData): Promise<CustomerFormState> {
+  await requireAdmin();
+  let account: Account;
+  try {
+    const result = await crmApi<{ data: Account }>(`/leads/${knownId(id)}/conversion`, {
+      method: "POST",
+      body: {
+        ...accountBody(form),
+        contact: form.has("create_contact") ? contactBody(form, "contact.") : null,
+      },
+    });
+    account = result.data;
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin");
+  redirect(`/admin/customers/${account.id}?saved=conversion`);
+}

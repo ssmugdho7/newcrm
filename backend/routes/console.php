@@ -1,0 +1,41 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\User;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::command('sanctum:prune-expired --hours=24')->daily();
+
+Artisan::command('crm:create-admin {email} {--name=CRM Administrator}', function (): int {
+    $email = strtolower(trim($this->argument('email')));
+    if (! filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
+        $this->error('Enter a valid email address.');
+
+        return 1;
+    }
+    if (User::where('email', $email)->exists()) {
+        $this->error('An account already uses this email address.');
+
+        return 1;
+    }
+
+    $password = $this->secret('New admin password (at least 16 characters)');
+    $repeat = $this->secret('Confirm password');
+    if (! is_string($password) || strlen($password) < 16 || strlen($password) > 72 || $password !== $repeat) {
+        $this->error('The password must be 16 to 72 bytes and both entries must match.');
+
+        return 1;
+    }
+
+    $user = new User([
+        'name' => trim($this->option('name')),
+        'email' => $email,
+        'password' => $password,
+    ]);
+    $user->role = UserRole::Admin;
+    $user->save();
+    $this->info('Administrator account created.');
+
+    return 0;
+})->purpose('Create a CRM administrator using an operator-provided password');

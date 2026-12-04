@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\UserRole;
+use App\Support\HasCrmTrash;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable(['customer_account_id', 'uploaded_by', 'name', 'blob_id', 'size', 'customer_visible', 'customer_upload'])]
+#[Hidden(['blob_id', 'uploaded_by', 'deleted_by'])]
+class CustomerFile extends Model
+{
+    use HasCrmTrash;
+
+    protected function casts(): array
+    {
+        return ['customer_visible' => 'boolean', 'customer_upload' => 'boolean'];
+    }
+
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        if ($user->role === UserRole::Admin) {
+            return;
+        }
+
+        $query->where('customer_account_id', $user->customer_account_id)
+            ->where(fn (Builder $scope) => $scope->where('customer_visible', true)
+                ->orWhere(fn (Builder $owner) => $owner->where('customer_upload', true)->where('uploaded_by', $user->id)));
+    }
+
+    #[Scope]
+    protected function ownedByContact(Builder $query, User $user): void
+    {
+        $query->where('customer_account_id', $user->customer_account_id)
+            ->where('customer_upload', true)
+            ->where('uploaded_by', $user->id);
+    }
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAccount::class, 'customer_account_id');
+    }
+
+    public function storagePath(): string
+    {
+        return 'customer-files/'.$this->blob_id;
+    }
+}

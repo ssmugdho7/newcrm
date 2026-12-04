@@ -1,0 +1,93 @@
+"use client";
+
+import { useActionState, useId, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { Button, buttonClass, Panel } from "@/components/ui";
+import { convertLead, saveAccount, saveContact, type CustomerFormState } from "./actions";
+import type { Account, Contact, Conversion } from "./types";
+import styles from "./workspace.module.css";
+
+function TextField({ name, label, initial = "", error, required, type = "text", max, multiline, min }: {
+  name: string; label: string; initial?: string; error?: string; required?: boolean;
+  type?: "text" | "tel" | "email" | "password"; max: number; multiline?: boolean; min?: number;
+}) {
+  const [value, setValue] = useState(initial);
+  const id = useId();
+  const input = { id, name, required, maxLength: max, value, "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-error` : undefined };
+  return <div className="field">
+    <label htmlFor={id}>{label}</label>
+    {multiline ? <textarea {...input} rows={3} onChange={(event) => setValue(event.target.value)} />
+      : <input {...input} type={type} minLength={min} autoComplete={type === "password" ? "new-password" : undefined}
+        onChange={(event) => setValue(event.target.value)} />}
+    {error && <small id={`${id}-error`} className="field-error">{error}</small>}
+  </div>;
+}
+
+function AccountFields({ account, state }: { account?: Partial<Account>; state: CustomerFormState }) {
+  return <>
+    <TextField name="name" label="Customer name" max={200} required initial={account?.name} error={state.fields?.name?.[0]} />
+    <TextField name="phone" label="Main phone" type="tel" max={50} initial={account?.phone ?? ""} error={state.fields?.phone?.[0]} />
+    <TextField name="billing_address" label="Billing address" max={1000} multiline initial={account?.billing_address ?? ""} error={state.fields?.billing_address?.[0]} />
+    <TextField name="service_address" label="Service address" max={1000} multiline initial={account?.service_address ?? ""} error={state.fields?.service_address?.[0]} />
+  </>;
+}
+
+function ContactFields({ contact, state, prefix = "", editing = false }: {
+  contact?: Partial<Contact>; state: CustomerFormState; prefix?: string; editing?: boolean;
+}) {
+  const [enabled, setEnabled] = useState(contact?.portal_enabled ?? true);
+  const fieldError = (key: string) => state.fields?.[prefix + key]?.[0];
+  return <>
+    <TextField name={prefix + "name"} label="Contact name" max={200} required initial={contact?.name} error={fieldError("name")} />
+    <TextField name={prefix + "email"} label="Email address" type="email" max={254} required initial={contact?.email} error={fieldError("email")} />
+    <TextField name={prefix + "phone"} label="Contact phone" type="tel" max={50} initial={contact?.phone ?? ""} error={fieldError("phone")} />
+    <TextField name={prefix + "title"} label="Job title" max={100} initial={contact?.title ?? ""} error={fieldError("title")} />
+    <TextField name={prefix + "password"} label={editing ? "New password (optional)" : "Password"}
+      type="password" max={72} min={12} required={!editing} error={fieldError("password")} />
+    <label className={styles.check}><input type="checkbox" name={prefix + "portal_enabled"} checked={enabled}
+      onChange={(event) => setEnabled(event.target.checked)} /> Allow customer portal access</label>
+    {fieldError("portal_enabled") && <small className="field-error">{fieldError("portal_enabled")}</small>}
+    <p className={styles.hint}>Use at least 12 characters. The CRM does not email the password. Turning off portal access signs the contact out.</p>
+  </>;
+}
+
+function FormShell({ action, pending, state, cancel, button, children }: {
+  action: (form: FormData) => void; pending: boolean; state: CustomerFormState;
+  cancel: string; button: string; children: ReactNode;
+}) {
+  return <Panel className={styles.editor}>
+    <form action={action} className="form-stack" aria-busy={pending}>
+      {children}
+      {state.message && <p className="notice error" role="alert">{state.message}</p>}
+      <div className="form-actions">
+        <Link href={cancel} className={buttonClass()}>Cancel</Link>
+        <Button type="submit" variant="primary" disabled={pending}>{pending ? "Saving…" : button}</Button>
+      </div>
+    </form>
+  </Panel>;
+}
+
+export function AccountForm({ account }: { account?: Account }) {
+  const [state, action, pending] = useActionState(saveAccount.bind(null, account?.id ?? null), {});
+  return <FormShell action={action} pending={pending} state={state} cancel={account ? `/admin/customers/${account.id}` : "/admin/customers"} button={account ? "Save customer" : "Create customer"}>
+    <AccountFields account={account} state={state} />
+  </FormShell>;
+}
+
+export function ContactForm({ customerId, contact }: { customerId: number; contact?: Contact }) {
+  const [state, action, pending] = useActionState(saveContact.bind(null, customerId, contact?.id ?? null), {});
+  return <FormShell action={action} pending={pending} state={state} cancel={`/admin/customers/${customerId}`} button={contact ? "Save contact" : "Add contact"}>
+    <ContactFields contact={contact} state={state} editing={Boolean(contact)} />
+  </FormShell>;
+}
+
+export function ConversionForm({ lead }: { lead: Conversion }) {
+  const [state, action, pending] = useActionState(convertLead.bind(null, lead.id), {});
+  const [createContact, setCreateContact] = useState(false);
+  return <FormShell action={action} pending={pending} state={state} cancel="/admin/leads" button="Convert lead">
+    <AccountFields account={lead} state={state} />
+    <label className={styles.check}><input type="checkbox" name="create_contact" checked={createContact}
+      onChange={(event) => setCreateContact(event.target.checked)} /> Add a customer contact now</label>
+    {createContact && <ContactFields contact={{ name: lead.name, email: lead.email ?? "", phone: lead.phone }} state={state} prefix="contact." />}
+  </FormShell>;
+}

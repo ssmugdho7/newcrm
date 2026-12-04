@@ -1,0 +1,27 @@
+import Link from "next/link";
+import { UsersRound } from "lucide-react";
+import { formatDate, initials, leadSources, leadStatuses, type Lead } from "@/lib/crm";
+import { DataTable, buttonClass } from "./ui";
+import { DeleteDialog } from "./delete-dialog";
+import { trashLead } from "@/lib/trash-actions";
+import { LeadStatusForm } from "./lead-status-form";
+
+export function LeadTable({ leads, editable = false, canDelete = false }: { leads: Lead[]; editable?: boolean; canDelete?: boolean }) {
+  if (leads.length === 0) return <div className="empty-state"><UsersRound size={26} /><h3>No leads to show</h3>
+    <p>{editable ? "Adjust your filters or create a lead." : "New leads will appear here."}</p>
+  </div>;
+  return <DataTable label="Leads table">
+      <thead><tr><th scope="col">Lead</th><th scope="col">Status</th><th scope="col">Assigned to</th><th scope="col">Source</th><th scope="col">Created</th>{canDelete && <th scope="col">Actions</th>}</tr></thead>
+      <tbody>{leads.map((lead) => <tr key={lead.id}>
+        <th scope="row"><div className="lead-identity">
+          <span className="avatar lead-avatar" aria-hidden="true">{initials(lead.name)}</span>
+          <span><strong>{lead.name}</strong>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</span>
+        </div></th>
+        <td>{editable ? <LeadStatusForm key={lead.status} lead={lead} /> : <span className={`pill pill-${lead.status}`}>{leadStatuses[lead.status]}</span>}</td>
+        <td><span className="assignees">{lead.assignees.map((member) => member.name).join(", ") || "Unassigned"}</span></td>
+        <td>{leadSources[lead.source]}</td>
+        <td className="date-cell">{formatDate(lead.created_at)}</td>
+        {canDelete && <td><div className="table-actions"><Link className={buttonClass({ size: "compact" })} href={`/admin/customers/convert/${lead.id}`}>Convert</Link><DeleteDialog label="Delete" title={`Delete ${lead.name}?`} description="This lead will move to Trash. An administrator can restore it with its assignments and status." action={trashLead.bind(null, lead.id)} quiet /></div></td>}
+      </tr>)}</tbody>
+  </DataTable>;
+}

@@ -1,0 +1,95 @@
+"use client";
+
+import { useActionState, useState, type ChangeEvent } from "react";
+import Link from "next/link";
+import { Bell, Blocks, ExternalLink, Plus, Save, Server } from "lucide-react";
+import { installAddon, saveAddonSettings, uninstallAddon } from "@/lib/addons-actions";
+import type { Addon } from "@/lib/addons";
+import { DeleteDialog } from "@/components/delete-dialog";
+import { Button, Panel, buttonClass } from "@/components/ui";
+import { ProviderSetup } from "./provider-setup";
+import styles from "./addon-card.module.css";
+
+function AddonSettings({ addon }: { addon: Addon }) {
+  const [state, action, pending] = useActionState(saveAddonSettings.bind(null, addon.key), {});
+  const [values, setValues] = useState(addon.settings);
+
+  return <details className={styles.settings}>
+    <summary>Configure {addon.name.toLowerCase()}</summary>
+    <form action={action} className={`form-stack ${styles.fields}`}>
+      {addon.fields.map((field) => {
+        const errors = state.fields?.[`settings.${field.key}`] ?? [];
+        const id = `${addon.key}-${field.key}`;
+        const props = {
+          id,
+          name: field.key,
+          required: field.required,
+          value: values[field.key] ?? "",
+          onChange(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) {
+            const value = event.target.value;
+            setValues((previous) => ({ ...previous, [field.key]: value }));
+          },
+          "aria-invalid": errors.length > 0,
+          "aria-describedby": errors.length ? `${id}-error` : undefined,
+        };
+        return <div className="field" key={field.key}>
+          <label htmlFor={id}>{field.label}{field.required && <span className="required"> (required)</span>}</label>
+          {field.type === "textarea" ? <textarea {...props} maxLength={field.max_length} rows={3} />
+            : field.type === "select" ? <select {...props}>
+              {Object.entries(field.options ?? {}).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+              : <input {...props} type={field.type} maxLength={field.max_length} placeholder={field.type === "url" ? "https://example.com/guide" : undefined} />}
+          {errors.length > 0 && <span className="field-error" id={`${id}-error`}>{errors[0]}</span>}
+        </div>;
+      })}
+      {state.message && <p className="notice error" role="alert">{state.fields?.settings?.[0] ?? state.message}</p>}
+      {state.saved && <p className="notice success" role="status">Settings saved.</p>}
+      <div><Button type="submit" variant="primary" disabled={pending}><Save size={16} /> {pending ? "Saving…" : "Save settings"}</Button></div>
+    </form>
+  </details>;
+}
+
+function InstallAddon({ addon }: { addon: Addon }) {
+  const [state, action, pending] = useActionState(installAddon.bind(null, addon.key), {});
+
+  return <form action={action}>
+    <Button type="submit" variant="primary" disabled={pending} aria-label={`Install ${addon.name}`}>
+      <Plus size={16} /> {pending ? "Installing…" : addon.provider?.configured ? "Verify saved connection and install" : "Install"}
+    </Button>
+    {state.message && <p className="field-error" role="alert">{state.message}</p>}
+  </form>;
+}
+
+export function AddonCard({ addon }: { addon: Addon }) {
+  const Icon = addon.provider ? Server : addon.key === "workspace-notice" ? Bell : Blocks;
+  const ready = !addon.provider || addon.provider.configured;
+  const status = addon.installed
+    ? ready ? "Installed" : "Needs setup"
+    : addon.dependency_only ? "Not installed" : "Available";
+
+  return <Panel className={styles.card} aria-labelledby={`${addon.key}-heading`}>
+    <div className={styles.cardSummary}>
+      <span className="metric-icon blue" aria-hidden="true"><Icon size={19} /></span>
+      <div>
+        <h2 id={`${addon.key}-heading`}>{addon.name}</h2>
+        <p>{addon.description}</p>
+        <span className={`pill ${addon.installed ? ready ? "pill-won" : "pill-qualified" : ""} ${styles.status}`}>{status}</span>
+      </div>
+    </div>
+    {addon.requires.length > 0 && <div className={styles.dependencies}>
+      <strong>Required modules</strong>
+      <ul>{addon.requires.map((dependency) => <li key={dependency.key}>{dependency.name} · {dependency.installed ? "Installed" : "Installs automatically"}</li>)}</ul>
+    </div>}
+    {addon.used_by.length > 0 && <p className={styles.dependencies}>Required by {addon.used_by.join(", ")}.</p>}
+    <div className={styles.actions}>
+      {addon.installed ? <>
+        {addon.href && ready && <Link className={buttonClass()} href={addon.href}>Open page <ExternalLink size={15} /></Link>}
+        {addon.used_by.length === 0 && <DeleteDialog label={`Uninstall ${addon.name}`} title={`Uninstall ${addon.name}?`}
+          description="The add-on will be removed from the workspace. Its saved settings will be available when you reinstall it."
+          action={uninstallAddon.bind(null, addon.key)} submitLabel="Uninstall" quiet />}
+      </> : !addon.dependency_only && ready && <InstallAddon addon={addon} />}
+    </div>
+    {addon.provider && <ProviderSetup addon={addon} />}
+    {addon.installed && addon.fields.length > 0 && <AddonSettings addon={addon} />}
+  </Panel>;
+}

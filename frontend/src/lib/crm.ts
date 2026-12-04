@@ -1,0 +1,32 @@
+export type Area = "staff" | "customer";
+export type StaffMember = { id: number; name: string };
+export type User = StaffMember & { email: string; role: "admin" | "staff" | "customer" };
+
+export const leadStatuses = {
+  new: "New", contacted: "Contacted", qualified: "Qualified", won: "Won", lost: "Lost",
+} as const;
+export type LeadStatus = keyof typeof leadStatuses;
+export const leadSources = { referral: "Referral", website: "Website", phone: "Phone", other: "Other" } as const;
+
+export type Lead = {
+  id: number; name: string; email: string | null; phone: string | null; status: LeadStatus;
+  source: keyof typeof leadSources; created_at: string; assignees: StaffMember[];
+};
+export type Page<T> = { data: T[]; meta: { current_page: number; last_page: number; total: number } };
+export type Dashboard = {
+  metrics: Record<"leads" | "new_leads" | "qualified_leads" | "won_leads", number>;
+  recent_leads: Lead[];
+};
+export type Project = { id: number; name: string; status: string; summary: string | null; updated_at: string };
+
+export function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toUpperCase();
+}
+export function formatDate(date: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York",
+  }).format(new Date(date));
+}
+export function isLeadStatus(value: string): value is LeadStatus {
+  return Object.hasOwn(leadStatuses, value);
+}

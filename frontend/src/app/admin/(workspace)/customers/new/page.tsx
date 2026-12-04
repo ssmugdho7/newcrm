@@ -1,0 +1,14 @@
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { requireAdmin } from "@/lib/api";
+import { AccountForm } from "../_components/forms";
+
+export const metadata = { title: "New customer" };
+export default async function NewCustomerPage() {
+  await requireAdmin();
+  return <>
+    <Link className="back-link" href="/admin/customers"><ArrowLeft size={16} /> Back to customers</Link>
+    <div className="page-heading"><div><h1>New customer</h1><p>Add a household or business. You can add contacts after saving.</p></div></div>
+    <AccountForm />
+  </>;
+}

@@ -1,0 +1,26 @@
+# Smart Choice CRM parity status
+
+The rebuild is an isolated staging application. The current CRM is the reference and remains the system of record until the permission, data and workflow checks in the [legacy map](legacy-crm-map.md) are complete.
+
+| Surface | Release gate |
+| --- | --- |
+| Staff sign-in and permissions | Map every active staff role and exception, disabled status, password recovery, MFA, OAuth and record visibility. Compare results as administrator, restricted staff and assignees. |
+| Customer sign-in and ownership | Import accounts and contacts and reconcile contact permissions per feature. Check lists, detail routes, files and finance data across accounts and contacts. |
+| Leads and contacts | Reconcile source and status catalogs, public visibility, primary assignees, notes, activities, tags, imports, conversion links and assignee notices. |
+| Projects and tasks | Carry project members, milestones, scope-to-task generation, final inspection rules, task comments, followers, attachments, timers, billable states and per-task portal visibility. |
+| Support | Reconcile departments, assignment, contact-specific access, attachments, mail intake, notifications and auto-close. |
+| Sales and finance | Port proposals, estimates, contracts, signatures, invoices, credits, payment schedules, expenses and receipts. Reconcile cents, numbering, converted relationships and immutable historical documents. Exercise payment providers in sandbox. |
+| Portal files and collaboration | Port private file sharing, Dropbox and Drive references, chat, customer reports, project photos and bookings. Verify source and customer permissions on download and removal. |
+| Notifications and automation | Port bell messages, recipient-local task reminders, assignee and assigner workflows, recurrence, delivery retries and cron. Demonstrate recipient, timing and deduplication. |
+| Add-on and integration parity | Confirm which legacy modules are active and inventory their documented configuration, provider credentials and hooks. Verify each module separately before moving its users. |
+| Data and cutover | Rehearse a repeatable import from an approved export into isolated staging. Reconcile relationships, counts and monetary totals. Have one writer per workflow and a reviewed rollback before switching traffic. |
+
+Track shipped features in the [local README](../README.md). Hosting and add-on management in the rebuild are described separately because the feature surface differs from the legacy add-ons.
+
+## Implemented in the rebuild
+
+Staff screens now cover lead intake and conversion, customer accounts and contacts, project and task assignments, milestones, support, private files, basic sales documents, and CRM administration. The customer portal includes account-scoped projects, published tasks and milestones, its own tickets, private document sharing, and published estimates and invoices.
+
+Sales documents currently support drafts, server-calculated USD totals, publication, voiding, and recoverable draft deletion. Legacy tax, discounts, numbering and PDF templates, proposals, contracts, signatures, payments, and accounting reconciliation remain separate work.
+
+The [active legacy inventory](legacy-active-modules.md) contains 104 enabled module entries from the production registry. Use it with the acceptance gates above to track parity by behavior rather than by menu label.

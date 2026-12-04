@@ -1,0 +1,179 @@
+"use client";
+
+import { useActionState, useEffect, useState, startTransition, type FormEvent } from "react";
+import { Check, ImagePlus, RotateCcw, Save } from "lucide-react";
+import { Button, Panel } from "@/components/ui";
+import { DeleteDialog } from "@/components/delete-dialog";
+import {
+  appearanceColorFields, appearanceColorPattern, appearanceDefaults, appearanceImageMaxBytes, appearanceImageTypes,
+  themeStyle, type Appearance, type AppearanceSlot,
+} from "@/lib/appearance";
+import { removeAppearanceImage, saveAppearance } from "@/lib/appearance-actions";
+import { AppearanceImage } from "./appearance-image";
+import styles from "./appearance-editor.module.css";
+
+type ImagePreview = { url: string; previous: string | null };
+const slots = [
+  { id: "background", name: "Background image", hint: "Behind the sign-in introduction and overview banners. Use a wide image." },
+  { id: "foreground", name: "Foreground image", hint: "Displayed on the sign-in page. Use a logo or a small illustration." },
+] as const;
+const copyFields = [
+  ["brand_name", "Brand name", 48],
+  ["staff_headline", "Staff sign-in headline", 110],
+  ["customer_headline", "Customer sign-in headline", 110],
+  ["foreground_alt", "Foreground image alt text", 120],
+] as const;
+
+export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
+  const [formState, dispatch, busy] = useActionState(saveAppearance, {});
+  const [draft, setDraft] = useState(appearance);
+  const [staffPreview, setStaffPreview] = useState(true);
+  const [background, setBackground] = useState<ImagePreview | null>(null);
+  const [foreground, setForeground] = useState<ImagePreview | null>(null);
+  const [fileErrors, setFileErrors] = useState<Partial<Record<AppearanceSlot, string>>>({});
+
+  useEffect(() => () => { if (background) URL.revokeObjectURL(background.url); }, [background]);
+  useEffect(() => () => { if (foreground) URL.revokeObjectURL(foreground.url); }, [foreground]);
+
+  function previewFile(slot: AppearanceSlot, input: HTMLInputElement) {
+    const file = input.files?.[0];
+    const error = file && (!appearanceImageTypes.includes(file.type) || file.size > appearanceImageMaxBytes)
+      ? "Choose a JPEG, PNG, or WebP image up to 1.5 MB."
+      : undefined;
+    setFileErrors((previous) => ({ ...previous, [slot]: error }));
+    if (error) input.value = "";
+    const preview = file && !error ? { url: URL.createObjectURL(file), previous: appearance[`${slot}_image`] } : null;
+    if (slot === "background") setBackground(preview);
+    else setForeground(preview);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || Object.values(fileErrors).some(Boolean)) return;
+    const data = new FormData(event.currentTarget);
+    startTransition(() => dispatch(data));
+  }
+
+  function errorText(key: string, message?: string) {
+    const text = message ?? formState.fields?.[key]?.[0];
+    return text ? <small id={`${key}_error`} className="field-error">{text}</small> : null;
+  }
+
+  const preview = {
+    ...draft,
+    background_image: background?.previous === appearance.background_image ? background.url : appearance.background_image,
+    foreground_image: foreground?.previous === appearance.foreground_image ? foreground.url : appearance.foreground_image,
+  };
+  for (const [key] of appearanceColorFields) {
+    if (!appearanceColorPattern.test(preview[key])) preview[key] = appearanceDefaults[key];
+  }
+
+  return <div className={styles.studio}>
+    <form id="appearance-editor" action={dispatch} onSubmit={submit} className={styles.editor} aria-busy={busy}>
+      <Panel className={styles.block}>
+        <h2>Colors</h2>
+        <p className={styles.description}>Set the colors shared by pages, panels, links, and primary buttons.</p>
+        <div className={styles.colors}>
+          {appearanceColorFields.map(([key, label]) => <div className="field" key={key}>
+            <label htmlFor={key}>{label}</label>
+            <div className={styles.colorPair}>
+              <input type="color" aria-label={`Choose ${label.toLowerCase()}`} value={preview[key]}
+                onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })} />
+              <input id={key} name={key} value={draft[key]} pattern="#[0-9a-fA-F]{6}" maxLength={7} required
+                spellCheck={false} autoComplete="off" aria-invalid={Boolean(formState.fields?.[key])}
+                aria-describedby={formState.fields?.[key] ? `${key}_error` : undefined}
+                onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })} />
+            </div>
+            {errorText(key)}
+          </div>)}
+        </div>
+      </Panel>
+
+      <Panel className={styles.block}>
+        <h2>Brand and welcome text</h2>
+        <div className={styles.stack}>
+          {copyFields.map(([key, label, max]) => <label className="field" key={key}>{label}
+            <input type="text" name={key} value={draft[key]} maxLength={max} required={key !== "foreground_alt"}
+              aria-invalid={Boolean(formState.fields?.[key])} aria-describedby={formState.fields?.[key] ? `${key}_error` : undefined}
+              onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })} />
+            {errorText(key)}
+          </label>)}
+        </div>
+      </Panel>
+
+      <Panel className={styles.block}>
+        <h2>Sign-in images</h2>
+        <p className={styles.description}>Use JPEG, PNG, or WebP files up to 1.5 MB each. Published images are visible to visitors.</p>
+        <div className={styles.stack}>
+          {slots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{name}
+            <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
+              aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
+              aria-describedby={`${id}_hint ${id}_file_error`}
+              onChange={(event) => previewFile(id, event.currentTarget)} />
+            <small className={styles.description} id={`${id}_hint`}>{hint}</small>
+            {errorText(`${id}_file`, fileErrors[id])}
+          </label>)}
+        </div>
+      </Panel>
+
+      <div className={styles.formFooter}>
+        {formState.message && <p className={`notice ${formState.saved ? "success" : "error"}`} role={formState.saved ? "status" : "alert"}>{formState.message}</p>}
+        <div className="form-actions">
+          <Button variant="secondary" type="button" onClick={() => setDraft({ ...appearance, ...appearanceDefaults })} disabled={busy}>
+            <RotateCcw size={16} /> Load defaults
+          </Button>
+          <Button variant="primary" type="submit" disabled={busy || Object.values(fileErrors).some(Boolean)}>
+            <Save size={16} /> {busy ? "Publishing…" : "Publish appearance"}
+          </Button>
+        </div>
+      </div>
+    </form>
+
+    <div className={styles.previewColumn}>
+      <Panel className={styles.block}>
+        <div className={styles.previewHeading}>
+          <h2>Live preview</h2>
+          <div className={styles.switch} role="group" aria-label="Preview workspace">
+            <Button size="compact" variant={staffPreview ? "primary" : "secondary"} type="button"
+              aria-pressed={staffPreview} onClick={() => setStaffPreview(true)}>Staff</Button>
+            <Button size="compact" variant={staffPreview ? "secondary" : "primary"} type="button"
+              aria-pressed={!staffPreview} onClick={() => setStaffPreview(false)}>Customer</Button>
+          </div>
+        </div>
+        <div className={styles.preview} style={themeStyle(preview)}>
+          <div className={`${styles.cover} ${preview.background_image ? styles.withImage : ""}`}>
+            <span className={styles.previewBrand}>{preview.brand_name}</span>
+            {preview.foreground_image && <div className={styles.art}>
+              <AppearanceImage src={preview.foreground_image} alt={preview.foreground_alt} />
+            </div>}
+            <p className={styles.headline}>{staffPreview ? preview.staff_headline : preview.customer_headline}</p>
+          </div>
+          <div className={styles.previewBody}>
+            <div className={styles.previewCard}>
+              <h3>{staffPreview ? "Staff sign-in" : "Customer sign-in"}</h3>
+              <span className={styles.previewButton}>Sign in</span>
+            </div>
+          </div>
+        </div>
+        <p className={styles.description}>Changes go live when you publish.</p>
+      </Panel>
+
+      <Panel className={styles.block}>
+        <h2>Published images</h2>
+        <ul className={styles.mediaList}>
+          {slots.map(({ id, name }) => <li key={id}>
+            <span>{appearance[`${id}_image`] ? <Check size={17} /> : <ImagePlus size={17} />} {name}</span>
+            {appearance[`${id}_image`] ? <DeleteDialog
+              label="Remove"
+              title={`Remove ${name.toLowerCase()}?`}
+              description="The image will be removed from sign-in and the default appearance will return."
+              action={removeAppearanceImage.bind(null, id)}
+              submitLabel="Remove image"
+              quiet
+            /> : <small className={styles.description}>Default</small>}
+          </li>)}
+        </ul>
+      </Panel>
+    </div>
+  </div>;
+}

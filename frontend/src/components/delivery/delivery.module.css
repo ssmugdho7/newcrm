@@ -1,0 +1,8 @@
+.panel { padding: clamp(16px, 2vw, 24px); }
+.panel h2 { margin-bottom: 12px; }
+.panel p + p { margin-top: 8px; }
+.panel summary { cursor: pointer; font-weight: 650; }
+.panel details form { margin-top: 16px; }
+.panel textarea { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
+:global(.delivery-stack) { display: grid; gap: 16px; }
+:global(.delivery-text) { white-space: pre-wrap; overflow-wrap: anywhere; }

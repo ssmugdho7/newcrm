@@ -1,0 +1,53 @@
+"use client";
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import { Plus } from "lucide-react";
+import { Button, buttonClass } from "./ui";
+import { createLead } from "@/lib/actions";
+import { leadSources, leadStatuses, type StaffMember } from "@/lib/crm";
+
+export function CreateLeadForm({ staff }: { staff: StaffMember[] }) {
+  const [state, action, pending] = useActionState(createLead, {});
+  const [values, setValues] = useState({ name: "", email: "", phone: "", status: "new", source: "referral" });
+  const [assignees, setAssignees] = useState<number[]>([]);
+  function control(name: keyof typeof values) {
+    return {
+      value: values[name],
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setValues({ ...values, [name]: event.target.value }),
+      "aria-invalid": Boolean(state.fields?.[name]),
+      "aria-describedby": state.fields?.[name] ? `error-${name}` : undefined,
+    };
+  }
+  function error(name: string) {
+    const message = state.fields?.[name]?.[0];
+    return message && <small className="field-error" id={`error-${name}`}>{message}</small>;
+  }
+
+  return <form className="panel lead-form" action={action}>
+    <h2>Contact details</h2>
+    <div className="form-grid">
+      <label className="field field-wide">Full name <span className="required">(required)</span><input name="name" required maxLength={160} autoComplete="name" {...control("name")} />{error("name")}</label>
+      <label className="field">Email address<input name="email" type="email" maxLength={254} autoComplete="email" {...control("email")} />{error("email")}</label>
+      <label className="field">Phone number<input name="phone" type="tel" maxLength={40} autoComplete="tel" {...control("phone")} />{error("phone")}</label>
+    </div>
+    <h2>Pipeline details</h2>
+    <div className="form-grid">
+      <div className="field"><label htmlFor="lead-status">Status</label><select id="lead-status" name="status" {...control("status")}>{Object.entries(leadStatuses).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>{error("status")}</div>
+      <div className="field"><label htmlFor="lead-source">Source</label><select id="lead-source" name="source" {...control("source")}>{Object.entries(leadSources).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>{error("source")}</div>
+    </div>
+    <fieldset className="staff-picker">
+      <legend>Assigned staff</legend>
+      <p>Select one or more staff members, or leave the lead unassigned.</p>
+      <div className="staff-options">{staff.map((member) =>
+        <label className="staff-option" key={member.id}><input type="checkbox" name="assignee_ids" value={member.id}
+          checked={assignees.includes(member.id)} onChange={(event) => setAssignees(event.target.checked ? [...assignees, member.id] : assignees.filter((id) => id !== member.id))} />
+          {member.name}</label>
+      )}</div>
+      {error("assignee_ids")}
+      {Object.keys(state.fields ?? {}).filter((name) => name.startsWith("assignee_ids.")).map((name) => <div key={name}>{error(name)}</div>)}
+    </fieldset>
+    {state.message && <p className="notice error" role="alert">{state.message}</p>}
+    <div className="form-actions"><Link className={buttonClass()} href="/admin/leads">Cancel</Link>
+      <Button variant="primary" disabled={pending}><Plus size={17} /> {pending ? "Creating…" : "Create lead"}</Button></div>
+  </form>;
+}

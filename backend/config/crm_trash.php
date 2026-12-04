@@ -1,0 +1,21 @@
+<?php
+
+use App\Models\CustomerFile;
+use App\Models\Lead;
+use App\Models\Project;
+use App\Models\ProjectMilestone;
+use App\Models\SalesDocument;
+use App\Models\SupportTicket;
+use App\Models\Task;
+
+return [
+    'types' => [
+        'lead' => ['model' => Lead::class, 'label' => 'Leads', 'title_column' => 'name'],
+        'customer-file' => ['model' => CustomerFile::class, 'label' => 'Customer files', 'title_column' => 'name'],
+        'milestone' => ['model' => ProjectMilestone::class, 'label' => 'Milestones', 'title_column' => 'name'],
+        'project' => ['model' => Project::class, 'label' => 'Projects', 'title_column' => 'name'],
+        'sales-document' => ['model' => SalesDocument::class, 'label' => 'Sales documents', 'title_column' => 'title'],
+        'support-ticket' => ['model' => SupportTicket::class, 'label' => 'Support tickets', 'title_column' => 'subject'],
+        'task' => ['model' => Task::class, 'label' => 'Tasks', 'title_column' => 'name'],
+    ],
+];

@@ -1,0 +1,58 @@
+"use client";
+
+import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
+import { Button } from "./ui";
+
+type DeleteState = { message?: string; saved?: boolean };
+type DeleteDialogProps = {
+  label: string;
+  title: string;
+  description: string;
+  action: (state: DeleteState, data: FormData) => Promise<DeleteState>;
+  submitLabel?: string;
+  quiet?: boolean;
+};
+
+function DeletePrompt({ title, description, action, submitLabel, onClose }: Omit<DeleteDialogProps, "label" | "quiet"> & { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [value, setValue] = useState("");
+  const [state, formAction, pending] = useActionState(action, {});
+  const titleId = useId();
+  const descriptionId = useId();
+
+  useEffect(() => {
+    const instance = dialog.current;
+    if (instance && !instance.open) instance.showModal();
+  }, []);
+
+  useEffect(() => {
+    if (state.saved) dialog.current?.close();
+  }, [state.saved]);
+
+  return <dialog ref={dialog} className="delete-dialog panel" aria-labelledby={titleId} aria-describedby={descriptionId}
+    onClose={onClose} onCancel={(event) => { if (pending) event.preventDefault(); }}>
+    <div className="delete-dialog-title"><span className="danger-icon" aria-hidden="true"><Trash2 size={20} /></span><h2 id={titleId}>{title}</h2></div>
+    <p id={descriptionId}>{description}</p>
+    <form action={formAction} className="form-stack">
+      <label className="field">Type DELETE to confirm
+        <input name="confirmation" value={value} onChange={(event) => setValue(event.target.value)}
+          autoFocus required autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={12} />
+      </label>
+      {state.message && <p className="notice error" role="alert">{state.message}</p>}
+      <div className="form-actions">
+        <Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>Cancel</Button>
+        <Button variant="danger" type="submit" disabled={pending || value !== "DELETE"}>{pending ? "Working…" : submitLabel ?? "Delete"}</Button>
+      </div>
+    </form>
+  </dialog>;
+}
+
+export function DeleteDialog({ label, quiet, ...props }: DeleteDialogProps) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button type="button" variant={quiet ? "ghost" : "danger"} size={quiet ? "compact" : "normal"}
+      className={quiet ? "danger-text" : undefined} onClick={() => setOpen(true)}><Trash2 size={16} /> {label}</Button>
+    {open && <DeletePrompt {...props} onClose={() => setOpen(false)} />}
+  </>;
+}

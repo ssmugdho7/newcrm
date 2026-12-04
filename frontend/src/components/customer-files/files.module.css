@@ -1,0 +1,10 @@
+.stack { display: grid; gap: 16px; }
+.block { padding: 20px; }
+.block h2 { margin-bottom: 10px; }
+.uploadForm { display: grid; gap: 10px; max-width: 600px; }
+.uploadForm input[type="file"] { inline-size: 100%; }
+.muted { color: var(--muted); }
+.checkbox { display: flex; align-items: center; gap: 6px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.accounts { list-style: none; display: flex; flex-wrap: wrap; padding: 12px 0; gap: 8px; margin: 0; }
+.filesNav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

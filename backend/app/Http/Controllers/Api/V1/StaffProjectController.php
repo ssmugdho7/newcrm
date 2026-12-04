@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
+use App\Models\CustomerAccount;
+use App\Models\Project;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class StaffProjectController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->isStaff(), 403);
+        $input = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'page' => ['sometimes', 'integer', 'min:1']]);
+        $query = Project::query()->forStaff($request->user())->with('customerAccount:id,name')->withCount('tasks');
+        if (($input['q'] ?? '') !== '') {
+            $query->whereLike('name', '%'.$input['q'].'%');
+        }
+
+        return response()->json($query->latest('id')->paginate(24));
+    }
+
+    public function accounts(): JsonResponse
+    {
+        Gate::authorize('manage-crm');
+
+        return response()->json(['data' => CustomerAccount::query()->orderBy('name')->get(['id', 'name'])]);
+    }
+
+    public function show(Request $request, int $project): JsonResponse
+    {
+        abort_unless($request->user()->isStaff(), 403);
+
+        return $this->response(Project::query()->forStaff($request->user())->findOrFail($project));
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        Gate::authorize('manage-crm');
+        $input = $this->validateProject($request, creating: true);
+        $project = DB::transaction(function () use ($input): Project {
+            $project = new Project(Arr::except($input, ['member_ids', 'customer_account_id']));
+            $project->customer_account_id = $input['customer_account_id'];
+            $project->save();
+            $project->members()->sync($input['member_ids'] ?? []);
+
+            return $project;
+        });
+
+        return $this->response($project, 201);
+    }
+
+    public function update(Request $request, int $project): JsonResponse
+    {
+        Gate::authorize('manage-crm');
+        $input = $this->validateProject($request, creating: false);
+        $record = DB::transaction(function () use ($project, $input): Project {
+            $record = Project::query()->lockForUpdate()->findOrFail($project);
+            $members = $input['member_ids'] ?? [];
+            if ($record->tasks()->withTrashed()
+                ->whereHas('assignees', fn ($query) => $query->whereNotIn('users.id', $members))
+                ->exists()) {
+                throw ValidationException::withMessages(['member_ids' => 'Reassign affected tasks before removing their staff from this project.']);
+            }
+            $record->update(Arr::except($input, ['member_ids']));
+            $record->members()->sync($members);
+
+            return $record;
+        });
+
+        return $this->response($record);
+    }
+
+    public function destroy(Request $request, int $project): Response
+    {
+        Gate::authorize('manage-crm');
+        $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
+        DB::transaction(function () use ($request, $project): void {
+            Project::query()->lockForUpdate()->findOrFail($project)->moveToTrash($request->user());
+        });
+
+        return response()->noContent();
+    }
+
+    private function response(Project $project, int $status = 200): JsonResponse
+    {
+        return response()->json(['data' => $project->load('customerAccount:id,name', 'members:id,name')->loadCount('tasks')], $status);
+    }
+
+    private function validateProject(Request $request, bool $creating): array
+    {
+        return $request->validate([
+            'customer_account_id' => $creating ? ['required', 'integer', 'exists:customer_accounts,id'] : ['prohibited'],
+            'name' => ['required', 'string', 'max:180'],
+            'summary' => ['required', 'string', 'max:5000'],
+            'status' => ['required', Rule::in(Project::STATUSES)],
+            'client_visible' => ['required', 'boolean'],
+            'member_ids' => ['sometimes', 'array', 'list', 'max:100'],
+            'member_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])],
+        ]);
+    }
+}

@@ -1,0 +1,49 @@
+import type { CSSProperties } from "react";
+
+export const appearanceDefaults = {
+  brand_name: "Smart Choice",
+  staff_headline: "Manage your leads in one place",
+  customer_headline: "See where your project stands",
+  primary_color: "#245ba0",
+  primary_text_color: "#ffffff",
+  background_color: "#f2f5f9",
+  surface_color: "#ffffff",
+  text_color: "#16243a",
+  foreground_alt: "",
+};
+
+type AppearanceFields = typeof appearanceDefaults;
+export type Appearance = AppearanceFields & {
+  background_image: string | null;
+  foreground_image: string | null;
+};
+export type AppearanceSlot = "background" | "foreground";
+export type AppearanceState = {
+  message?: string;
+  saved?: boolean;
+  fields?: Record<string, string[]>;
+};
+export const appearanceImageMaxBytes = 1536 * 1024;
+export const appearanceImageTypes = ["image/jpeg", "image/png", "image/webp"];
+export const appearanceIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const appearanceColorPattern = /^#[0-9a-f]{6}$/i;
+export const appearanceColorFields = [
+  ["primary_color", "Primary color"],
+  ["primary_text_color", "Primary button text"],
+  ["background_color", "Page background"],
+  ["surface_color", "Panel background"],
+  ["text_color", "Text color"],
+] as const;
+
+export function themeStyle(appearance: Appearance): CSSProperties {
+  const primary = appearance.primary_color;
+  return {
+    "--accent": primary,
+    "--accent-dark": `color-mix(in srgb, ${primary}, black 20%)`,
+    "--accent-ink": appearance.primary_text_color,
+    "--page": appearance.background_color,
+    "--paper": appearance.surface_color,
+    "--ink": appearance.text_color,
+    "--appearance-background": appearance.background_image ? `url("${appearance.background_image}")` : "none",
+  } as CSSProperties;
+}

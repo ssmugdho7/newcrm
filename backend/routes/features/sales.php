@@ -1,0 +1,18 @@
+<?php
+
+use App\Http\Controllers\Api\V1\SalesDocumentController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('sales/documents')->controller(SalesDocumentController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::get('{document}', 'show')->whereNumber('document')->name('sales.show');
+    Route::patch('{document}', 'update')->whereNumber('document');
+    Route::post('{document}/transition', 'transition')->whereNumber('document');
+    Route::delete('{document}', 'destroy')->whereNumber('document');
+});
+
+Route::prefix('portal/documents')->controller(SalesDocumentController::class)->group(function (): void {
+    Route::get('/', 'portalIndex');
+    Route::get('{document}', 'portalShow')->whereNumber('document')->name('portal.documents.show');
+});

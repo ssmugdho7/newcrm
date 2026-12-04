@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\UserRole;
+use App\Support\HasCrmTrash;
+use Database\Factories\ProjectFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable(['name', 'status', 'summary', 'client_visible'])]
+class Project extends Model
+{
+    use HasCrmTrash;
+
+    /** @use HasFactory<ProjectFactory> */
+    use HasFactory;
+
+    public const STATUSES = ['planning', 'in_progress', 'completed'];
+
+    protected function casts(): array
+    {
+        return ['client_visible' => 'boolean'];
+    }
+
+    public function customerAccount(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAccount::class);
+    }
+
+    public function members(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'project_members');
+    }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
+    #[Scope]
+    protected function forStaff(Builder $query, User $user): void
+    {
+        if (! $user->isStaff()) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        if ($user->role !== UserRole::Admin) {
+            $query->whereHas('members', fn (Builder $member) => $member->whereKey($user->id));
+        }
+    }
+
+    #[Scope]
+    protected function forCustomer(Builder $query, User $user): void
+    {
+        if ($user->role !== UserRole::Customer || $user->customer_account_id === null) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->where('customer_account_id', $user->customer_account_id)->where('client_visible', true);
+    }
+}

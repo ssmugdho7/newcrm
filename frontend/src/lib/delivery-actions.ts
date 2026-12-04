@@ -1,0 +1,96 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ApiError, crmApi, requireAdmin, requireUser } from "./api";
+
+export type DeliveryState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };
+
+function errorState(error: unknown): DeliveryState {
+  if (error instanceof ApiError) {
+    if (error.status === 422) return { message: "Check the highlighted fields.", fields: error.fields };
+    if (error.status === 403) return { message: "You do not have permission to make this change." };
+    if (error.status === 404) return { message: "This record is unavailable. Refresh and try again." };
+  }
+  return { message: "Unable to save your changes. Try again." };
+}
+
+function text(form: FormData, key: string) {
+  const value = form.get(key);
+  return typeof value === "string" ? value : "";
+}
+
+function refresh() {
+  for (const path of ["/admin/projects", "/admin/tasks", "/admin/trash", "/portal"]) revalidatePath(path, "layout");
+}
+
+export async function saveProject(id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requireAdmin();
+  let response: { data: { id: number } };
+  try {
+    response = await crmApi(id ? `/projects/${id}` : "/projects", {
+      method: id ? "PUT" : "POST",
+      body: {
+        ...(id ? {} : { customer_account_id: Number(form.get("customer_account_id")) }),
+        name: text(form, "name"),
+        summary: text(form, "summary"),
+        status: text(form, "status"),
+        client_visible: form.has("client_visible"),
+        member_ids: form.getAll("member_ids").map(Number),
+      },
+    });
+  } catch (error) {
+    return errorState(error);
+  }
+  refresh();
+  if (!id) redirect(`/admin/projects/${response.data.id}`);
+  return { saved: true, message: "Project updated." };
+}
+
+export async function saveTask(projectId: number, id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requireAdmin();
+  let response: { data: { id: number } };
+  try {
+    response = await crmApi(id ? `/tasks/${id}` : "/tasks", {
+      method: id ? "PUT" : "POST",
+      body: {
+        ...(id ? {} : { project_id: projectId }),
+        name: text(form, "name"),
+        description: text(form, "description"),
+        status: text(form, "status"),
+        due_on: text(form, "due_on"),
+        client_visible: form.has("client_visible"),
+        assignee_ids: form.getAll("assignee_ids").map(Number),
+      },
+    });
+  } catch (error) {
+    return errorState(error);
+  }
+  refresh();
+  if (!id) redirect(`/admin/tasks/${response.data.id}`);
+  return { saved: true, message: "Task updated." };
+}
+
+export async function setTaskStatus(id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requireUser("staff");
+  try {
+    await crmApi(`/tasks/${id}/status`, { method: "PATCH", body: { status: text(form, "status") } });
+  } catch (error) {
+    return errorState(error);
+  }
+  refresh();
+  return { saved: true, message: "Status updated." };
+}
+
+export async function deleteDeliveryRecord(type: "projects" | "tasks", id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requireAdmin();
+  if (type !== "projects" && type !== "tasks") return { message: "Record type is unavailable." };
+  if (form.get("confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
+  try {
+    await crmApi(`/${type}/${id}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) {
+    return errorState(error);
+  }
+  refresh();
+  redirect(`/admin/${type}`);
+}

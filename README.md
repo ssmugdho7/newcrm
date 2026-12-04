@@ -1,0 +1,64 @@
+# Smart Choice CRM
+
+The staging release of the Smart Choice CRM rebuild. Next.js renders the staff workspace and customer portal. Laravel owns authentication, permissions and business records in MySQL.
+
+| Workspace | Working features |
+| --- | --- |
+| Staff | Sign in, view pipeline counts and recent leads, search and filter leads, create a lead with one status and source and multiple staff assignees, and update lead status. Administrators see all leads. Staff see the leads they created or were assigned. |
+| Staff delivery | Manage customers and contacts, convert leads, create projects and tasks, publish milestones, handle support tickets, share private files, and publish estimates or invoices. |
+| Customer | Sign in and follow published projects and milestones, submit tickets, upload and download permitted files, and view account documents. |
+
+## Run on this Mac
+
+The local MySQL schema `smart_choice_crm_local` and synthetic demo records are already configured. Open two terminal tabs in this project.
+
+```sh
+cd backend
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+```sh
+cd frontend
+npm run dev -- --hostname localhost --port 3100
+```
+
+[Staff workspace](http://localhost:3100/admin) · [Customer portal](http://localhost:3100/)
+
+| Demo user | Email |
+| --- | --- |
+| Administrator | `admin@smartchoice.test` |
+| Staff member | `staff@smartchoice.test` |
+| Customer | `customer@smartchoice.test` |
+
+The local demo password is `SmartChoice-demo-2026!` for all three. Use separate browser profiles to keep staff and customer sessions open simultaneously.
+
+For a fresh checkout, follow the [backend setup](backend/README.md), then run `npm ci` in `frontend` and copy `frontend/.env.example` to `frontend/.env.local`. Use Node.js 22 and PHP 8.3 or later. The app's dependencies are pinned through both lockfiles.
+
+## Grow the rebuild
+
+- [Legacy CRM behavior and migration map](docs/legacy-crm-map.md) traces staff and customer permissions, sales, projects, tasks, files, payments, reminders, scheduling and key modules.
+- [Architecture and staging](docs/architecture-and-staging.md) explains the API boundary, proposed hosting setup and migration sequence.
+- [Backend README](backend/README.md) includes the API routes, isolated MySQL testing and Bluehost preparation.
+
+Run `npm run lint` and `npm run build` in `frontend`. In `backend`, run `composer test` and `vendor/bin/pint --test`. The backend README has the separate MySQL test command. All starter records are synthetic.
+
+## Hosted staging
+
+[Staff workspace](https://smart-choice-crm.netlify.app/admin) · [Customer portal](https://smart-choice-crm.netlify.app/) · [Backend health](https://newcrm.justsmartchoice.com/up)
+
+See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netlify and Bluehost configuration. Read the [parity status](docs/parity-status.md) for legacy behavior still to port.
+
+## Administration
+
+- [Hosting](docs/hosting-management.md) manages cPanel mailboxes and forwarding, and lists hosted domains.
+- [Add-ons](docs/addons.md) installs, configures and uninstalls optional modules.
+- [Appearance](docs/appearance.md) manages brand copy, shared colors and public theme images.
+- [Trash](docs/trash.md) restores leads removed with typed confirmation.
+
+## Verified locally
+
+The Next.js linter and production build passed. The Laravel suite passed six tests and 68 assertions on both in-memory SQLite and the isolated MySQL test schema. Those checks cover token expiry and revocation, the login rate limit, lead visibility, multi-staff assignment and cross-account project isolation.
+
+A Chromium run against the built frontend and live local MySQL API checked invalid and valid sign-in, two staff assignees, a persisted status change after reload, search and filters, narrow-screen table scrolling, customer-only access and logout. The browser test records were removed from the local demo database.
+
+The admin management checks passed on Chromium with an isolated fixture database. They covered add-on installation, settings, sidebar visibility, uninstall and reinstall, exact confirmation for lead deletion, restoration, theme publication and image removal, administrator access and mobile width. The expanded Laravel suite passed 19 tests and 319 assertions on both SQLite and the dedicated MySQL test schema. cPanel operations were tested against simulated UAPI responses. The signed-in Bluehost dashboard confirmed Manage API Tokens is available for this account. The preview has no connected cPanel token.
