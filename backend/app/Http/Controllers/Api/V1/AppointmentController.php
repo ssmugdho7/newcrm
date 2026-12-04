@@ -66,6 +66,7 @@ class AppointmentController extends Controller
 
     public function show(Request $request, int $appointment): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $record = Appointment::query()->visibleTo($request->user())
             ->with('attendees:id,name', 'customer:id,name', 'lead:id,name', 'project:id,name', 'creator:id,name')->findOrFail($appointment);
 
@@ -93,6 +94,7 @@ class AppointmentController extends Controller
 
     public function update(Request $request, int $appointment): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $this->validated($request, updating: true);
         [$record, $added, $moved, $before] = DB::transaction(function () use ($request, $appointment, $input): array {
             $record = Appointment::query()->visibleTo($request->user())->with('attendees:id')->lockForUpdate()->findOrFail($appointment);
@@ -121,6 +123,7 @@ class AppointmentController extends Controller
 
     public function destroy(Request $request, int $appointment): Response
     {
+        abort_unless($request->user()->isStaff(), 403);
         DB::transaction(function () use ($request, $appointment): void {
             $record = Appointment::query()->visibleTo($request->user())->with('attendees:id')->lockForUpdate()->findOrFail($appointment);
             abort_unless($record->editableBy($request->user()), 403);

@@ -18,6 +18,7 @@ class CallLogController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate([
             'subject_type' => ['required', Rule::in(CallLog::SUBJECTS)],
             'subject_id' => ['required', 'integer'],
@@ -31,6 +32,7 @@ class CallLogController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate([
             'subject_type' => ['required', Rule::in(CallLog::SUBJECTS)],
             'subject_id' => ['required', 'integer'],
@@ -64,6 +66,7 @@ class CallLogController extends Controller
 
     public function destroy(Request $request, int $call): Response
     {
+        abort_unless($request->user()->isStaff(), 403);
         $record = CallLog::findOrFail($call);
         RecordSubject::resolve($request->user(), $record->subject_type, $record->subject_id);
         abort_unless($this->canDelete($record, $request->user()), 403);

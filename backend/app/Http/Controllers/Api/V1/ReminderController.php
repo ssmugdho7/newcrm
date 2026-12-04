@@ -27,6 +27,7 @@ class ReminderController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate([
             'status' => ['sometimes', Rule::in(['open', 'done'])],
             'subject_type' => ['required_with:subject_id', Rule::in(RecordSubject::TYPES)],
@@ -51,6 +52,7 @@ class ReminderController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate([
             'subject_type' => ['required', Rule::in(RecordSubject::TYPES)],
             'subject_id' => ['required', 'integer'],
@@ -80,6 +82,7 @@ class ReminderController extends Controller
 
     public function update(Request $request, int $reminder): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate([
             'done' => ['sometimes', 'boolean'],
             'remind_at' => ['sometimes', 'date'],

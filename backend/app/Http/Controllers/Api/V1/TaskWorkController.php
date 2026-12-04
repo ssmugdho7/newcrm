@@ -25,6 +25,7 @@ class TaskWorkController extends Controller
 {
     public function addChecklistItem(Request $request, int $task): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate(['body' => ['required', 'string', 'max:200']]);
         $record = $this->visibleTask($request->user(), $task);
         abort_if($record->checklistItems()->count() >= 100, 422, 'A task can have up to 100 checklist items.');
@@ -41,6 +42,7 @@ class TaskWorkController extends Controller
 
     public function updateChecklistItem(Request $request, int $item): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate([
             'done' => ['sometimes', 'boolean'],
             'body' => ['sometimes', 'required', 'string', 'max:200'],
@@ -77,6 +79,7 @@ class TaskWorkController extends Controller
 
     public function addComment(Request $request, int $task): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate(['body' => ['required', 'string', 'max:5000']]);
         $record = $this->visibleTask($request->user(), $task);
         $comment = new TaskComment;

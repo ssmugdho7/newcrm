@@ -55,6 +55,7 @@ class TimeEntryController extends Controller
 
     public function start(Request $request, int $task): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $user = $request->user();
         $record = TaskWorkController::visibleTasks($user)->findOrFail($task);
         $entry = DB::transaction(function () use ($user, $record): TimeEntry {
@@ -97,6 +98,7 @@ class TimeEntryController extends Controller
 
     public function store(Request $request, int $task): JsonResponse
     {
+        abort_unless($request->user()->isStaff(), 403);
         $user = $request->user();
         $record = TaskWorkController::visibleTasks($user)->findOrFail($task);
         $input = $request->validate([
