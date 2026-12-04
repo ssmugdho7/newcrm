@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowRight, Building2, Search } from "lucide-react";
 import { notFound } from "next/navigation";
 import { SalesForm } from "@/components/sales/sales-form";
 import { ApiError, crmApi, requireAdmin } from "@/lib/api";
@@ -21,10 +22,16 @@ export default async function NewSalesDocument({ searchParams }: { searchParams:
   return <>
     <div className="page-heading"><div><h1>New sales document</h1><p>Choose a customer account to get started.</p></div></div>
     <div className="panel lead-form">
-      <form className="form-stack" action="/admin/sales/new"><label className="field">Customer name<input name="q" defaultValue={search} /></label><div><button className="button secondary">Search</button></div></form>
-      <ul>{accounts.data.map((account) => <li key={account.id}><Link href={`/admin/sales/new?customer=${account.id}`}>{account.name}</Link></li>)}</ul>
-      {accounts.meta.total === 0 && <p>No matching accounts. <Link href="/admin/customers/new">Create a customer</Link></p>}
-      {accounts.meta.total > 20 && <p>Showing the first 20 matches. Refine your search to find another account.</p>}
+      <form className="filter-bar picker-search" action="/admin/sales/new">
+        <label className="search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">Customer name</span>
+          <input name="q" defaultValue={search} placeholder="Search customers by name…" maxLength={100} /></label>
+        <button className="button secondary">Search</button>
+      </form>
+      <ul className="picker-list">{accounts.data.map((account) => <li key={account.id}>
+        <Link href={`/admin/sales/new?customer=${account.id}`}><span className="metric-icon"><Building2 size={18} aria-hidden="true" /></span>
+          <span>{account.name}</span><ArrowRight size={16} aria-hidden="true" /></Link></li>)}</ul>
+      {accounts.meta.total === 0 && <p className="picker-note">No matching accounts. <Link href="/admin/customers/new">Create a customer</Link></p>}
+      {accounts.meta.total > 20 && <p className="picker-note">Showing the first 20 matches. Refine your search to find another account.</p>}
     </div>
   </>;
 }

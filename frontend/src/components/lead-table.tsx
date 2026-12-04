@@ -14,7 +14,7 @@ export function LeadTable({ leads, editable = false, canDelete = false }: { lead
       <thead><tr><th scope="col">Lead</th><th scope="col">Status</th><th scope="col">Assigned to</th><th scope="col">Source</th><th scope="col">Created</th>{canDelete && <th scope="col">Actions</th>}</tr></thead>
       <tbody>{leads.map((lead) => <tr key={lead.id}>
         <th scope="row"><div className="lead-identity">
-          <span className="avatar lead-avatar" aria-hidden="true">{initials(lead.name)}</span>
+          <span className={`avatar lead-avatar tone-${lead.id % 5}`} aria-hidden="true">{initials(lead.name)}</span>
           <span><strong>{lead.name}</strong>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</span>
         </div></th>
         <td>{editable ? <LeadStatusForm key={lead.status} lead={lead} /> : <span className={`pill pill-${lead.status}`}>{leadStatuses[lead.status]}</span>}</td>

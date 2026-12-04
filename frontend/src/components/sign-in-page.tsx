@@ -1,32 +1,66 @@
 import Link from "next/link";
-import { Building2, HardHat } from "lucide-react";
+import { ArrowRight, CalendarCheck2, FileCheck2, FolderKanban, Headphones, LockKeyhole, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
 import { Brand } from "./brand";
 import { SignInForm } from "./sign-in-form";
+import { ThemeToggle } from "./shell/theme-toggle";
 import { AppearanceImage } from "@/components/appearance/appearance-image";
 import { getAppearance } from "@/lib/appearance-server";
+import { currentTheme } from "@/lib/theme-server";
 import type { Area } from "@/lib/crm";
 
+const copy: Record<Area, { badge: string; title: string; lede: string; points: [LucideIcon, string][]; switchLabel: string; switchTitle: string; switchHref: string }> = {
+  staff: {
+    badge: "Staff workspace",
+    title: "Welcome back",
+    lede: "Sign in to manage leads, projects and customers.",
+    points: [[UsersRound, "Every lead and customer in one place"], [FolderKanban, "Projects, tasks and milestones on track"], [Headphones, "Support and sales without switching tools"]],
+    switchLabel: "Here for your project?", switchTitle: "Customer sign-in", switchHref: "/sign-in",
+  },
+  customer: {
+    badge: "Customer portal",
+    title: "Sign in to your portal",
+    lede: "Follow your project, documents and support requests.",
+    points: [[CalendarCheck2, "See milestones as your project moves"], [FileCheck2, "Estimates, invoices and files in one place"], [Headphones, "Reach our team whenever you need help"]],
+    switchLabel: "Part of the Smart Choice team?", switchTitle: "Staff sign-in", switchHref: "/admin/sign-in",
+  },
+};
+
 export async function SignInPage({ area }: { area: Area }) {
-  const staff = area === "staff";
-  const appearance = await getAppearance();
+  const [appearance, theme] = await Promise.all([getAppearance(), currentTheme()]);
+  const text = copy[area];
+  const headline = area === "staff" ? appearance.staff_headline : appearance.customer_headline;
   return <main className="sign-in-page" id="main-content">
     <aside className={`sign-in-aside${appearance.background_image ? " has-appearance-image" : ""}`}>
+      <div className="aurora" aria-hidden="true"><span /><span /><span /></div>
+      <div className="sign-in-grid" aria-hidden="true" />
       <Brand />
       <div className="sign-in-story">
-        {staff ? <Building2 size={36} /> : <HardHat size={36} />}
-        <h2>{staff ? appearance.staff_headline : appearance.customer_headline}</h2>
+        <p className="sign-in-badge"><Sparkles size={15} /> {text.badge}</p>
+        <h2>{headline}</h2>
+        <ul className="sign-in-points">
+          {text.points.map(([Icon, point]) => <li key={point}><Icon aria-hidden="true" />{point}</li>)}
+        </ul>
       </div>
-      <p className="sign-in-footer">{appearance.brand_name}</p>
+      <p className="sign-in-footer"><span>© {new Date().getFullYear()} {appearance.brand_name}</span><span>Contractors USA</span></p>
     </aside>
-    <div className="sign-in-content"><div className="sign-in-card">
-      <div className="mobile-brand"><Brand /></div>
-      {appearance.foreground_image && <div className="sign-in-foreground">
-        <AppearanceImage src={appearance.foreground_image} alt={appearance.foreground_alt} />
-      </div>}
-      <p className="eyebrow">{staff ? "Staff workspace" : "Customer portal"}</p>
-      <h1>{staff ? "Staff sign-in" : "Customer sign-in"}</h1>
-      <SignInForm area={area} />
-      <p className="sign-in-switch">{staff ? "Here for your project?" : "Part of the Smart Choice team?"} <Link href={staff ? "/sign-in" : "/admin/sign-in"}>{staff ? "Customer sign-in" : "Staff sign-in"}</Link></p>
-    </div></div>
+    <div className="sign-in-content">
+      <div className="sign-in-tools"><ThemeToggle initial={theme} /></div>
+      <div className="sign-in-card">
+        <div className="mobile-brand"><Brand /></div>
+        {appearance.foreground_image && <div className="sign-in-foreground">
+          <AppearanceImage src={appearance.foreground_image} alt={appearance.foreground_alt} />
+        </div>}
+        <p className="eyebrow">{text.badge}</p>
+        <h1>{text.title}</h1>
+        <p className="sign-in-lede">{text.lede}</p>
+        <SignInForm area={area} />
+        <p className="sign-in-divider">or</p>
+        <Link className="sign-in-switch" href={text.switchHref}>
+          <span>{text.switchLabel}<strong>{text.switchTitle}</strong></span>
+          <ArrowRight size={18} aria-hidden="true" />
+        </Link>
+        <p className="sign-in-secure"><LockKeyhole size={13} aria-hidden="true" /> Encrypted connection. Sessions end after 8 hours.</p>
+      </div>
+    </div>
   </main>;
 }

@@ -1,11 +1,8 @@
 import Link from "next/link";
-import { LogOut } from "lucide-react";
-import { Brand } from "@/components/brand";
-import { Button, Panel, buttonClass } from "@/components/ui";
+import { Panel, buttonClass } from "@/components/ui";
 import { FileTable } from "@/components/customer-files/file-table";
 import { UploadFileForm } from "@/components/customer-files/forms";
 import { crmApi, requireUser } from "@/lib/api";
-import { signOut } from "@/lib/actions";
 import { filePage, type CustomerFile, type FilesQuery } from "@/lib/customer-files";
 import type { Page } from "@/lib/crm";
 import styles from "@/components/customer-files/files.module.css";
@@ -22,12 +19,7 @@ export default async function PortalFiles({ searchParams }: { searchParams: Prom
     return `/portal/files?${new URLSearchParams({ ...(trash ? { view: "trash" } : {}), page: String(page) })}`;
   }
 
-  return <div className="portal">
-    <header className="portal-header"><Brand /><nav className={styles.filesNav} aria-label="Customer navigation">
-      <Link href="/portal" className={buttonClass({ variant: "ghost" })}>Portal home</Link>
-      <form action={signOut.bind(null, "customer")}><Button><LogOut size={16} /> Sign out</Button></form>
-    </nav></header>
-    <main className="portal-main" id="main-content">
+  return <>
       <div className="page-heading"><div><h1>{trash ? "File Trash" : "Files"}</h1>
         <p>{trash ? "Restore uploads you removed from your Files page." : "Upload your documents and download files shared with your account."}</p></div>
         <Link href={trash ? "/portal/files" : "/portal/files?view=trash"} className={buttonClass()}>{trash ? "Back to files" : "View Trash"}</Link>
@@ -42,6 +34,5 @@ export default async function PortalFiles({ searchParams }: { searchParams: Prom
           </nav>}
         </Panel>
       </div>
-    </main>
-  </div>;
+  </>;
 }

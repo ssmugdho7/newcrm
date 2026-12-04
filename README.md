@@ -54,6 +54,7 @@ See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netli
 - [Add-ons](docs/addons.md) installs, configures and uninstalls optional modules.
 - [Appearance](docs/appearance.md) manages brand copy, shared colors and public theme images.
 - [Trash](docs/trash.md) restores leads removed with typed confirmation.
+- [Design system](docs/design-system.md) explains the tokens, themes, shell, motion and rules for new screens.
 
 ## Verified locally
 

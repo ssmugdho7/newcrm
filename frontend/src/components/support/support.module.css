@@ -4,8 +4,8 @@
 .fieldForm { display: grid; gap: 12px; }
 .fieldForm textarea { width: 100%; resize: vertical; min-height: 110px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; font-weight: 500; }
 .messages { list-style: none; display: grid; gap: 10px; margin: 0; padding: 0; }
-.message { border: 1px solid var(--line); border-radius: 10px; padding: 13px; background: var(--page); }
-.staff { background: var(--paper); border-inline-start: 4px solid var(--accent); }
+.message { max-width: min(680px, 92%); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 12px 14px; background: var(--surface-2); }
+.staff { justify-self: end; border-radius: 14px 14px 4px 14px; background: var(--accent-soft); border-color: var(--accent-line); }
 .message p { margin-top: 7px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .messageHeading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .messageHeading time { color: var(--muted); font-size: 12px; }
