@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\AppearanceController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use Illuminate\Support\Facades\Route;
@@ -11,3 +12,11 @@ Route::get('public/appearance/media/{id}', [AppearanceController::class, 'image'
 Route::get('public/documents/{kind}/{document}/{hash}', [SalesDocumentController::class, 'publicShow'])
     ->whereIn('kind', ['invoice', 'estimate'])->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:60,1', 'cache.headers:private;no_store'])->name('public.documents.show');
+
+// Contract and proposal links (also the legacy CRM's /contract/{id}/{hash} and /proposal/{id}/{hash}).
+Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::class, 'publicShow'])
+    ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:60,1', 'cache.headers:private;no_store'])->name('public.agreements.show');
+Route::post('public/agreements/{kind}/{agreement}/{hash}/answer', [AgreementController::class, 'publicAnswer'])
+    ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:10,1', 'cache.headers:private;no_store'])->name('public.agreements.answer');

@@ -9,6 +9,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -92,6 +93,11 @@ class User extends Authenticatable
     public function effectivePortalPermissions(): array
     {
         return $this->role === UserRole::Customer ? PortalPermissions::normalize($this->portal_permissions) : [];
+    }
+
+    public function employeeRecord(): HasOne
+    {
+        return $this->hasOne(EmployeeRecord::class);
     }
 
     public function isStaff(): bool

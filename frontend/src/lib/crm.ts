@@ -10,16 +10,16 @@ export const portalPermissions = {
   invoices: { label: "Invoices", description: "Invoices, balances and payments" },
   estimates: { label: "Estimates", description: "Estimates sent to the account" },
   support: { label: "Support", description: "Open and reply to their own tickets" },
+  contracts: { label: "Contracts", description: "Read and sign contracts" },
+  proposals: { label: "Proposals", description: "Read, accept or decline proposals" },
 } as const;
-/** Kept from legacy records for when contracts and proposals reach the portal. */
-export const futurePortalPermissions = ["contracts", "proposals"] as const;
-export type PortalPermission = keyof typeof portalPermissions | (typeof futurePortalPermissions)[number];
+export type PortalPermission = keyof typeof portalPermissions;
 export function portalCan(user: Pick<User, "role" | "portal_permissions">, permission: PortalPermission) {
   return user.role === "customer" && (user.portal_permissions ?? []).includes(permission);
 }
 
 /** Feature grants (see backend app/Support/Permissions.php). Administrators hold all of them. */
-export const permissions = ["leads.view_all", "leads.delete", "customers.manage", "projects.manage", "support.manage", "files.manage", "sales.manage", "appointments.manage"] as const;
+export const permissions = ["leads.view_all", "leads.delete", "customers.manage", "projects.manage", "support.manage", "files.manage", "sales.manage", "purchasing.manage", "hr.manage", "appointments.manage"] as const;
 export type Permission = (typeof permissions)[number];
 export function can(user: Pick<User, "role" | "permissions">, permission: Permission) {
   return user.role === "admin" || (user.role === "staff" && (user.permissions ?? []).includes(permission));

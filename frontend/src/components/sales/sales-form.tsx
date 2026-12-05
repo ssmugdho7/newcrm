@@ -4,7 +4,7 @@ import { ArrowRightLeft, Mail, Plus, Repeat, X } from "lucide-react";
 import { Button, IconButton, Panel } from "@/components/ui";
 import { changeSalesDocument, convertEstimate, emailSalesDocument, saveSalesDocument, stopRecurring, type SalesState } from "@/lib/sales-actions";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { formatDay, parseCents, previewTotals, recurrenceLabels, todayInNewYork, usd, type SalesDocument } from "@/lib/sales";
+import { formatDay, parseCents, previewTotals, recurrenceLabels, salesLabels, todayInNewYork, usd, type SalesDocument, type SalesKind } from "@/lib/sales";
 
 type Line = { id: number; description: string; quantity: string; price: string };
 
@@ -12,7 +12,7 @@ export function SalesForm({ document, customer }: { document?: SalesDocument; cu
   const [state, action, pending] = useActionState(saveSalesDocument.bind(null, document?.id ?? null), {});
   const [title, setTitle] = useState(document?.title ?? "");
   const [notes, setNotes] = useState(document?.notes ?? "");
-  const [kind, setKind] = useState<"estimate" | "invoice">(document?.kind ?? "estimate");
+  const [kind, setKind] = useState<SalesKind>(document?.kind ?? "estimate");
   const [issueDate, setIssueDate] = useState(document?.issue_date ?? todayInNewYork());
   const [dueDate, setDueDate] = useState(document?.due_date ?? "");
   const [discount, setDiscount] = useState(document?.discount_cents ? (document.discount_cents / 100).toFixed(2) : "");
@@ -35,20 +35,20 @@ export function SalesForm({ document, customer }: { document?: SalesDocument; cu
   return <Panel className="lead-form sales-editor"><form action={action} className="form-stack">
     {customer && <><p className="sales-editor-customer">Customer <strong>{customer.name}</strong></p><input type="hidden" name="customer" value={customer.id} />
       <fieldset className="segmented-choice"><legend>Document type</legend>
-        {(["estimate", "invoice"] as const).map((value) => <label key={value} className={kind === value ? "selected" : ""}>
-          <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} />{value === "estimate" ? "Estimate" : "Invoice"}</label>)}
+        {(["estimate", "invoice", "credit_note"] as const).map((value) => <label key={value} className={kind === value ? "selected" : ""}>
+          <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} />{salesLabels[value]}</label>)}
       </fieldset></>}
     {document && <input type="hidden" name="revision" value={document.revision} />}
-    <label className="field">Title<input name="title" maxLength={180} required value={title} onChange={(event) => setTitle(event.target.value)} placeholder={kind === "invoice" ? "Kitchen remodel, final payment" : "Kitchen remodel estimate"} /></label>
+    <label className="field">Title<input name="title" maxLength={180} required value={title} onChange={(event) => setTitle(event.target.value)} placeholder={kind === "invoice" ? "Kitchen remodel, final payment" : kind === "credit_note" ? "Credit for delayed start" : "Kitchen remodel estimate"} /></label>
     <div className="form-grid sales-dates">
       <label className="field">Issue date<input type="date" name="issue_date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
-      <div className="field">
+      {kind !== "credit_note" && <div className="field">
         <label htmlFor="due_date">{kind === "invoice" ? "Due date" : "Valid until"}</label>
         <input id="due_date" type="date" name="due_date" value={dueDate} min={issueDate || undefined} onChange={(event) => setDueDate(event.target.value)} />
         <span className="chip-row" aria-label="Quick terms">{(kind === "invoice" ? [["Due on receipt", 0], ["Net 15", 15], ["Net 30", 30]] as const : [["15 days", 15], ["30 days", 30], ["60 days", 60]] as const).map(([label, days]) =>
           <button type="button" className="chip" key={label} onClick={() => setTerms(days)}>{label}</button>)}</span>
         {fieldError("due_date")}
-      </div>
+      </div>}
     </div>
     <h2>Line items</h2>
     <div className="sales-lines">

@@ -1,0 +1,31 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Brand } from "@/components/brand";
+import { PrintButton } from "@/components/print-button";
+import { buttonClass } from "@/components/ui";
+import { ApiError, crmApi } from "@/lib/api";
+import { answerPublicAgreement } from "@/lib/agreement-actions";
+import { agreementKinds, type Agreement, type AgreementKind } from "@/lib/agreements";
+import { AgreementBody, AgreementStatusPill } from "./agreement-view";
+import { SignForm } from "./sign-form";
+
+export const publicAgreementMetadata = { title: "Your agreement", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+
+/** The sign-in free page behind emailed links, the same /contract/{id}/{hash} shape the legacy CRM used. */
+export async function PublicAgreement({ kind, params }: { kind: AgreementKind; params: Promise<{ id: string; hash: string }> }) {
+  const { id, hash } = await params;
+  if (!/^\d{1,15}$/.test(id) || !/^[A-Za-z0-9]{8,64}$/.test(hash)) notFound();
+  const { data } = await crmApi<{ data: Agreement }>(`/public/agreements/${kind}/${id}/${hash}`, { authenticated: false }).catch((error) => {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 429)) notFound();
+    throw error;
+  });
+  return <div className="portal">
+    <header className="portal-header no-print"><Brand /><div className="portal-header-actions"><Link className={buttonClass({ size: "compact" })} href="/sign-in">Customer sign in</Link></div></header>
+    <main className="portal-main" id="main-content">
+      <div className="page-heading sales-heading"><div><p className="eyebrow">{agreementKinds[data.kind]} {data.number}</p><h1>{data.title}</h1><AgreementStatusPill agreement={data} />
+        {data.customer && <p>For {data.customer.name}</p>}</div><PrintButton /></div>
+      <AgreementBody agreement={data} />
+      {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askEmail action={answerPublicAgreement.bind(null, data.kind, data.id, hash)} /></div>}
+    </main>
+  </div>;
+}

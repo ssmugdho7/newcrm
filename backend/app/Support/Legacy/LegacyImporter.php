@@ -89,6 +89,11 @@ class LegacyImporter
             'projects' => fn () => $this->projects(),
             'tickets' => fn () => $this->tickets(),
             'sales' => fn () => $this->sales(),
+            'agreements' => fn () => $this->agreements(),
+            'expenses' => fn () => $this->expenses(),
+            'purchasing' => fn () => $this->purchasing(),
+            'signoffs' => fn () => $this->signoffs(),
+            'team' => fn () => $this->team(),
             'files' => fn () => $this->files(),
         ];
 
@@ -485,6 +490,9 @@ class LegacyImporter
             5 => 'void',
             default => 'published',
         }, 'duedate');
+        if ($this->hasTable('creditnotes')) {
+            $this->documents('creditnotes', 'credit_note', fn (int $status) => $status === 3 ? 'void' : 'published', 'duedate');
+        }
 
         // Estimate -> invoice links.
         foreach ($this->rows('estimates', 'id') as $row) {
@@ -524,9 +532,35 @@ class LegacyImporter
                 'updated_at' => $this->now,
             ]);
         }
+        // Credit notes used on invoices become "credit" payments that point back to the credit note.
+        foreach ($this->hasTable('credits') ? $this->rows('credits', 'id') : [] as $row) {
+            $invoice = $this->target('invoices', $row->invoice_id ?? null);
+            $credit = $this->target('creditnotes', $row->credit_id ?? null);
+            if ($invoice === null || $credit === null) {
+                $this->skip('credits', "credit #{$row->id} has no imported invoice or credit note");
+
+                continue;
+            }
+            $this->upsert('credits', (int) $row->id, 'sales_payments', [
+                'sales_document_id' => $invoice,
+                'credit_note_id' => $credit,
+                'amount_cents' => $this->cents($row->amount ?? 0) ?? 0,
+                'paid_on' => $this->day($row->date ?? null) ?? $this->now->toDateString(),
+                'method' => 'credit',
+                'reference' => $this->clip(DB::table('sales_documents')->where('id', $credit)->value('number'), 120),
+                'recorded_by' => $this->staffId($row->staff_id ?? null),
+                'created_at' => $this->date($row->date_applied ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
         foreach (DB::table('legacy_records')->where('source', 'invoices')->pluck('target_id') as $invoice) {
             DB::table('sales_documents')->where('id', $invoice)->update([
                 'paid_cents' => (int) DB::table('sales_payments')->where('sales_document_id', $invoice)->whereNull('deleted_at')->sum('amount_cents'),
+            ]);
+        }
+        foreach (DB::table('legacy_records')->where('source', 'creditnotes')->pluck('target_id') as $credit) {
+            DB::table('sales_documents')->where('id', $credit)->update([
+                'paid_cents' => (int) DB::table('sales_payments')->where('credit_note_id', $credit)->whereNull('deleted_at')->sum('amount_cents'),
             ]);
         }
     }
@@ -560,7 +594,9 @@ class LegacyImporter
                 'created_by' => $this->staffId($row->addedfrom ?? null),
                 'kind' => $kind,
                 'status' => $mapped,
-                'title' => $this->clip(($kind === 'invoice' ? 'Invoice ' : 'Estimate ').$number, 180),
+                'title' => $this->clip(match ($kind) {
+                    'invoice' => 'Invoice ', 'credit_note' => 'Credit note ', default => 'Estimate '
+                }.$number, 180),
                 'number' => $this->clip($number, 40),
                 'public_hash' => $this->clip($row->hash ?? null, 64),
                 'notes' => $this->clip($this->plain($row->clientnote ?? null), 3000),
@@ -601,6 +637,488 @@ class LegacyImporter
         }
 
         return [array_slice($items, 0, 40), 0];
+    }
+
+    // ----- Expenses ---------------------------------------------------------------------
+
+    private function expenses(): void
+    {
+        if (! $this->hasTable('expenses')) {
+            return;
+        }
+        $taxes = $this->hasTable('taxes') ? $this->legacy->table($this->prefix.'taxes')->pluck('taxrate', 'id')->all() : [];
+        $names = $this->hasTable('expenses_categories') ? $this->legacy->table($this->prefix.'expenses_categories')->pluck('name', 'id')->all() : [];
+        $categories = ['material' => 'materials', 'labor' => 'labor', 'labour' => 'labor', 'payroll' => 'labor', 'sub' => 'subcontractor', 'equip' => 'equipment',
+            'tool' => 'equipment', 'rental' => 'equipment', 'permit' => 'permits', 'fuel' => 'vehicle', 'gas' => 'vehicle', 'vehicle' => 'vehicle', 'truck' => 'vehicle',
+            'travel' => 'travel', 'meal' => 'travel', 'office' => 'office', 'rent' => 'office', 'market' => 'marketing', 'advert' => 'marketing', 'software' => 'software', 'subscription' => 'software'];
+        foreach ($this->rows('expenses', 'id') as $row) {
+            $label = Str::lower((string) ($names[$row->category ?? 0] ?? ''));
+            $category = 'other';
+            foreach ($categories as $needle => $value) {
+                if ($label !== '' && str_contains($label, $needle)) {
+                    $category = $value;
+                    break;
+                }
+            }
+            $project = $this->target('projects', $row->project_id ?? null);
+            // Legacy amounts exclude tax; add the expense's tax rates so the total matches what was paid.
+            $rate = (float) ($taxes[$row->tax ?? 0] ?? 0) + (float) ($taxes[$row->tax2 ?? 0] ?? 0);
+            $amount = (int) round(($this->cents($row->amount ?? 0) ?? 0) * (1 + $rate / 100));
+            $title = $this->plain($row->expense_name ?? null) ?: ($names[$row->category ?? 0] ?? 'Expense');
+            $note = trim(implode("\n", array_filter([
+                $this->plain($row->note ?? null),
+                filled($row->reference_no ?? null) ? 'Reference: '.$row->reference_no : null,
+                $label !== '' && $category === 'other' ? 'Legacy category: '.$names[$row->category] : null,
+            ])));
+            $this->upsert('expenses', (int) $row->id, 'expenses', [
+                'category' => $category,
+                'title' => $this->clip($title, 160),
+                'vendor' => null,
+                'amount_cents' => $amount,
+                'spent_on' => $this->day($row->date ?? null) ?? $this->now->toDateString(),
+                'billable' => (int) ($row->billable ?? 0) === 1,
+                'notes' => $note !== '' ? Str::limit($note, 3000, '') : null,
+                'customer_account_id' => $this->target('clients', $row->clientid ?? null) ?? $this->projectAccount($project),
+                'project_id' => $project,
+                'recorded_by' => $this->staffId($row->addedfrom ?? null),
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    // ----- Subcontractors, suppliers and purchase orders ---------------------------------
+
+    private function purchasing(): void
+    {
+        $vendor = function (string $source, object $row, array $values): int {
+            return $this->upsert($source, (int) $row->id, 'vendors', $values + [
+                'created_by' => $this->staffId($row->created_by ?? $row->staff_id ?? null),
+                'created_at' => $this->date($row->datecreated ?? $row->created_date ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        };
+        $notes = fn (array $lines): ?string => ($text = trim(implode("\n", array_filter($lines, fn ($line) => filled($line))))) !== '' ? Str::limit($text, 3000, '') : null;
+
+        // Smart Source subcontractors (the active add-on) and the older Subcontractors add-on share a shape.
+        foreach (['smartsource_subcontractors', 'subcontractors'] as $table) {
+            foreach ($this->rows($table, 'id') as $row) {
+                $status = Str::lower((string) ($row->status ?? ''));
+                $vendor($table, $row, [
+                    'type' => 'subcontractor',
+                    'name' => $this->clip($row->company ?? null, 160) ?? 'Subcontractor #'.$row->id,
+                    'contact_name' => $this->clip($row->contact_name ?? null, 120),
+                    'email' => $this->email($row->email ?? null),
+                    'phone' => $this->clip($row->phone ?? null, 50),
+                    'website' => null,
+                    'trade' => $this->clip($row->trade ?? $row->category ?? null, 80),
+                    'license_number' => $this->clip($row->license_number ?? null, 80),
+                    'insurance_expires_on' => $this->day($row->insurance_expiration ?? null),
+                    'address' => $this->address($row->address ?? null, $row->city ?? null, $row->state ?? null, $row->zip ?? null),
+                    'notes' => $notes([
+                        $this->plain($row->notes ?? null),
+                        filled($row->category ?? null) && filled($row->trade ?? null) ? 'Category: '.$row->category : null,
+                        filled($row->dbpr_link ?? null) ? 'DBPR licence: '.$row->dbpr_link : null,
+                        filled($row->county_license_link ?? null) ? 'County licence: '.$row->county_license_link : null,
+                        $status !== '' ? 'Legacy status: '.$row->status : null,
+                    ]),
+                    'active' => ! Str::contains($status, ['inactive', 'reject', 'declin', 'archiv', 'blacklist', 'do not']),
+                ]);
+            }
+        }
+        foreach ($this->rows('suppliers', 'id') as $row) {
+            $website = filled($row->website ?? null) && filter_var(trim((string) $row->website), FILTER_VALIDATE_URL) ? $this->clip(trim((string) $row->website), 255) : null;
+            $vendor('suppliers', $row, [
+                'type' => 'supplier',
+                'name' => $this->clip($row->supplier_name ?? null, 160) ?? 'Supplier #'.$row->id,
+                'contact_name' => null,
+                'email' => $this->email($row->email ?? null),
+                'phone' => $this->clip($row->phone ?? null, 50),
+                'website' => $website,
+                'trade' => $this->clip($row->trade ?? $row->supplier_type ?? null, 80),
+                'notes' => $notes([
+                    $this->plain($row->short_description ?? null),
+                    $this->plain($row->notes ?? null),
+                    filled($row->supplier_type ?? null) ? 'Type: '.$row->supplier_type : null,
+                    filled($row->registration_url ?? null) ? 'Registration: '.$row->registration_url : null,
+                    $website === null && filled($row->website ?? null) ? 'Website: '.$row->website : null,
+                ]),
+                'active' => true,
+            ]);
+        }
+        foreach ($this->rows('purchasing_hub_vendors', 'id') as $row) {
+            $vendor('purchasing_hub_vendors', $row, [
+                'type' => Str::contains(Str::lower((string) ($row->trade ?? '')), 'sub') ? 'subcontractor' : 'supplier',
+                'name' => $this->clip($row->vendor_name ?? null, 160) ?? 'Vendor #'.$row->id,
+                'contact_name' => $this->clip($row->contact_name ?? null, 120),
+                'email' => $this->email($row->email ?? null),
+                'phone' => $this->clip($row->phone ?? null, 50),
+                'trade' => $this->clip($row->trade ?? null, 80),
+                'address' => $this->plain($row->address ?? null),
+                'notes' => $notes([
+                    $this->plain($row->notes ?? null),
+                    filled($row->insurance_status ?? null) ? 'Insurance: '.$row->insurance_status : null,
+                ]),
+                'active' => (int) ($row->is_active ?? 1) === 1,
+            ]);
+        }
+
+        $items = [];
+        if ($this->hasTable('purchasing_hub_document_items')) {
+            foreach ($this->legacy->table($this->prefix.'purchasing_hub_document_items')->orderBy('sort_order')->orderBy('id')->get() as $item) {
+                if (Str::contains(Str::lower((string) $item->document_type), 'order')) {
+                    $items[(int) $item->document_id][] = $item;
+                }
+            }
+        }
+        foreach ($this->rows('purchasing_hub_orders', 'id') as $row) {
+            $vendorId = $this->target('purchasing_hub_vendors', $row->vendor_id ?? null);
+            if ($vendorId === null) {
+                $this->skip('purchasing_hub_orders', "order #{$row->id} has no imported vendor");
+
+                continue;
+            }
+            $lines = [];
+            foreach ($items[(int) $row->id] ?? [] as $item) {
+                $quantity = (float) $item->quantity;
+                $description = $this->clip($this->plain($item->description ?? null) ?: ($item->item_code ?? $item->sku ?? 'Item'), 200) ?? 'Item';
+                // Whole quantities keep their unit price; fractional ones (2.5 yd) become one line at the legacy line total.
+                $lines[] = $quantity >= 1 && floor($quantity) === $quantity
+                    ? ['description' => $description, 'quantity' => (int) $quantity, 'unit_cents' => $this->cents($item->unit_price) ?? 0]
+                    : ['description' => $this->clip(rtrim(rtrim(number_format($quantity, 4, '.', ''), '0'), '.').' '.($item->unit ?: '×').' '.$description, 200), 'quantity' => 1, 'unit_cents' => $this->cents($item->line_total) ?? 0];
+            }
+            if ($lines === []) {
+                $lines[] = ['description' => 'Order total (no line items in the legacy CRM)', 'quantity' => 1, 'unit_cents' => $this->cents($row->subtotal ?? $row->total ?? 0) ?? 0];
+            }
+            if (($tax = $this->cents($row->tax_total ?? 0) ?? 0) > 0) {
+                $lines[] = ['description' => 'Tax', 'quantity' => 1, 'unit_cents' => $tax];
+            }
+            $status = Str::lower((string) ($row->status ?? ''));
+            $status = match (true) {
+                Str::contains($status, 'cancel') || Str::contains($status, 'void') => 'cancelled',
+                Str::contains($status, ['receiv', 'complete', 'deliver', 'closed', 'paid']) || (int) ($row->receipt_confirmed ?? 0) === 1 => 'received',
+                Str::contains($status, 'draft') || ($status === '' && $row->sent_at === null) => 'draft',
+                default => 'sent',
+            };
+            $project = $this->target('projects', $row->project_id ?? null);
+            $this->upsert('purchasing_hub_orders', (int) $row->id, 'purchase_orders', [
+                'number' => $this->clip($row->order_number ?? null, 40),
+                'vendor_id' => $vendorId,
+                'project_id' => $project,
+                'title' => $this->clip($row->project_name ?? null, 180) ?? 'Purchase order '.($row->order_number ?? '#'.$row->id),
+                'status' => $status,
+                'items' => json_encode($lines),
+                'total_cents' => array_sum(array_map(fn (array $line): int => $line['quantity'] * $line['unit_cents'], $lines)),
+                'ordered_on' => $this->day($row->order_date ?? null),
+                'expected_on' => $this->day($row->expected_date ?? null),
+                'received_on' => $status === 'received' ? ($this->day($row->receipt_confirmed_at ?? null) ?? $this->day($row->updated_at ?? null)) : null,
+                'notes' => $notes([
+                    $this->plain($row->notes ?? null),
+                    filled($row->shipping_address ?? null) ? 'Ship to: '.$this->plain($row->shipping_address) : null,
+                    filled($row->client_name ?? null) && $project === null ? 'Client: '.$row->client_name : null,
+                    filled($row->invoice_number ?? null) ? 'Invoice: '.$row->invoice_number : null,
+                    filled($row->status ?? null) ? 'Legacy status: '.$row->status : null,
+                ]),
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'revision' => 1,
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+
+        // Insurance certificates, W-9s and licences in uploads/smartsource_subcontractors/{id}/.
+        foreach (['smartsource_subcontractor_files' => 'smartsource_subcontractors', 'subcontractors_files' => 'subcontractors'] as $table => $folder) {
+            foreach ($this->rows($table, 'id') as $row) {
+                $vendorId = $this->target($folder, $row->rel_id ?? null);
+                $name = basename((string) ($row->file_name ?? ''));
+                $source = $this->uploads === null || $name === '' ? null : rtrim($this->uploads, '/').'/'.$folder.'/'.(int) $row->rel_id.'/'.$name;
+                if ($vendorId === null || $source === null || ! is_file($source) || ! is_readable($source)) {
+                    $this->skip($table, "file #{$row->id}: {$folder}/{$row->rel_id}/{$name} was not found or its subcontractor was not imported");
+
+                    continue;
+                }
+                $existing = $this->target($table, $row->id);
+                $blob = $existing ? DB::table('vendor_files')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
+                if (! $this->dryRun && ! Storage::disk('local')->exists('vendor-files/'.$blob)) {
+                    $stream = fopen($source, 'rb');
+                    Storage::disk('local')->writeStream('vendor-files/'.$blob, $stream);
+                    is_resource($stream) && fclose($stream);
+                }
+                $label = basename((string) ($row->original_file_name ?? '')) ?: $name;
+                $this->upsert($table, (int) $row->id, 'vendor_files', [
+                    'vendor_id' => $vendorId,
+                    'name' => Str::limit(preg_replace('/[\p{Cc}\/\\\\]+/u', '-', $label) ?? 'Document', 180, ''),
+                    'blob_id' => $blob,
+                    'size' => (int) min(filesize($source), 4294967295),
+                    'uploaded_by' => $this->staffId($row->staffid ?? null),
+                    'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                    'updated_at' => $this->now,
+                ]);
+            }
+        }
+    }
+
+    // ----- Project and task signatures, and their photos -----------------------------------
+
+    private function signoffs(): void
+    {
+        $png = fn (mixed $bytes): ?string => is_string($bytes) && $bytes !== '' && ($size = @getimagesizefromstring($bytes)) !== false && $size[2] === IMAGETYPE_PNG
+            ? 'data:image/png;base64,'.base64_encode($bytes) : null;
+        $person = fn (?int $user): ?string => $user === null ? null : DB::table('users')->where('id', $user)->value('name');
+
+        foreach ($this->rows('project_signatures', 'id') as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            $file = filled($row->signature_path ?? null) && $this->uploads !== null ? rtrim($this->uploads, '/').'/'.ltrim(str_replace('..', '', (string) $row->signature_path), '/') : null;
+            $signature = $png($row->signature_blob ?? null) ?? ($file !== null && is_file($file) ? $png(@file_get_contents($file)) : null);
+            if ($project === null || $signature === null) {
+                $this->skip('project_signatures', "signature #{$row->id} has no imported project or no readable PNG signature");
+
+                continue;
+            }
+            $contact = $this->target('contacts', $row->signed_by_contact_id ?? null);
+            $this->upsert('project_signatures', (int) $row->id, 'project_signoffs', [
+                'project_id' => $project, 'task_id' => null,
+                'signed_by' => $contact ?? $this->target('staff', $row->signed_by_staff_id ?? null),
+                'signer_role' => $contact !== null ? 'customer' : 'staff',
+                'signed_name' => $this->clip($row->signed_name ?? null, 160) ?? 'Signature on file',
+                'notes' => $this->plain($row->notes ?? null) ?: null,
+                'signature' => $signature, 'signer_ip' => null,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+
+        // Task signatures: the signer row holds a data URL, or the image sits in tblsignature_images.
+        $images = [];
+        if ($this->hasTable('signature_images')) {
+            foreach ($this->legacy->table($this->prefix.'signature_images')->orderBy('id')->get() as $image) {
+                $images[Str::lower((string) $image->rel_type)][(int) $image->rel_id] ??= $image->data;
+            }
+        }
+        foreach ($this->rows('task_signature_signers', 'id') as $row) {
+            if (blank($row->signed_at ?? null)) {
+                continue;
+            }
+            $task = $this->target('tasks', $row->task_id ?? null);
+            $project = $task === null ? null : DB::table('tasks')->where('id', $task)->value('project_id');
+            $raw = (string) ($row->signature ?? '');
+            $signature = str_starts_with($raw, 'data:image/png;base64,') ? $png(base64_decode(substr($raw, 22), true)) : null;
+            $signature ??= $png($images['task'][(int) $row->task_id] ?? null);
+            if ($project === null || $signature === null) {
+                $this->skip('task_signature_signers', "task signature #{$row->id} has no imported task or no readable PNG signature");
+
+                continue;
+            }
+            $customer = Str::lower((string) ($row->signer_type ?? '')) !== 'staff';
+            $user = $customer ? $this->target('contacts', $row->signer_id ?? null) : $this->target('staff', $row->signer_id ?? null);
+            $this->upsert('task_signature_signers', (int) $row->id, 'project_signoffs', [
+                'project_id' => $project, 'task_id' => $task, 'signed_by' => $user,
+                'signer_role' => $customer ? 'customer' : 'staff',
+                'signed_name' => $this->clip($person($user), 160) ?? 'Signature on file',
+                'notes' => null, 'signature' => $signature, 'signer_ip' => $this->clip($row->ip_address ?? null, 45),
+                'created_at' => $this->date($row->signed_at) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+
+        // Photos attached to project signatures; the legacy portal showed them to the customer.
+        foreach ($this->rows('project_signature_images', 'id') as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            $source = $this->uploads === null ? null : rtrim($this->uploads, '/').'/'.ltrim(str_replace('..', '', (string) ($row->file_path ?? '')), '/');
+            $mime = $source !== null && is_file($source) ? (@getimagesize($source)['mime'] ?? null) : null;
+            if ($project === null || ! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                $this->skip('project_signature_images', "photo #{$row->id} has no imported project or no readable image");
+
+                continue;
+            }
+            $existing = $this->target('project_signature_images', $row->id);
+            $blob = $existing ? DB::table('project_photos')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
+            if (! $this->dryRun && ! Storage::disk('local')->exists('project-photos/'.$blob)) {
+                $stream = fopen($source, 'rb');
+                Storage::disk('local')->writeStream('project-photos/'.$blob, $stream);
+                is_resource($stream) && fclose($stream);
+            }
+            $this->upsert('project_signature_images', (int) $row->id, 'project_photos', [
+                'project_id' => $project, 'task_id' => null,
+                'uploaded_by' => $this->target('contacts', $row->uploaded_by_contact_id ?? null) ?? $this->staffId($row->uploaded_by_staff_id ?? null),
+                'caption' => $this->clip($row->original_name ?? null, 200), 'blob_id' => $blob, 'mime' => $mime,
+                'size' => (int) min(filesize($source), 4294967295), 'customer_visible' => true,
+                'created_at' => $this->date($row->uploaded_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    // ----- Team: payroll details and crew assignments ----------------------------------------
+
+    private function team(): void
+    {
+        // HR Payroll keeps one row per staff member per month; the latest month is current.
+        $latest = [];
+        foreach ($this->rows('hrp_employees_value', 'id') as $row) {
+            $staff = (int) ($row->staff_id ?? 0);
+            if ($staff > 0 && (! isset($latest[$staff]) || (string) $row->month >= (string) $latest[$staff]->month)) {
+                $latest[$staff] = $row;
+            }
+        }
+        $secret = fn (mixed $value, int $max): ?string => filled($value) ? Str::limit(trim((string) $value), $max, '') : null;
+        foreach ($latest as $staff => $row) {
+            $user = $this->target('staff', $staff);
+            if ($user === null) {
+                $this->skip('hrp_employees_value', "payroll details for staff #{$staff} have no imported staff member");
+
+                continue;
+            }
+            $contract = array_filter([
+                filled($row->probationary_effective ?? null) ? 'Probation from '.$this->day($row->probationary_effective).(filled($row->probationary_expiration ?? null) ? ' to '.$this->day($row->probationary_expiration) : '') : null,
+                filled($row->primary_effective ?? null) ? 'Contract from '.$this->day($row->primary_effective).(filled($row->primary_expiration ?? null) ? ' to '.$this->day($row->primary_expiration) : '') : null,
+                filled($row->income_tax_rate ?? null) ? 'Income tax rate: '.$row->income_tax_rate : null,
+            ]);
+            $values = [
+                'job_title' => $this->clip($row->job_title ?? null, 120),
+                'start_date' => $this->day($row->primary_effective ?? null) ?? $this->day($row->probationary_effective ?? null),
+                // Encrypted like the app's own writes, since this goes straight to the table.
+                'address' => ($address = $this->plain($row->residential_address ?? null)) ? Crypt::encryptString($address) : null,
+                'tax_id' => ($tax = $secret($row->social_security_no ?? null, 40) ?? $secret($row->income_tax_number ?? null, 40)) ? Crypt::encryptString($tax) : null,
+                'bank_name' => ($bank = $secret($row->bank_name ?? null, 120)) ? Crypt::encryptString($bank) : null,
+                'bank_account' => ($account = $secret($row->account_number ?? null, 40)) ? Crypt::encryptString($account) : null,
+                'notes' => $contract === [] ? null : implode("\n", $contract),
+                'updated_at' => $this->now,
+            ];
+            $existing = DB::table('employee_records')->where('user_id', $user)->value('id');
+            if ($existing !== null && $this->target('hrp_employees_value', $staff) === null) {
+                // Someone already entered details here; keep theirs.
+                $this->skip('hrp_employees_value', "staff #{$staff} already has payroll details in the new CRM");
+
+                continue;
+            }
+            $this->upsert('hrp_employees_value', $staff, 'employee_records', $values + ['user_id' => $user, 'employment_type' => 'employee', 'pay_type' => 'hourly', 'revision' => 1, 'created_at' => $this->now]);
+        }
+
+        // Employee Tracker job assignments become calendar visits with the crew member attending.
+        foreach ($this->rows('employees_tracker_assignments', 'id') as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            $staff = $this->target('staff', $row->staff_id ?? null);
+            $start = $this->date($row->scheduled_start ?? null);
+            if ($project === null || $staff === null || $start === null) {
+                $this->skip('employees_tracker_assignments', "assignment #{$row->id} has no imported project or staff member, or no start time");
+
+                continue;
+            }
+            $id = $this->upsert('employees_tracker_assignments', (int) $row->id, 'appointments', [
+                'title' => $this->clip($row->service_type ?? null, 150) ?? 'Crew visit',
+                'starts_at' => $start, 'ends_at' => $start->addHours(2),
+                'notes' => $this->plain($row->job_notes ?? null) ?: null,
+                'status' => (int) ($row->enabled ?? 1) === 0 ? 'cancelled' : ($start->isPast() ? 'completed' : 'scheduled'),
+                'customer_account_id' => $this->projectAccount($project), 'project_id' => $project,
+                'client_visible' => (int) ($row->notify_client ?? 0) === 1,
+                'created_by' => $staff,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            DB::table('appointment_attendees')->insertOrIgnore(['appointment_id' => $id, 'user_id' => $staff]);
+        }
+    }
+
+    // ----- Contracts and proposals ---------------------------------------------------------
+
+    private function agreements(): void
+    {
+        foreach ($this->hasTable('contracts') ? $this->rows('contracts', 'id') : [] as $row) {
+            if ((int) ($row->trash ?? 0) === 1) {
+                $this->skip('contracts', "contract #{$row->id} is in the legacy trash");
+
+                continue;
+            }
+            $account = $this->target('clients', $row->client ?? null);
+            if ($account === null) {
+                $this->skip('contracts', "contract #{$row->id} has no imported customer");
+
+                continue;
+            }
+            $signed = (int) ($row->signed ?? 0) === 1 || (int) ($row->marked_as_signed ?? 0) === 1;
+            $hidden = (int) ($row->not_visible_to_client ?? 0) === 1;
+            $created = $this->date($row->dateadded ?? null) ?? $this->now;
+            $content = $this->plain($row->content ?? null);
+            $this->upsert('contracts', (int) $row->id, 'agreements', [
+                'kind' => 'contract',
+                'customer_account_id' => $account,
+                'created_by' => $this->staffId($row->addedfrom ?? null),
+                'title' => $this->clip($this->plain($row->subject ?? null) ?: "Contract {$row->id}", 180),
+                'content' => $content !== null && $content !== '' ? $content : ($this->plain($row->description ?? null) ?: 'Imported from the legacy CRM.'),
+                'value_cents' => $this->cents($row->contract_value ?? 0) ?? 0,
+                'starts_on' => $this->day($row->datestart ?? null),
+                'ends_on' => $this->day($row->dateend ?? null),
+                'status' => $signed ? 'accepted' : ($hidden ? 'draft' : 'sent'),
+                'sent_at' => $hidden && ! $signed ? null : $created,
+                'accepted_at' => $signed ? ($this->date($row->acceptance_date ?? null) ?? $created) : null,
+                'signer_name' => $signed ? $this->clip(trim(($row->acceptance_firstname ?? '').' '.($row->acceptance_lastname ?? '')) ?: null, 120) : null,
+                'signer_email' => $signed ? $this->email($row->acceptance_email ?? null) : null,
+                'signer_ip' => $signed ? $this->clip($row->acceptance_ip ?? null, 45) : null,
+                'signature' => $signed ? $this->signatureImage('contracts', (int) $row->id, $row->signature ?? null) : null,
+                'public_hash' => $this->clip($row->hash ?? null, 64) ?: Str::random(32),
+                'revision' => 1,
+                'created_at' => $created,
+                'updated_at' => $this->now,
+            ]);
+        }
+
+        foreach ($this->hasTable('proposals') ? $this->rows('proposals', 'id') : [] as $row) {
+            $type = (string) ($row->rel_type ?? '');
+            $account = $type === 'customer' ? $this->target('clients', $row->rel_id ?? null) : null;
+            $lead = $type === 'lead' ? $this->target('leads', $row->rel_id ?? null) : null;
+            if ($account === null && $lead === null) {
+                $this->skip('proposals', "proposal #{$row->id} has no imported customer or lead");
+
+                continue;
+            }
+            $status = match ((int) ($row->status ?? 0)) {
+                6 => 'draft',
+                2 => 'declined',
+                3 => 'accepted',
+                default => 'sent',
+            };
+            [$items] = $this->items('proposal', (int) $row->id);
+            $list = implode("\n", array_map(fn (array $item): string => "- {$item['description']} ({$item['quantity']} × ".number_format($item['unit_cents'] / 100, 2).')', $items));
+            $content = $this->plain(str_ireplace('{proposal_items}', '<p>'.e($list).'</p>', (string) ($row->content ?? ''))) ?? '';
+            if (! str_contains((string) ($row->content ?? ''), '{proposal_items}') && $list !== '') {
+                $content = trim($content."\n\nItems\n".$list);
+            }
+            $created = $this->date($row->datecreated ?? null) ?? $this->now;
+            $answered = $this->date($row->acceptance_date ?? null) ?? $created;
+            $this->upsert('proposals', (int) $row->id, 'agreements', [
+                'kind' => 'proposal',
+                'customer_account_id' => $account,
+                'lead_id' => $lead,
+                'created_by' => $this->staffId($row->addedfrom ?? null),
+                'title' => $this->clip($this->plain($row->subject ?? null) ?: "Proposal {$row->id}", 180),
+                'content' => $content !== '' ? $content : 'Imported from the legacy CRM.',
+                'value_cents' => $this->cents($row->total ?? 0) ?? 0,
+                'valid_until' => $this->day($row->open_till ?? null),
+                'status' => $status,
+                'sent_at' => $status === 'draft' ? null : $created,
+                'accepted_at' => $status === 'accepted' ? $answered : null,
+                'declined_at' => $status === 'declined' ? $answered : null,
+                'signer_name' => $status === 'accepted' ? $this->clip(trim(($row->acceptance_firstname ?? '').' '.($row->acceptance_lastname ?? '')) ?: null, 120) : null,
+                'signer_email' => $status === 'accepted' ? $this->email($row->acceptance_email ?? null) : null,
+                'signer_ip' => $status === 'accepted' ? $this->clip($row->acceptance_ip ?? null, 45) : null,
+                'signature' => $status === 'accepted' ? $this->signatureImage('proposals', (int) $row->id, $row->signature ?? null) : null,
+                'public_hash' => $this->clip($row->hash ?? null, 64) ?: Str::random(32),
+                'revision' => 1,
+                'created_at' => $created,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** The legacy CRM keeps signatures as PNG files in uploads/{contracts|proposals}/{id}/. */
+    private function signatureImage(string $folder, int $id, mixed $file): ?string
+    {
+        $name = basename((string) $file);
+        $path = $this->uploads === null || $name === '' ? null : rtrim($this->uploads, '/')."/{$folder}/{$id}/{$name}";
+        if ($path === null || ! is_file($path) || filesize($path) > 200_000) {
+            return null;
+        }
+        $bytes = (string) file_get_contents($path);
+        $size = @getimagesizefromstring($bytes);
+
+        return $size !== false && $size[2] === IMAGETYPE_PNG ? 'data:image/png;base64,'.base64_encode($bytes) : null;
     }
 
     // ----- Files --------------------------------------------------------------------------
@@ -667,7 +1185,20 @@ class LegacyImporter
     /** Lists legacy data with no home here yet, so nobody assumes it came across. */
     private function notImported(): void
     {
-        foreach (['contracts' => 'contracts', 'proposals' => 'proposals', 'creditnotes' => 'credit notes', 'ticket_attachments' => 'ticket attachments', 'expenses' => 'expenses'] as $table => $label) {
+        $later = [
+            'ticket_attachments' => 'ticket attachments',
+            'smartsource_subcontractor_contracts' => 'subcontractor contracts',
+            'smartsource_subcontractor_templates' => 'subcontractor contract templates',
+            'smartsource_subcontractor_project_links' => 'subcontractor project links',
+            'purchasing_hub_quotes' => 'vendor quotes',
+            'purchasing_hub_bills' => 'vendor bills',
+            'purchasing_hub_items' => 'purchasing catalog items',
+            'hrp_payroll_columns' => 'payroll column settings',
+            'hrp_payslip_templates' => 'payslip templates',
+            'payroll_table' => 'payroll runs',
+            'sc_payment_notification_ledger' => 'payment notification log entries',
+        ];
+        foreach ($later as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
                 $this->warnings[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
             }

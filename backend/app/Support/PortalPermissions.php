@@ -5,7 +5,6 @@ namespace App\Support;
 /**
  * What one customer contact may open in the portal. The legacy CRM keeps the same six rights per
  * contact (contact_permissions), so a site worker can follow a project without seeing invoices.
- * Contracts and proposals are carried over from legacy data for when those portal pages exist.
  */
 final class PortalPermissions
 {
@@ -41,7 +40,7 @@ final class PortalPermissions
     }
 
     /** Sales document kind => the right that opens it. */
-    public const DOCUMENT_KINDS = ['invoice' => self::INVOICES, 'estimate' => self::ESTIMATES];
+    public const DOCUMENT_KINDS = ['invoice' => self::INVOICES, 'estimate' => self::ESTIMATES, 'credit_note' => self::INVOICES];
 
     /**
      * @param  iterable<mixed>|null  $values

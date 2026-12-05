@@ -7,13 +7,15 @@ import { recordId } from "@/lib/delivery-api";
 import { pageNumber, type DeliveryPage, type PortalProject } from "@/lib/delivery";
 import { ProjectMilestones } from "@/components/delivery/milestones";
 import type { PublicMilestone } from "@/lib/milestones";
+import { FieldPanel } from "@/components/field/field-panel";
+import type { FieldRecords } from "@/lib/field";
 
 export const metadata = { title: "My project" };
 export default async function PortalProjectPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ page?: string; milestone_page?: string }>;
 }) {
-  await requirePortal("projects");
+  const user = await requirePortal("projects");
   const id = recordId((await params).id);
   const query = await searchParams;
   const page = pageNumber(query.page);
@@ -25,7 +27,10 @@ export default async function PortalProjectPage({ params, searchParams }: {
     if (error instanceof ApiError && (error.status === 403 || error.status === 404)) notFound();
     throw error;
   });
-  const milestones = await crmApi<DeliveryPage<PublicMilestone>>(`/portal/projects/${id}/milestones?milestone_page=${milestonePage}`);
+  const [milestones, field] = await Promise.all([
+    crmApi<DeliveryPage<PublicMilestone>>(`/portal/projects/${id}/milestones?milestone_page=${milestonePage}`),
+    crmApi<{ data: FieldRecords }>(`/portal/projects/${id}/field`).then((result) => result.data),
+  ]);
   return <div className="delivery-stack"><Link href="/portal" className="back-link">Back to your projects</Link>
       <div className="page-heading"><div><h1>{project.name}</h1><p><Status value={project.status} /></p></div></div>
       <DeliveryPanel><h2>Project summary</h2><p className="delivery-text">{project.summary}</p></DeliveryPanel>
@@ -38,5 +43,6 @@ export default async function PortalProjectPage({ params, searchParams }: {
         <DeliveryPagination result={{ ...task_meta, data: project.tasks, total: project.tasks.length }} href={href} query={{ milestone_page: String(milestonePage) }} />
       </Panel>
       <ProjectMilestones result={milestones} project={id} canManage={false} href={href} query={{ page: String(page) }} />
+      <FieldPanel area="portal" project={id} records={field} viewer={{ id: user.id, name: user.name }} />
   </div>;
 }

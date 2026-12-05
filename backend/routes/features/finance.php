@@ -18,3 +18,4 @@ Route::prefix('expenses')->controller(ExpenseController::class)->group(function 
 
 Route::get('finance/summary', [FinanceReportController::class, 'summary']);
 Route::get('finance/options', [FinanceReportController::class, 'options']);
+Route::post('sales/documents/{document}/apply-credit', [SalesPaymentController::class, 'applyCredit'])->whereNumber('document');

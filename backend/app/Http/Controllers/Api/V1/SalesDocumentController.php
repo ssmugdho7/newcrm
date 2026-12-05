@@ -216,6 +216,7 @@ class SalesDocumentController extends Controller
             'source:id,kind',
             'convertedInvoice:id,kind,source_document_id',
             'payments.recorder:id,name',
+            'applications.document:id,kind,number',
         ]);
     }
 
@@ -226,8 +227,12 @@ class SalesDocumentController extends Controller
             'status' => ['nullable', 'string', Rule::in($statuses)],
             'payment' => ['nullable', 'string', Rule::in(['due', 'overdue', 'paid'])],
             'q' => ['nullable', 'string', 'max:100'],
+            'customer' => ['nullable', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
+        if (isset($input['customer'])) {
+            $query->where('customer_account_id', $input['customer']);
+        }
         foreach (['kind', 'status'] as $filter) {
             if (isset($input[$filter])) {
                 $query->where($filter, $input[$filter]);
@@ -241,7 +246,7 @@ class SalesDocumentController extends Controller
         };
         if (filled($input['q'] ?? null)) {
             $term = '%'.$input['q'].'%';
-            $number = preg_match('/^(?:INV|EST)?-?0*(\d{1,15})$/i', trim($input['q']), $match) ? (int) $match[1] : null;
+            $number = preg_match('/^(?:INV|EST|CN)?-?0*(\d{1,15})$/i', trim($input['q']), $match) ? (int) $match[1] : null;
             $query->where(fn (Builder $inner) => $inner->where('title', 'like', $term)
                 ->orWhereHas('customerAccount', fn (Builder $account) => $account->where('name', 'like', $term))
                 ->orWhere('number', trim($input['q']))

@@ -41,6 +41,7 @@ export function SalesFacts({ document }: { document: SalesDocument }) {
   if (document.due_date) facts.push([document.kind === "invoice" ? "Due" : "Valid until", formatDay(document.due_date)]);
   if (document.recurrence) facts.push(["Repeats", recurrenceLabels[document.recurrence] + (document.recurrence_ends_on ? ` until ${formatDay(document.recurrence_ends_on)}` : "")]);
   if (document.kind === "invoice" && document.status === "published") facts.push(["Balance due", usd(document.balance_cents)]);
+  if (document.kind === "credit_note" && document.status === "published" && document.credit_left_cents !== undefined) facts.push(["Credit left", usd(document.credit_left_cents)]);
   return facts.length ? <dl className="sales-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : null;
 }
 

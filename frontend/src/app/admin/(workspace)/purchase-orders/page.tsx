@@ -1,0 +1,49 @@
+import Link from "next/link";
+import { PackageOpen, Plus, Search } from "lucide-react";
+import { DataTable, Panel, buttonClass } from "@/components/ui";
+import { crmApi, requirePermission } from "@/lib/api";
+import type { Page } from "@/lib/crm";
+import { orderStatusLabels, orderTone, type PurchaseOrder } from "@/lib/purchasing";
+import { formatDay, usd } from "@/lib/sales";
+
+export const metadata = { title: "Purchase orders" };
+const notices: Record<string, string> = { deleted: "Order moved to Trash." };
+
+export default async function PurchaseOrders({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requirePermission("purchasing.manage");
+  const raw = await searchParams;
+  const status = raw.status && raw.status in orderStatusLabels ? raw.status : "";
+  const q = (raw.q ?? "").trim().slice(0, 100);
+  const page = raw.page && /^\d{1,6}$/.test(raw.page) ? raw.page : "1";
+  const filters = Object.fromEntries(Object.entries({ status, q }).filter(([, value]) => value));
+  const { data, meta } = await crmApi<Page<PurchaseOrder>>(`/purchase-orders?${new URLSearchParams({ ...filters, page })}`);
+  const pageHref = (next: number) => `/admin/purchase-orders?${new URLSearchParams({ ...filters, page: String(next) })}`;
+  const filtered = Object.keys(filters).length > 0;
+  return <>
+    <div className="page-heading"><div><h1>Purchase orders</h1><p>Order work and materials, track deliveries and turn received orders into job costs.</p></div>
+      <Link href="/admin/purchase-orders/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New order</Link></div>
+    {raw.saved && notices[raw.saved] && <p className="notice success" role="status">{notices[raw.saved]}</p>}
+    <Panel>
+      <form className="filter-bar" action="/admin/purchase-orders">
+        <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">Search orders</span><input name="q" defaultValue={q} placeholder="Search order, title or vendor…" maxLength={100} /></label>
+        <label className="compact-field">Status<select name="status" defaultValue={status}><option value="">All</option>{Object.entries(orderStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <button className="button secondary">Apply</button>
+        {filtered && <Link href="/admin/purchase-orders" className="button ghost">Clear</Link>}
+      </form>
+      {data.length ? <DataTable label="Purchase orders"><thead><tr><th>Order</th><th>Vendor</th><th>Status</th><th>Expected</th><th className="numeric">Total</th></tr></thead>
+        <tbody>{data.map((order) => <tr key={order.id}>
+          <th scope="row"><Link href={`/admin/purchase-orders/${order.id}`}>{order.title}</Link><div><small>{order.number}{order.project ? ` · ${order.project.name}` : ""}</small></div></th>
+          <td>{order.vendor?.name ?? <span className="muted">—</span>}</td>
+          <td><span className={`pill ${orderTone[order.status]}`}>{orderStatusLabels[order.status]}</span>{order.late && <div><small className="field-error">Late</small></div>}</td>
+          <td>{order.received_on ? `Received ${formatDay(order.received_on)}` : order.expected_on ? formatDay(order.expected_on) : <span className="muted">—</span>}</td>
+          <td className="numeric"><strong>{usd(order.total_cents)}</strong></td>
+        </tr>)}</tbody></DataTable>
+        : <div className="empty-state"><PackageOpen size={28} aria-hidden="true" /><h3>{filtered ? "No orders match" : "No purchase orders yet"}</h3><p>{filtered ? "Try another search or status." : "Create an order for a subcontractor or supplier."}</p></div>}
+      {meta.last_page > 1 && <nav className="table-footer" aria-label="Order pages">
+        {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>Previous</Link>}
+        <span>Page {meta.current_page} of {meta.last_page}</span>
+        {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>Next</Link>}
+      </nav>}
+    </Panel>
+  </>;
+}

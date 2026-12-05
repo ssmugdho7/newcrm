@@ -10,6 +10,7 @@ const views = {
   all: { label: "All", query: {} },
   estimates: { label: "Estimates", query: { kind: "estimate" } },
   invoices: { label: "Invoices", query: { kind: "invoice" } },
+  credits: { label: "Credit notes", query: { kind: "credit_note" } },
   due: { label: "Awaiting payment", query: { payment: "due" } },
   overdue: { label: "Overdue", query: { payment: "overdue" } },
   paid: { label: "Paid", query: { payment: "paid" } },

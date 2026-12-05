@@ -11,6 +11,7 @@ use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\ProjectActivity;
+use App\Models\PurchaseOrder;
 use App\Models\Reminder;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
@@ -18,6 +19,7 @@ use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Models\Vendor;
 use App\Support\PortalPermissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -111,6 +113,7 @@ class LocalDemoSeeder extends Seeder
             ]);
 
             $this->seedFinance($admin, [$customerAccount, $anotherAccount]);
+            $this->seedPurchasing($admin, $project);
             $this->seedDelivery($project, $staff, $coordinator);
             $this->seedFollowUp($project, $admin, $staff, $coordinator);
         });
@@ -242,6 +245,27 @@ class LocalDemoSeeder extends Seeder
                 'recorded_by' => $admin->id,
             ])->save();
         }
+    }
+
+    private function seedPurchasing(User $admin, Project $project): void
+    {
+        if (Vendor::withTrashed()->exists()) {
+            return;
+        }
+        $vendor = fn (array $values): Vendor => tap(new Vendor, fn (Vendor $record) => $record->forceFill($values + ['created_by' => $admin->id, 'active' => true])->save());
+        $electric = $vendor(['type' => 'subcontractor', 'name' => 'Bright Line Electric', 'trade' => 'Electrical', 'contact_name' => 'Dana Brooks', 'phone' => '(813) 555-0142',
+            'license_number' => 'EC13000000', 'insurance_expires_on' => CarbonImmutable::today()->addDays(20)]);
+        $vendor(['type' => 'subcontractor', 'name' => 'Gulf Coast Drywall', 'trade' => 'Drywall', 'insurance_expires_on' => CarbonImmutable::today()->addYear()]);
+        $supply = $vendor(['type' => 'supplier', 'name' => 'Cabinet Supply Co.', 'trade' => 'Cabinets', 'email' => 'orders@cabinet-supply.test', 'website' => 'https://cabinet-supply.test']);
+        (new PurchaseOrder)->forceFill([
+            'vendor_id' => $supply->id, 'project_id' => $project->id, 'title' => 'Upper cabinets', 'status' => 'sent', 'revision' => 2,
+            'items' => [['description' => 'Shaker upper, 30 in', 'quantity' => 6, 'unit_cents' => 28500], ['description' => 'Crown moulding', 'quantity' => 4, 'unit_cents' => 6200]],
+            'total_cents' => 195800, 'ordered_on' => CarbonImmutable::today()->subDays(5), 'expected_on' => CarbonImmutable::today()->addDays(3), 'created_by' => $admin->id,
+        ])->save();
+        (new PurchaseOrder)->forceFill([
+            'vendor_id' => $electric->id, 'project_id' => $project->id, 'title' => 'Kitchen circuits', 'status' => 'draft', 'revision' => 1,
+            'items' => [['description' => 'Two 20 A circuits', 'quantity' => 1, 'unit_cents' => 145000]], 'total_cents' => 145000, 'created_by' => $admin->id,
+        ])->save();
     }
 
     private function demoUser(string $email, string $name, UserRole $role, ?int $accountId = null, ?array $portalRights = null): User

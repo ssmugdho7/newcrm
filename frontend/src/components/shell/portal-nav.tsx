@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileText, Files, FolderOpen, Headphones } from "lucide-react";
+import { FileSignature, FileText, Files, FolderOpen, Headphones } from "lucide-react";
 
 const links = [
   { href: "/portal", label: "Projects", icon: FolderOpen },
   { href: "/portal/documents", label: "Documents", icon: FileText },
+  { href: "/portal/agreements", label: "Agreements", icon: FileSignature },
   { href: "/portal/files", label: "Files", icon: Files },
   { href: "/portal/support", label: "Support", icon: Headphones },
 ] as const;

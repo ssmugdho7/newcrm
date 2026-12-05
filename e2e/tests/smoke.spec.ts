@@ -9,8 +9,9 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
+  "/admin/agreements", "/admin/agreements/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
 ];
-const portalPages = ["/portal", "/portal/documents", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
+const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
 test("every administrator page renders", async ({ page }) => {
   const crashes = watchForCrashes(page);
@@ -131,4 +132,144 @@ test("Continue with Google sends a PKCE request to Google and a forged return is
   await page.goto("/auth/google/callback?code=forged&state=wrong");
   await expect(page).toHaveURL(/\/admin\/sign-in\?google=failed$/);
   await expect(page.locator(".notice.error")).toContainText("Google sign-in didn't finish");
+});
+
+test("staff send a contract and the customer signs it from the link", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/agreements/new?kind=contract");
+  await page.locator('a[href*="/admin/agreements/new?kind=contract&customer="]').first().click();
+  await page.locator('input[name="title"]').fill("E2E roof agreement");
+  await page.locator('textarea[name="content"]').fill("Scope: replace the roof.\n\nTerms: half up front.");
+  await page.locator('input[name="value"]').fill("12500");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/agreements\/\d+$/);
+  await page.locator('input[name="notify"]').uncheck();
+  await page.getByRole("button", { name: "Send for signature" }).click();
+  const link = page.getByRole("link", { name: /Signing link/ });
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute("href");
+  expect(href).toMatch(/^\/contract\/\d+\/[A-Za-z0-9]{32}$/);
+
+  const visitor = await browser.newPage();
+  await visitor.goto(href!);
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("E2E roof agreement");
+  await visitor.locator('input[name="name"]').fill("Jamie Morgan");
+  const pad = visitor.locator(".signature-pad canvas");
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await visitor.mouse.move(box.x + 20, box.y + box.height - 30);
+  await visitor.mouse.down();
+  await visitor.mouse.move(box.x + box.width / 2, box.y + 30, { steps: 8 });
+  await visitor.mouse.move(box.x + box.width - 20, box.y + box.height - 40, { steps: 8 });
+  await visitor.mouse.up();
+  await visitor.locator('input[name="agree"]').check();
+  await visitor.getByRole("button", { name: "Sign contract" }).click();
+  await expect(visitor.getByText("Signed by Jamie Morgan")).toBeVisible();
+  await expect(visitor.getByRole("img", { name: "Signature of Jamie Morgan" })).toBeVisible();
+  await visitor.reload();
+  await expect(visitor.getByRole("button", { name: "Sign contract" })).toHaveCount(0);
+  await assertNoHorizontalScroll(visitor);
+  await visitor.close();
+  await crashes.assertHealthy();
+});
+
+test("staff order from a subcontractor, receive it and book it as a job cost", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/vendors/new");
+  await page.getByLabel("Company name").fill("Tampa Tile Pros");
+  await page.getByLabel("Trade").fill("Tile");
+  await page.getByRole("button", { name: "Add vendor" }).click();
+  await expect(page).toHaveURL(/\/admin\/vendors\/\d+$/);
+  await expect(page.getByText("No insurance on file")).toBeVisible();
+
+  await page.getByRole("link", { name: "New order" }).click();
+  await page.getByLabel("What is it for?").fill("Backsplash tile and labour");
+  await page.getByLabel("Description").fill("Tile install");
+  await page.getByLabel("Qty").fill("2");
+  await page.getByLabel("Unit price").fill("450");
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/purchase-orders\/\d+$/);
+  await expect(page.getByText("$900.00").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Mark as ordered" }).click();
+  await page.getByRole("button", { name: "Mark as received" }).click();
+  await page.getByRole("button", { name: "Record as expense" }).click();
+  await page.getByRole("link", { name: "View expense" }).click();
+  await expect(page).toHaveURL(/\/admin\/expenses\/\d+$/);
+  await expect(page.getByLabel("Vendor")).toHaveValue("Tampa Tile Pros");
+  await expect(page.getByLabel("Category")).toHaveValue("subcontractor");
+  await crashes.assertHealthy();
+});
+
+test("staff share a site photo and the customer signs off the project", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/projects");
+  await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  await expect(page.getByRole("heading", { name: "Site photos and sign-offs" })).toBeVisible();
+  await page.getByText("Add a photo").click();
+  // A 1x1 PNG is enough for the server's image check.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.locator('input[name="photo"]').setInputFiles({ name: "cabinets.png", mimeType: "image/png", buffer: png });
+  await page.locator('input[name="caption"]').fill("E2E cabinets installed");
+  await page.locator('input[name="customer_visible"]').check();
+  await page.getByRole("button", { name: "Add photo" }).click();
+  await expect(page.getByRole("img", { name: "E2E cabinets installed" })).toBeVisible();
+  const projectUrl = page.url();
+  const projectId = projectUrl.match(/\/admin\/projects\/(\d+)/)![1];
+
+  const customer = await browser.newPage();
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto(`/portal/projects/${projectId}`);
+  const photo = customer.getByRole("img", { name: "E2E cabinets installed" });
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  await customer.getByRole("button", { name: "Sign off on the work" }).click();
+  const pad = customer.locator(".signature-pad canvas");
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await customer.mouse.move(box.x + 20, box.y + box.height - 30);
+  await customer.mouse.down();
+  await customer.mouse.move(box.x + box.width / 2, box.y + 30, { steps: 8 });
+  await customer.mouse.move(box.x + box.width - 20, box.y + box.height - 40, { steps: 8 });
+  await customer.mouse.up();
+  await customer.locator('input[name="agree"]').check();
+  await customer.getByRole("button", { name: "Sign", exact: true }).click();
+  await expect(customer.getByText("Signed. Thank you.")).toBeVisible();
+  await customer.reload();
+  await expect(customer.getByRole("img", { name: /^Signature of / }).first()).toBeVisible();
+  await assertNoHorizontalScroll(customer);
+  await customer.close();
+
+  await page.reload();
+  await expect(page.getByRole("img", { name: /^Signature of / }).first()).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("payroll details stay masked until shown, and the view is recorded", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/team");
+  await page.getByRole("link", { name: "Jordan Ellis" }).click();
+  await expect(page).toHaveURL(/\/admin\/team\/\d+$/);
+  await page.getByLabel("Job title").fill("Site lead");
+  await page.getByLabel("Rate").fill("31.50");
+  await page.getByLabel("SSN or tax ID").fill("123-45-6789");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("•••• 6789")).toBeVisible();
+  await expect(page.getByText("123-45-6789")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page.getByText("123-45-6789")).toBeVisible();
+  await page.reload();
+  await page.getByText("Who viewed full numbers").click();
+  await expect(page.getByText(/viewed ssn or tax id/)).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
 });

@@ -12,6 +12,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const [user, theme] = await Promise.all([requireUser("customer"), currentTheme()]);
   const allowed: PortalLink[] = ["/portal", "/portal/files"];
   if (portalCan(user, "invoices") || portalCan(user, "estimates")) allowed.splice(1, 0, "/portal/documents");
+  if (portalCan(user, "contracts") || portalCan(user, "proposals")) allowed.splice(allowed.indexOf("/portal/files"), 0, "/portal/agreements");
   if (portalCan(user, "support")) allowed.push("/portal/support");
   return <div className="portal">
     <header className="portal-header">

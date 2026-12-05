@@ -1094,3 +1094,45 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .recovery-codes p { margin: 0; }
 .recovery-codes ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 16px; margin: 0; padding-left: 22px; }
 .google-button { width: 100%; }
+.heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.picker-heading { margin: 16px 0 6px; font-size: 0.9rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.agreement-text, .agreement-signed, .agreement-sign { padding: clamp(16px, 3vw, 24px); margin-bottom: 16px; }
+.agreement-text { line-height: 1.65; overflow-wrap: anywhere; }
+.agreement-text p { margin: 0 0 1em; }
+.agreement-text p:last-child { margin-bottom: 0; }
+.agreement-signed h2, .agreement-sign h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; }
+.signature-image { display: block; max-width: min(360px, 100%); height: auto; margin-top: 8px; padding: 6px; border-radius: 8px; background: #fff; border: 1px solid var(--line); }
+.signature-pad { display: grid; gap: 6px; justify-items: start; }
+.signature-pad canvas { width: 100%; max-width: 520px; height: 160px; border: 1px dashed var(--line-strong); border-radius: 10px; background: #fff; touch-action: none; cursor: crosshair; }
+.signature-pad canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media print { .agreement-sign { display: none; } }
+
+/* Purchasing */
+.order-total { margin: 0; text-align: right; color: var(--muted); }
+.order-total strong { margin-left: 8px; color: var(--ink); font-size: 1.15rem; }
+.vendor-files { padding: 18px; display: grid; gap: 12px; margin-bottom: 18px; }
+.vendor-files h2 { margin: 0; }
+.vendor-file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vendor-file-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.vendor-file-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; flex: 1 1 180px; }
+.preserve-lines { white-space: pre-line; }
+
+/* Site photos and sign-offs */
+.field-panel { display: grid; gap: 14px; }
+.field-panel h3 { margin: 6px 0 0; }
+.photo-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.photo-grid li { display: grid; gap: 6px; align-content: start; }
+.photo-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-3); display: block; }
+.photo-caption { margin: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.photo-caption small { color: var(--muted); }
+.photo-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.field-details summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.field-upload { margin-top: 10px; }
+.signoff-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.signoff-list li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.signature-image { width: 180px; max-width: 100%; height: auto; background: #fff; border-radius: 6px; border: 1px solid var(--line); }
+
+/* Team and payroll */
+.secret-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.secret-value { font-family: var(--font-mono, ui-monospace, monospace); color: var(--ink); }
+.reveal-log { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }

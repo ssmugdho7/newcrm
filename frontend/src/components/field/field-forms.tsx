@@ -1,0 +1,60 @@
+"use client";
+import { useActionState, useState, useTransition } from "react";
+import { Camera, PenLine } from "lucide-react";
+import { Button, Panel } from "@/components/ui";
+import { DeleteDialog } from "@/components/delete-dialog";
+import { SignaturePad } from "@/components/agreements/sign-form";
+import { deleteProjectPhoto, shareProjectPhoto, signProject, uploadProjectPhoto, type FieldState } from "@/lib/field-actions";
+
+type TaskOption = { id: number; name: string };
+
+export function PhotoUploadForm({ project, tasks }: { project: number; tasks: TaskOption[] }) {
+  const [state, action, pending] = useActionState(uploadProjectPhoto.bind(null, project), {});
+  return <form action={action} className="form-stack field-upload" key={state.saved ? state.message : undefined}>
+    <div className="form-grid">
+      <label className="field">Photo<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="photo-types" /></label>
+      <label className="field">Caption<input name="caption" maxLength={200} placeholder="North wall after framing" /></label>
+      {tasks.length > 0 && <label className="field">Task (optional)<select name="task" defaultValue=""><option value="">Whole project</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.name}</option>)}</select></label>}
+    </div>
+    <small id="photo-types" className="field-hint">JPEG, PNG or WebP, up to 3 MB. On a phone this opens the camera.</small>
+    <label className="checkbox-row"><input type="checkbox" name="customer_visible" /> Share with the customer</label>
+    {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
+    <div><Button disabled={pending}><Camera size={16} aria-hidden="true" />{pending ? "Uploading…" : "Add photo"}</Button></div>
+  </form>;
+}
+
+export function PhotoTools({ project, photo, caption, shared, canDelete }: { project: number; photo: number; caption: string | null; shared: boolean; canDelete: boolean }) {
+  const [busy, start] = useTransition();
+  const [state, setState] = useState<FieldState>({});
+  return <div className="photo-tools">
+    <Button size="compact" disabled={busy} onClick={() => start(async () => setState(await shareProjectPhoto(project, photo, caption, !shared)))}>
+      {busy ? "Saving…" : shared ? "Stop sharing" : "Share with customer"}</Button>
+    {canDelete && <DeleteDialog quiet label="Delete" title="Delete this photo?" description="The photo is removed for good. It can't be restored from Trash." action={deleteProjectPhoto.bind(null, project, photo)} />}
+    {state.message && !state.saved && <small role="alert" className="field-error">{state.message}</small>}
+  </div>;
+}
+
+export function SignoffForm({ area, project, tasks, defaultName }: { area: "staff" | "portal"; project: number; tasks: TaskOption[]; defaultName: string }) {
+  const [state, action, pending] = useActionState(signProject.bind(null, area, project), {});
+  const [signature, setSignature] = useState("");
+  const [open, setOpen] = useState(false);
+  if (state.saved) return <p className="notice success" role="status">{state.message}</p>;
+  if (!open) return <div><Button onClick={() => setOpen(true)}><PenLine size={16} aria-hidden="true" />{area === "portal" ? "Sign off on the work" : "Add a sign-off"}</Button></div>;
+  return <Panel className="agreement-sign">
+    <h3><PenLine size={18} aria-hidden="true" /> Sign off</h3>
+    <form action={action} className="form-stack">
+      <input type="hidden" name="signature" value={signature} />
+      <div className="form-grid">
+        <label className="field">Full name<input name="name" required maxLength={160} autoComplete="name" defaultValue={defaultName} /></label>
+        {tasks.length > 0 && <label className="field">For<select name="task" defaultValue=""><option value="">The whole project</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.name}</option>)}</select></label>}
+      </div>
+      <label className="field">Notes (optional)<textarea name="notes" rows={2} maxLength={2000} /></label>
+      <div className="field"><span>Signature</span><SignaturePad onChange={setSignature} />
+        {state.fields?.signature && <small className="field-error">{state.fields.signature[0]}</small>}</div>
+      <label className="checkbox-row"><input type="checkbox" name="agree" required /> {area === "portal" ? "I confirm the work described is complete to my satisfaction." : "I confirm this work is complete."} My typed name and drawn signature are my electronic signature.</label>
+      {state.message && <p className="notice error" role="alert">{state.message}</p>}
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+        <Button variant="primary" disabled={pending || !signature}>{pending ? "Signing…" : "Sign"}</Button></div>
+    </form>
+  </Panel>;
+}

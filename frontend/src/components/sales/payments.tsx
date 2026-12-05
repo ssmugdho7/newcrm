@@ -3,7 +3,7 @@ import { useActionState, useState, useTransition } from "react";
 import { Banknote, Trash2 } from "lucide-react";
 import { Button, DataTable, IconButton, Panel } from "@/components/ui";
 import { recordPayment, removePayment, type SalesState } from "@/lib/sales-actions";
-import { formatDay, paymentMethods, todayInNewYork, usd, type SalesDocument } from "@/lib/sales";
+import { formatDay, paymentMethodLabels, paymentMethods, todayInNewYork, usd, type SalesDocument } from "@/lib/sales";
 
 export function PaymentsPanel({ document, editable }: { document: SalesDocument; editable: boolean }) {
   const payments = document.payments ?? [];
@@ -34,7 +34,7 @@ export function PaymentsPanel({ document, editable }: { document: SalesDocument;
     {payments.length > 0 && <DataTable label="Payments"><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th className="numeric">Amount</th>{editable && <th><span className="visually-hidden">Actions</span></th>}</tr></thead>
       <tbody>{payments.map((payment) => <tr key={payment.id}>
         <td>{formatDay(payment.paid_on)}{editable && payment.recorded_by && <div><small>Recorded by {payment.recorded_by}</small></div>}</td>
-        <td>{paymentMethods[payment.method] ?? payment.method}</td>
+        <td>{paymentMethodLabels[payment.method] ?? payment.method}</td>
         <td>{payment.reference ?? <span className="muted">—</span>}{editable && payment.note && <div><small>{payment.note}</small></div>}</td>
         <td className="numeric"><strong>{usd(payment.amount_cents)}</strong></td>
         {editable && <td className="numeric"><IconButton type="button" aria-label={`Remove ${usd(payment.amount_cents)} payment from ${formatDay(payment.paid_on)}`} disabled={removing}

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Agreement;
 use App\Models\Appointment;
 use App\Models\CallLog;
 use App\Models\CustomerFile;
@@ -7,12 +8,15 @@ use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
+use App\Models\PurchaseOrder;
 use App\Models\SalesDocument;
 use App\Models\SupportTicket;
 use App\Models\Task;
+use App\Models\Vendor;
 
 return [
     'types' => [
+        'agreement' => ['model' => Agreement::class, 'label' => 'Contracts and proposals', 'title_column' => 'title'],
         'appointment' => ['model' => Appointment::class, 'label' => 'Appointments', 'title_column' => 'title'],
         'call-log' => ['model' => CallLog::class, 'label' => 'Call logs', 'title_column' => 'outcome'],
         'expense' => ['model' => Expense::class, 'label' => 'Expenses', 'title_column' => 'title'],
@@ -20,8 +24,10 @@ return [
         'customer-file' => ['model' => CustomerFile::class, 'label' => 'Customer files', 'title_column' => 'name'],
         'milestone' => ['model' => ProjectMilestone::class, 'label' => 'Milestones', 'title_column' => 'name'],
         'project' => ['model' => Project::class, 'label' => 'Projects', 'title_column' => 'name'],
+        'purchase-order' => ['model' => PurchaseOrder::class, 'label' => 'Purchase orders', 'title_column' => 'title'],
         'sales-document' => ['model' => SalesDocument::class, 'label' => 'Sales documents', 'title_column' => 'title'],
         'support-ticket' => ['model' => SupportTicket::class, 'label' => 'Support tickets', 'title_column' => 'subject'],
+        'vendor' => ['model' => Vendor::class, 'label' => 'Subcontractors and suppliers', 'title_column' => 'name'],
         'task' => ['model' => Task::class, 'label' => 'Tasks', 'title_column' => 'name'],
     ],
 ];
