@@ -1,3 +1,4 @@
+import { RecordFiles } from "@/components/record-files";
 import { buttonClass } from "@/components/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -36,6 +37,7 @@ export default async function SalesDocumentDetail({ params, searchParams }: { pa
       {data.converted_invoice && <>Converted to invoice <Link href={`/admin/sales/${data.converted_invoice.id}`}>{data.converted_invoice.number}</Link>.</>}
     </p>}
     <SalesDetail document={data} />
+    <RecordFiles type="sales-document" id={data.id} />
     {data.kind === "invoice" && data.status === "published" && <PaymentsPanel document={data} editable />}
     {data.kind === "credit_note" && data.status === "published" && data.customer && <div className="no-print"><ApplyCreditPanel credit={data}
       invoices={(await crmApi<Page<SalesDocument>>(`/sales/documents?kind=invoice&payment=due&customer=${data.customer.id}`)).data} /></div>}

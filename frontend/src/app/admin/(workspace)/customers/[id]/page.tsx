@@ -62,7 +62,7 @@ export default async function CustomerPage({ params, searchParams }: {
         {contacts.length ? <DataTable label="Customer contacts">
           <thead><tr><th scope="col">Contact</th><th scope="col">Email</th><th scope="col">Portal access</th><th scope="col">Can see</th><th scope="col">Action</th></tr></thead>
           <tbody>{contacts.map(contact => <tr key={contact.id}>
-            <th scope="row">{contact.name}</th><td>{contact.email}</td>
+            <th scope="row">{contact.name}</th><td>{contact.email ?? <span className="muted">No email · can&apos;t sign in</span>}</td>
             <td><span className={`pill ${contact.portal_enabled ? "pill-won" : "pill-lost"}`}>{contact.portal_enabled ? "Enabled" : "Disabled"}</span></td>
             <td>{contact.portal_permissions.filter((key) => key in portalPermissions).map((key) => portalPermissions[key as keyof typeof portalPermissions].label).join(", ") || "Files and visits only"}</td>
             <td><Link className={buttonClass({ size: "compact" })} href={`${base}/contacts/${contact.id}`}>Edit <span className="visually-hidden">{contact.name}</span></Link></td>

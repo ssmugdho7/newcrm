@@ -130,7 +130,7 @@ class TaskWorkController extends Controller
     {
         abort_unless($user->isStaff(), 403);
 
-        return Task::query()->whereHas('project', fn ($project) => $project->forStaff($user));
+        return Task::query()->visibleToStaff($user);
     }
 
     private function visibleTask(User $user, int $task): Task

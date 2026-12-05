@@ -27,7 +27,7 @@ class TwoFactorController extends Controller
 
         return response()->json(['data' => [
             'secret' => $secret,
-            'otpauth_uri' => Totp::uri($secret, $user->email, (string) config('crm.two_factor_issuer')),
+            'otpauth_uri' => Totp::uri($secret, $user->email ?? $user->name, (string) config('crm.two_factor_issuer')),
         ]])->header('Cache-Control', 'no-store');
     }
 

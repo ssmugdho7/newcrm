@@ -6,7 +6,7 @@ Downloads require a fresh authorization check against the account or uploader. N
 
 `DELETE` moves the file into Trash and retains its stored contents. A customer may restore their own upload if they moved it to Trash. Administrator removals are recoverable from the administrator Trash. Moving a shared file to Trash or turning off sharing blocks new downloads immediately. Keep the backend private storage volume persistent and include it in backups with the matching database.
 
-This workflow uses local private storage. Dropbox and Google Drive chooser references, file previews, per-contact sharing grants, and legacy record import are separate parity work. Before migration, reconcile each record's account, contact ownership, original file bytes and visibility.
+This workflow uses local private storage. Dropbox and Google Drive chooser references, file previews, per-contact sharing grants, are separate parity work. Legacy files import with `crm:import-legacy`. Before migration, reconcile each record's account, contact ownership, original file bytes and visibility.
 
 Run `php artisan test --filter=CustomerFilesTest` from `backend/` to verify authorization boundaries, sharing and Trash.
 
@@ -15,6 +15,12 @@ Run `php artisan test --filter=CustomerFilesTest` from `backend/` to verify auth
 The project page lists every file of the project's customer account, with files attached to that project first. Project members (and staff with **Manage projects**) can see, download and attach files there without the account-wide **Manage customer files** grant. An attachment is staff only unless "Share with the customer" is ticked, which is offered only on projects visible in the portal. Shared attachments appear in the customer's Files. Attaching is recorded in the project activity.
 
 Routes: `GET|POST /api/v1/projects/{project}/files`, `GET /api/v1/projects/{project}/files/{file}`.
+
+## Attachments on sales records
+
+Files attached to a contract, proposal, estimate, invoice, credit note or expense in the legacy CRM import linked to that record and are listed on its page under **Attachments** (or **Receipts and files** for an expense). Staff with **Manage sales** can see and download them. A file staff shared with the customer also appears in the customer's Files, under the usual rules. Uploading new attachments to these records isn't built yet; attach them to the customer in **Files**.
+
+Routes: `GET /api/v1/records/{type}/{id}/files`, `GET /api/v1/records/{type}/{id}/files/{file}`, where `type` is `agreement`, `sales-document` or `expense`.
 
 ## Server limits
 

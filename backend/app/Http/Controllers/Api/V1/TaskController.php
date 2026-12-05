@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
 use App\Models\Project;
@@ -29,14 +30,18 @@ class TaskController extends Controller
         abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate([
             'project_id' => ['sometimes', 'integer', 'min:1'],
+            'standalone' => ['sometimes', 'boolean'],
             'status' => ['nullable', Rule::in(Task::STATUSES)],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
-        $query = $this->forStaff($request->user())->with('assignees:id,name', 'project:id,name');
+        $query = $this->forStaff($request->user())->with(self::RELATIONS);
         foreach (['project_id', 'status'] as $field) {
             if (isset($input[$field])) {
                 $query->where($field, $input[$field]);
             }
+        }
+        if ($request->boolean('standalone')) {
+            $query->whereNull('project_id');
         }
 
         return response()->json($query->latest('id')->paginate(24));
@@ -51,7 +56,7 @@ class TaskController extends Controller
         $time = $record->timeEntries()->with(['task:id,name', 'project:id,name', 'user:id,name'])->latest('started_at')->get();
         $timer = new TimeEntryController;
 
-        return response()->json(['data' => $record->load('assignees:id,name', 'project:id,name')->toArray() + [
+        return response()->json(['data' => $record->load(self::RELATIONS)->toArray() + [
             'checklist' => $record->checklistItems()->with('completer:id,name')->get()->map(fn (TaskChecklistItem $item): array => TaskWorkController::presentItem($item)),
             'comments' => $record->comments()->with('author:id,name')->latest('id')->limit(200)->get()->reverse()->values()->map(fn (TaskComment $comment): array => TaskWorkController::presentComment($comment, $viewer)),
             'time' => [
@@ -61,17 +66,33 @@ class TaskController extends Controller
         ]]);
     }
 
+    /**
+     * Project tasks need the projects grant. Any staff member can add a standalone to-do;
+     * it is visible to them, its assignees and project managers.
+     */
     public function store(Request $request): JsonResponse
     {
-        Gate::authorize(Permissions::PROJECTS_MANAGE);
+        abort_unless($request->user()->isStaff(), 403);
         $input = $this->validateTask($request, creating: true);
-        $task = DB::transaction(function () use ($request, $input): Task {
-            $project = Project::query()->lockForUpdate()->findOrFail($input['project_id']);
+        $projectId = $input['project_id'] ?? null;
+        if ($projectId !== null) {
+            Gate::authorize(Permissions::PROJECTS_MANAGE);
+        }
+        $task = DB::transaction(function () use ($request, $input, $projectId): Task {
+            $project = $projectId === null ? null : Project::query()->lockForUpdate()->findOrFail($projectId);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
-            $task = $project->tasks()->create(Arr::except($input, ['project_id', 'assignee_ids']));
+            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'customer_account_id', 'lead_id']));
+            $task->forceFill([
+                'project_id' => $project?->id,
+                'created_by' => $request->user()->id,
+                // A standalone task can be about a customer or a lead; a project task takes them from its project.
+                'customer_account_id' => $project === null ? ($input['customer_account_id'] ?? null) : null,
+                'lead_id' => $project === null ? ($input['lead_id'] ?? null) : null,
+                'client_visible' => $project !== null && $input['client_visible'],
+            ])->save();
             $task->assignees()->sync($input['assignee_ids'] ?? []);
-            ProjectActivity::record($project->id, $request->user(), 'task.created', "added task {$task->name}", $task->id);
-            self::notifyAssigned($input['assignee_ids'] ?? [], $request->user(), $task, $project->name);
+            ProjectActivity::record($project?->id, $request->user(), 'task.created', "added task {$task->name}", $task->id);
+            self::notifyAssigned($input['assignee_ids'] ?? [], $request->user(), $task, $project?->name ?? 'Standalone task');
 
             return $task;
         });
@@ -81,17 +102,30 @@ class TaskController extends Controller
 
     public function update(Request $request, int $task): JsonResponse
     {
-        Gate::authorize(Permissions::PROJECTS_MANAGE);
+        abort_unless($request->user()->isStaff(), 403);
         $input = $this->validateTask($request, creating: false);
         $record = DB::transaction(function () use ($request, $task, $input): Task {
             $record = $this->forStaff($request->user())->findOrFail($task);
-            $project = Project::query()->lockForUpdate()->findOrFail($record->project_id);
+            // Project tasks need the projects grant; the creator of a standalone task may edit it too.
+            if (! ($record->project_id === null && $record->created_by === $request->user()->id)) {
+                Gate::authorize(Permissions::PROJECTS_MANAGE);
+            }
+            $project = $record->project_id === null ? null : Project::query()->lockForUpdate()->findOrFail($record->project_id);
             $record = Task::query()->lockForUpdate()->findOrFail($task);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $before = $record->status;
-            $record->update(Arr::except($input, ['assignee_ids']));
+            $values = Arr::except($input, ['assignee_ids', 'customer_account_id', 'lead_id']);
+            if ($project === null) {
+                $values['client_visible'] = false;
+                foreach (['customer_account_id', 'lead_id'] as $link) {
+                    if (array_key_exists($link, $input)) {
+                        $record->forceFill([$link => $input[$link]]);
+                    }
+                }
+            }
+            $record->update($values);
             $changes = $record->assignees()->sync($input['assignee_ids'] ?? []);
-            self::notifyAssigned($changes['attached'], $request->user(), $record, $project->name);
+            self::notifyAssigned($changes['attached'], $request->user(), $record, $project?->name ?? 'Standalone task');
             ProjectActivity::record($record->project_id, $request->user(), 'task.updated', $before !== $record->status
                 ? "moved {$record->name} from ".self::statusLabel($before).' to '.self::statusLabel($record->status)
                 : "updated {$record->name}", $record->id);
@@ -108,7 +142,9 @@ class TaskController extends Controller
         $input = $request->validate(['status' => ['required', Rule::in(Task::STATUSES)]]);
         $record = DB::transaction(function () use ($request, $task, $input): Task {
             $record = $this->forStaff($request->user())->findOrFail($task);
-            Project::query()->lockForUpdate()->findOrFail($record->project_id);
+            if ($record->project_id !== null) {
+                Project::query()->lockForUpdate()->findOrFail($record->project_id);
+            }
             $record = $this->forStaff($request->user())->lockForUpdate()->findOrFail($task);
             Gate::authorize('updateStatus', $record);
             $before = $record->status;
@@ -125,10 +161,13 @@ class TaskController extends Controller
 
     public function destroy(Request $request, int $task): Response
     {
-        Gate::authorize(Permissions::PROJECTS_MANAGE);
+        abort_unless($request->user()->isStaff(), 403);
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
         DB::transaction(function () use ($request, $task): void {
             $record = $this->forStaff($request->user())->lockForUpdate()->findOrFail($task);
+            if (! ($record->project_id === null && $record->created_by === $request->user()->id)) {
+                Gate::authorize(Permissions::PROJECTS_MANAGE);
+            }
             $record->moveToTrash($request->user());
             ProjectActivity::record($record->project_id, $request->user(), 'task.trashed', "moved {$record->name} to Trash");
         });
@@ -147,20 +186,24 @@ class TaskController extends Controller
         return ['not_started' => 'Not started', 'in_progress' => 'In progress', 'review' => 'Review', 'completed' => 'Completed'][$status] ?? $status;
     }
 
+    private const RELATIONS = ['assignees:id,name', 'project:id,name', 'customerAccount:id,name', 'lead:id,name', 'creator:id,name'];
+
     private function forStaff(User $user): Builder
     {
-        return Task::query()->whereHas('project', fn ($project) => $project->forStaff($user));
+        return Task::query()->visibleToStaff($user);
     }
 
     private function response(Task $task, int $status = 200): JsonResponse
     {
-        return response()->json(['data' => $task->load('assignees:id,name', 'project:id,name')], $status);
+        return response()->json(['data' => $task->load(self::RELATIONS)], $status);
     }
 
     private function validateTask(Request $request, bool $creating): array
     {
         return $request->validate([
-            'project_id' => $creating ? ['required', 'integer', 'min:1'] : ['prohibited'],
+            'project_id' => $creating ? ['nullable', 'integer', 'min:1'] : ['prohibited'],
+            'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],
+            'lead_id' => ['nullable', 'integer', 'exists:leads,id'],
             'name' => ['required', 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', Rule::in(Task::STATUSES)],
@@ -171,9 +214,19 @@ class TaskController extends Controller
         ]);
     }
 
-    private function validateAssignees(Project $project, array $ids): void
+    private function validateAssignees(?Project $project, array $ids): void
     {
-        if ($ids !== [] && $project->members()->whereIn('users.id', $ids)->count() !== count($ids)) {
+        if ($ids === []) {
+            return;
+        }
+        if ($project === null) {
+            if (User::query()->whereIn('id', $ids)->whereIn('role', [UserRole::Admin, UserRole::Staff])->whereNull('disabled_at')->count() !== count($ids)) {
+                throw ValidationException::withMessages(['assignee_ids' => 'Assign the task to active staff members.']);
+            }
+
+            return;
+        }
+        if ($project->members()->whereIn('users.id', $ids)->count() !== count($ids)) {
             throw ValidationException::withMessages(['assignee_ids' => 'Every task assignee must belong to the project team.']);
         }
     }

@@ -8,7 +8,7 @@ import { formatMinutes, timeAgo, type ChecklistItem, type TaskComment, type Time
 import { initials } from "@/lib/crm";
 import { todayInNewYork } from "@/lib/sales";
 
-type Ids = { taskId: number; projectId: number };
+type Ids = { taskId: number; projectId: number | null };
 
 export function ChecklistPanel({ taskId, projectId, items, canManage, viewerId }: Ids & { items: ChecklistItem[]; canManage: boolean; viewerId: number }) {
   const [optimistic, setOptimistic] = useOptimistic(items, (current, change: { id: number; done?: boolean; removed?: boolean }) =>

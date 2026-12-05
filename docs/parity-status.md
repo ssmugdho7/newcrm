@@ -7,7 +7,7 @@ The rebuild is an isolated staging application. The current CRM is the reference
 | Staff sign-in and permissions | Map every active staff role and exception, disabled status, password recovery, MFA, OAuth and record visibility. Compare results as administrator, restricted staff and assignees. |
 | Customer sign-in and ownership | Import accounts and contacts and reconcile contact permissions per feature. Check lists, detail routes, files and finance data across accounts and contacts. |
 | Leads and contacts | Reconcile activities, and Facebook and Craigslist intake. Web-to-lead forms ([lead forms](lead-forms.md)) and CSV import ([lead import](lead-import.md)) are built. |
-| Projects and tasks | Carry project members, milestones, scope-to-task generation, final inspection rules, task comments, followers, attachments, timers, billable states and per-task portal visibility. |
+| Projects and tasks | Standalone to-dos (tasks without a project) are built and imported. Carry project members, milestones, scope-to-task generation, final inspection rules, task comments, followers, attachments, timers, billable states and per-task portal visibility. |
 | Support | Reconcile departments and mail intake. Priority, attachments, staff-opened tickets, assignment alerts and auto-close are built. |
 | Sales and finance | Port proposals, estimates, contracts, signatures, invoices, credits, payment schedules, expenses and receipts. Reconcile cents, numbering, converted relationships and immutable historical documents. Exercise payment providers in sandbox. |
 | Portal files and collaboration | Port private file sharing, Dropbox and Drive references, chat, customer reports, project photos and bookings. Verify source and customer permissions on download and removal. |

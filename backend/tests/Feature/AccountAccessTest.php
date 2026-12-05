@@ -107,6 +107,29 @@ class AccountAccessTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('permissions.0');
     }
 
+    public function test_an_imported_staff_member_without_an_email_gets_one_added_once_before_a_password_link(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $taken = User::factory()->create(['role' => UserRole::Staff, 'email' => 'taken@example.test']);
+        $imported = User::factory()->create(['role' => UserRole::Staff, 'email' => null, 'disabled_at' => now()]);
+
+        $this->authenticate($admin);
+        $this->postJson("/api/v1/staff-members/{$imported->id}/invite")->assertNotFound();
+        $this->patchJson("/api/v1/staff-members/{$imported->id}", ['active' => true])->assertOk()->assertJsonPath('data.email', null);
+        $this->postJson("/api/v1/staff-members/{$imported->id}/invite")->assertUnprocessable()->assertJsonValidationErrors('email');
+        Notification::assertNothingSent();
+
+        $this->patchJson("/api/v1/staff-members/{$imported->id}", ['email' => 'taken@example.test'])->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->patchJson("/api/v1/staff-members/{$imported->id}", ['email' => 'Nell@Example.test'])->assertOk()->assertJsonPath('data.email', 'nell@example.test');
+        $this->patchJson("/api/v1/staff-members/{$imported->id}", ['email' => 'other@example.test'])->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->patchJson("/api/v1/staff-members/{$taken->id}", ['email' => 'changed@example.test'])->assertUnprocessable();
+        $this->assertSame('taken@example.test', $taken->refresh()->email);
+
+        $this->postJson("/api/v1/staff-members/{$imported->id}/invite")->assertAccepted();
+        Notification::assertSentTo($imported->refresh(), AccountPasswordLink::class);
+    }
+
     public function test_deactivated_staff_lose_their_sessions_and_cannot_sign_in_or_be_assigned(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);

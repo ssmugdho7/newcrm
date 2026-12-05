@@ -8,7 +8,7 @@ import { inviteStaff, resendInvite, resetStaffTwoFactor, updateStaff, type Accou
 import { DeleteDialog } from "../delete-dialog";
 
 export type PermissionItem = { key: string; label: string; description: string };
-export type StaffMember = { id: number; name: string; email: string; role: "admin" | "staff"; active: boolean; permissions: string[]; two_factor_enabled?: boolean };
+export type StaffMember = { id: number; name: string; email: string | null; role: "admin" | "staff"; active: boolean; permissions: string[]; two_factor_enabled?: boolean };
 
 function AccessFields({ catalog, role, setRole, granted, idPrefix }: { catalog: PermissionItem[]; role: string; setRole: (role: "admin" | "staff") => void; granted: string[]; idPrefix: string }) {
   return <>
@@ -61,7 +61,7 @@ export function StaffMemberCard({ member, catalog, isSelf }: { member: StaffMemb
   return <details className={`panel staff-card${member.active ? "" : " inactive"}`}>
     <summary>
       <span className={`avatar tone-${member.id % 5}`} aria-hidden="true">{initials(member.name)}</span>
-      <span className="staff-identity"><strong>{member.name}{isSelf && <em> (you)</em>}</strong><small>{member.email}</small></span>
+      <span className="staff-identity"><strong>{member.name}{isSelf && <em> (you)</em>}</strong><small>{member.email ?? "No email yet"}</small></span>
       <span className="staff-badges">
         <span className={`pill ${member.role === "admin" ? "pill-in_progress" : "pill-planning"}`}>{member.role === "admin" ? <><ShieldCheck size={13} aria-hidden="true" /> Administrator</> : `Staff · ${member.permissions.length} of ${catalog.length} features`}</span>
         {member.two_factor_enabled && <span className="pill pill-completed">Two-step on</span>}
@@ -69,6 +69,8 @@ export function StaffMemberCard({ member, catalog, isSelf }: { member: StaffMemb
       </span>
     </summary>
     <form action={action} className="form-stack staff-form">
+      {member.email === null && <label className="field">Work email<input name="email" type="email" maxLength={254} autoComplete="off" aria-invalid={Boolean(state.fields?.email) || undefined} aria-describedby={`member-${member.id}-email-help`} />
+        <small id={`member-${member.id}-email-help`}>This account came from the old CRM without a usable email. Add one so they can sign in, then send a password link.</small><FieldError state={state} name="email" /></label>}
       <AccessFields catalog={catalog} role={role} setRole={setRole} granted={granted} idPrefix={`member-${member.id}`} />
       <label className="switch-row">
         <input type="checkbox" role="switch" name="active" defaultChecked={member.active} disabled={isSelf} />
@@ -79,7 +81,7 @@ export function StaffMemberCard({ member, catalog, isSelf }: { member: StaffMemb
       {mail.message && <p className={`notice ${mail.saved ? "success" : "error"}`} role="status">{mail.message}</p>}
       <div className="form-actions">
         <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Save changes"}</Button>
-        {member.active && <Button type="button" disabled={sending} onClick={() => startSending(async () => setMail(await resendInvite(member.id)))}><Mail size={16} aria-hidden="true" />{sending ? "Sending…" : "Send password link"}</Button>}
+        {member.active && member.email && <Button type="button" disabled={sending} onClick={() => startSending(async () => setMail(await resendInvite(member.id)))}><Mail size={16} aria-hidden="true" />{sending ? "Sending…" : "Send password link"}</Button>}
       </div>
       {member.two_factor_enabled && !isSelf && <DeleteDialog quiet label="Reset two-step sign-in" title={`Reset two-step sign-in for ${member.name}?`}
         description="Use this when they lost their phone and recovery codes. They are signed out everywhere and sign in with only their password until they set it up again."

@@ -13,7 +13,7 @@ export type Account = {
 export type Contact = {
   id: number;
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   title: string | null;
   portal_enabled: boolean;

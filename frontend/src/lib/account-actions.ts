@@ -91,7 +91,8 @@ export async function updateStaff(id: number, _: AccountState, data: FormData): 
   if (!Number.isSafeInteger(id) || id < 1) return { message: "This staff member is unavailable." };
   const role = text(data, "role") === "admin" ? "admin" : "staff";
   try {
-    await crmApi(`/staff-members/${id}`, { method: "PATCH", body: { role, permissions: role === "admin" ? [] : grants(data), active: data.get("active") === "on" } });
+    const email = text(data, "email").trim();
+    await crmApi(`/staff-members/${id}`, { method: "PATCH", body: { role, permissions: role === "admin" ? [] : grants(data), active: data.get("active") === "on", ...(email ? { email } : {}) } });
   } catch (error) {
     if (error instanceof ApiError && error.status === 422) {
       const first = Object.values(error.fields ?? {})[0]?.[0];

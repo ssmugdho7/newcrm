@@ -16,8 +16,12 @@ class ProjectActivity extends Model
         return ['created_at' => 'datetime'];
     }
 
-    public static function record(int $projectId, ?User $actor, string $action, string $summary, ?int $taskId = null): void
+    /** Standalone tasks (no project) have no project timeline, so nothing is recorded for them. */
+    public static function record(?int $projectId, ?User $actor, string $action, string $summary, ?int $taskId = null): void
     {
+        if ($projectId === null) {
+            return;
+        }
         $activity = new self;
         $activity->forceFill([
             'project_id' => $projectId,

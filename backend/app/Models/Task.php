@@ -3,7 +3,10 @@
 namespace App\Models;
 
 use App\Support\HasCrmTrash;
+use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -24,6 +27,53 @@ class Task extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function customerAccount(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAccount::class);
+    }
+
+    public function lead(): BelongsTo
+    {
+        return $this->belongsTo(Lead::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function isStandalone(): bool
+    {
+        return $this->project_id === null;
+    }
+
+    /**
+     * Tasks a staff member can see. Project tasks follow project membership. Standalone tasks
+     * are seen by their creator and assignees, and by staff who manage projects.
+     *
+     * @param  Builder<Task>  $query
+     */
+    #[Scope]
+    protected function visibleToStaff(Builder $query, User $user): void
+    {
+        if (! $user->isStaff()) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+        if ($user->hasPermission(Permissions::PROJECTS_MANAGE)) {
+            // Every live project (not one in Trash) plus every standalone task.
+            $query->where(fn (Builder $scope) => $scope->whereNull('project_id')->orWhereHas('project'));
+
+            return;
+        }
+        $query->where(fn (Builder $scope) => $scope
+            ->whereHas('project', fn (Builder $project) => $project->forStaff($user))
+            ->orWhere(fn (Builder $own) => $own->whereNull('project_id')->where(fn (Builder $mine) => $mine
+                ->where('created_by', $user->id)
+                ->orWhereHas('assignees', fn (Builder $staff) => $staff->whereKey($user->id)))));
     }
 
     public function assignees(): BelongsToMany
