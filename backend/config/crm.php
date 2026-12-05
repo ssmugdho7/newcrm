@@ -12,6 +12,9 @@ return [
     'overdue_reminders' => (bool) env('CRM_OVERDUE_REMINDERS', false),
     'overdue_reminder_days' => (int) env('CRM_OVERDUE_REMINDER_DAYS', 7),
 
+    // Name shown beside the account in authenticator apps for two-step sign-in.
+    'two_factor_issuer' => env('CRM_TWO_FACTOR_ISSUER', 'Smart Choice CRM'),
+
     // Shared with the Next.js server (same value as its CRM_PROXY_SECRET). Lets it forward the
     // visitor's IP so sign-in rate limits apply per visitor. Empty disables forwarding.
     'proxy_secret' => env('CRM_PROXY_SECRET', ''),

@@ -5,10 +5,12 @@ namespace App\Support\Legacy;
 use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
+use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -130,9 +132,35 @@ class LegacyImporter
                 'disabled_at' => (int) ($row->active ?? 1) === 1 ? null : $this->now,
             ];
             $this->upsertUser('staff', (int) $row->staffid, $email, $values, $row->password ?? null, $row->datecreated ?? null);
+            $this->keepAuthenticator((int) $row->staffid, $row);
         }
 
         $this->fallbackStaff = DB::table('users')->where('role', 'admin')->whereNull('disabled_at')->orderBy('id')->value('id');
+    }
+
+    /**
+     * Legacy staff who used Google Authenticator (two_factor_auth_enabled = 2) keep the same app
+     * entry: the secret is standard TOTP. Email codes (= 1) have no equivalent and are reported.
+     */
+    private function keepAuthenticator(int $staffId, object $row): void
+    {
+        $userId = $this->target('staff', $staffId);
+        $mode = (int) ($row->two_factor_auth_enabled ?? 0);
+        if ($userId === null || $mode === 0) {
+            return;
+        }
+        $secret = strtoupper(trim((string) ($row->google_auth_secret ?? '')));
+        if ($mode !== 2 || ! Totp::isValidSecret($secret)) {
+            $this->warnings[] = "staff #{$staffId} used email sign-in codes; ask them to turn on two-step sign-in from their profile.";
+
+            return;
+        }
+        if (! $this->dryRun && DB::table('users')->where('id', $userId)->whereNull('two_factor_secret')->exists()) {
+            DB::table('users')->where('id', $userId)->update([
+                'two_factor_secret' => Crypt::encryptString($secret),
+                'two_factor_confirmed_at' => $this->now,
+            ]);
+        }
     }
 
     private function contacts(): void

@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\LeadController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\StaffMemberController;
 use App\Http\Controllers\Api\V1\TrashController;
+use App\Http\Controllers\Api\V1\TwoFactorController;
 use App\Http\Middleware\EnsureAccountActive;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +16,7 @@ Route::prefix('v1')->group(function (): void {
     require __DIR__.'/features/public-appearance.php';
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:crm-login');
+    Route::post('auth/two-factor-challenge', [AuthController::class, 'twoFactorChallenge'])->middleware('throttle:crm-two-factor');
     Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:crm-password');
     Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:crm-password');
 
@@ -23,11 +25,16 @@ Route::prefix('v1')->group(function (): void {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::patch('auth/profile', [AuthController::class, 'updateProfile']);
         Route::put('auth/password', [AuthController::class, 'updatePassword'])->middleware('throttle:crm-password');
+        Route::post('auth/two-factor', [TwoFactorController::class, 'store'])->middleware('throttle:crm-password');
+        Route::post('auth/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:crm-two-factor');
+        Route::post('auth/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->middleware('throttle:crm-password');
+        Route::delete('auth/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:crm-password');
 
         Route::get('staff-members', [StaffMemberController::class, 'index']);
         Route::post('staff-members', [StaffMemberController::class, 'store']);
         Route::patch('staff-members/{member}', [StaffMemberController::class, 'update'])->whereNumber('member');
         Route::post('staff-members/{member}/invite', [StaffMemberController::class, 'resendInvite'])->whereNumber('member');
+        Route::delete('staff-members/{member}/two-factor', [TwoFactorController::class, 'reset'])->whereNumber('member');
 
         Route::get('dashboard', DashboardController::class);
         Route::get('staff', DirectoryController::class);

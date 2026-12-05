@@ -1,7 +1,7 @@
 export type Area = "staff" | "customer";
 export type StaffMember = { id: number; name: string };
 export type User = StaffMember & {
-  email: string; role: "admin" | "staff" | "customer"; permissions: Permission[]; portal_permissions?: PortalPermission[]; email_notifications?: boolean;
+  email: string; role: "admin" | "staff" | "customer"; permissions: Permission[]; portal_permissions?: PortalPermission[]; email_notifications?: boolean; two_factor_enabled?: boolean;
 };
 
 /** A customer contact's own portal rights (see backend app/Support/PortalPermissions.php). */

@@ -4,9 +4,10 @@ import { KeyRound, UserRound } from "lucide-react";
 import { Button } from "../ui";
 import { FieldError, PasswordInput } from "./password-forms";
 import { changePassword, updateProfile } from "@/lib/account-actions";
+import { TwoFactorPanel } from "./two-factor-panel";
 import type { Area } from "@/lib/crm";
 
-export function ProfileForms({ area, name, email, role, emailNotifications = true }: { area: Area; name: string; email: string; role: string; emailNotifications?: boolean }) {
+export function ProfileForms({ area, name, email, role, emailNotifications = true, twoFactor = false }: { area: Area; name: string; email: string; role: string; emailNotifications?: boolean; twoFactor?: boolean }) {
   const [profile, saveProfile, savingProfile] = useActionState(updateProfile.bind(null, area), {});
   const [password, savePassword, savingPassword] = useActionState(changePassword.bind(null, area), {});
   return <div className="profile-grid">
@@ -31,5 +32,6 @@ export function ProfileForms({ area, name, email, role, emailNotifications = tru
         <div className="form-actions"><Button type="submit" variant="primary" disabled={savingPassword} aria-busy={savingPassword}>{savingPassword ? "Changing…" : "Change password"}</Button></div>
       </form>
     </section>
+    {area === "staff" && <TwoFactorPanel enabled={twoFactor} />}
   </div>;
 }

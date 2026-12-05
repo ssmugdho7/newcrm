@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 
 // Synthetic demo accounts from backend/database/seeders/LocalDemoSeeder.php. Never real users.
@@ -7,7 +8,23 @@ export const accounts = {
   staff: "staff@smartchoice.test",
   customer: "customer@smartchoice.test",
   siteContact: "site@smartchoice.test",
+  twoStep: "secure@smartchoice.test",
 } as const;
+
+/** Demo-only authenticator secret seeded for accounts.twoStep (base32). */
+export const demoTotpSecret = "JBSWY3DPEHPK3PXP";
+
+/** The current RFC 6238 code (SHA-1, 6 digits, 30 s) for a base32 secret, as an authenticator app shows it. */
+export function totp(secret: string, time = Date.now()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...secret].map((char) => alphabet.indexOf(char).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(time / 30000)));
+  const hash = createHmac("sha1", key).update(counter).digest();
+  const offset = hash[19] & 0x0f;
+  return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
 
 /**
  * Signs in through the real form. The selectors use the form field names

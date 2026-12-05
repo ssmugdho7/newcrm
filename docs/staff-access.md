@@ -37,6 +37,19 @@ The IP is the visitor's, not the Netlify server's. The Next.js server forwards i
 
 Production needs `CRM_FRONTEND_URL` set to the Netlify site and working `MAIL_*` settings in the server `.env`, then `php artisan migrate --force` for the `disabled_at` and `permissions` columns.
 
+## Two-step sign-in
+
+Staff can turn on two-step sign-in from **Your profile**. They enter their password, scan a QR code with any authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and others), and confirm a 6-digit code. Then they get 8 one-time recovery codes. Turning it on signs out their other sessions.
+
+- With it on, `POST /auth/login` returns `{two_factor: true, challenge}` and no token. The challenge is encrypted and lasts 5 minutes. It is tied to the account and its current password, so a password change voids it. The Next.js server keeps it in an httpOnly cookie, so the browser only sees the code form. `POST /auth/two-factor-challenge` with `code` or `recovery_code` then returns the session.
+- Codes are standard TOTP (SHA-1, 6 digits, 30 seconds, one step of clock drift). The same code is never accepted twice. Each recovery code works once.
+- Each account gets 5 wrong codes per 5 minutes, and each IP 30 tries a minute.
+- The secret and recovery codes are encrypted with the app key. Turning it off, or making new recovery codes, needs the current password.
+- An administrator can reset another staff member who lost their phone (**Staff → Reset two-step sign-in**, typed confirmation). That also signs them out everywhere. The staff list shows who has it on.
+- Customer contacts don't have two-step sign-in yet.
+- Imported staff who used Google Authenticator in the legacy CRM (`two_factor_auth_enabled = 2`) keep the same app entry. The importer copies `google_auth_secret`. Legacy email codes (`= 1`) have no equivalent. The import report lists those people so they can set up an app.
+- Google sign-in (the legacy `sc_social_login` module) is not built yet. It needs a Google OAuth client for the production domain.
+
 ## API
 
 | Method | Path | Who |
@@ -48,3 +61,6 @@ Production needs `CRM_FRONTEND_URL` set to the Netlify site and working `MAIL_*`
 | GET, POST | `/api/v1/staff-members` | administrators |
 | PATCH | `/api/v1/staff-members/{id}` | administrators |
 | POST | `/api/v1/staff-members/{id}/invite` | administrators |
+| POST | `/api/v1/auth/two-factor-challenge` | anyone holding a challenge, rate limited |
+| POST, DELETE | `/api/v1/auth/two-factor`, POST `/auth/two-factor/confirm`, `/auth/two-factor/recovery-codes` | staff, for their own account |
+| DELETE | `/api/v1/staff-members/{id}/two-factor` | administrators, for another staff member |

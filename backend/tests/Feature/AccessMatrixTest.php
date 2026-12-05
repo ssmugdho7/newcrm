@@ -28,6 +28,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/appearance/media/{id}',
         'GET api/v1/public/documents/{kind}/{document}/{hash}',
         'POST api/v1/auth/login',
+        'POST api/v1/auth/two-factor-challenge',
         'POST api/v1/auth/forgot-password',
         'POST api/v1/auth/reset-password',
     ];
@@ -80,6 +81,10 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/support/tickets/{id}/replies',
         'PATCH api/v1/auth/profile',
         'PUT api/v1/auth/password',
+        'POST api/v1/auth/two-factor',
+        'POST api/v1/auth/two-factor/confirm',
+        'POST api/v1/auth/two-factor/recovery-codes',
+        'DELETE api/v1/auth/two-factor',
         'GET api/v1/leads/{lead}',
         'GET api/v1/leads/{lead}/notes',
         'POST api/v1/leads/{lead}/notes',
@@ -190,6 +195,7 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/staff-members',
         'PATCH api/v1/staff-members/{member}',
         'POST api/v1/staff-members/{member}/invite',
+        'DELETE api/v1/staff-members/{member}/two-factor',
     ];
 
     public function test_every_api_route_has_an_access_decision(): void

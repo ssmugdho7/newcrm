@@ -43,6 +43,11 @@ class LocalDemoSeeder extends Seeder
             // A site contact who follows the work but may not see what the account owes.
             $this->demoUser('site@smartchoice.test', 'Riley Morgan', UserRole::Customer, $customerAccount->id,
                 [PortalPermissions::PROJECTS, PortalPermissions::SUPPORT]);
+            // Staff member with two-step sign-in on. Demo-only secret; the browser checks compute its codes.
+            $secure = $this->demoUser('secure@smartchoice.test', 'Morgan Lee', UserRole::Staff);
+            if (! $secure->hasTwoFactor()) {
+                $secure->forceFill(['two_factor_secret' => 'JBSWY3DPEHPK3PXP', 'two_factor_confirmed_at' => now(), 'two_factor_recovery_codes' => ['demo1-codes']])->save();
+            }
 
             $examples = [
                 ['Taylor Kitchen Remodel', 'won', 'referral', [$staff->id, $admin->id]],

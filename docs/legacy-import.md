@@ -51,4 +51,6 @@ Contracts, proposals, credit notes, expenses and ticket attachments have no matc
 
 Staff and contacts keep signing in with the passwords they use today. The importer stores each legacy password hash (PHPass bcrypt `$2a$`/`$2y$`, or the portable `$P$` form) in `users.legacy_password_hash` and gives the account an unusable random Laravel password. At the first correct sign-in, the API checks the legacy hash, saves a normal Laravel hash of the same password and deletes the legacy one. A password reset or change also deletes it. A repeat import never restores a legacy hash for someone who has already signed in here. Accounts whose legacy hash is in another format are listed in the report and need "Forgot password".
 
+Staff who used Google Authenticator in the legacy CRM keep the same authenticator entry. The importer copies the secret encrypted and turns two-step sign-in on. People who used email codes are listed in the report. They sign in with their password and can turn on two-step sign-in from their profile.
+
 Emails must be unique across staff and contacts here. If the same email is a legacy staff member and a contact, the second one is skipped and listed.
