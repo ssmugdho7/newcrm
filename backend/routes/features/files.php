@@ -15,6 +15,11 @@ Route::prefix('files')->controller(CustomerFileController::class)->group(functio
     Route::delete('{id}', 'destroy')->whereNumber('id');
 });
 
-// Attachments on contracts, proposals, estimates, invoices and expenses (imported from the legacy CRM).
-Route::get('records/{type}/{id}/files', [RecordFileController::class, 'index'])->whereIn('type', ['agreement', 'sales-document', 'expense'])->whereNumber('id');
-Route::get('records/{type}/{id}/files/{file}', [RecordFileController::class, 'download'])->whereIn('type', ['agreement', 'sales-document', 'expense'])->whereNumber('id')->whereNumber('file');
+// Attachments on contracts, proposals, estimates, invoices and expenses.
+Route::prefix('records/{type}/{id}/files')->controller(RecordFileController::class)
+    ->whereIn('type', ['agreement', 'sales-document', 'expense'])->whereNumber('id')->group(function (): void {
+        Route::get('/', 'index');
+        Route::post('/', 'store')->middleware('throttle:12,1,record-files-upload');
+        Route::get('{file}', 'download')->whereNumber('file');
+        Route::delete('{file}', 'destroy')->whereNumber('file');
+    });

@@ -441,7 +441,7 @@ test("a staff member adds a to-do without a project and finds it in their task l
   await crashes.assertHealthy();
 });
 
-test("an administrator sets company details and a tax rate, and an invoice line uses it with a fractional quantity", async ({ page }) => {
+test("an administrator sets company details and a tax rate, an invoice line uses it with a fractional quantity, and a file is attached", async ({ page }) => {
   const crashes = watchForCrashes(page);
   const tax = `E2E County ${Date.now() % 100000}`;
   await signIn(page, "staff", accounts.admin);
@@ -480,6 +480,17 @@ test("an administrator sets company details and a tax rate, and an invoice line 
   await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
   await expect(page.locator(".sales-sheet")).toContainText(`${tax} (1.5%)`);
   await expect(page.locator(".sales-sheet")).toContainText("$253.75");
+
+  // Attach a delivery note to the invoice, then remove it with typed confirmation.
+  const files = page.locator(".vendor-files").filter({ has: page.getByRole("heading", { name: "Attachments" }) });
+  await files.locator('input[name="file"]').setInputFiles({ name: "delivery-note.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 e2e") });
+  await files.getByRole("button", { name: "Upload" }).click();
+  await expect(files.getByRole("link", { name: "delivery-note.pdf" })).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await files.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "Remove file" }).click();
+  await expect(files.getByText("No files yet.")).toBeVisible();
   await crashes.assertHealthy();
 });
 

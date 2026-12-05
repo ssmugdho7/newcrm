@@ -244,6 +244,8 @@ class AccessMatrixTest extends TestCase
         'PATCH api/v1/sales/settings/taxes/{tax}',
         'GET api/v1/records/{type}/{id}/files',
         'GET api/v1/records/{type}/{id}/files/{file}',
+        'POST api/v1/records/{type}/{id}/files',
+        'DELETE api/v1/records/{type}/{id}/files/{file}',
         'POST api/v1/sales/documents',
         'GET api/v1/sales/documents/{document}',
         'PATCH api/v1/sales/documents/{document}',
