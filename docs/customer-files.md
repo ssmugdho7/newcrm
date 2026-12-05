@@ -18,9 +18,13 @@ Routes: `GET|POST /api/v1/projects/{project}/files`, `GET /api/v1/projects/{proj
 
 ## Attachments on sales records
 
-Files attached to a contract, proposal, estimate, invoice, credit note or expense in the legacy CRM import linked to that record and are listed on its page under **Attachments** (or **Receipts and files** for an expense). Staff with **Manage sales** can see and download them. A file staff shared with the customer also appears in the customer's Files, under the usual rules. Uploading new attachments to these records isn't built yet; attach them to the customer in **Files**.
+A contract, proposal, estimate, invoice, credit note or expense lists its files on its page under **Attachments** (or **Receipts and files** for an expense). Files attached in the legacy CRM come across with the import.
 
-Routes: `GET /api/v1/records/{type}/{id}/files`, `GET /api/v1/records/{type}/{id}/files/{file}`, where `type` is `agreement`, `sales-document` or `expense`.
+- **Who**: staff with **Manage sales** can see, download, add and remove them. Customers and other staff get 403.
+- **Adding**: the same types and 10 MB limit as customer files, up to 12 uploads a minute. The file belongs to the record's customer. **Share with the customer** puts it in the customer's Files, under the usual rules; it's offered only when the record has a customer (not for an overhead expense or a proposal to a lead), and the API refuses it otherwise.
+- **Removing** asks for DELETE typed and moves the file to Trash (Customer files), where an administrator can restore it. A shared file disappears from the customer's Files at once.
+
+Routes: `GET` and `POST /api/v1/records/{type}/{id}/files`, `GET` and `DELETE /api/v1/records/{type}/{id}/files/{file}` (body `confirmation: DELETE`), where `type` is `agreement`, `sales-document` or `expense`. Run `php artisan test --filter=RecordFilesTest` in `backend/`.
 
 ## Server limits
 

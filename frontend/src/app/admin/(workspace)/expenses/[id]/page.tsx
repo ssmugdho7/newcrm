@@ -21,7 +21,7 @@ export default async function EditExpense({ params }: { params: Promise<{ id: st
   return <>
     <Link href="/admin/expenses" className="back-link">Back to expenses</Link>
     <div className="page-heading"><div><h1>{expense.data.title}</h1><p>{expense.data.recorded_by ? `Recorded by ${expense.data.recorded_by}` : "Edit this expense."}</p></div></div>
-    <RecordFiles type="expense" id={expense.data.id} />
+    <RecordFiles type="expense" id={expense.data.id} shareable={Boolean(expense.data.customer)} />
     <ExpenseForm expense={expense.data} options={options.data} />
   </>;
 }
