@@ -11,6 +11,7 @@ Route::prefix('sales/documents')->controller(SalesDocumentController::class)->gr
     Route::post('{document}/transition', 'transition')->whereNumber('document');
     Route::post('{document}/convert', 'convert')->whereNumber('document');
     Route::post('{document}/stop-recurring', 'stopRecurring')->whereNumber('document');
+    Route::post('{document}/send', 'send')->whereNumber('document')->middleware('throttle:20,1');
     Route::delete('{document}', 'destroy')->whereNumber('document');
 });
 

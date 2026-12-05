@@ -344,6 +344,7 @@ class LegacyImportTest extends TestCase
         $this->assertSame(700, (int) $invoice->tax_basis_points);
         $this->assertSame($estimate->id, $invoice->source_document_id);
         $items = json_decode($invoice->items, true);
+        ksort($items[1]); // MySQL JSON columns store keys in their own order.
         $this->assertSame(['description' => 'Labour (2.5 × 80.00)', 'quantity' => 1, 'unit_cents' => 20000], $items[1]);
         $this->assertSame('bank_transfer', DB::table('sales_payments')->value('method'));
 

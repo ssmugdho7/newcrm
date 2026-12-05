@@ -8,6 +8,10 @@ return [
     'session_minutes' => (int) env('CRM_SESSION_MINUTES', 480),
     'remember_minutes' => (int) env('CRM_REMEMBER_MINUTES', 43200),
 
+    // Overdue invoice emails. Off by default so importing old unpaid invoices sends nothing until you decide.
+    'overdue_reminders' => (bool) env('CRM_OVERDUE_REMINDERS', false),
+    'overdue_reminder_days' => (int) env('CRM_OVERDUE_REMINDER_DAYS', 7),
+
     // Shared with the Next.js server (same value as its CRM_PROXY_SECRET). Lets it forward the
     // visitor's IP so sign-in rate limits apply per visitor. Empty disables forwarding.
     'proxy_secret' => env('CRM_PROXY_SECRET', ''),

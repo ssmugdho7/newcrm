@@ -1080,3 +1080,4 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .option-list form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; flex: 1 1 260px; min-width: 0; }
 .option-list .field { flex: 1 1 140px; min-width: 0; }
 .option-list input[type="color"] { width: 48px; height: 38px; padding: 2px; }
+.sales-publish { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }

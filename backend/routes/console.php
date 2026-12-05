@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::command('crm:recurring-invoices')->dailyAt('06:00')->withoutOverlapping();
 Schedule::command('crm:send-reminders')->everyMinute()->withoutOverlapping();
+Schedule::command('crm:invoice-reminders')->dailyAt('09:00')->withoutOverlapping();
+// Sends queued email (QUEUE_CONNECTION=database) from the same every-minute cron, without a long-running worker.
+Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping();
 
 Artisan::command('crm:create-admin {email} {--name=CRM Administrator}', function (): int {
     $email = strtolower(trim($this->argument('email')));

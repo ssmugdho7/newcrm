@@ -5,16 +5,21 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\SupportTicketStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\CrmNotification;
 use App\Models\SupportReply;
 use App\Models\SupportTicket;
 use App\Models\User;
+use App\Notifications\TicketAnswered;
+use App\Support\CustomerMail;
 use App\Support\Permissions;
+use App\Support\PortalPermissions;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -65,6 +70,9 @@ class SupportTicketController extends Controller
             return $ticket;
         });
 
+        CrmNotification::send(CustomerMail::supportManagers()->pluck('id'), $user, 'ticket.created',
+            "New ticket from {$user->name}: {$ticket->subject}", Str::limit($input['message'], 200), "/admin/support/{$ticket->id}");
+
         return response()->json(['data' => $this->summary($ticket, $user)], 201);
     }
 
@@ -113,6 +121,18 @@ class SupportTicketController extends Controller
 
             return $reply;
         });
+
+        $ticket = SupportTicket::query()->with('contact')->findOrFail($id);
+        if ($user->isStaff()) {
+            $contact = $ticket->contact;
+            if ($contact && $contact->email_notifications && ! $contact->isDisabled() && $contact->hasPortalPermission(PortalPermissions::SUPPORT)) {
+                $contact->notify(new TicketAnswered($ticket, $input['message']));
+            }
+        } else {
+            $staff = $ticket->assigned_to ? [$ticket->assigned_to] : CustomerMail::supportManagers()->pluck('id');
+            CrmNotification::send($staff, $user, 'ticket.reply', "{$user->name} replied to {$ticket->subject}",
+                Str::limit($input['message'], 200), "/admin/support/{$ticket->id}");
+        }
 
         return response()->json(['data' => ['id' => $reply->id]], 201);
     }

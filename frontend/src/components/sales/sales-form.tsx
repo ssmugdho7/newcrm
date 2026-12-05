@@ -1,8 +1,8 @@
 "use client";
 import { useActionState, useRef, useState, useTransition } from "react";
-import { ArrowRightLeft, Plus, Repeat, X } from "lucide-react";
+import { ArrowRightLeft, Mail, Plus, Repeat, X } from "lucide-react";
 import { Button, IconButton, Panel } from "@/components/ui";
-import { changeSalesDocument, convertEstimate, saveSalesDocument, stopRecurring, type SalesState } from "@/lib/sales-actions";
+import { changeSalesDocument, convertEstimate, emailSalesDocument, saveSalesDocument, stopRecurring, type SalesState } from "@/lib/sales-actions";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { formatDay, parseCents, previewTotals, recurrenceLabels, todayInNewYork, usd, type SalesDocument } from "@/lib/sales";
 
@@ -98,11 +98,14 @@ export function SalesControls({ document }: { document: SalesDocument }) {
   const [busy, start] = useTransition();
   const canVoid = document.status === "published" && document.paid_cents === 0;
   return <div className="sales-controls">
-    {(document.status === "draft" || canVoid) && <form action={action}>
+    {(document.status === "draft" || canVoid) && <form action={action} className="sales-publish">
+      {operation === "publish" && <label className="checkbox-row"><input type="checkbox" name="notify" defaultChecked /> Email it to the customer</label>}
       <Button variant={operation === "publish" ? "primary" : "secondary"} disabled={pending}>
         {pending ? "Saving…" : operation === "publish" ? "Publish to customer portal" : "Void document"}
       </Button>
     </form>}
+    {document.status === "published" &&
+      <Button disabled={busy} onClick={() => start(async () => setOther(await emailSalesDocument(document.id)))}><Mail size={16} aria-hidden="true" />{busy ? "Sending…" : "Email to customer"}</Button>}
     {document.kind === "estimate" && document.status === "published" && !document.converted_invoice &&
       <Button variant="primary" disabled={busy} onClick={() => start(async () => setOther(await convertEstimate(document.id)))}><ArrowRightLeft size={16} aria-hidden="true" />{busy ? "Converting…" : "Convert to invoice"}</Button>}
     {document.recurrence && document.status === "published" &&

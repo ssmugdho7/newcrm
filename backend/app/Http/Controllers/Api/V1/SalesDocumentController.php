@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\SalesDocumentResource;
 use App\Models\SalesDocument;
 use App\Models\User;
+use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use Carbon\CarbonImmutable;
@@ -76,6 +77,7 @@ class SalesDocumentController extends Controller
         $input = $request->validate([
             'revision' => ['required', 'integer', 'min:1'],
             'action' => ['required', 'string', Rule::in(['publish', 'void'])],
+            'notify' => ['sometimes', 'boolean'],
         ]);
         $updated = DB::transaction(function () use ($document, $input): SalesDocument {
             $record = $this->lockRevision($document, (int) $input['revision']);
@@ -99,7 +101,23 @@ class SalesDocumentController extends Controller
             return $record;
         }, 3);
 
+        if ($input['action'] === 'publish' && ($input['notify'] ?? false)) {
+            CustomerMail::sendDocument($updated);
+        }
+
         return new SalesDocumentResource($updated);
+    }
+
+    /** Emails a published estimate or invoice to the account's contacts who may see it. */
+    public function send(int $document): JsonResponse
+    {
+        Gate::authorize(Permissions::SALES_MANAGE);
+        $record = SalesDocument::query()->findOrFail($document);
+        abort_unless($record->status === 'published', 409, 'Publish the document before emailing it.');
+        $sent = CustomerMail::sendDocument($record);
+        abort_if($sent === 0, 409, 'No contact on this account can receive it. Check their portal access and rights.');
+
+        return response()->json(['data' => ['sent' => $sent]]);
     }
 
     public function destroy(Request $request, int $document): Response
