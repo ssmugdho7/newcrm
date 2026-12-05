@@ -1073,12 +1073,7 @@ class LegacyImporter
             }
         }
         foreach ($this->rows('purchasing_hub_orders', 'id') as $row) {
-            $vendorId = $this->target('purchasing_hub_vendors', $row->vendor_id ?? null);
-            if ($vendorId === null) {
-                $this->skip('purchasing_hub_orders', "order #{$row->id} has no imported vendor");
-
-                continue;
-            }
+            $vendorId = $this->target('purchasing_hub_vendors', $row->vendor_id ?? null) ?? $this->missingOrderVendor($row);
             $lines = [];
             foreach ($items[(int) $row->id] ?? [] as $item) {
                 $quantity = (float) $item->quantity;
@@ -1160,6 +1155,34 @@ class LegacyImporter
     }
 
     // ----- Project and task signatures, and their photos -----------------------------------
+
+    /**
+     * An order whose vendor row is gone from the legacy CRM still came from someone. Use the vendor
+     * the order was emailed to when it was imported, otherwise keep one inactive stand-in per missing
+     * vendor so the order and its money aren't lost.
+     */
+    private function missingOrderVendor(object $row): int
+    {
+        $sentTo = $this->email($row->sent_to ?? null);
+        if ($sentTo !== null && ($match = DB::table('vendors')->where('email', $sentTo)->orderBy('id')->value('id')) !== null) {
+            $this->warnings[] = "purchase order #{$row->id}: vendor #".((int) ($row->vendor_id ?? 0))." is missing in the legacy CRM; linked to the vendor it was emailed to ({$sentTo}).";
+
+            return (int) $match;
+        }
+        $legacyVendor = (int) ($row->vendor_id ?? 0);
+        $this->warnings[] = "purchase order #{$row->id}: vendor #{$legacyVendor} is missing in the legacy CRM; filed under an inactive stand-in vendor to rename or merge.";
+
+        return $this->upsert('purchasing_hub_missing_vendors', $legacyVendor > 0 ? $legacyVendor : -(int) $row->id, 'vendors', [
+            'type' => 'supplier',
+            'name' => $sentTo !== null ? "Unknown vendor ({$sentTo})" : ($legacyVendor > 0 ? "Vendor #{$legacyVendor} (missing in the old CRM)" : 'Unknown vendor'),
+            'email' => $sentTo,
+            'notes' => 'Created by the import: a legacy purchase order pointed at a vendor that no longer exists in the old CRM. Rename this vendor or move its orders.',
+            'active' => false,
+            'created_by' => $this->fallbackStaff(),
+            'created_at' => $this->now,
+            'updated_at' => $this->now,
+        ]);
+    }
 
     private function signoffs(): void
     {

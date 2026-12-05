@@ -450,6 +450,7 @@ class LegacyImportTest extends TestCase
             $t->dateTime('datecreated');
             $t->dateTime('updated_at')->nullable();
             $t->text('shipping_address')->nullable();
+            $t->string('sent_to')->nullable();
             $t->dateTime('sent_at')->nullable();
             $t->integer('project_id')->nullable();
             $t->string('client_name')->nullable();
@@ -645,8 +646,9 @@ class LegacyImportTest extends TestCase
         $db->table('tblsuppliers')->insert(['id' => 7, 'supplier_name' => 'ABC Supply', 'website' => 'https://abc.example', 'phone' => '555-0400', 'email' => null, 'trade' => 'Roofing materials', 'supplier_type' => 'Distributor', 'short_description' => 'Shingles and underlayment', 'notes' => null, 'staff_id' => 1, 'created_date' => $when]);
         $db->table('tblpurchasing_hub_vendors')->insert(['id' => 3, 'vendor_name' => 'Dumpsters R Us', 'contact_name' => 'Dee', 'email' => 'dee@dump.test', 'phone' => null, 'trade' => 'Waste', 'status' => 'active', 'insurance_status' => 'On file', 'address' => null, 'notes' => null, 'is_active' => 1, 'created_by' => 1, 'datecreated' => $when]);
         $db->table('tblpurchasing_hub_orders')->insert([
-            ['id' => 1, 'order_number' => 'PO-0001', 'vendor_id' => 3, 'project_name' => 'Harbor roof haul-away', 'order_date' => '2024-03-04', 'expected_date' => '2024-03-08', 'status' => 'Received', 'subtotal' => 412.5, 'tax_total' => 28.88, 'total' => 441.38, 'notes' => null, 'created_by' => 2, 'datecreated' => $when, 'updated_at' => $when, 'shipping_address' => '1 Main St', 'sent_at' => $when, 'project_id' => 30, 'client_name' => 'Harbor Homes', 'invoice_number' => null, 'receipt_confirmed' => 1, 'receipt_confirmed_at' => '2024-03-08 10:00:00'],
-            ['id' => 2, 'order_number' => null, 'vendor_id' => 99, 'project_name' => null, 'order_date' => null, 'expected_date' => null, 'status' => 'draft', 'subtotal' => 0, 'tax_total' => 0, 'total' => 0, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => null, 'shipping_address' => null, 'sent_at' => null, 'project_id' => null, 'client_name' => null, 'invoice_number' => null, 'receipt_confirmed' => 0, 'receipt_confirmed_at' => null],
+            ['id' => 1, 'order_number' => 'PO-0001', 'vendor_id' => 3, 'project_name' => 'Harbor roof haul-away', 'order_date' => '2024-03-04', 'expected_date' => '2024-03-08', 'status' => 'Received', 'subtotal' => 412.5, 'tax_total' => 28.88, 'total' => 441.38, 'notes' => null, 'created_by' => 2, 'datecreated' => $when, 'updated_at' => $when, 'shipping_address' => '1 Main St', 'sent_to' => null, 'sent_at' => $when, 'project_id' => 30, 'client_name' => 'Harbor Homes', 'invoice_number' => null, 'receipt_confirmed' => 1, 'receipt_confirmed_at' => '2024-03-08 10:00:00'],
+            ['id' => 2, 'order_number' => null, 'vendor_id' => 99, 'project_name' => null, 'order_date' => null, 'expected_date' => null, 'status' => 'draft', 'subtotal' => 0, 'tax_total' => 0, 'total' => 0, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => null, 'shipping_address' => null, 'sent_to' => null, 'sent_at' => null, 'project_id' => null, 'client_name' => null, 'invoice_number' => null, 'receipt_confirmed' => 0, 'receipt_confirmed_at' => null],
+            ['id' => 3, 'order_number' => 'PO-0003', 'vendor_id' => 98, 'project_name' => 'Second haul', 'order_date' => null, 'expected_date' => null, 'status' => 'Sent', 'subtotal' => 100, 'tax_total' => 0, 'total' => 100, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => null, 'shipping_address' => null, 'sent_to' => 'Dee@Dump.test', 'sent_at' => $when, 'project_id' => null, 'client_name' => null, 'invoice_number' => null, 'receipt_confirmed' => 0, 'receipt_confirmed_at' => null],
         ]);
         $db->table('tblpurchasing_hub_document_items')->insert([
             ['document_type' => 'order', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => '20 yd dumpster', 'unit' => 'ea', 'quantity' => 1, 'unit_price' => 350, 'line_total' => 350, 'sort_order' => 1],
@@ -820,12 +822,18 @@ class LegacyImportTest extends TestCase
         $supplier = DB::table('vendors')->where('name', 'ABC Supply')->first();
         $this->assertSame(['supplier', 'https://abc.example'], [$supplier->type, $supplier->website]);
         $this->assertStringContainsString('Shingles and underlayment', $supplier->notes);
-        $this->assertSame(4, DB::table('vendors')->count());
+        $this->assertSame(5, DB::table('vendors')->count(), 'four legacy vendors plus one stand-in, once across both runs');
         $file = DB::table('vendor_files')->where('vendor_id', $ace->id)->sole();
         $this->assertSame('Ace COI 2030.pdf', $file->name);
         Storage::disk('local')->assertExists('vendor-files/'.$file->blob_id);
-        $this->assertSame(1, DB::table('purchase_orders')->count(), 'the order with an unknown vendor is skipped');
-        $order = DB::table('purchase_orders')->first();
+        // Orders whose vendor row is gone: matched by the address they were emailed to, else an inactive stand-in.
+        $this->assertSame(3, DB::table('purchase_orders')->count());
+        $dumpsters = DB::table('vendors')->where('name', 'Dumpsters R Us')->value('id');
+        $this->assertSame($dumpsters, DB::table('purchase_orders')->where('number', 'PO-0003')->value('vendor_id'));
+        $standIn = DB::table('vendors')->where('name', 'Vendor #99 (missing in the old CRM)')->sole();
+        $this->assertSame([0, 'supplier'], [(int) $standIn->active, $standIn->type]);
+        $this->assertSame($standIn->id, DB::table('purchase_orders')->where('title', 'Purchase order #2')->value('vendor_id'));
+        $order = DB::table('purchase_orders')->where('number', 'PO-0001')->first();
         $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
         $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
         $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
