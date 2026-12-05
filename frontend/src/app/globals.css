@@ -1180,3 +1180,8 @@ main p a:not([class]), main li > p a:not([class]), .notice a:not([class]) { text
 .company-logo { display: grid; gap: 12px; }
 .company-logo img { max-width: min(100%, 240px); max-height: 80px; object-fit: contain; justify-self: start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
+.pay-online h2 { display: flex; align-items: center; gap: 8px; }
+.pay-choices { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
+.pay-choices legend { font-weight: 600; margin-bottom: 4px; }
+.pay-choices strong { margin-left: auto; padding-left: 8px; }
+.square-card { min-height: 90px; max-width: 100%; }

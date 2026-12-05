@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\AppearanceController;
 use App\Http\Controllers\Api\V1\LeadFormController;
+use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +18,13 @@ Route::get('public/documents/{kind}/{document}/{hash}', [SalesDocumentController
 Route::get('public/documents/{kind}/{document}/{hash}/pdf', [SalesDocumentController::class, 'publicPdf'])
     ->whereIn('kind', ['invoice', 'estimate'])->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:20,1', 'cache.headers:private;no_store'])->name('public.documents.pdf');
+
+// Paying an invoice by card from its customer link, and Square's signed event notifications.
+Route::get('public/documents/invoice/{document}/{hash}/payment', [OnlinePaymentController::class, 'publicShow'])
+    ->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
+Route::post('public/documents/invoice/{document}/{hash}/payment', [OnlinePaymentController::class, 'publicPay'])
+    ->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')->middleware(['throttle:6,1', 'cache.headers:private;no_store']);
+Route::post('public/webhooks/square', [OnlinePaymentController::class, 'webhook'])->middleware('throttle:120,1');
 
 // Contract and proposal links (also the legacy CRM's /contract/{id}/{hash} and /proposal/{id}/{hash}).
 Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::class, 'publicShow'])

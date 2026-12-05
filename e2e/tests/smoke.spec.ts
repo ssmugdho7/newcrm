@@ -411,7 +411,11 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   // The sign-in free link from the email offers the same PDF without a session.
   const visitor = await browser.newContext();
   const anonymous = await visitor.newPage();
-  await anonymous.goto(publicPath!);
+  const linkPage = await anonymous.goto(publicPath!);
+  // Only invoice pages let Square's card form load; Square isn't configured here, so no card form shows.
+  expect(linkPage?.headers()["content-security-policy"]).toContain("https://web.squarecdn.com");
+  await expect(anonymous.getByRole("heading", { name: "Pay by card" })).toHaveCount(0);
+  expect((await anonymous.request.get("/sign-in")).headers()["content-security-policy"]).not.toContain("squarecdn");
   const linkPdf = await anonymous.request.get(await anonymous.getByRole("link", { name: "Download PDF" }).getAttribute("href") ?? "");
   expect(linkPdf.status()).toBe(200);
   expect((await anonymous.request.get(`/document-pdf/staff/${id}`)).status()).toBe(401);
