@@ -5,7 +5,7 @@ import { Button, Panel } from "../ui";
 import type { AnswerState } from "@/lib/agreement-actions";
 
 /** Pointer-drawn signature (mouse, pen or finger). The PNG goes in a hidden field named "signature". */
-function SignaturePad({ onChange }: { onChange: (dataUrl: string) => void }) {
+export function SignaturePad({ onChange }: { onChange: (dataUrl: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const strokes = useRef(0);

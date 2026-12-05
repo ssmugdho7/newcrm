@@ -410,6 +410,27 @@ class LegacyImportTest extends TestCase
             $t->decimal('line_total', 15, 2);
             $t->integer('sort_order');
         });
+        $s->create('tblproject_signatures', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('project_id');
+            $t->integer('signed_by_staff_id')->nullable();
+            $t->integer('signed_by_contact_id')->nullable();
+            $t->string('signed_name');
+            $t->text('notes')->nullable();
+            $t->string('signature_path')->nullable();
+            $t->binary('signature_blob')->nullable();
+            $t->dateTime('created_at');
+        });
+        $s->create('tbltask_signature_signers', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('task_id');
+            $t->string('signer_type');
+            $t->integer('signer_id');
+            $t->integer('required');
+            $t->dateTime('signed_at')->nullable();
+            $t->text('signature')->nullable();
+            $t->string('ip_address')->nullable();
+        });
     }
 
     private function legacyData(): void
@@ -499,6 +520,16 @@ class LegacyImportTest extends TestCase
             ['document_type' => 'order', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => '20 yd dumpster', 'unit' => 'ea', 'quantity' => 1, 'unit_price' => 350, 'line_total' => 350, 'sort_order' => 1],
             ['document_type' => 'order', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => 'Overweight', 'unit' => 'ton', 'quantity' => 1.25, 'unit_price' => 50, 'line_total' => 62.5, 'sort_order' => 2],
             ['document_type' => 'quote', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => 'Not an order line', 'unit' => null, 'quantity' => 1, 'unit_price' => 1, 'line_total' => 1, 'sort_order' => 1],
+        ]);
+        $pad = imagecreatetruecolor(200, 80);
+        imageline($pad, 5, 40, 195, 45, imagecolorallocate($pad, 255, 255, 255));
+        ob_start();
+        imagepng($pad);
+        $padPng = (string) ob_get_clean();
+        $db->table('tblproject_signatures')->insert(['id' => 1, 'project_id' => 30, 'signed_by_staff_id' => null, 'signed_by_contact_id' => 20, 'signed_name' => 'Hana Harbor', 'notes' => 'Roof complete', 'signature_path' => null, 'signature_blob' => $padPng, 'created_at' => $when]);
+        $db->table('tbltask_signature_signers')->insert([
+            ['id' => 1, 'task_id' => 40, 'signer_type' => 'staff', 'signer_id' => 2, 'required' => 1, 'signed_at' => $when, 'signature' => 'data:image/png;base64,'.base64_encode($padPng), 'ip_address' => '198.51.100.7'],
+            ['id' => 2, 'task_id' => 40, 'signer_type' => 'contact', 'signer_id' => 20, 'required' => 1, 'signed_at' => null, 'signature' => null, 'ip_address' => null],
         ]);
         $image = imagecreatetruecolor(60, 20);
         ob_start();
@@ -617,6 +648,14 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
         $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
         $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
+
+        // Project and task signatures.
+        $signoffs = DB::table('project_signoffs')->orderBy('id')->get();
+        $this->assertCount(2, $signoffs, 'the unsigned task signer is not a sign-off');
+        $this->assertSame(['Hana Harbor', 'customer', 'Roof complete', null], [$signoffs[0]->signed_name, $signoffs[0]->signer_role, $signoffs[0]->notes, $signoffs[0]->task_id]);
+        $this->assertSame(['staff', '198.51.100.7'], [$signoffs[1]->signer_role, $signoffs[1]->signer_ip]);
+        $this->assertSame($crew->name, $signoffs[1]->signed_name);
+        $this->assertStringStartsWith('data:image/png;base64,', $signoffs[1]->signature);
     }
 
     public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void

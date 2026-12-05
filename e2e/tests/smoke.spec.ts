@@ -204,3 +204,50 @@ test("staff order from a subcontractor, receive it and book it as a job cost", a
   await expect(page.getByLabel("Category")).toHaveValue("subcontractor");
   await crashes.assertHealthy();
 });
+
+test("staff share a site photo and the customer signs off the project", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/projects");
+  await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  await expect(page.getByRole("heading", { name: "Site photos and sign-offs" })).toBeVisible();
+  await page.getByText("Add a photo").click();
+  // A 1x1 PNG is enough for the server's image check.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.locator('input[name="photo"]').setInputFiles({ name: "cabinets.png", mimeType: "image/png", buffer: png });
+  await page.locator('input[name="caption"]').fill("E2E cabinets installed");
+  await page.locator('input[name="customer_visible"]').check();
+  await page.getByRole("button", { name: "Add photo" }).click();
+  await expect(page.getByRole("img", { name: "E2E cabinets installed" })).toBeVisible();
+  const projectUrl = page.url();
+  const projectId = projectUrl.match(/\/admin\/projects\/(\d+)/)![1];
+
+  const customer = await browser.newPage();
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto(`/portal/projects/${projectId}`);
+  const photo = customer.getByRole("img", { name: "E2E cabinets installed" });
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  await customer.getByRole("button", { name: "Sign off on the work" }).click();
+  const pad = customer.locator(".signature-pad canvas");
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await customer.mouse.move(box.x + 20, box.y + box.height - 30);
+  await customer.mouse.down();
+  await customer.mouse.move(box.x + box.width / 2, box.y + 30, { steps: 8 });
+  await customer.mouse.move(box.x + box.width - 20, box.y + box.height - 40, { steps: 8 });
+  await customer.mouse.up();
+  await customer.locator('input[name="agree"]').check();
+  await customer.getByRole("button", { name: "Sign", exact: true }).click();
+  await expect(customer.getByText("Signed. Thank you.")).toBeVisible();
+  await customer.reload();
+  await expect(customer.getByRole("img", { name: /^Signature of / }).first()).toBeVisible();
+  await assertNoHorizontalScroll(customer);
+  await customer.close();
+
+  await page.reload();
+  await expect(page.getByRole("img", { name: /^Signature of / }).first()).toBeVisible();
+  await crashes.assertHealthy();
+});

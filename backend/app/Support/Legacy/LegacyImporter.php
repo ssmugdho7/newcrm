@@ -92,6 +92,7 @@ class LegacyImporter
             'agreements' => fn () => $this->agreements(),
             'expenses' => fn () => $this->expenses(),
             'purchasing' => fn () => $this->purchasing(),
+            'signoffs' => fn () => $this->signoffs(),
             'files' => fn () => $this->files(),
         ];
 
@@ -853,6 +854,94 @@ class LegacyImporter
                     'updated_at' => $this->now,
                 ]);
             }
+        }
+    }
+
+    // ----- Project and task signatures, and their photos -----------------------------------
+
+    private function signoffs(): void
+    {
+        $png = fn (mixed $bytes): ?string => is_string($bytes) && $bytes !== '' && ($size = @getimagesizefromstring($bytes)) !== false && $size[2] === IMAGETYPE_PNG
+            ? 'data:image/png;base64,'.base64_encode($bytes) : null;
+        $person = fn (?int $user): ?string => $user === null ? null : DB::table('users')->where('id', $user)->value('name');
+
+        foreach ($this->rows('project_signatures', 'id') as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            $file = filled($row->signature_path ?? null) && $this->uploads !== null ? rtrim($this->uploads, '/').'/'.ltrim(str_replace('..', '', (string) $row->signature_path), '/') : null;
+            $signature = $png($row->signature_blob ?? null) ?? ($file !== null && is_file($file) ? $png(@file_get_contents($file)) : null);
+            if ($project === null || $signature === null) {
+                $this->skip('project_signatures', "signature #{$row->id} has no imported project or no readable PNG signature");
+
+                continue;
+            }
+            $contact = $this->target('contacts', $row->signed_by_contact_id ?? null);
+            $this->upsert('project_signatures', (int) $row->id, 'project_signoffs', [
+                'project_id' => $project, 'task_id' => null,
+                'signed_by' => $contact ?? $this->target('staff', $row->signed_by_staff_id ?? null),
+                'signer_role' => $contact !== null ? 'customer' : 'staff',
+                'signed_name' => $this->clip($row->signed_name ?? null, 160) ?? 'Signature on file',
+                'notes' => $this->plain($row->notes ?? null) ?: null,
+                'signature' => $signature, 'signer_ip' => null,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+
+        // Task signatures: the signer row holds a data URL, or the image sits in tblsignature_images.
+        $images = [];
+        if ($this->hasTable('signature_images')) {
+            foreach ($this->legacy->table($this->prefix.'signature_images')->orderBy('id')->get() as $image) {
+                $images[Str::lower((string) $image->rel_type)][(int) $image->rel_id] ??= $image->data;
+            }
+        }
+        foreach ($this->rows('task_signature_signers', 'id') as $row) {
+            if (blank($row->signed_at ?? null)) {
+                continue;
+            }
+            $task = $this->target('tasks', $row->task_id ?? null);
+            $project = $task === null ? null : DB::table('tasks')->where('id', $task)->value('project_id');
+            $raw = (string) ($row->signature ?? '');
+            $signature = str_starts_with($raw, 'data:image/png;base64,') ? $png(base64_decode(substr($raw, 22), true)) : null;
+            $signature ??= $png($images['task'][(int) $row->task_id] ?? null);
+            if ($project === null || $signature === null) {
+                $this->skip('task_signature_signers', "task signature #{$row->id} has no imported task or no readable PNG signature");
+
+                continue;
+            }
+            $customer = Str::lower((string) ($row->signer_type ?? '')) !== 'staff';
+            $user = $customer ? $this->target('contacts', $row->signer_id ?? null) : $this->target('staff', $row->signer_id ?? null);
+            $this->upsert('task_signature_signers', (int) $row->id, 'project_signoffs', [
+                'project_id' => $project, 'task_id' => $task, 'signed_by' => $user,
+                'signer_role' => $customer ? 'customer' : 'staff',
+                'signed_name' => $this->clip($person($user), 160) ?? 'Signature on file',
+                'notes' => null, 'signature' => $signature, 'signer_ip' => $this->clip($row->ip_address ?? null, 45),
+                'created_at' => $this->date($row->signed_at) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+
+        // Photos attached to project signatures; the legacy portal showed them to the customer.
+        foreach ($this->rows('project_signature_images', 'id') as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            $source = $this->uploads === null ? null : rtrim($this->uploads, '/').'/'.ltrim(str_replace('..', '', (string) ($row->file_path ?? '')), '/');
+            $mime = $source !== null && is_file($source) ? (@getimagesize($source)['mime'] ?? null) : null;
+            if ($project === null || ! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                $this->skip('project_signature_images', "photo #{$row->id} has no imported project or no readable image");
+
+                continue;
+            }
+            $existing = $this->target('project_signature_images', $row->id);
+            $blob = $existing ? DB::table('project_photos')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
+            if (! $this->dryRun && ! Storage::disk('local')->exists('project-photos/'.$blob)) {
+                $stream = fopen($source, 'rb');
+                Storage::disk('local')->writeStream('project-photos/'.$blob, $stream);
+                is_resource($stream) && fclose($stream);
+            }
+            $this->upsert('project_signature_images', (int) $row->id, 'project_photos', [
+                'project_id' => $project, 'task_id' => null,
+                'uploaded_by' => $this->target('contacts', $row->uploaded_by_contact_id ?? null) ?? $this->staffId($row->uploaded_by_staff_id ?? null),
+                'caption' => $this->clip($row->original_name ?? null, 200), 'blob_id' => $blob, 'mime' => $mime,
+                'size' => (int) min(filesize($source), 4294967295), 'customer_visible' => true,
+                'created_at' => $this->date($row->uploaded_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
         }
     }
 

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\AgreementMail;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
+use App\Support\SignatureImage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -192,7 +193,7 @@ class AgreementController extends Controller
         ]);
         $accept = $input['decision'] === 'accept';
         if ($accept) {
-            $this->checkSignature((string) $input['signature']);
+            SignatureImage::check((string) $input['signature']);
         }
 
         $updated = DB::transaction(function () use ($record, $input, $accept, $knownEmail, $request): Agreement {
@@ -212,20 +213,6 @@ class AgreementController extends Controller
             $accept ? 'Signed by '.$updated->signer_name.'.' : null, '/admin/agreements/'.$updated->id);
 
         return new AgreementResource($this->detailQuery()->findOrFail($updated->id));
-    }
-
-    /** A PNG data URL from the signature pad: real PNG bytes, sensible size, not blank-sized junk. */
-    private function checkSignature(string $signature): void
-    {
-        $fail = fn () => throw ValidationException::withMessages(['signature' => 'Draw your signature in the box.']);
-        if (! str_starts_with($signature, 'data:image/png;base64,')) {
-            $fail();
-        }
-        $bytes = base64_decode(substr($signature, 22), true);
-        $size = $bytes === false ? false : @getimagesizefromstring($bytes);
-        if ($size === false || $size[2] !== IMAGETYPE_PNG || $size[0] > 2000 || $size[1] > 1000 || strlen($bytes) < 200) {
-            $fail();
-        }
     }
 
     private function email(Agreement $record): int
