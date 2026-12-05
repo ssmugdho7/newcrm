@@ -14,11 +14,21 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'legacy_password_hash'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
+
+    protected static function booted(): void
+    {
+        // Any new password (reset, profile change, staff edit) retires the imported legacy hash.
+        static::saving(function (User $user): void {
+            if ($user->isDirty('password') && ! $user->isDirty('legacy_password_hash')) {
+                $user->legacy_password_hash = null;
+            }
+        });
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

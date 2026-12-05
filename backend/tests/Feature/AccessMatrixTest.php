@@ -26,6 +26,7 @@ class AccessMatrixTest extends TestCase
     private const PUBLIC = [
         'GET api/v1/public/appearance',
         'GET api/v1/public/appearance/media/{id}',
+        'GET api/v1/public/documents/{kind}/{document}/{hash}',
         'POST api/v1/auth/login',
         'POST api/v1/auth/forgot-password',
         'POST api/v1/auth/reset-password',

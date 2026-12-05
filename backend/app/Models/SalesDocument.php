@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 class SalesDocument extends Model
 {
@@ -63,8 +64,27 @@ class SalesDocument extends Model
         return $this->hasMany(SalesPayment::class)->orderByDesc('paid_on')->orderByDesc('id');
     }
 
+    protected static function booted(): void
+    {
+        // Every document gets the secret for its public customer link, like legacy invoice emails.
+        static::creating(function (SalesDocument $document): void {
+            $document->public_hash ??= Str::random(32);
+        });
+    }
+
+    /** Public, sign-in free link for a customer, in the legacy /invoice/{id}/{hash} shape. */
+    public function publicPath(): ?string
+    {
+        return $this->public_hash ? '/'.$this->kind.'/'.$this->id.'/'.$this->public_hash : null;
+    }
+
     public function number(): string
     {
+        // Imported documents keep the number customers already know from the legacy CRM.
+        if (filled($this->attributes['number'] ?? null)) {
+            return $this->attributes['number'];
+        }
+
         return strtoupper($this->kind === 'estimate' ? 'EST-' : 'INV-').str_pad((string) $this->id, 6, '0', STR_PAD_LEFT);
     }
 

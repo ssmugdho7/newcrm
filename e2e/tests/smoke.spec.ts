@@ -80,3 +80,20 @@ test("frontend sends baseline security headers", async ({ request }) => {
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
 });
+
+test("a customer document link opens without signing in", async ({ page, browser }) => {
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales?view=due");
+  await page.locator('table a[href^="/admin/sales/"]').first().click();
+  const link = await page.getByRole("link", { name: /Customer link/ }).getAttribute("href");
+  expect(link).toMatch(/^\/invoice\/\d+\/[A-Za-z0-9]{32}$/);
+
+  const visitor = await browser.newPage();
+  await visitor.goto(link!);
+  await expect(visitor.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Customer sign in" })).toBeVisible();
+  const wrong = await visitor.goto(link!.replace(/[A-Za-z0-9]{32}$/, "x".repeat(32)));
+  expect(wrong?.status()).toBe(404);
+  await visitor.close();
+});

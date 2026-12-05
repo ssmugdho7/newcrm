@@ -1,3 +1,4 @@
+import { buttonClass } from "@/components/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
@@ -24,6 +25,7 @@ export default async function SalesDocumentDetail({ params, searchParams }: { pa
         <p>{data.customer && <Link href={`/admin/customers/${data.customer.id}`}>{data.customer.name}</Link>}</p>
         <StatusPills document={data} /></div>
       {data.status !== "draft" && <PrintButton />}
+      {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Customer link<span className="visually-hidden"> (opens the page customers see without signing in)</span></a>}
     </div>
     {saved && notices[saved] && <p className="notice success no-print" role="status">{notices[saved]}</p>}
     <SalesFacts document={data} />

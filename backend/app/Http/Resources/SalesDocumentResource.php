@@ -11,8 +11,9 @@ class SalesDocumentResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $detail = $request->routeIs('sales.show', 'portal.documents.show');
-        $staff = $request->user()?->role !== UserRole::Customer;
+        $detail = $request->routeIs('sales.show', 'portal.documents.show', 'public.documents.show');
+        $public = $request->routeIs('public.documents.show');
+        $staff = ! $public && $request->user()?->role !== UserRole::Customer;
 
         return [
             'id' => $this->id,
@@ -55,6 +56,7 @@ class SalesDocumentResource extends JsonResource
                 'note' => $staff ? $payment->note : null,
                 'recorded_by' => $staff ? $payment->recorder?->name : null,
             ])),
+            'public_path' => $this->when($staff && $this->status !== 'draft', fn () => $this->publicPath()),
             'published_at' => $this->published_at?->toISOString(),
             'voided_at' => $this->voided_at?->toISOString(),
         ];

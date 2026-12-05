@@ -9,7 +9,7 @@ export type SalesDocument = {
   paid_cents: number; balance_cents: number; payment_status: PaymentStatus | null;
   issue_date: string | null; due_date: string | null;
   recurrence?: Recurrence | null; next_recurs_on?: string | null; recurrence_ends_on?: string | null;
-  revision: number; customer?: { id: number; name: string };
+  revision: number; customer?: { id: number; name: string }; public_path?: string | null;
   source?: { id: number; number: string; kind: "estimate" | "invoice" };
   converted_invoice?: { id: number; number: string };
   payments?: SalesPayment[];

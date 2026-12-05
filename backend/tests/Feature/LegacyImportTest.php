@@ -1,0 +1,406 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Support\Legacy\LegacyPassword;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** Runs the importer against a small synthetic copy of the legacy (Perfex) schema. */
+class LegacyImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $uploads;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.connections.legacy' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+        $this->legacySchema();
+        $this->legacyData();
+        Storage::fake('local');
+        $this->uploads = sys_get_temp_dir().'/legacy-uploads-'.uniqid();
+        File::ensureDirectoryExists($this->uploads.'/clients/10');
+        File::put($this->uploads.'/clients/10/site-plan.pdf', '%PDF-1.4 plan');
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->uploads);
+        parent::tearDown();
+    }
+
+    private function legacySchema(): void
+    {
+        $s = Schema::connection('legacy');
+        $s->create('tblstaff', function (Blueprint $t) {
+            $t->increments('staffid');
+            $t->string('email');
+            $t->string('firstname');
+            $t->string('lastname');
+            $t->string('phonenumber')->nullable();
+            $t->string('password');
+            $t->dateTime('datecreated');
+            $t->integer('admin')->default(0);
+            $t->integer('active')->default(1);
+        });
+        $s->create('tblstaff_permissions', function (Blueprint $t) {
+            $t->integer('staff_id');
+            $t->string('feature');
+            $t->string('capability');
+        });
+        $s->create('tblclients', function (Blueprint $t) {
+            $t->increments('userid');
+            $t->string('company')->nullable();
+            $t->string('phonenumber')->nullable();
+            $t->string('address')->nullable();
+            $t->string('city')->nullable();
+            $t->string('state')->nullable();
+            $t->string('zip')->nullable();
+            $t->string('billing_street')->nullable();
+            $t->string('billing_city')->nullable();
+            $t->string('billing_state')->nullable();
+            $t->string('billing_zip')->nullable();
+            $t->string('shipping_street')->nullable();
+            $t->string('shipping_city')->nullable();
+            $t->string('shipping_state')->nullable();
+            $t->string('shipping_zip')->nullable();
+            $t->integer('leadid')->nullable();
+            $t->dateTime('datecreated');
+        });
+        $s->create('tblcontacts', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('userid');
+            $t->integer('is_primary')->default(0);
+            $t->string('firstname');
+            $t->string('lastname');
+            $t->string('email');
+            $t->string('phonenumber')->nullable();
+            $t->string('title')->nullable();
+            $t->string('password')->nullable();
+            $t->integer('active')->default(1);
+            $t->dateTime('datecreated');
+        });
+        $s->create('tblcontact_permissions', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('permission_id');
+            $t->integer('userid');
+        });
+        $s->create('tblleads_status', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->integer('statusorder')->nullable();
+            $t->string('color')->nullable();
+        });
+        $s->create('tblleads_sources', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+        });
+        $s->create('tblleads', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->string('company')->nullable();
+            $t->text('description')->nullable();
+            $t->string('city')->nullable();
+            $t->integer('assigned')->default(0);
+            $t->string('additional_assigned_staff')->nullable();
+            $t->dateTime('dateadded');
+            $t->integer('status');
+            $t->integer('source');
+            $t->integer('addedfrom')->default(0);
+            $t->string('email')->nullable();
+            $t->string('phonenumber')->nullable();
+            $t->integer('lost')->default(0);
+            $t->integer('junk')->default(0);
+            $t->integer('is_public')->default(0);
+            $t->decimal('lead_value', 15, 2)->nullable();
+        });
+        $s->create('tblnotes', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->text('description');
+            $t->integer('addedfrom');
+            $t->dateTime('dateadded');
+        });
+        $s->create('tblprojects', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->text('description')->nullable();
+            $t->integer('status');
+            $t->integer('clientid');
+            $t->date('project_created');
+        });
+        $s->create('tblproject_members', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('project_id');
+            $t->integer('staff_id');
+        });
+        $s->create('tbltasks', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->text('description')->nullable();
+            $t->integer('status');
+            $t->date('duedate')->nullable();
+            $t->integer('rel_id')->nullable();
+            $t->string('rel_type')->nullable();
+            $t->integer('visible_to_client')->default(0);
+            $t->dateTime('dateadded');
+        });
+        $s->create('tbltask_assigned', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('staffid');
+            $t->integer('taskid');
+        });
+        $s->create('tbltickets', function (Blueprint $t) {
+            $t->increments('ticketid');
+            $t->integer('userid');
+            $t->integer('contactid');
+            $t->string('subject');
+            $t->text('message');
+            $t->integer('admin')->nullable();
+            $t->integer('status');
+            $t->integer('assigned')->default(0);
+            $t->dateTime('date');
+            $t->dateTime('lastreply')->nullable();
+        });
+        $s->create('tblticket_replies', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('ticketid');
+            $t->integer('contactid')->default(0);
+            $t->text('message');
+            $t->integer('admin')->nullable();
+            $t->dateTime('date');
+        });
+        foreach (['tblinvoices' => 'duedate', 'tblestimates' => 'expirydate'] as $table => $due) {
+            $s->create($table, function (Blueprint $t) use ($due, $table) {
+                $t->increments('id');
+                $t->integer('clientid');
+                $t->integer('number');
+                $t->string('prefix');
+                $t->dateTime('datecreated');
+                $t->date('date');
+                $t->date($due)->nullable();
+                $t->decimal('subtotal', 15, 2);
+                $t->decimal('total_tax', 15, 2);
+                $t->decimal('total', 15, 2);
+                $t->decimal('adjustment', 15, 2)->nullable();
+                $t->decimal('discount_total', 15, 2)->default(0);
+                $t->integer('addedfrom');
+                $t->string('hash');
+                $t->integer('status');
+                $t->text('clientnote')->nullable();
+                if ($table === 'tblestimates') {
+                    $t->integer('invoiceid')->nullable();
+                }
+            });
+        }
+        $s->create('tblitemable', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->string('description');
+            $t->text('long_description')->nullable();
+            $t->decimal('qty', 15, 2);
+            $t->decimal('rate', 15, 2);
+            $t->integer('item_order')->default(0);
+        });
+        $s->create('tblinvoicepaymentrecords', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('invoiceid');
+            $t->decimal('amount', 15, 2);
+            $t->string('paymentmode');
+            $t->string('paymentmethod')->nullable();
+            $t->date('date');
+            $t->dateTime('daterecorded');
+            $t->text('note')->nullable();
+            $t->string('transactionid')->nullable();
+        });
+        $s->create('tblfiles', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->string('file_name');
+            $t->integer('visible_to_customer')->default(0);
+            $t->string('external')->nullable();
+            $t->string('external_link')->nullable();
+            $t->integer('staffid')->default(0);
+            $t->integer('contact_id')->default(0);
+            $t->dateTime('dateadded');
+        });
+        $s->create('tblcontracts', function (Blueprint $t) {
+            $t->increments('id');
+        });
+    }
+
+    private function legacyData(): void
+    {
+        $db = DB::connection('legacy');
+        $when = '2024-03-01 10:00:00';
+        $db->table('tblstaff')->insert([
+            ['staffid' => 1, 'email' => 'Owner@Example.test', 'firstname' => 'Olive', 'lastname' => 'Owner', 'password' => crypt('owner-secret-1', '$2a$08$abcdefghijklmnopqrstuv'), 'datecreated' => $when, 'admin' => 1, 'active' => 1],
+            ['staffid' => 2, 'email' => 'crew@example.test', 'firstname' => 'Cody', 'lastname' => 'Crew', 'password' => LegacyPassword::portable('crew-secret-22', '$P$Babcdefgh'), 'datecreated' => $when, 'admin' => 0, 'active' => 1],
+            ['staffid' => 3, 'email' => 'gone@example.test', 'firstname' => 'Gail', 'lastname' => 'Gone', 'password' => 'md5-not-supported', 'datecreated' => $when, 'admin' => 0, 'active' => 0],
+        ]);
+        $db->table('tblstaff_permissions')->insert([
+            ['staff_id' => 2, 'feature' => 'leads', 'capability' => 'view'],
+            ['staff_id' => 2, 'feature' => 'invoices', 'capability' => 'create'],
+            ['staff_id' => 2, 'feature' => 'customers', 'capability' => 'view_own'],
+        ]);
+        $db->table('tblleads_status')->insert([['id' => 1, 'name' => 'New', 'statusorder' => 1, 'color' => '#111111'], ['id' => 2, 'name' => 'Site Visit', 'statusorder' => 2, 'color' => '#22aa22']]);
+        $db->table('tblleads_sources')->insert([['id' => 1, 'name' => 'Facebook'], ['id' => 2, 'name' => 'Referral']]);
+        $db->table('tblleads')->insert([
+            ['id' => 5, 'name' => 'Lena Lead', 'company' => 'Lena Roofing', 'description' => '<p>Needs a <b>roof</b></p>', 'city' => 'Tampa', 'assigned' => 2, 'additional_assigned_staff' => '1', 'dateadded' => $when, 'status' => 2, 'source' => 1, 'addedfrom' => 1, 'email' => 'lena@example.test', 'lost' => 0, 'is_public' => 1, 'lead_value' => 12500.50],
+        ]);
+        $db->table('tblnotes')->insert(['rel_id' => 5, 'rel_type' => 'lead', 'description' => 'Called back', 'addedfrom' => 2, 'dateadded' => $when]);
+        $db->table('tblclients')->insert(['userid' => 10, 'company' => 'Harbor Homes', 'phonenumber' => '555-0100', 'billing_street' => '1 Main St', 'billing_city' => 'Tampa', 'billing_state' => 'FL', 'billing_zip' => '33601', 'leadid' => 5, 'datecreated' => $when]);
+        $db->table('tblcontacts')->insert([
+            ['id' => 20, 'userid' => 10, 'is_primary' => 1, 'firstname' => 'Hana', 'lastname' => 'Harbor', 'email' => 'hana@example.test', 'password' => crypt('hana-secret-123', '$2y$08$zyxwvutsrqponmlkjihgfe'), 'active' => 1, 'datecreated' => $when],
+            ['id' => 21, 'userid' => 10, 'is_primary' => 0, 'firstname' => 'Sid', 'lastname' => 'Site', 'email' => 'sid@example.test', 'password' => null, 'active' => 1, 'datecreated' => $when],
+        ]);
+        $db->table('tblcontact_permissions')->insert([
+            ['permission_id' => 1, 'userid' => 20], ['permission_id' => 2, 'userid' => 20], ['permission_id' => 5, 'userid' => 20], ['permission_id' => 6, 'userid' => 20],
+            ['permission_id' => 6, 'userid' => 21],
+        ]);
+        $db->table('tblprojects')->insert(['id' => 30, 'name' => 'Harbor Roof', 'description' => 'Full tear-off', 'status' => 2, 'clientid' => 10, 'project_created' => '2024-03-02']);
+        $db->table('tblproject_members')->insert(['project_id' => 30, 'staff_id' => 2]);
+        $db->table('tbltasks')->insert([
+            ['id' => 40, 'name' => 'Order shingles', 'status' => 4, 'duedate' => '2024-03-10', 'rel_id' => 30, 'rel_type' => 'project', 'visible_to_client' => 1, 'dateadded' => $when],
+            ['id' => 41, 'name' => 'Loose task', 'status' => 1, 'duedate' => null, 'rel_id' => null, 'rel_type' => null, 'visible_to_client' => 0, 'dateadded' => $when],
+        ]);
+        $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 40]);
+        $db->table('tbltickets')->insert(['ticketid' => 50, 'userid' => 10, 'contactid' => 20, 'subject' => 'Leak', 'message' => 'Water in the hall', 'admin' => null, 'status' => 3, 'assigned' => 2, 'date' => $when]);
+        $db->table('tblticket_replies')->insert(['ticketid' => 50, 'contactid' => 0, 'message' => 'We will visit Monday', 'admin' => 2, 'date' => '2024-03-02 09:00:00']);
+        $db->table('tblestimates')->insert(['id' => 60, 'clientid' => 10, 'number' => 7, 'prefix' => 'EST-', 'datecreated' => $when, 'date' => '2024-03-01', 'expirydate' => '2024-03-31', 'subtotal' => 1000, 'total_tax' => 70, 'total' => 1070, 'adjustment' => 0, 'addedfrom' => 1, 'hash' => 'esthash0123456789abcdef', 'status' => 4, 'invoiceid' => 70]);
+        $db->table('tblinvoices')->insert(['id' => 70, 'clientid' => 10, 'number' => 12, 'prefix' => 'INV-', 'datecreated' => $when, 'date' => '2024-03-05', 'duedate' => '2024-04-05', 'subtotal' => 1000, 'total_tax' => 70, 'total' => 1070, 'adjustment' => 0, 'addedfrom' => 1, 'hash' => 'invhash0123456789abcdef', 'status' => 3]);
+        $db->table('tblitemable')->insert([
+            ['rel_id' => 60, 'rel_type' => 'estimate', 'description' => 'Shingles', 'qty' => 10, 'rate' => 80],
+            ['rel_id' => 60, 'rel_type' => 'estimate', 'description' => 'Labour', 'qty' => 2.5, 'rate' => 80],
+            ['rel_id' => 70, 'rel_type' => 'invoice', 'description' => 'Shingles', 'qty' => 10, 'rate' => 80],
+            ['rel_id' => 70, 'rel_type' => 'invoice', 'description' => 'Labour', 'qty' => 2.5, 'rate' => 80],
+        ]);
+        $db->table('tblinvoicepaymentrecords')->insert(['id' => 80, 'invoiceid' => 70, 'amount' => 500, 'paymentmode' => 'Bank Transfer', 'date' => '2024-03-06', 'daterecorded' => $when, 'transactionid' => 'TX-1']);
+        $db->table('tblfiles')->insert([
+            ['id' => 90, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'site-plan.pdf', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
+            ['id' => 91, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'missing.pdf', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
+        ]);
+        $db->table('tblcontracts')->insert(['id' => 1]);
+    }
+
+    private function import(array $options = []): void
+    {
+        $this->artisan('crm:import-legacy', ['--uploads' => $this->uploads] + $options)->assertSuccessful();
+    }
+
+    public function test_it_imports_the_legacy_crm_and_is_safe_to_repeat(): void
+    {
+        $this->import();
+        $this->import();
+
+        $owner = User::where('email', 'owner@example.test')->firstOrFail();
+        $crew = User::where('email', 'crew@example.test')->firstOrFail();
+        $this->assertSame('admin', $owner->role->value);
+        $this->assertSame(['leads.view_all', 'sales.manage'], $crew->permissions);
+        $this->assertNotNull(User::where('email', 'gone@example.test')->value('disabled_at'));
+        $this->assertSame(3, User::whereIn('role', ['admin', 'staff'])->count());
+
+        $hana = User::where('email', 'hana@example.test')->firstOrFail();
+        $this->assertSame(['projects', 'invoices', 'estimates', 'support'], $hana->portal_permissions);
+        $this->assertSame(['projects'], User::where('email', 'sid@example.test')->firstOrFail()->portal_permissions);
+
+        $account = DB::table('customer_accounts')->where('name', 'Harbor Homes')->first();
+        $this->assertSame("1 Main St\nTampa, FL 33601", $account->billing_address);
+        $lead = DB::table('leads')->where('name', 'Lena Lead')->first();
+        $this->assertSame($lead->id, $account->source_lead_id);
+        $this->assertSame('site_visit', $lead->status);
+        $this->assertSame('facebook', $lead->source);
+        $this->assertSame('Needs a roof', $lead->description);
+        $this->assertSame(1250050, (int) $lead->value_cents);
+        $this->assertSame(2, DB::table('lead_assignments')->where('lead_id', $lead->id)->count());
+        $this->assertSame(1, DB::table('lead_notes')->where('lead_id', $lead->id)->count());
+
+        $project = DB::table('projects')->where('name', 'Harbor Roof')->first();
+        $this->assertSame('in_progress', $project->status);
+        $this->assertSame(1, DB::table('tasks')->count());
+        $this->assertSame(1, DB::table('project_members')->where('project_id', $project->id)->count());
+
+        $ticket = DB::table('support_tickets')->first();
+        $this->assertSame('awaiting_customer', $ticket->status);
+        $this->assertSame(2, DB::table('support_replies')->where('support_ticket_id', $ticket->id)->count());
+
+        $invoice = DB::table('sales_documents')->where('kind', 'invoice')->first();
+        $estimate = DB::table('sales_documents')->where('kind', 'estimate')->first();
+        $this->assertSame('INV-000012', $invoice->number);
+        $this->assertSame('invhash0123456789abcdef', $invoice->public_hash);
+        $this->assertSame(107000, (int) $invoice->total_cents);
+        $this->assertSame(50000, (int) $invoice->paid_cents);
+        $this->assertSame(700, (int) $invoice->tax_basis_points);
+        $this->assertSame($estimate->id, $invoice->source_document_id);
+        $items = json_decode($invoice->items, true);
+        $this->assertSame(['description' => 'Labour (2.5 × 80.00)', 'quantity' => 1, 'unit_cents' => 20000], $items[1]);
+        $this->assertSame('bank_transfer', DB::table('sales_payments')->value('method'));
+
+        $file = DB::table('customer_files')->first();
+        $this->assertSame(1, DB::table('customer_files')->count());
+        $this->assertSame('site-plan.pdf', $file->name);
+        $this->assertTrue((bool) $file->customer_visible);
+        Storage::disk('local')->assertExists('customer-files/'.$file->blob_id);
+    }
+
+    public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void
+    {
+        $this->import();
+
+        $this->postJson('/api/v1/auth/login', ['email' => 'owner@example.test', 'password' => 'wrong-password', 'area' => 'staff'])->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['email' => 'OWNER@example.test', 'password' => 'owner-secret-1', 'area' => 'staff'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => 'crew@example.test', 'password' => 'crew-secret-22', 'area' => 'staff'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => 'hana@example.test', 'password' => 'hana-secret-123', 'area' => 'customer'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => 'hana@example.test', 'password' => 'hana-secret-123', 'area' => 'staff'])->assertUnauthorized();
+
+        $owner = User::where('email', 'owner@example.test')->firstOrFail();
+        $this->assertNull($owner->legacy_password_hash);
+        $this->assertTrue(password_verify('owner-secret-1', $owner->password));
+        $this->assertStringStartsWith('$2y$', $owner->password);
+        $this->postJson('/api/v1/auth/login', ['email' => 'owner@example.test', 'password' => 'owner-secret-1', 'area' => 'staff'])->assertOk();
+
+        // A repeat import never brings back the legacy hash once someone has signed in here.
+        $this->import();
+        $this->assertNull($owner->refresh()->legacy_password_hash);
+        // Disabled legacy staff stay out, and unsupported hashes need a reset.
+        $this->postJson('/api/v1/auth/login', ['email' => 'gone@example.test', 'password' => 'md5-not-supported', 'area' => 'staff'])->assertUnauthorized();
+    }
+
+    public function test_imported_contacts_see_their_documents_and_files_in_the_portal(): void
+    {
+        $this->import();
+        $token = $this->postJson('/api/v1/auth/login', ['email' => 'hana@example.test', 'password' => 'hana-secret-123', 'area' => 'customer'])->json('token');
+        $this->withToken($token);
+
+        $this->getJson('/api/v1/portal/documents')->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/v1/portal/projects')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/support/tickets')->assertOk()->assertJsonCount(1, 'data');
+        $file = $this->getJson('/api/v1/files')->assertOk()->json('data.0.id');
+        $this->get("/api/v1/files/{$file}/download")->assertOk();
+    }
+
+    public function test_dry_run_saves_nothing(): void
+    {
+        $this->import(['--dry-run' => true]);
+
+        $this->assertSame(0, DB::table('users')->count());
+        $this->assertSame(0, DB::table('legacy_records')->count());
+        Storage::disk('local')->assertDirectoryEmpty('customer-files');
+    }
+
+    public function test_it_refuses_to_use_the_application_database_as_the_legacy_source(): void
+    {
+        $this->artisan('crm:import-legacy', ['--connection' => config('database.default')])->assertFailed();
+    }
+}
