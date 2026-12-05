@@ -2,7 +2,7 @@
 
 import { useActionState, useId } from "react";
 import type { StaffMember } from "@/lib/crm";
-import { projectStatuses, taskStatuses, type Project, type Task } from "@/lib/delivery";
+import { projectStatuses, repeatUnits, taskStatuses, type Project, type Task } from "@/lib/delivery";
 import { saveProject, saveTask, setTaskStatus, type DeliveryState } from "@/lib/delivery-actions";
 import { Button } from "@/components/ui";
 
@@ -58,6 +58,16 @@ export function TaskForm({ projectId, task, staff }: { projectId: number | null;
       <select id={statusId} name="status" defaultValue={task?.status ?? "not_started"}><Options options={taskStatuses} /></select>
     </div>
     <label className="field">Due date<input name="due_on" type="date" defaultValue={task?.due_on?.slice(0, 10)} /></label>
+    <fieldset className="repeat-fields"><legend>Repeat (optional)</legend>
+      <p className="muted">A fresh copy, with the same people and an unticked checklist, is created each cycle after the due date.</p>
+      <div className="form-grid">
+        <label className="field">Every<input name="repeat_every" type="number" inputMode="numeric" min={1} max={365} defaultValue={task?.repeat_every ?? ""} placeholder="Doesn't repeat" /></label>
+        <label className="field">Unit<select name="repeat_unit" defaultValue={task?.repeat_unit ?? "week"}>
+          {repeatUnits.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <label className="field">Stop after (copies)<input name="repeat_cycles" type="number" inputMode="numeric" min={1} max={500} defaultValue={task?.repeat_cycles ?? ""} placeholder="Never" /></label>
+      </div>
+    </fieldset>
     {projectId !== null && <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={task?.client_visible ?? false} /> Show task name, status and due date in customer portal</label>}
     <StaffCheckboxes name="assignee_ids" legend="Task assignees" options={staff} selected={task?.assignees.map(({ id }) => id) ?? []} />
     <StaffCheckboxes name="follower_ids" legend="Followers (hear about comments and status changes)" options={staff} selected={task?.followers?.map(({ id }) => id) ?? []} />

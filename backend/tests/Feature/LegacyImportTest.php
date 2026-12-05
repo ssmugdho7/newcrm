@@ -220,6 +220,14 @@ class LegacyImportTest extends TestCase
             $t->integer('addedfrom')->default(0);
             $t->integer('is_added_from_contact')->default(0);
             $t->dateTime('dateadded');
+            $t->date('startdate')->nullable();
+            $t->integer('recurring')->default(0);
+            $t->integer('repeat_every')->nullable();
+            $t->string('recurring_type')->nullable();
+            $t->integer('cycles')->default(0);
+            $t->integer('total_cycles')->default(0);
+            $t->date('last_recurring_date')->nullable();
+            $t->integer('is_recurring_from')->nullable();
         });
         $s->create('tbltask_assigned', function (Blueprint $t) {
             $t->increments('id');
@@ -646,6 +654,8 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 42]);
         $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 40]);
+        $db->table('tbltasks')->where('id', 42)->update(['recurring' => 1, 'repeat_every' => 2, 'recurring_type' => 'week', 'cycles' => 10, 'total_cycles' => 3, 'last_recurring_date' => '2026-11-30', 'startdate' => '2026-10-01']);
+        $db->table('tbltasks')->where('id', 40)->update(['is_recurring_from' => 42]);
         $db->table('tbltask_followers')->insert([['staffid' => 2, 'taskid' => 42], ['staffid' => 99, 'taskid' => 42]]);
         $db->table('tbltickets')->insert(['ticketid' => 50, 'userid' => 10, 'contactid' => 20, 'subject' => 'Leak', 'message' => 'Water in the hall', 'admin' => null, 'status' => 3, 'assigned' => 2, 'date' => $when]);
         $db->table('tbltickets_priorities')->insert([['priorityid' => 1, 'name' => 'Low'], ['priorityid' => 2, 'name' => 'Medium'], ['priorityid' => 3, 'name' => 'High']]);
@@ -813,6 +823,8 @@ class LegacyImportTest extends TestCase
         $call = DB::table('tasks')->where('name', 'Call Harbor')->first();
         $this->assertSame([null, $account->id, $crew->id, 0], [$call->project_id, $call->customer_account_id, $call->created_by, (int) $call->client_visible]);
         $this->assertSame(1, DB::table('task_assignments')->where('task_id', $call->id)->count());
+        $this->assertSame([2, 'week', 10, 3, '2026-12-14'], [(int) $call->repeat_every, $call->repeat_unit, (int) $call->repeat_cycles, (int) $call->repeat_count, substr((string) $call->next_repeat_on, 0, 10)], 'repeat rule comes along');
+        $this->assertSame((int) $call->id, (int) DB::table('tasks')->where('name', 'Order shingles')->value('recurring_parent_id'));
         $this->assertSame([$crew->id], DB::table('task_followers')->where('task_id', $call->id)->pluck('user_id')->map(fn ($id) => (int) $id)->all(), 'only followers who were imported');
         $chase = DB::table('tasks')->where('name', 'Chase payment')->first();
         $this->assertSame($account->id, $chase->customer_account_id);

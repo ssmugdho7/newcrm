@@ -21,10 +21,25 @@ export type Project = {
 export type PortalProject = Pick<Project, "id" | "name" | "status" | "summary"> & {
   tasks: Pick<Task, "id" | "name" | "status" | "due_on">[];
 };
+export type RepeatUnit = "day" | "week" | "month" | "year";
+export const repeatUnits: { value: RepeatUnit; label: string }[] = [
+  { value: "day", label: "day(s)" }, { value: "week", label: "week(s)" }, { value: "month", label: "month(s)" }, { value: "year", label: "year(s)" },
+];
+
+/** "Repeats every 2 weeks, 3 of 10 made, next on Jan 17" style summary. */
+export function repeatSummary(task: Pick<Task, "repeat_every" | "repeat_unit" | "repeat_cycles" | "repeat_count">) {
+  if (!task.repeat_every || !task.repeat_unit) return null;
+  const unit = task.repeat_every === 1 ? task.repeat_unit : `${task.repeat_every} ${task.repeat_unit}s`;
+  const limit = task.repeat_cycles ? `, ${task.repeat_count ?? 0} of ${task.repeat_cycles} made` : "";
+  return `Every ${unit}${limit}`;
+}
+
 export type Task = {
   id: number; name: string; description: string | null; status: TaskStatus; due_on: string | null;
   client_visible: boolean; project_id: number | null; project: StaffMember | null; assignees: StaffMember[]; followers?: StaffMember[];
   created_by?: number | null; creator?: StaffMember | null;
+  repeat_every?: number | null; repeat_unit?: RepeatUnit | null; repeat_cycles?: number | null; repeat_count?: number; next_repeat_on?: string | null;
+  recurring_parent_id?: number | null;
   customer_account?: StaffMember | null; lead?: StaffMember | null;
 };
 export type DeliveryPage<T> = { data: T[]; current_page: number; last_page: number; total: number };

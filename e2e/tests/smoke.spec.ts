@@ -443,8 +443,13 @@ test("a staff member adds a to-do without a project and finds it in their task l
   await expect(page.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
   await page.getByText("Edit task", { exact: true }).click();
   await page.getByLabel("Task status").selectOption("in_progress");
+  await page.locator('input[name="due_on"]').fill("2030-01-15");
+  await page.locator('input[name="repeat_every"]').fill("2");
+  await page.locator('select[name="repeat_unit"]').selectOption("week");
   await page.getByRole("button", { name: "Update task" }).click();
   await expect(page.getByRole("button", { name: "Update task" })).toBeEnabled();
+  await expect(page.getByText("Every 2 weeks")).toBeVisible();
+  await expect(page.getByText("Next copy on")).toBeVisible();
   await page.goto("/admin/tasks?standalone=1");
   await expect(page.getByRole("link", { name }).first()).toBeVisible();
   await crashes.assertHealthy();
