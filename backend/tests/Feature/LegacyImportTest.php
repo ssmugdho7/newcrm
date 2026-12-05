@@ -203,6 +203,12 @@ class LegacyImportTest extends TestCase
             $t->string('name');
             $t->string('email')->nullable();
             $t->integer('hidefromclient')->default(0);
+            $t->string('host')->nullable();
+            $t->string('password')->nullable();
+            $t->string('encryption')->nullable();
+            $t->string('imap_username')->nullable();
+            $t->string('folder')->nullable();
+            $t->integer('delete_after_import')->default(0);
         });
         $s->create('tblstaff_departments', function (Blueprint $t) {
             $t->increments('staffdepartmentid');
@@ -573,7 +579,10 @@ class LegacyImportTest extends TestCase
         $db->table('tbltickets')->insert(['ticketid' => 50, 'userid' => 10, 'contactid' => 20, 'subject' => 'Leak', 'message' => 'Water in the hall', 'admin' => null, 'status' => 3, 'assigned' => 2, 'date' => $when]);
         $db->table('tbltickets_priorities')->insert([['priorityid' => 1, 'name' => 'Low'], ['priorityid' => 2, 'name' => 'Medium'], ['priorityid' => 3, 'name' => 'High']]);
         $db->table('tbltickets')->where('ticketid', 50)->update(['priority' => 3, 'department' => 2]);
-        $db->table('tbldepartments')->insert([['departmentid' => 1, 'name' => 'Billing', 'email' => 'billing@example.test', 'hidefromclient' => 1], ['departmentid' => 2, 'name' => 'Repairs', 'email' => null, 'hidefromclient' => 0]]);
+        $db->table('tbldepartments')->insert([
+            ['departmentid' => 1, 'name' => 'Billing', 'email' => 'billing@example.test', 'hidefromclient' => 1, 'host' => 'mail.example.test', 'password' => 'legacy-encrypted', 'encryption' => 'tls', 'imap_username' => '', 'folder' => 'INBOX'],
+            ['departmentid' => 2, 'name' => 'Repairs', 'email' => null, 'hidefromclient' => 0, 'host' => null, 'password' => null, 'encryption' => null, 'imap_username' => null, 'folder' => null],
+        ]);
         $db->table('tblstaff_departments')->insert([['staffid' => 2, 'departmentid' => 2], ['staffid' => 99, 'departmentid' => 2]]);
         $db->table('tblticket_attachments')->insert([
             ['id' => 1, 'ticketid' => 50, 'replyid' => null, 'file_name' => 'leak.jpg', 'filetype' => 'image/jpeg', 'dateadded' => $when],
@@ -742,6 +751,9 @@ class LegacyImportTest extends TestCase
         $repairs = DB::table('support_departments')->where('name', 'Repairs')->first();
         $this->assertSame((int) $repairs->id, (int) $ticket->support_department_id);
         $this->assertTrue((bool) DB::table('support_departments')->where('name', 'Billing')->value('hidden_from_customers'));
+        $billing = DB::table('support_departments')->where('name', 'Billing')->first();
+        $this->assertSame(['mail.example.test', 'starttls', 'billing@example.test', null, 0], [$billing->imap_host, $billing->imap_encryption, $billing->imap_username, $billing->imap_password, (int) $billing->mail_enabled], 'mailbox comes along switched off, without the password');
+        $this->assertNull($repairs->imap_host);
         $this->assertSame(1, DB::table('support_department_user')->where('support_department_id', $repairs->id)->count(), 'only staff who were imported');
         $this->assertSame('awaiting_customer', $ticket->status);
         $this->assertSame(2, DB::table('support_replies')->where('support_ticket_id', $ticket->id)->count());

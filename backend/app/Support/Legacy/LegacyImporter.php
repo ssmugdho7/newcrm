@@ -539,13 +539,32 @@ class LegacyImporter
             // Names are unique here; a legacy duplicate gets its ID added.
             $taken = DB::table('support_departments')->where('name', $name)
                 ->where('id', '!=', $this->target('departments', $row->departmentid) ?? 0)->exists();
-            $this->upsert('departments', (int) $row->departmentid, 'support_departments', [
+            $values = [
                 'name' => $taken ? $this->clip($name.' ('.$row->departmentid.')', 80) : $name,
                 'email' => $this->email($row->email ?? null),
                 'hidden_from_customers' => (bool) ($row->hidefromclient ?? false),
                 'created_at' => $this->now,
                 'updated_at' => $this->now,
-            ]);
+            ];
+            // The old mailbox settings come along, switched off. The legacy password is encrypted with the
+            // old CRM's key, so an administrator types it again before turning email on.
+            $existing = $this->target('departments', $row->departmentid);
+            $host = $this->clip(trim((string) ($row->host ?? '')), 255);
+            if ($host !== null && preg_match('/\A[A-Za-z0-9.-]+\z/', $host)
+                && ($existing === null || DB::table('support_departments')->where('id', $existing)->value('imap_host') === null)) {
+                $encryption = strtolower(trim((string) ($row->encryption ?? '')));
+                $values += [
+                    'mail_enabled' => false,
+                    'imap_host' => $host,
+                    'imap_encryption' => match ($encryption) {
+                        'ssl' => 'ssl', 'tls' => 'starttls', default => 'none'
+                    },
+                    'imap_username' => $this->clip(trim((string) ($row->imap_username ?? '')), 254) ?? $this->email($row->email ?? null),
+                    'imap_folder' => $this->clip(trim((string) ($row->folder ?? '')), 120) ?? 'INBOX',
+                    'imap_delete_after_import' => (bool) ($row->delete_after_import ?? false),
+                ];
+            }
+            $this->upsert('departments', (int) $row->departmentid, 'support_departments', $values);
         }
         if ($this->hasTable('staff_departments')) {
             foreach ($this->legacy->table($this->prefix.'staff_departments')->get() as $row) {

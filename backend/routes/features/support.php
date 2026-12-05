@@ -20,4 +20,5 @@ Route::prefix('support/departments')->controller(SupportDepartmentController::cl
     Route::post('/', 'store');
     Route::patch('{department}', 'update')->whereNumber('department');
     Route::delete('{department}', 'destroy')->whereNumber('department');
+    Route::post('{department}/mail-check', 'checkMail')->whereNumber('department')->middleware('throttle:6,1,support-mail-check');
 });

@@ -29,10 +29,28 @@ Support managers (`support.manage`) can open a ticket for an active customer con
 
 Routes: `GET /api/v1/support/departments` (staff get members and ticket counts; customers get the names they may pick), `POST`, `PATCH` and `DELETE /api/v1/support/departments/{id}` for administrators. Tickets take `support_department_id` when created or updated, and `?department=` filters the list. Run `php artisan test --filter=SupportDepartmentsTest` in `backend/`.
 
+## Email to ticket
+
+Like the legacy CRM's email piping, each department can have its own mailbox. It is off until an administrator sets it up under **Support tickets > Departments > (department) > Email to ticket**: mail server, port, security (SSL/TLS, STARTTLS or none), folder (default `INBOX`), user name and password, then ticks **Check this mailbox every five minutes**.
+
+- `php artisan crm:fetch-support-mail` runs every five minutes from the scheduler (the Bluehost cron already runs `schedule:run`). It reads up to 25 unread emails per department and marks each one read, or deletes it if **Delete emails from the mailbox once imported** is ticked. **Check mail now** runs the same read straight away (6 a minute) and shows what it found, or why it failed.
+- An email from a customer contact whose portal access includes support opens a ticket in that department, from that contact. Its text becomes the first message.
+- An email whose subject carries a ticket number, `[#123]` (what our ticket emails use) or the legacy `[Ticket ID: 123]`, is added as a reply when the sender can see that ticket in the portal. Quoted earlier messages are cut, and a closed or waiting ticket goes back to open. A number for someone else's ticket is ignored and a new ticket is opened instead.
+- Up to 5 attachments of the usual support types, 10 MB each, are kept; the others are named in the message. Inline images in signatures are skipped.
+- Nothing becomes a ticket from staff addresses, unknown senders, contacts without support access, auto-replies (`Auto-Submitted`, `Precedence: bulk/list/junk`, `X-Autoreply`), mailing lists, bounces (`mailer-daemon@`, `noreply@`, …) or our own addresses. Unknown senders and contacts without support access are reported to support managers and department members in the bell.
+- Each email is handled once (by its Message-ID), even if it is read again.
+- New tickets and replies notify staff the same way as tickets opened in the portal.
+
+Access: only administrators see or change mailbox settings. The password is encrypted with `APP_KEY`, is write-only (blank keeps it; **Remove the saved password** clears it) and is never sent to the browser. Hosts that resolve to private or loopback addresses are refused. The last check time and error show on the department.
+
+Import brings each legacy department's mailbox host, user name, folder and security across, switched off. Perfex encrypts the mailbox password with its own key, so type it again before turning email on.
+
+Routes: `PATCH /api/v1/support/departments/{id}` takes `mail_enabled`, `imap_host`, `imap_port`, `imap_encryption`, `imap_username`, `imap_password`, `imap_password_clear`, `imap_folder` and `imap_delete_after_import`; `POST /api/v1/support/departments/{id}/mail-check` reads the mailbox now. Run `php artisan test --filter=SupportMailIntakeTest` in `backend/`.
+
 ## Automatic closure
 
 `php artisan crm:close-stale-tickets` runs daily. It closes tickets that have waited on the customer for longer than `CRM_TICKET_AUTO_CLOSE_DAYS` days. The default, `0`, turns it off. The customer can open a new request, and staff can reopen the ticket.
 
-Incoming email is not migrated yet. Import keeps contact, account, assignee, department, priority, message provenance and attachments, and brings departments (`tbldepartments`, with `hidefromclient`) and their staff (`tblstaff_departments`) across.
+Import keeps contact, account, assignee, department, priority, message provenance and attachments, and brings departments (`tbldepartments`, with `hidefromclient`) and their staff (`tblstaff_departments`) across.
 
 Run `php artisan test --filter='SupportTicketsTest|SupportWorkflowTest'` in `backend/` for the permission, lifecycle, attachment, priority and restore checks.

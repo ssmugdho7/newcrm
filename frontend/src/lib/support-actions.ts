@@ -116,13 +116,47 @@ export async function saveDepartment(id: number | null, _: TicketActionState, da
   try {
     await crmApi(id ? `/support/departments/${id}` : "/support/departments", {
       method: id ? "PATCH" : "POST",
-      body: { name, email: email || null, hidden_from_customers: data.get("hidden_from_customers") === "on", member_ids: members },
+      body: { name, email: email || null, hidden_from_customers: data.get("hidden_from_customers") === "on", member_ids: members, ...mailSettings(data) },
     });
   } catch (error) {
     return failure(error);
   }
   revalidatePath("/admin/support/departments");
   return { saved: true, message: id ? "Department saved." : "Department added." };
+}
+
+/** Mailbox settings for email-to-ticket. A blank password keeps the saved one. */
+function mailSettings(data: FormData) {
+  const text = (key: string) => String(data.get(key) ?? "").trim() || null;
+  const port = Number(text("imap_port"));
+  const encryption = text("imap_encryption");
+  return {
+    mail_enabled: data.get("mail_enabled") === "on",
+    imap_host: text("imap_host"),
+    imap_port: Number.isInteger(port) && port > 0 ? port : null,
+    imap_encryption: encryption && ["ssl", "starttls", "none"].includes(encryption) ? encryption : null,
+    imap_username: text("imap_username"),
+    imap_folder: text("imap_folder"),
+    imap_delete_after_import: data.get("imap_delete_after_import") === "on",
+    ...(String(data.get("imap_password") ?? "") ? { imap_password: String(data.get("imap_password")) } : {}),
+    imap_password_clear: data.get("imap_password_clear") === "on",
+  };
+}
+
+/** Reads the department's mailbox now, to test the settings. */
+export async function checkDepartmentMail(id: number): Promise<TicketActionState> {
+  await requireAdmin();
+  let result: { data: { mail: { error: string | null } | null }; counts: Record<string, number> };
+  try {
+    result = await crmApi(`/support/departments/${id}/mail-check`, { method: "POST" });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/support/departments");
+  if (result.data.mail?.error) return { message: `The mailbox couldn't be read. ${result.data.mail.error}` };
+  const labels: Record<string, string> = { ticket: "new tickets", reply: "replies", ignored: "ignored", unknown_sender: "from unknown senders", not_allowed: "from contacts without support access", duplicate: "already imported" };
+  const parts = Object.entries(result.counts).map(([key, count]) => `${count} ${labels[key] ?? key}`);
+  return { saved: true, message: parts.length ? `Mailbox read: ${parts.join(", ")}.` : "Mailbox read. No new email." };
 }
 
 export async function deleteDepartment(id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
