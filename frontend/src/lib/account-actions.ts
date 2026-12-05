@@ -112,3 +112,69 @@ export async function resendInvite(id: number): Promise<AccountState> {
   }
   return { saved: true, message: "Password link sent." };
 }
+
+export type TwoFactorState = AccountState & { secret?: string; qrSvg?: string; uri?: string; recoveryCodes?: string[]; enabled?: boolean };
+
+function twoFactorFailure(error: unknown, fallback: string): TwoFactorState {
+  if (error instanceof ApiError && error.status === 409) return { message: "Two-step sign-in changed in another tab. Reload the page." };
+  if (error instanceof ApiError && error.status === 422) {
+    const first = Object.values(error.fields ?? {})[0]?.[0];
+    return { message: first ?? "Check the field and try again.", fields: error.fields };
+  }
+  return failure(error, fallback);
+}
+
+export async function startTwoFactor(_: TwoFactorState, data: FormData): Promise<TwoFactorState> {
+  await requireUser("staff");
+  try {
+    const { data: setup } = await crmApi<{ data: { secret: string; otpauth_uri: string } }>("/auth/two-factor", { method: "POST", body: { current_password: text(data, "current_password") } });
+    const QRCode = await import("qrcode");
+    const qrSvg = await QRCode.toString(setup.otpauth_uri, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+    return { secret: setup.secret, uri: setup.otpauth_uri, qrSvg };
+  } catch (error) {
+    return twoFactorFailure(error, "We couldn't start setup. Try again.");
+  }
+}
+
+export async function confirmTwoFactor(_: TwoFactorState, data: FormData): Promise<TwoFactorState> {
+  await requireUser("staff");
+  try {
+    const { data: result } = await crmApi<{ data: { recovery_codes: string[] } }>("/auth/two-factor/confirm", { method: "POST", body: { code: text(data, "code").replace(/\s+/g, "") } });
+    return { saved: true, enabled: true, recoveryCodes: result.recovery_codes, message: "Two-step sign-in is on. Your other devices were signed out." };
+  } catch (error) {
+    return twoFactorFailure(error, "We couldn't check that code. Try again.");
+  }
+}
+
+export async function newRecoveryCodes(_: TwoFactorState, data: FormData): Promise<TwoFactorState> {
+  await requireUser("staff");
+  try {
+    const { data: result } = await crmApi<{ data: { recovery_codes: string[] } }>("/auth/two-factor/recovery-codes", { method: "POST", body: { current_password: text(data, "current_password") } });
+    return { saved: true, enabled: true, recoveryCodes: result.recovery_codes, message: "New recovery codes are ready. The old ones no longer work." };
+  } catch (error) {
+    return twoFactorFailure(error, "We couldn't make new codes. Try again.");
+  }
+}
+
+export async function disableTwoFactor(_: TwoFactorState, data: FormData): Promise<TwoFactorState> {
+  await requireUser("staff");
+  try {
+    await crmApi("/auth/two-factor", { method: "DELETE", body: { current_password: text(data, "current_password") } });
+  } catch (error) {
+    return twoFactorFailure(error, "We couldn't turn it off. Try again.");
+  }
+  return { saved: true, enabled: false, message: "Two-step sign-in is off." };
+}
+
+export async function resetStaffTwoFactor(id: number, _: AccountState, data: FormData): Promise<AccountState> {
+  await requireAdmin();
+  if (text(data, "confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
+  try {
+    await crmApi(`/staff-members/${id}/two-factor`, { method: "DELETE" });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) return { message: "Turn off your own two-step sign-in from your profile." };
+    return failure(error, "We couldn't reset it. Try again.");
+  }
+  revalidatePath("/admin/staff");
+  return { saved: true, message: "Two-step sign-in was reset. They were signed out and can set it up again." };
+}

@@ -23,13 +23,27 @@ function mutationError(error: unknown): FormState {
   return { message: "The workspace could not save your changes. Please try again." };
 }
 
-export async function signIn(area: Area, _: FormState, data: FormData): Promise<FormState> {
+export type SignInState = FormState & { twoFactor?: boolean };
+
+const twoFactorCookie = "smart_choice_2fa";
+
+async function startSession(session: { token: string; expires_in?: number; user: User }) {
+  const jar = await cookies();
+  if (jar.has(sessionCookie)) await crmApi("/auth/logout", { method: "POST" }).catch(() => undefined);
+  jar.delete(twoFactorCookie);
+  jar.set(sessionCookie, session.token, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: session.expires_in ?? sessionSeconds,
+  });
+  redirect(session.user.role === "customer" ? "/portal" : "/admin");
+}
+
+export async function signIn(area: Area, _: SignInState, data: FormData): Promise<SignInState> {
   if (area !== "staff" && area !== "customer") return { message: "Choose a workspace and try again." };
   const email = field(data, "email").trim();
   const password = field(data, "password");
   if (!email || !password) return { message: "Enter your email and password." };
   const remember = data.get("remember") === "on";
-  let session: { token: string; expires_in?: number; user: User };
+  let session: { token: string; expires_in?: number; user: User } | { two_factor: true; challenge: string; expires_in: number };
   try {
     session = await crmApi("/auth/login", {
       method: "POST", body: { email, password, area, remember }, authenticated: false,
@@ -41,12 +55,46 @@ export async function signIn(area: Area, _: FormState, data: FormData): Promise<
     }
     return { message: "The sign-in service is currently unavailable. Please try again." };
   }
+  if ("two_factor" in session) {
+    // The encrypted challenge stays in an httpOnly cookie; the browser only ever sees the code form.
+    (await cookies()).set(twoFactorCookie, session.challenge, {
+      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: session.expires_in,
+    });
+    return { twoFactor: true };
+  }
+  await startSession(session);
+  return {};
+}
+
+export async function verifyTwoFactor(_: SignInState, data: FormData): Promise<SignInState> {
   const jar = await cookies();
-  if (jar.has(sessionCookie)) await crmApi("/auth/logout", { method: "POST" }).catch(() => undefined);
-  jar.set(sessionCookie, session.token, {
-    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: session.expires_in ?? sessionSeconds,
-  });
-  redirect(session.user.role === "customer" ? "/portal" : "/admin");
+  const challenge = jar.get(twoFactorCookie)?.value;
+  if (!challenge) return { message: "This sign-in expired. Enter your email and password again." };
+  const code = field(data, "code").replace(/\s+/g, "");
+  const recovery = field(data, "recovery_code").trim();
+  if (!code && !recovery) return { twoFactor: true, message: "Enter the 6-digit code from your authenticator app." };
+  let session: { token: string; expires_in?: number; user: User };
+  try {
+    session = await crmApi("/auth/two-factor-challenge", {
+      method: "POST", body: recovery ? { challenge, recovery_code: recovery } : { challenge, code }, authenticated: false,
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 401) {
+        jar.delete(twoFactorCookie);
+        return { message: "This sign-in expired. Enter your email and password again." };
+      }
+      if (error.status === 429) return { twoFactor: true, message: "Too many codes tried. Wait a few minutes, then sign in again." };
+      if (error.status === 422) return { twoFactor: true, message: recovery ? "That recovery code didn't work or was already used." : "That code didn't work. Check the time on your phone, or use a recovery code." };
+    }
+    return { twoFactor: true, message: "The sign-in service is currently unavailable. Please try again." };
+  }
+  await startSession(session);
+  return {};
+}
+
+export async function cancelTwoFactor() {
+  (await cookies()).delete(twoFactorCookie);
 }
 
 export async function signOut(area: Area) {

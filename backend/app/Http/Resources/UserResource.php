@@ -20,6 +20,7 @@ class UserResource extends JsonResource
             'permissions' => $this->effectivePermissions(),
             'portal_permissions' => $this->effectivePortalPermissions(),
             'email_notifications' => (bool) ($this->email_notifications ?? true),
+            'two_factor_enabled' => $this->hasTwoFactor(),
         ];
     }
 }

@@ -150,6 +150,7 @@ class StaffMemberController extends Controller
             'role' => $member->role->value,
             'active' => $member->disabled_at === null,
             'permissions' => $member->effectivePermissions(),
+            'two_factor_enabled' => $member->hasTwoFactor(),
         ];
     }
 }

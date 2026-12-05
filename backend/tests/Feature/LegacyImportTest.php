@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Support\Auth\Totp;
 use App\Support\Legacy\LegacyPassword;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,6 +51,8 @@ class LegacyImportTest extends TestCase
             $t->dateTime('datecreated');
             $t->integer('admin')->default(0);
             $t->integer('active')->default(1);
+            $t->integer('two_factor_auth_enabled')->default(0);
+            $t->string('google_auth_secret')->nullable();
         });
         $s->create('tblstaff_permissions', function (Blueprint $t) {
             $t->integer('staff_id');
@@ -245,9 +248,9 @@ class LegacyImportTest extends TestCase
         $db = DB::connection('legacy');
         $when = '2024-03-01 10:00:00';
         $db->table('tblstaff')->insert([
-            ['staffid' => 1, 'email' => 'Owner@Example.test', 'firstname' => 'Olive', 'lastname' => 'Owner', 'password' => crypt('owner-secret-1', '$2a$08$abcdefghijklmnopqrstuv'), 'datecreated' => $when, 'admin' => 1, 'active' => 1],
-            ['staffid' => 2, 'email' => 'crew@example.test', 'firstname' => 'Cody', 'lastname' => 'Crew', 'password' => LegacyPassword::portable('crew-secret-22', '$P$Babcdefgh'), 'datecreated' => $when, 'admin' => 0, 'active' => 1],
-            ['staffid' => 3, 'email' => 'gone@example.test', 'firstname' => 'Gail', 'lastname' => 'Gone', 'password' => 'md5-not-supported', 'datecreated' => $when, 'admin' => 0, 'active' => 0],
+            ['staffid' => 1, 'email' => 'Owner@Example.test', 'firstname' => 'Olive', 'lastname' => 'Owner', 'password' => crypt('owner-secret-1', '$2a$08$abcdefghijklmnopqrstuv'), 'datecreated' => $when, 'admin' => 1, 'active' => 1, 'two_factor_auth_enabled' => 0, 'google_auth_secret' => null],
+            ['staffid' => 2, 'email' => 'crew@example.test', 'firstname' => 'Cody', 'lastname' => 'Crew', 'password' => LegacyPassword::portable('crew-secret-22', '$P$Babcdefgh'), 'datecreated' => $when, 'admin' => 0, 'active' => 1, 'two_factor_auth_enabled' => 2, 'google_auth_secret' => 'JBSWY3DPEHPK3PXP'],
+            ['staffid' => 3, 'email' => 'gone@example.test', 'firstname' => 'Gail', 'lastname' => 'Gone', 'password' => 'md5-not-supported', 'datecreated' => $when, 'admin' => 0, 'active' => 0, 'two_factor_auth_enabled' => 1, 'google_auth_secret' => null],
         ]);
         $db->table('tblstaff_permissions')->insert([
             ['staff_id' => 2, 'feature' => 'leads', 'capability' => 'view'],
@@ -361,7 +364,11 @@ class LegacyImportTest extends TestCase
 
         $this->postJson('/api/v1/auth/login', ['email' => 'owner@example.test', 'password' => 'wrong-password', 'area' => 'staff'])->assertUnauthorized();
         $this->postJson('/api/v1/auth/login', ['email' => 'OWNER@example.test', 'password' => 'owner-secret-1', 'area' => 'staff'])->assertOk();
-        $this->postJson('/api/v1/auth/login', ['email' => 'crew@example.test', 'password' => 'crew-secret-22', 'area' => 'staff'])->assertOk();
+        // Crew used Google Authenticator in the legacy CRM, so the same app entry still works here.
+        $challenge = $this->postJson('/api/v1/auth/login', ['email' => 'crew@example.test', 'password' => 'crew-secret-22', 'area' => 'staff'])
+            ->assertOk()->assertJsonPath('two_factor', true)->assertJsonMissingPath('token')->json('challenge');
+        $this->postJson('/api/v1/auth/two-factor-challenge', ['challenge' => $challenge, 'code' => Totp::code('JBSWY3DPEHPK3PXP', Totp::currentStep())])
+            ->assertOk()->assertJsonStructure(['token']);
         $this->postJson('/api/v1/auth/login', ['email' => 'hana@example.test', 'password' => 'hana-secret-123', 'area' => 'customer'])->assertOk();
         $this->postJson('/api/v1/auth/login', ['email' => 'hana@example.test', 'password' => 'hana-secret-123', 'area' => 'staff'])->assertUnauthorized();
 

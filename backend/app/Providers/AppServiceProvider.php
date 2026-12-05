@@ -32,12 +32,19 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('crm-password', function (Request $request): array {
             $email = $request->input('email');
             $key = is_string($email) ? Str::lower(trim($email)) : '';
+            // Signed-in password and two-step changes are limited per account, not shared by everyone.
+            if ($request->user() !== null) {
+                return [Limit::perMinute(30)->by('ip:'.$request->ip()), Limit::perMinute(6)->by('user:'.$request->user()->getKey())];
+            }
 
             return [
                 Limit::perMinute(30)->by('ip:'.$request->ip()),
                 Limit::perMinute(3)->by('email:'.hash('sha256', $key)),
             ];
         });
+
+        // The second sign-in step. Each account also allows only 5 wrong codes per 5 minutes.
+        RateLimiter::for('crm-two-factor', fn (Request $request): Limit => Limit::perMinute(30)->by('ip:'.$request->ip()));
 
         RateLimiter::for('crm-login', function (Request $request): array {
             $email = $request->input('email');

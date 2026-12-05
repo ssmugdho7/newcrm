@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Notifications\AccountPasswordLink;
+use App\Support\Auth\TwoFactorChallenge;
 use App\Support\Legacy\LegacyPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -50,7 +52,51 @@ class AuthController extends Controller
             return response()->json(['message' => 'These sign-in details are incorrect.'], 401);
         }
 
-        $minutes = ($input['remember'] ?? false) ? config('crm.remember_minutes') : config('crm.session_minutes');
+        if ($user->hasTwoFactor()) {
+            // The password was right; the session waits for a code from the authenticator app.
+            return response()->json([
+                'two_factor' => true,
+                'challenge' => TwoFactorChallenge::issue($user, (bool) ($input['remember'] ?? false)),
+                'expires_in' => TwoFactorChallenge::TTL_SECONDS,
+            ])->header('Cache-Control', 'no-store');
+        }
+
+        return $this->issueSession($user, (bool) ($input['remember'] ?? false));
+    }
+
+    /** Second sign-in step: a code from the authenticator app, or a one-time recovery code. */
+    public function twoFactorChallenge(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'challenge' => ['required', 'string', 'max:4000'],
+            'code' => ['nullable', 'required_without:recovery_code', 'string', 'max:20'],
+            'recovery_code' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $pending = TwoFactorChallenge::resolve($input['challenge']);
+        if ($pending === null) {
+            return response()->json(['message' => 'This sign-in expired. Enter your email and password again.', 'expired' => true], 401);
+        }
+        [$user, $remember] = $pending;
+
+        $key = 'two-factor:'.$user->id;
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return response()->json(['message' => 'Too many codes tried. Wait a few minutes and sign in again.'], 429);
+        }
+
+        if (! TwoFactorChallenge::accept($user, $input['code'] ?? null, $input['recovery_code'] ?? null)) {
+            RateLimiter::hit($key, 300);
+
+            return response()->json(['message' => 'That code didn\'t work.', 'errors' => ['code' => ['That code didn\'t work. Check the time on your phone, or use a recovery code.']]], 422);
+        }
+        RateLimiter::clear($key);
+
+        return $this->issueSession($user, $remember);
+    }
+
+    private function issueSession(User $user, bool $remember): JsonResponse
+    {
+        $minutes = $remember ? config('crm.remember_minutes') : config('crm.session_minutes');
         $token = $user->createToken('crm-web', ['*'], now()->addMinutes($minutes));
 
         return response()->json([

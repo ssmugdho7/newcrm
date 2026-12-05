@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { accounts, assertNoHorizontalScroll, signIn, watchForCrashes } from "./helpers";
+import { accounts, assertNoHorizontalScroll, demoTotpSecret, signIn, totp, watchForCrashes } from "./helpers";
 
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
@@ -96,4 +96,22 @@ test("a customer document link opens without signing in", async ({ page, browser
   const wrong = await visitor.goto(link!.replace(/[A-Za-z0-9]{32}$/, "x".repeat(32)));
   expect(wrong?.status()).toBe(404);
   await visitor.close();
+});
+
+test("staff with two-step sign-in enter an app code after the password", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.twoStep);
+  const code = page.locator('input[name="code"]');
+  await expect(code).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  await code.fill("000000");
+  await page.locator('form button[type="submit"]').click();
+  await expect(page.locator(".notice.error")).toContainText("didn't work");
+  await code.fill(totp(demoTotpSecret));
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/profile");
+  await expect(page.getByRole("heading", { name: "Two-step sign-in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New recovery codes" })).toBeVisible();
+  await crashes.assertHealthy();
 });
