@@ -8,6 +8,7 @@ Route::prefix('sales/documents')->controller(SalesDocumentController::class)->gr
     Route::get('/', 'index');
     Route::post('/', 'store');
     Route::get('{document}', 'show')->whereNumber('document')->name('sales.show');
+    Route::get('{document}/pdf', 'pdf')->whereNumber('document')->middleware('throttle:30,1');
     Route::patch('{document}', 'update')->whereNumber('document');
     Route::post('{document}/transition', 'transition')->whereNumber('document');
     Route::post('{document}/convert', 'convert')->whereNumber('document');
@@ -19,6 +20,7 @@ Route::prefix('sales/documents')->controller(SalesDocumentController::class)->gr
 Route::prefix('portal/documents')->controller(SalesDocumentController::class)->group(function (): void {
     Route::get('/', 'portalIndex');
     Route::get('{document}', 'portalShow')->whereNumber('document')->name('portal.documents.show');
+    Route::get('{document}/pdf', 'portalPdf')->whereNumber('document')->middleware('throttle:30,1');
 });
 
 Route::prefix('sales/settings')->controller(SalesSettingsController::class)->group(function (): void {

@@ -57,6 +57,14 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 
 API: `GET /api/v1/sales/settings` (`sales.manage`) returns `taxes` and `numbering`; `PUT /api/v1/sales/settings/numbering`, `POST /api/v1/sales/settings/taxes` and `PATCH /api/v1/sales/settings/taxes/{id}` are for administrators. A line's taxes are `items[].taxes`: a list of `{name, rate_milli}`, where `rate_milli` is the percentage in thousandths (8875 = 8.875%). Detail responses add `tax_breakdown`: `{name, rate_milli, cents}` rows. Run `php artisan test --filter=SalesTaxesAndNumberingTest` in `backend/`.
 
+## PDF downloads
+
+Every estimate, invoice and credit note has **Download PDF**: on the staff page (drafts too), in the customer portal for contacts who may see that kind, and on the sign-in free customer link. The API builds the PDF with dompdf in the legacy template's shape: business name in the brand colour, document type and number, bill-to (name, billing address, phone), dates and status, numbered lines with quantity, rate, amount and their taxes, subtotal, discount, one row per tax, total, paid and amount due, the payment schedule and the notes. A void document is stamped VOID. The file is named after the document, such as `invoice-inv-000123.pdf`.
+
+The PDF is built only from escaped text; dompdf may not load remote files or run PHP, and its font cache lives in `storage/framework/cache/dompdf`. The server needs PHP's `dom` and `mbstring` extensions (Bluehost has both). The browser **Print** button still works.
+
+Routes: `GET /api/v1/sales/documents/{id}/pdf` (`sales.manage`), `GET /api/v1/portal/documents/{id}/pdf` (the contact's own account and rights), `GET /api/v1/public/documents/{kind}/{id}/{hash}/pdf` (published or void documents, rate limited). The frontend streams them through `/document-pdf/…` so the session token stays on the server. Run `php artisan test --filter=SalesPdfTest` in `backend/`.
+
 ## Payment schedules
 
 An estimate or invoice can be split into 2 to 12 instalments, such as a deposit, progress payments and a balance on completion. Each instalment has a label, a share of the total and, optionally, a number of days after the issue date when it is due. Leave the days blank for a stage with no date, such as completion. Shares must add up to exactly 100%.
@@ -71,7 +79,7 @@ The API field is `schedule`: a list of `{label, percent_bp, due_days}`, where `p
 
 ## Still to port
 
-Online payment providers such as Square, multiple currencies, and PDF templates. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).
+Online payment providers such as Square, and multiple currencies. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).
 
 ## Customer links
 

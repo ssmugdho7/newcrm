@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
+use App\Support\SalesPdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -179,6 +180,38 @@ class SalesDocumentController extends Controller
         abort_unless($record !== null && is_string($record->public_hash) && hash_equals($record->public_hash, $hash), 404);
 
         return new SalesDocumentResource($record);
+    }
+
+    /** Staff download of any document, drafts included (marked by status). */
+    public function pdf(int $document): Response
+    {
+        Gate::authorize(Permissions::SALES_MANAGE);
+
+        return $this->pdfResponse($this->detailQuery()->findOrFail($document));
+    }
+
+    public function portalPdf(Request $request, int $document): Response
+    {
+        return $this->pdfResponse($this->customerScope($this->detailQuery(), $request->user())->findOrFail($document));
+    }
+
+    public function publicPdf(string $kind, int $document, string $hash): Response
+    {
+        abort_unless(in_array($kind, SalesDocument::KINDS, true), 404);
+        $record = $this->detailQuery()->where('kind', $kind)->whereIn('status', ['published', 'void'])->find($document);
+        abort_unless($record !== null && is_string($record->public_hash) && hash_equals($record->public_hash, $hash), 404);
+
+        return $this->pdfResponse($record);
+    }
+
+    private function pdfResponse(SalesDocument $document): Response
+    {
+        return response(SalesPdf::render($document), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.SalesPdf::filename($document).'"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function portalIndex(Request $request): AnonymousResourceCollection

@@ -393,12 +393,29 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   await page.getByRole("button", { name: "Publish to customer portal" }).click();
   await expect(page.getByRole("row", { name: /Balance on completion/ })).toContainText("Unpaid");
   const id = page.url().match(/\/admin\/sales\/(\d+)/)![1];
+  const staffPdf = await page.request.get(await page.getByRole("link", { name: "Download PDF" }).getAttribute("href") ?? "");
+  expect(staffPdf.status()).toBe(200);
+  expect(staffPdf.headers()["content-type"]).toBe("application/pdf");
+  expect((await staffPdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+  const publicPath = await page.getByRole("link", { name: /Customer link/ }).getAttribute("href");
 
   const customer = await browser.newPage();
   await signIn(customer, "customer", accounts.customer);
   await expect(customer).toHaveURL(/\/portal$/);
   await customer.goto(`/portal/documents/${id}`);
   await expect(customer.getByRole("row", { name: /Balance on completion/ })).toContainText("$4,000.00");
+  const download = customer.waitForEvent("download");
+  await customer.getByRole("link", { name: "Download PDF" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^invoice-.+\.pdf$/);
+
+  // The sign-in free link from the email offers the same PDF without a session.
+  const visitor = await browser.newContext();
+  const anonymous = await visitor.newPage();
+  await anonymous.goto(publicPath!);
+  const linkPdf = await anonymous.request.get(await anonymous.getByRole("link", { name: "Download PDF" }).getAttribute("href") ?? "");
+  expect(linkPdf.status()).toBe(200);
+  expect((await anonymous.request.get(`/document-pdf/staff/${id}`)).status()).toBe(401);
+  await visitor.close();
   await customer.close();
   await crashes.assertHealthy();
 });

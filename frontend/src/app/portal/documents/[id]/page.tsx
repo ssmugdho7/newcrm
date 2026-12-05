@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { PaymentsPanel } from "@/components/sales/payments";
+import { PdfButton } from "@/components/sales/pdf-button";
 import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
 import { ApiError, crmApi, requirePortal } from "@/lib/api";
 import { salesLabels, type SalesDocument } from "@/lib/sales";
@@ -15,7 +16,7 @@ export default async function CustomerDocument({ params }: { params: Promise<{ i
     throw error;
   });
   return <><Link href="/portal/documents" className="back-link no-print">Back to documents</Link>
-    <div className="page-heading sales-heading"><div><p className="eyebrow">{salesLabels[data.kind]} {data.number}</p><h1>{data.title}</h1><StatusPills document={data} /></div><PrintButton /></div>
+    <div className="page-heading sales-heading"><div><p className="eyebrow">{salesLabels[data.kind]} {data.number}</p><h1>{data.title}</h1><StatusPills document={data} /></div><div className="heading-actions"><PdfButton href={`/document-pdf/portal/${data.id}`} variant="primary" /><PrintButton label="Print" /></div></div>
     <SalesFacts document={data} />
     <SalesDetail document={data} />
     {data.kind === "invoice" && data.status === "published" && (data.payments?.length ?? 0) > 0 && <PaymentsPanel document={data} editable={false} />}
