@@ -115,3 +115,20 @@ test("staff with two-step sign-in enter an app code after the password", async (
   await expect(page.getByRole("button", { name: "New recovery codes" })).toBeVisible();
   await crashes.assertHealthy();
 });
+
+test("Continue with Google sends a PKCE request to Google and a forged return is refused", async ({ page, request }) => {
+  await page.goto("/admin/sign-in");
+  const google = page.getByRole("link", { name: "Continue with Google" });
+  await expect(google).toBeVisible();
+  const start = await request.get("/auth/google/start?area=staff", { maxRedirects: 0 });
+  expect(start.status()).toBe(307);
+  const target = new URL(start.headers()["location"]);
+  expect(target.origin).toBe("https://accounts.google.com");
+  expect(target.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(target.searchParams.get("redirect_uri")).toMatch(/\/auth\/google\/callback$/);
+  expect(start.headers()["set-cookie"]).toContain("HttpOnly");
+
+  await page.goto("/auth/google/callback?code=forged&state=wrong");
+  await expect(page).toHaveURL(/\/admin\/sign-in\?google=failed$/);
+  await expect(page.locator(".notice.error")).toContainText("Google sign-in didn't finish");
+});

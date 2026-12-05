@@ -3,7 +3,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, sessionCookie, sessionSeconds } from "./api";
+import { ApiError, crmApi, sessionCookie } from "./api";
+import { storeSession, storeTwoFactorChallenge, twoFactorCookie, type SessionResponse } from "./session";
 import { isLeadStatus, type Area, type User } from "./crm";
 import { leadDetails } from "./lead-form";
 
@@ -25,15 +26,8 @@ function mutationError(error: unknown): FormState {
 
 export type SignInState = FormState & { twoFactor?: boolean };
 
-const twoFactorCookie = "smart_choice_2fa";
-
-async function startSession(session: { token: string; expires_in?: number; user: User }) {
-  const jar = await cookies();
-  if (jar.has(sessionCookie)) await crmApi("/auth/logout", { method: "POST" }).catch(() => undefined);
-  jar.delete(twoFactorCookie);
-  jar.set(sessionCookie, session.token, {
-    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: session.expires_in ?? sessionSeconds,
-  });
+async function startSession(session: SessionResponse) {
+  await storeSession(session);
   redirect(session.user.role === "customer" ? "/portal" : "/admin");
 }
 
@@ -57,9 +51,7 @@ export async function signIn(area: Area, _: SignInState, data: FormData): Promis
   }
   if ("two_factor" in session) {
     // The encrypted challenge stays in an httpOnly cookie; the browser only ever sees the code form.
-    (await cookies()).set(twoFactorCookie, session.challenge, {
-      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: session.expires_in,
-    });
+    await storeTwoFactorChallenge(session);
     return { twoFactor: true };
   }
   await startSession(session);

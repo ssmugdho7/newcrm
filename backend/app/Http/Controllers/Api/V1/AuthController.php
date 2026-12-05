@@ -52,16 +52,21 @@ class AuthController extends Controller
             return response()->json(['message' => 'These sign-in details are incorrect.'], 401);
         }
 
+        return self::finishSignIn($user, (bool) ($input['remember'] ?? false));
+    }
+
+    /** The first factor is proven. Staff with two-step sign-in still owe a code; everyone else gets a session. */
+    public static function finishSignIn(User $user, bool $remember): JsonResponse
+    {
         if ($user->hasTwoFactor()) {
-            // The password was right; the session waits for a code from the authenticator app.
             return response()->json([
                 'two_factor' => true,
-                'challenge' => TwoFactorChallenge::issue($user, (bool) ($input['remember'] ?? false)),
+                'challenge' => TwoFactorChallenge::issue($user, $remember),
                 'expires_in' => TwoFactorChallenge::TTL_SECONDS,
             ])->header('Cache-Control', 'no-store');
         }
 
-        return $this->issueSession($user, (bool) ($input['remember'] ?? false));
+        return self::issueSession($user, $remember);
     }
 
     /** Second sign-in step: a code from the authenticator app, or a one-time recovery code. */
@@ -91,10 +96,10 @@ class AuthController extends Controller
         }
         RateLimiter::clear($key);
 
-        return $this->issueSession($user, $remember);
+        return self::issueSession($user, $remember);
     }
 
-    private function issueSession(User $user, bool $remember): JsonResponse
+    private static function issueSession(User $user, bool $remember): JsonResponse
     {
         $minutes = $remember ? config('crm.remember_minutes') : config('crm.session_minutes');
         $token = $user->createToken('crm-web', ['*'], now()->addMinutes($minutes));

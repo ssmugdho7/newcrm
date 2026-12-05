@@ -43,7 +43,7 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
-        // The second sign-in step. Each account also allows only 5 wrong codes per 5 minutes.
+        // The second sign-in step and Google sign-in. Each account also allows only 5 wrong codes per 5 minutes.
         RateLimiter::for('crm-two-factor', fn (Request $request): Limit => Limit::perMinute(30)->by('ip:'.$request->ip()));
 
         RateLimiter::for('crm-login', function (Request $request): array {
