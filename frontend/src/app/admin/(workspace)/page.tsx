@@ -3,6 +3,7 @@ import { ArrowRight, CircleDot, Plus, Target, Trophy, UsersRound } from "lucide-
 import { Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";
 import { CountUp } from "@/components/count-up";
+import { AnnouncementFeed } from "@/components/announcements/feed";
 import { crmApi, requireUser } from "@/lib/api";
 import type { Dashboard } from "@/lib/crm";
 import { leadCatalog } from "@/lib/leads-server";
@@ -40,6 +41,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <p>Track new inquiries and see which leads need attention.</p></div>
       <Link href="/admin/leads/new" className={buttonClass({ className: "banner-button" })}><Plus size={18} /> New lead</Link>
     </div>
+    <AnnouncementFeed allHref="/admin/announcements" />
     <section className="metrics" aria-label="Lead totals">
       {metrics.map(({ label, value, icon: Icon, tone }) => <article className="panel metric" key={label}>
         <span className={`metric-icon ${tone}`}><Icon size={19} /></span><p>{label}</p><strong><CountUp value={value} /></strong>

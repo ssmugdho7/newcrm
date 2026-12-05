@@ -71,6 +71,9 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/support/tickets/{id}',
         'POST api/v1/support/tickets/{id}/replies',
         'GET api/v1/support/tickets/{id}/attachments/{attachment}',
+        'GET api/v1/announcements',
+        'GET api/v1/announcements/{announcement}',
+        'POST api/v1/announcements/{announcement}/dismiss',
         'GET api/v1/files',
         'POST api/v1/files',
         'GET api/v1/files/trash',
@@ -82,6 +85,9 @@ class AccessMatrixTest extends TestCase
     /** @var list<string> Protected routes a non-administrator staff member may reach. */
     private const STAFF = [
         'GET api/v1/auth/me',
+        'GET api/v1/announcements',
+        'GET api/v1/announcements/{announcement}',
+        'POST api/v1/announcements/{announcement}/dismiss',
         'POST api/v1/auth/logout',
         'GET api/v1/dashboard',
         'GET api/v1/staff',
@@ -158,6 +164,11 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
+        // Announcements: only administrators write, change or delete them.
+        'GET api/v1/announcements/manage',
+        'POST api/v1/announcements',
+        'PATCH api/v1/announcements/{announcement}',
+        'DELETE api/v1/announcements/{announcement}',
         // Knowledge base: reading needs knowledge_base.view, changes need knowledge_base.manage.
         'GET api/v1/knowledge-base',
         'GET api/v1/knowledge-base/articles/{article}',

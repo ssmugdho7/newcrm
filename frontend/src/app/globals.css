@@ -523,6 +523,26 @@ dialog::backdrop { background: rgb(8 14 24 / .5); backdrop-filter: blur(3px); }
 .kb-search .search-field input { min-height: 44px; }
 .kb-result-count { margin: 0 0 12px; color: var(--muted); }
 .kb-section-title { margin: 28px 0 12px; font-size: 18px; }
+
+/* ---------- Announcements ---------- */
+.announcement-feed { display: grid; gap: 10px; margin-bottom: 18px; }
+.announcement-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 14px 14px 14px 16px; border: 1px solid var(--accent-line); border-radius: var(--radius-sm); background: var(--accent-soft); box-shadow: var(--shadow-sm); animation: pop var(--dur-2) var(--ease) both; }
+.announcement-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--paper); color: var(--accent); }
+.announcement-text { display: grid; gap: 3px; min-width: 0; }
+.announcement-text h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.announcement-text p { margin: 0; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.announcement-text small a { color: var(--accent); font-weight: 600; }
+.announcement-dismiss { display: inline-grid; justify-items: end; gap: 4px; }
+.announcement-more { margin: 0; font-size: 14px; }
+.announcement-list { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.announcement-list > li { scroll-margin-top: 80px; }
+.announcement-list > li:target .announcement-entry { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.announcement-entry { padding: 18px 20px; }
+.announcement-entry header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.announcement-entry h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.announcement-entry header p { margin: 2px 0 0; }
+@media (max-width: 560px) { .announcement-entry { padding: 16px; } .announcement-card { gap: 10px; padding: 12px; } .announcement-icon { width: 30px; height: 30px; } }
+@media (prefers-reduced-motion: reduce) { .announcement-card { animation: none; } }
 .kb-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .kb-groups > li { display: flex; }
 .kb-group-card { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 18px; }

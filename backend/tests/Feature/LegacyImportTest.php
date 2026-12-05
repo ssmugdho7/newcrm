@@ -127,6 +127,22 @@ class LegacyImportTest extends TestCase
             $t->integer('article_order')->default(0);
             $t->integer('staff_article')->default(0);
         });
+        $s->create('tblannouncements', function (Blueprint $t) {
+            $t->increments('announcementid');
+            $t->string('name', 191);
+            $t->text('message')->nullable();
+            $t->integer('showtousers');
+            $t->integer('showtostaff');
+            $t->dateTime('dateadded');
+            $t->string('userid', 100);
+            $t->integer('showname')->default(0);
+        });
+        $s->create('tbldismissed_announcements', function (Blueprint $t) {
+            $t->increments('dismissedannouncementid');
+            $t->integer('announcementid');
+            $t->integer('staff');
+            $t->integer('userid');
+        });
         $s->create('tblviews_tracking', function (Blueprint $t) {
             $t->increments('id');
             $t->integer('rel_id');
@@ -582,6 +598,14 @@ class LegacyImportTest extends TestCase
             ['articleid' => 7, 'articlegroup' => 1, 'subject' => 'Company email list', 'description' => '<p>Internal</p>', 'slug' => 'company-email-list', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 1],
             ['articleid' => 8, 'articlegroup' => 9, 'subject' => 'Orphan', 'description' => '<p>No group</p>', 'slug' => 'orphan', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 0],
         ]);
+        $db->table('tblannouncements')->insert([
+            ['announcementid' => 1, 'name' => 'All team members', 'message' => '<p>Meeting at 9.</p><p><a href="https://meet.example.test/x" onclick="steal()">Join</a></p><script>x()</script>', 'showtousers' => 0, 'showtostaff' => 1, 'dateadded' => $when, 'userid' => 'Olive  Owner', 'showname' => 1],
+            ['announcementid' => 2, 'name' => 'Holiday hours', 'message' => '<p>Closed Monday.</p>', 'showtousers' => 1, 'showtostaff' => 0, 'dateadded' => $when, 'userid' => 'Olive Owner', 'showname' => 0],
+        ]);
+        $db->table('tbldismissed_announcements')->insert([
+            ['announcementid' => 1, 'staff' => 1, 'userid' => 2], ['announcementid' => 1, 'staff' => 1, 'userid' => 2],
+            ['announcementid' => 2, 'staff' => 0, 'userid' => 20], ['announcementid' => 9, 'staff' => 1, 'userid' => 2],
+        ]);
         $db->table('tblviews_tracking')->insert([
             ['rel_id' => 5, 'rel_type' => 'kb_article', 'date' => $when], ['rel_id' => 5, 'rel_type' => 'kb_article', 'date' => $when],
             ['rel_id' => 6, 'rel_type' => 'kb_article', 'date' => $when], ['rel_id' => 5, 'rel_type' => 'invoice', 'date' => $when],
@@ -950,6 +974,26 @@ class LegacyImportTest extends TestCase
         $this->getJson('/api/v1/public/knowledge-base/articles/payment-methods')->assertOk()->assertJsonPath('data.group.slug', 'faq-s');
         $this->getJson('/api/v1/public/knowledge-base/articles/company-email-list')->assertNotFound();
         $this->getJson('/api/v1/public/knowledge-base')->assertOk()->assertJsonCount(1, 'data.groups')->assertJsonPath('data.groups.0.articles.0.slug', 'contract-review');
+    }
+
+    public function test_it_imports_announcements_and_who_dismissed_them(): void
+    {
+        $this->import();
+        $this->import();
+
+        $team = DB::table('announcements')->where('name', 'All team members')->sole();
+        $this->assertSame('<p>Meeting at 9.</p><p><a href="https://meet.example.test/x" rel="noopener noreferrer nofollow" target="_blank">Join</a></p>', $team->message);
+        $this->assertSame([1, 0, 1, 'Olive Owner', '2024-03-01 10:00:00'], [(int) $team->show_to_staff, (int) $team->show_to_customers, (int) $team->show_author, $team->author_name, (string) $team->created_at]);
+        $this->assertSame(2, DB::table('announcements')->count());
+        $this->assertSame(2, DB::table('announcement_dismissals')->count(), 'duplicates and unknown announcements are dropped');
+
+        Sanctum::actingAs(User::where('email', 'crew@example.test')->sole());
+        $this->getJson('/api/v1/announcements')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.dismissed', true)->assertJsonPath('data.0.author', 'Olive Owner');
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs(User::where('email', 'hana@example.test')->sole());
+        $this->getJson('/api/v1/announcements?unread=1')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/announcements')->assertOk()->assertJsonPath('data.0.name', 'Holiday hours')->assertJsonPath('data.0.author', null);
     }
 
     public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void
