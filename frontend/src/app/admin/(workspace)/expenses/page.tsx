@@ -1,3 +1,4 @@
+import { can } from "@/lib/crm";
 import Link from "next/link";
 import { Plus, Receipt, Search } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
@@ -10,7 +11,7 @@ type Listing = { data: Expense[]; meta: { current_page: number; last_page: numbe
 const notices: Record<string, string> = { added: "Expense added.", updated: "Expense updated.", deleted: "Expense moved to Trash." };
 
 export default async function Expenses({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requirePermission("sales.manage");
+  const user = await requirePermission("sales.view");
   const raw = await searchParams;
   const category = raw.category && raw.category in expenseCategories ? raw.category as ExpenseCategory : "";
   const isDay = (value?: string) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
@@ -23,7 +24,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
   const filtered = Object.keys(filters).length > 0;
   return <>
     <div className="page-heading"><div><h1>Expenses</h1><p>Track what jobs and the business cost, so reports show real profit.</p></div>
-      <Link href="/admin/expenses/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />Add expense</Link></div>
+      {can(user, "sales.manage") && <Link href="/admin/expenses/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />Add expense</Link>}</div>
     {raw.saved && notices[raw.saved] && <p className="notice success" role="status">{notices[raw.saved]}</p>}
     <Panel>
       <form className="filter-bar expense-filters" action="/admin/expenses">

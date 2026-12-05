@@ -34,7 +34,7 @@ It is safe to run again. Each imported record is listed in `legacy_records` (leg
 
 | Legacy | New CRM | Notes |
 | --- | --- | --- |
-| `tblstaff`, `tblstaff_permissions` | staff users and grants | `admin = 1` becomes an administrator. Inactive staff are imported disabled. Legacy create, edit and delete rights map to the matching grant; "view own" rights need no grant. |
+| `tblstaff`, `tblstaff_permissions` | staff users and grants | `admin = 1` becomes an administrator. Inactive staff are imported disabled. Legacy create, edit and delete rights map to the matching grant; a global "view" right on invoices, estimates, payments, expenses or credit notes becomes `sales.view` (see-only), dropped when they also have `sales.manage`; "view own" rights need no grant. |
 | `tblclients` | customer accounts | Company (or the primary contact's name), phone, billing and shipping addresses, link to the converted lead. |
 | `tblcontacts`, `tblcontact_permissions` | customer contacts | Each contact keeps its own portal rights (invoices, estimates, contracts, proposals, support, projects). Inactive contacts can't sign in. |
 | `tblleads_status`, `tblleads_sources` | lead statuses and sources | Matched by name, otherwise added. |

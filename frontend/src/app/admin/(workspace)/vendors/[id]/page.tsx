@@ -1,3 +1,4 @@
+import { can } from "@/lib/crm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -10,7 +11,8 @@ import { formatDay, usd } from "@/lib/sales";
 export const metadata = { title: "Vendor" };
 
 export default async function VendorPage({ params }: { params: Promise<{ id: string }> }) {
-  await requirePermission("purchasing.manage");
+  const user = await requirePermission("purchasing.view");
+  const editable = can(user, "purchasing.manage");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
   const { data } = await crmApi<{ data: VendorDetail }>(`/vendors/${id}`).catch((error) => {
@@ -21,15 +23,15 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
     <Link href="/admin/vendors" className="back-link">Back to subcontractors and suppliers</Link>
     <div className="page-heading"><div><p className="eyebrow">{vendorTypeLabels[data.type]}{data.trade ? ` · ${data.trade}` : ""}</p><h1>{data.name}</h1>
       {data.insurance_warning && <p className="notice error" role="status">{insuranceLabels[data.insurance_warning]}{data.insurance_expires_on ? ` (${formatDay(data.insurance_expires_on)})` : ""}.</p>}</div>
-      {data.active && <Link href={`/admin/purchase-orders/new?vendor=${data.id}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New order</Link>}</div>
+      {editable && data.active && <Link href={`/admin/purchase-orders/new?vendor=${data.id}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New order</Link>}</div>
     <dl className="sales-facts"><div><dt>Received orders</dt><dd>{usd(data.spent_cents)}</dd></div><div><dt>Orders</dt><dd>{data.orders.length}</dd></div><div><dt>Documents</dt><dd>{data.files.length}</dd></div></dl>
-    <VendorFiles vendor={data.id} files={data.files} />
+    <VendorFiles vendor={data.id} files={data.files} editable={editable} />
     {data.orders.length > 0 && <Panel><h2>Orders</h2><DataTable label="Orders"><thead><tr><th>Order</th><th>Status</th><th>Date</th><th className="numeric">Total</th></tr></thead>
       <tbody>{data.orders.map((order) => <tr key={order.id}>
         <th scope="row"><Link href={`/admin/purchase-orders/${order.id}`}>{order.title}</Link><div><small>{order.number}{order.project ? ` · ${order.project.name}` : ""}</small></div></th>
         <td>{orderStatusLabels[order.status]}</td><td>{order.ordered_on ? formatDay(order.ordered_on) : <span className="muted">—</span>}</td>
         <td className="numeric">{usd(order.total_cents)}</td></tr>)}</tbody></DataTable></Panel>}
     <h2>Details</h2>
-    <VendorForm vendor={data} />
+    {editable ? <VendorForm vendor={data} /> : <fieldset disabled className="read-only"><legend className="visually-hidden">Vendor details (read-only)</legend><VendorForm vendor={data} /></fieldset>}
   </>;
 }

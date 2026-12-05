@@ -72,7 +72,13 @@ class User extends Authenticatable
             return true;
         }
 
-        return $this->role === UserRole::Staff && in_array($permission, $this->permissions ?? [], true);
+        if ($this->role !== UserRole::Staff) {
+            return false;
+        }
+        $grants = $this->permissions ?? [];
+
+        return in_array($permission, $grants, true)
+            || (isset(Permissions::IMPLIED_BY[$permission]) && in_array(Permissions::IMPLIED_BY[$permission], $grants, true));
     }
 
     /** @return list<string> */

@@ -23,9 +23,16 @@ final class Permissions
 
     public const SALES_MANAGE = 'sales.manage';
 
+    public const SALES_VIEW = 'sales.view';
+
     public const APPOINTMENTS_MANAGE = 'appointments.manage';
 
     public const PURCHASING_MANAGE = 'purchasing.manage';
+
+    public const PURCHASING_VIEW = 'purchasing.view';
+
+    /** A view grant is implied by the matching manage grant. */
+    public const IMPLIED_BY = [self::SALES_VIEW => self::SALES_MANAGE, self::PURCHASING_VIEW => self::PURCHASING_MANAGE];
 
     public const HR_MANAGE = 'hr.manage';
 
@@ -39,8 +46,10 @@ final class Permissions
             self::PROJECTS_MANAGE => ['label' => 'Manage projects', 'description' => 'See every project, and create, edit or delete projects, milestones and tasks.'],
             self::SUPPORT_MANAGE => ['label' => 'Manage support', 'description' => 'See every ticket, reassign tickets and delete them.'],
             self::FILES_MANAGE => ['label' => 'Manage customer files', 'description' => 'Upload, share and remove files for any customer account.'],
-            self::SALES_MANAGE => ['label' => 'Manage sales and finance', 'description' => 'Estimates, invoices, payments, expenses and finance reports.'],
-            self::PURCHASING_MANAGE => ['label' => 'Manage purchasing', 'description' => 'Subcontractors, suppliers and purchase orders, and turning received orders into expenses.'],
+            self::SALES_VIEW => ['label' => 'See sales and finance', 'description' => 'Read-only: estimates, invoices, contracts, expenses, their files and PDFs, and finance reports. No changes.'],
+            self::SALES_MANAGE => ['label' => 'Manage sales and finance', 'description' => 'Estimates, invoices, payments, expenses and finance reports. Includes seeing them.'],
+            self::PURCHASING_VIEW => ['label' => 'See purchasing', 'description' => 'Read-only: subcontractors, suppliers, their documents and purchase orders. No changes.'],
+            self::PURCHASING_MANAGE => ['label' => 'Manage purchasing', 'description' => 'Subcontractors, suppliers and purchase orders, and turning received orders into expenses. Includes seeing them.'],
             self::HR_MANAGE => ['label' => 'Manage team and payroll', 'description' => 'Employment and pay details, payroll hours and the private tax and bank details of every staff member.'],
             self::APPOINTMENTS_MANAGE => ['label' => 'Manage every appointment', 'description' => 'See and change everyone\'s appointments, not only the ones they booked or attend.'],
         ];

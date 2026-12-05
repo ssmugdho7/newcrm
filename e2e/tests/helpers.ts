@@ -9,6 +9,7 @@ export const accounts = {
   customer: "customer@smartchoice.test",
   siteContact: "site@smartchoice.test",
   twoStep: "secure@smartchoice.test",
+  bookkeeper: "books@smartchoice.test",
 } as const;
 
 /** Demo-only authenticator secret seeded for accounts.twoStep (base32). */

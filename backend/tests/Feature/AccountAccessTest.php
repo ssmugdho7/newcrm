@@ -165,7 +165,8 @@ class AccountAccessTest extends TestCase
         $this->postJson('/api/v1/customers', ['name' => 'Not allowed'])->assertForbidden();
         $this->getJson('/api/v1/leads')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/trash')->assertForbidden();
-        $this->getJson('/api/v1/auth/me')->assertJsonPath('data.permissions', [Permissions::SALES_MANAGE]);
+        // Managing sales includes seeing it, so the session lists both.
+        $this->getJson('/api/v1/auth/me')->assertJsonPath('data.permissions', [Permissions::SALES_VIEW, Permissions::SALES_MANAGE]);
 
         $this->authenticate($leads);
         $this->getJson('/api/v1/leads')->assertOk()->assertJsonCount(1, 'data');

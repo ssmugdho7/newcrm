@@ -12,10 +12,15 @@ There are two staff roles. **Administrators** can use every feature, plus the wo
 | `projects.manage` | See every project; create, edit or delete projects, milestones and tasks |
 | `support.manage` | See every ticket, reassign and delete tickets |
 | `files.manage` | Upload, share and remove files for any customer |
-| `sales.manage` | Estimates, invoices, payments, expenses and finance reports |
+| `sales.view` | Read-only sales and finance: estimates, invoices, credit notes, contracts and proposals, expenses, their attachments and PDFs, finance reports and sales settings. No changes |
+| `sales.manage` | Estimates, invoices, payments, expenses and finance reports. Includes `sales.view` |
+| `purchasing.view` | Read-only purchasing: subcontractors, suppliers, their documents and purchase orders. No changes |
+| `purchasing.manage` | Subcontractors, suppliers and purchase orders. Includes `purchasing.view` |
 | `appointments.manage` | See and change everyone's appointments, not only the ones they booked or attend |
 
 The catalog lives in `backend/app/Support/Permissions.php`. Each key is a Laravel Gate, so controllers call `Gate::authorize(Permissions::SALES_MANAGE)` and the frontend guards pages with `requirePermission("sales.manage")` and hides links with `can(user, ...)`. The API is always the real check; the frontend only hides what would be refused.
+
+**See-only grants.** `sales.view` and `purchasing.view` suit a bookkeeper or an office helper who looks things up. Reads (lists, details, PDFs, file downloads, reports) check the view grant; every write still checks the manage grant, so the API refuses changes even if a form were shown. Pages hide New buttons, payments, edit forms, upload and remove for them, and show expense and vendor details as disabled fields. A manage grant implies its view grant (`Permissions::IMPLIED_BY`), so `auth/me` lists both, while the Staff page shows only what was ticked; ticking both keeps just manage. Run `php artisan test --filter=ViewOnlyAccessTest` in `backend/`: it walks every staff route of those controllers and expects reads to open and writes to be refused.
 
 To add a grant: add the constant and catalog entry, use it in the controller and any query scope, add it to `permissions` in `frontend/src/lib/crm.ts`, and set `access` on its nav link in `frontend/src/components/shell/nav.ts`.
 

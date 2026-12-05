@@ -11,7 +11,7 @@ export const metadata = { title: "Overview" };
 
 const areas: Record<string, string> = {
   "leads.view_all": "all leads", "leads.delete": "deleting leads", "customers.manage": "Customers", "projects.manage": "managing projects",
-  "support.manage": "managing support", "files.manage": "Files", "sales.manage": "Sales and finance", "purchasing.manage": "Purchasing",
+  "support.manage": "managing support", "files.manage": "Files", "sales.view": "Sales and finance", "sales.manage": "changing sales and finance", "purchasing.view": "Purchasing", "purchasing.manage": "changing purchasing",
   "hr.manage": "Team and payroll", "appointments.manage": "everyone's appointments", admin: "workspace settings",
 };
 

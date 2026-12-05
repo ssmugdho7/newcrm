@@ -142,7 +142,13 @@ class StaffMemberController extends Controller
      */
     private function grants(array $input): array
     {
-        return $input['role'] === UserRole::Admin->value ? [] : array_values(array_intersect(Permissions::keys(), $input['permissions'] ?? []));
+        if ($input['role'] === UserRole::Admin->value) {
+            return [];
+        }
+        $grants = array_intersect(Permissions::keys(), $input['permissions'] ?? []);
+
+        // A see-only grant is redundant next to its manage grant.
+        return array_values(array_filter($grants, fn (string $grant): bool => ! isset(Permissions::IMPLIED_BY[$grant]) || ! in_array(Permissions::IMPLIED_BY[$grant], $grants, true)));
     }
 
     private function sendInvite(User $member): void
@@ -160,7 +166,8 @@ class StaffMemberController extends Controller
             'email' => $member->email,
             'role' => $member->role->value,
             'active' => $member->disabled_at === null,
-            'permissions' => $member->effectivePermissions(),
+            // What was granted, so a manage grant doesn't also tick its see-only box. Administrators hold everything.
+            'permissions' => $member->isAdmin() ? $member->effectivePermissions() : array_values(array_intersect(Permissions::keys(), $member->permissions ?? [])),
             'two_factor_enabled' => $member->hasTwoFactor(),
         ];
     }

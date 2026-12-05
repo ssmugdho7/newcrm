@@ -22,7 +22,7 @@ class FinanceReportController extends Controller
 {
     public function summary(Request $request): JsonResponse
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
         $today = CarbonImmutable::today();
         $input = $request->validate(['year' => ['sometimes', 'integer', 'between:2000,'.($today->year + 1)]]);
         $year = (int) ($input['year'] ?? $today->year);
@@ -96,7 +96,7 @@ class FinanceReportController extends Controller
     /** Customer and project choices for linking an expense. */
     public function options(): JsonResponse
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
 
         return response()->json(['data' => [
             'customers' => CustomerAccount::query()->orderBy('name')->limit(500)->get(['id', 'name']),
