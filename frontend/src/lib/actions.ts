@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ApiError, crmApi, sessionCookie, sessionSeconds } from "./api";
 import { isLeadStatus, type Area, type User } from "./crm";
+import { leadDetails } from "./lead-form";
 
 type FormState = { message?: string; fields?: Record<string, string[]>; saved?: boolean };
 
@@ -59,13 +60,14 @@ export async function signOut(area: Area) {
 }
 
 export async function createLead(_: FormState, data: FormData): Promise<FormState> {
+  const { body: details, invalidValue } = leadDetails(data);
+  if (invalidValue) return { message: "Review the highlighted fields and try again.", fields: { value_cents: ["Enter an amount in dollars, like 12500."] } };
   try {
     await crmApi("/leads", {
       method: "POST",
       body: {
+        ...details,
         name: field(data, "name").trim(),
-        email: field(data, "email").trim() || null,
-        phone: field(data, "phone").trim() || null,
         status: field(data, "status"),
         source: field(data, "source"),
         assignee_ids: data.getAll("assignee_ids").map(Number),

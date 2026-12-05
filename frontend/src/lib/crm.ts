@@ -25,15 +25,15 @@ export function can(user: Pick<User, "role" | "permissions">, permission: Permis
   return user.role === "admin" || (user.role === "staff" && (user.permissions ?? []).includes(permission));
 }
 
-export const leadStatuses = {
-  new: "New", contacted: "Contacted", qualified: "Qualified", won: "Won", lost: "Lost",
-} as const;
-export type LeadStatus = keyof typeof leadStatuses;
-export const leadSources = { referral: "Referral", website: "Website", phone: "Phone", other: "Other" } as const;
+export type LeadStatus = string;
 
 export type Lead = {
   id: number; name: string; email: string | null; phone: string | null; status: LeadStatus;
-  source: keyof typeof leadSources; created_at: string; assignees: StaffMember[];
+  source: string; created_at: string; assignees: StaffMember[];
+  company?: string | null; title?: string | null; website?: string | null; address?: string | null;
+  city?: string | null; state?: string | null; zip?: string | null; country?: string | null;
+  description?: string | null; value_cents?: number | null; tags?: string[];
+  custom_fields?: Record<string, string>; is_public?: boolean; last_contacted_at?: string | null;
 };
 export type Page<T> = { data: T[]; meta: { current_page: number; last_page: number; total: number } };
 export type Dashboard = {
@@ -51,5 +51,5 @@ export function formatDate(date: string) {
   }).format(new Date(date));
 }
 export function isLeadStatus(value: string): value is LeadStatus {
-  return Object.hasOwn(leadStatuses, value);
+  return /^[a-z0-9_]{1,40}$/.test(value);
 }

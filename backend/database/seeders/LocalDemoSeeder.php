@@ -2,8 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Enums\LeadSource;
-use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\CallLog;
@@ -47,13 +45,13 @@ class LocalDemoSeeder extends Seeder
                 [PortalPermissions::PROJECTS, PortalPermissions::SUPPORT]);
 
             $examples = [
-                ['Taylor Kitchen Remodel', LeadStatus::Won, LeadSource::Referral, [$staff->id, $admin->id]],
-                ['Bayview Addition', LeadStatus::Contacted, LeadSource::Phone, [$coordinator->id]],
-                ['Westshore Exterior Repairs', LeadStatus::Qualified, LeadSource::Website, [$admin->id, $coordinator->id]],
-                ['Riverbend Deck Replacement', LeadStatus::New, LeadSource::Referral, [$staff->id]],
-                ['Lakeside Bathroom Renovation', LeadStatus::Qualified, LeadSource::Website, [$staff->id, $coordinator->id]],
-                ['Pinecrest Screen Enclosure', LeadStatus::Contacted, LeadSource::Phone, [$coordinator->id]],
-                ['Oak Grove Patio Extension', LeadStatus::New, LeadSource::Website, [$staff->id]],
+                ['Taylor Kitchen Remodel', 'won', 'referral', [$staff->id, $admin->id]],
+                ['Bayview Addition', 'contacted', 'phone', [$coordinator->id]],
+                ['Westshore Exterior Repairs', 'qualified', 'website', [$admin->id, $coordinator->id]],
+                ['Riverbend Deck Replacement', 'new', 'referral', [$staff->id]],
+                ['Lakeside Bathroom Renovation', 'qualified', 'website', [$staff->id, $coordinator->id]],
+                ['Pinecrest Screen Enclosure', 'contacted', 'phone', [$coordinator->id]],
+                ['Oak Grove Patio Extension', 'new', 'website', [$staff->id]],
             ];
 
             foreach ($examples as $index => [$name, $status, $source, $assignees]) {

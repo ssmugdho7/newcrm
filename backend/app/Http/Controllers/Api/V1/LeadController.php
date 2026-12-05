@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\LeadSource;
-use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LeadResource;
 use App\Models\CrmNotification;
 use App\Models\Lead;
+use App\Models\LeadNote;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -27,14 +27,17 @@ class LeadController extends Controller
 
         $input = $request->validate([
             'q' => ['nullable', 'string', 'max:150'],
-            'status' => ['nullable', Rule::enum(LeadStatus::class)],
+            'status' => ['nullable', 'string', Rule::exists('lead_statuses', 'key')],
+            'source' => ['nullable', 'string', Rule::exists('lead_sources', 'key')],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
 
         $query = Lead::query()->visibleTo($request->user())->with('assignees:id,name');
 
-        if (! empty($input['status'])) {
-            $query->where('status', $input['status']);
+        foreach (['status', 'source'] as $filter) {
+            if (! empty($input[$filter])) {
+                $query->where($filter, $input[$filter]);
+            }
         }
 
         if (($input['q'] ?? '') !== '') {
@@ -42,7 +45,8 @@ class LeadController extends Controller
             $query->where(fn (Builder $search) => $search
                 ->whereLike('name', $match)
                 ->orWhereLike('email', $match)
-                ->orWhereLike('phone', $match));
+                ->orWhereLike('phone', $match)
+                ->orWhereLike('company', $match));
         }
 
         return LeadResource::collection($query->latest('id')->paginate(15)->withQueryString());
@@ -52,19 +56,17 @@ class LeadController extends Controller
     {
         Gate::authorize('create', Lead::class);
 
-        $input = $request->validate([
+        $input = $request->validate(self::detailRules() + [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'status' => ['required', Rule::enum(LeadStatus::class)],
-            'source' => ['required', Rule::enum(LeadSource::class)],
+            'status' => ['required', 'string', Rule::exists('lead_statuses', 'key')],
+            'source' => ['required', 'string', Rule::exists('lead_sources', 'key')],
             'assignee_ids' => ['sometimes', 'array', 'list', 'max:30'],
             'assignee_ids.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('users', 'id')
                 ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
 
         $lead = DB::transaction(function () use ($input, $request) {
-            $lead = new Lead(Arr::only($input, ['name', 'email', 'phone', 'status', 'source']));
+            $lead = new Lead(Arr::except($input, ['assignee_ids']));
             $lead->created_by = $request->user()->id;
             $lead->save();
             $lead->assignees()->attach($input['assignee_ids'] ?? []);
@@ -81,7 +83,9 @@ class LeadController extends Controller
     {
         Gate::authorize('viewAny', Lead::class);
 
-        return new LeadResource(Lead::query()->visibleTo($request->user())->with('assignees:id,name')->findOrFail($lead));
+        $record = Lead::query()->visibleTo($request->user())->with('assignees:id,name')->findOrFail($lead);
+
+        return (new LeadResource($record))->additional(['meta' => ['can_update' => $request->user()->can('update', $record)]]);
     }
 
     public function update(Request $request, int $lead): LeadResource
@@ -90,13 +94,73 @@ class LeadController extends Controller
         $record = Lead::query()->visibleTo($request->user())->findOrFail($lead);
         Gate::authorize('update', $record);
 
+        // A status-only change (board, list) or a full edit of the lead's details.
         $input = $request->validate([
-            'status' => ['required', Rule::enum(LeadStatus::class)],
-        ]);
+            'status' => ['sometimes', 'required', 'string', Rule::exists('lead_statuses', 'key')],
+            'source' => ['sometimes', 'required', 'string', Rule::exists('lead_sources', 'key')],
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+        ] + array_map(fn (array $rules) => ['sometimes', ...$rules], self::detailRules()));
 
         $record->update($input);
 
         return new LeadResource($record->load('assignees:id,name'));
+    }
+
+    public function notes(Request $request, int $lead): JsonResponse
+    {
+        Gate::authorize('viewAny', Lead::class);
+        $record = Lead::query()->visibleTo($request->user())->findOrFail($lead);
+        $notes = $record->notes()->with('author:id,name')->latest('id')->limit(200)->get();
+
+        return response()->json(['data' => $notes->map(fn (LeadNote $note) => self::note($note))]);
+    }
+
+    public function addNote(Request $request, int $lead): JsonResponse
+    {
+        Gate::authorize('viewAny', Lead::class);
+        $record = Lead::query()->visibleTo($request->user())->findOrFail($lead);
+        Gate::authorize('update', $record);
+        $input = $request->validate(['body' => ['required', 'string', 'max:5000']]);
+
+        $note = new LeadNote(['body' => $input['body']]);
+        $note->lead_id = $record->id;
+        $note->author_id = $request->user()->id;
+        $note->save();
+
+        return response()->json(['data' => self::note($note->load('author:id,name'))], 201);
+    }
+
+    private static function note(LeadNote $note): array
+    {
+        return [
+            'id' => $note->id,
+            'body' => $note->body,
+            'author' => $note->author?->name ?? 'Former user',
+            'created_at' => $note->created_at->toISOString(),
+        ];
+    }
+
+    /** @return array<string, list<mixed>> */
+    private static function detailRules(): array
+    {
+        return [
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'company' => ['nullable', 'string', 'max:200'],
+            'title' => ['nullable', 'string', 'max:100'],
+            'website' => ['nullable', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:1000'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'state' => ['nullable', 'string', 'max:100'],
+            'zip' => ['nullable', 'string', 'max:20'],
+            'country' => ['nullable', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:10000'],
+            'value_cents' => ['nullable', 'integer', 'between:0,100000000000'],
+            'tags' => ['nullable', 'array', 'list', 'max:20'],
+            'tags.*' => ['string', 'max:40', 'distinct'],
+            'is_public' => ['boolean'],
+            'last_contacted_at' => ['nullable', 'date'],
+        ];
     }
 
     public function destroy(Request $request, int $lead): Response

@@ -5,14 +5,16 @@ import { LeadTable } from "@/components/lead-table";
 import { CountUp } from "@/components/count-up";
 import { crmApi, requireUser } from "@/lib/api";
 import type { Dashboard } from "@/lib/crm";
+import { leadCatalog } from "@/lib/leads-server";
 
 export const metadata = { title: "Overview" };
 
 export default async function Overview() {
   const user = await requireUser("staff");
-  const [{ data }, { data: notice }] = await Promise.all([
+  const [{ data }, { data: notice }, catalog] = await Promise.all([
     crmApi<{ data: Dashboard }>("/dashboard"),
     crmApi<{ data: { title: string; message: string; tone: "info" | "success" | "warning" } | null }>("/addons/workspace-notice"),
+    leadCatalog(),
   ]);
   const metrics = [
     { label: "Total leads", value: data.metrics.leads, icon: UsersRound, tone: "blue" },
@@ -38,7 +40,7 @@ export default async function Overview() {
     <Panel>
       <div className="panel-heading"><div><h2>Recent leads</h2><p>Latest inquiries in your workspace</p></div>
         <Link href="/admin/leads" className={buttonClass()}>View all <ArrowRight size={16} /></Link></div>
-      <LeadTable leads={data.recent_leads} />
+      <LeadTable leads={data.recent_leads} catalog={catalog} />
     </Panel>
   </>;
 }

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Models\Lead;
 use App\Models\User;
@@ -17,7 +16,7 @@ class CrmTrashTest extends TestCase
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $staff = User::factory()->create(['role' => UserRole::Staff]);
-        $lead = Lead::factory()->create(['created_by' => $admin->id, 'status' => LeadStatus::Qualified]);
+        $lead = Lead::factory()->create(['created_by' => $admin->id, 'status' => 'qualified']);
         $lead->assignees()->attach([$admin->id, $staff->id]);
         $this->withToken($admin->createToken('trash-test')->plainTextToken);
 

@@ -1,16 +1,17 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Columns3, List, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Columns3, List, Plus, Search, Settings2 } from "lucide-react";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";
 import { LeadBoard, type BoardColumn } from "@/components/lead-board";
 import { crmApi, requireUser } from "@/lib/api";
-import { can, isLeadStatus, leadStatuses, type Page, type Lead, type LeadStatus } from "@/lib/crm";
+import { can, isLeadStatus, type Page, type Lead } from "@/lib/crm";
+import { leadCatalog } from "@/lib/leads-server";
 
 export const metadata = { title: "Leads" };
 type Query = Record<string, string | string[] | undefined>;
 
 export default async function Leads({ searchParams }: { searchParams: Promise<Query> }) {
-  const user = await requireUser("staff");
+  const [user, catalog] = await Promise.all([requireUser("staff"), leadCatalog()]);
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.slice(0, 100).trim() : "";
   const status = typeof params.status === "string" && isLeadStatus(params.status) ? params.status : "";
@@ -36,13 +37,14 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Qu
         <Link href={viewUrl("list")} aria-current={!board ? "page" : undefined}><List size={16} aria-hidden="true" /> List</Link>
         <Link href={viewUrl("board")} aria-current={board ? "page" : undefined}><Columns3 size={16} aria-hidden="true" /> Board</Link>
       </nav>
+      {user.role === "admin" && <Link className={buttonClass()} href="/admin/lead-settings"><Settings2 size={16} aria-hidden="true" /> Statuses</Link>}
       <Link className={buttonClass({ variant: "primary" })} href="/admin/leads/new"><Plus size={18} /> New lead</Link>
     </div>
   </div>;
 
   if (board) {
     // One request per status keeps the board on the same visibility rules as the list.
-    const columns: BoardColumn[] = await Promise.all((Object.keys(leadStatuses) as LeadStatus[]).map(async (value) => {
+    const columns: BoardColumn[] = await Promise.all(catalog.statuses.map(async ({ key: value }) => {
       const columnQuery = new URLSearchParams(q ? { q } : {});
       columnQuery.set("status", value);
       const result = await crmApi<Page<Lead>>(`/leads?${columnQuery}`);
@@ -56,7 +58,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Qu
         <Button>Search</Button>
         {q && <Link href="/admin/leads?view=board" className={buttonClass({ variant: "ghost", className: "text-button" })}>Clear</Link>}
       </form>
-      <LeadBoard key={columns.map((column) => column.leads.map((lead) => `${lead.id}:${lead.status}`).join()).join("|")} columns={columns} query={q} />
+      <LeadBoard key={columns.map((column) => column.leads.map((lead) => `${lead.id}:${lead.status}`).join()).join("|")} columns={columns} query={q} catalog={catalog} />
     </>;
   }
 
@@ -71,12 +73,12 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Qu
         <label className="search-field"><Search size={18} /><span className="visually-hidden">Search leads</span><input name="q" defaultValue={q} placeholder="Search leads…" maxLength={100} /></label>
         <div className="field"><select name="status" aria-label="Filter by status" defaultValue={status}>
           <option value="">All statuses</option>
-          {Object.entries(leadStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {catalog.statuses.map((option) => <option key={option.key} value={option.key}>{option.name}</option>)}
         </select></div>
         <Button>Apply filters</Button>
         {(q || status) && <Link href="/admin/leads" className={buttonClass({ variant: "ghost", className: "text-button" })}>Clear</Link>}
       </form>
-      <LeadTable leads={data} editable canDelete={can(user, "leads.delete")} canConvert={can(user, "customers.manage")} />
+      <LeadTable leads={data} catalog={catalog} editable canDelete={can(user, "leads.delete")} canConvert={can(user, "customers.manage")} />
       <div className="table-footer"><span>{meta.total} {meta.total === 1 ? "lead" : "leads"}</span>
         {meta.last_page > 1 && <nav className="pager" aria-label="Lead pages">
           {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageUrl(meta.current_page - 1)}><ChevronLeft size={15} /> Previous</Link>}

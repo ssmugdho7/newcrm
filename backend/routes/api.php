@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DirectoryController;
+use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Http\Controllers\Api\V1\LeadController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\StaffMemberController;
@@ -36,6 +37,15 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('leads/{lead}', [LeadController::class, 'update'])->whereNumber('lead');
 
         Route::delete('leads/{lead}', [LeadController::class, 'destroy'])->whereNumber('lead');
+        Route::get('leads/{lead}/notes', [LeadController::class, 'notes'])->whereNumber('lead');
+        Route::post('leads/{lead}/notes', [LeadController::class, 'addNote'])->whereNumber('lead');
+        Route::get('lead-catalog', [LeadCatalogController::class, 'index']);
+        Route::post('lead-statuses', [LeadCatalogController::class, 'storeStatus']);
+        Route::patch('lead-statuses/{status}', [LeadCatalogController::class, 'updateStatus'])->whereNumber('status');
+        Route::delete('lead-statuses/{status}', [LeadCatalogController::class, 'destroyStatus'])->whereNumber('status');
+        Route::post('lead-sources', [LeadCatalogController::class, 'storeSource']);
+        Route::patch('lead-sources/{source}', [LeadCatalogController::class, 'updateSource'])->whereNumber('source');
+        Route::delete('lead-sources/{source}', [LeadCatalogController::class, 'destroySource'])->whereNumber('source');
         Route::get('trash', [TrashController::class, 'index']);
         Route::post('trash/{type}/{id}/restore', [TrashController::class, 'restore'])->whereNumber('id');
 

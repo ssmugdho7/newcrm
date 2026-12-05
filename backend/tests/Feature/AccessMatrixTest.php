@@ -80,6 +80,9 @@ class AccessMatrixTest extends TestCase
         'PATCH api/v1/auth/profile',
         'PUT api/v1/auth/password',
         'GET api/v1/leads/{lead}',
+        'GET api/v1/leads/{lead}/notes',
+        'POST api/v1/leads/{lead}/notes',
+        'GET api/v1/lead-catalog',
         'GET api/v1/projects/{project}/activity',
         'GET api/v1/projects/{project}/time',
         'POST api/v1/tasks/{task}/checklist',
@@ -113,6 +116,12 @@ class AccessMatrixTest extends TestCase
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
         'DELETE api/v1/leads/{lead}',
+        'POST api/v1/lead-statuses',
+        'PATCH api/v1/lead-statuses/{status}',
+        'DELETE api/v1/lead-statuses/{status}',
+        'POST api/v1/lead-sources',
+        'PATCH api/v1/lead-sources/{source}',
+        'DELETE api/v1/lead-sources/{source}',
         'GET api/v1/trash',
         'POST api/v1/trash/{type}/{id}/restore',
         'GET api/v1/addons',

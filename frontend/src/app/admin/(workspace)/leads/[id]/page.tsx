@@ -6,7 +6,10 @@ import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { LeadStatusForm } from "@/components/lead-status-form";
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
-import { can, initials, leadSources, type Lead, type StaffMember } from "@/lib/crm";
+import { can, initials, type Lead, type StaffMember } from "@/lib/crm";
+import { LeadDetailsPanel, LeadNotesPanel } from "@/components/lead-panels";
+import { sourceName, statusName, usdWhole, type LeadNote } from "@/lib/leads";
+import { leadCatalog } from "@/lib/leads-server";
 import type { CallLog, Reminder } from "@/lib/follow-up";
 import { formatDay } from "@/lib/sales";
 import { requestTime } from "@/lib/work";
@@ -17,30 +20,37 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const user = await requireUser("staff");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
-  const lead = await crmApi<{ data: Lead }>(`/leads/${id}`).then((r) => r.data).catch((error) => {
+  const { data: lead, meta } = await crmApi<{ data: Lead; meta: { can_update: boolean } }>(`/leads/${id}`).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
   const subject = { type: "lead" as const, id: lead.id };
-  const [calls, reminders, staff] = await Promise.all([
+  const [calls, reminders, staff, catalog, notes] = await Promise.all([
     crmApi<{ data: CallLog[] }>(`/call-logs?subject_type=lead&subject_id=${lead.id}`).then((r) => r.data),
     crmApi<{ data: Reminder[] }>(`/reminders?subject_type=lead&subject_id=${lead.id}`).then((r) => r.data),
     crmApi<{ data: StaffMember[] }>("/staff").then((r) => r.data).catch(() => []),
+    leadCatalog(),
+    crmApi<{ data: LeadNote[] }>(`/leads/${lead.id}/notes`).then((r) => r.data),
   ]);
+  const place = [lead.address, [lead.city, lead.state, lead.zip].filter(Boolean).join(", "), lead.country].filter(Boolean).join("\n");
+  const custom = Object.entries(lead.custom_fields ?? {}).filter(([, value]) => value !== "");
   const now = requestTime();
   return <>
     <Link className="back-link" href="/admin/leads"><ArrowLeft size={16} /> Back to leads</Link>
     <div className="page-heading lead-heading">
       <div className="lead-title"><span className={`avatar lead-avatar tone-${lead.id % 5}`} aria-hidden="true">{initials(lead.name)}</span>
-        <div><p className="eyebrow">Lead</p><h1>{lead.name}</h1></div></div>
+        <div><p className="eyebrow">Lead{lead.is_public ? " · Public" : ""} · {statusName(catalog, lead.status)}</p><h1>{lead.name}</h1>{(lead.title || lead.company) && <p>{[lead.title, lead.company].filter(Boolean).join(", ")}</p>}</div></div>
       <div className="calendar-tools">
-        <LeadStatusForm lead={lead} />
+        <LeadStatusForm lead={lead} catalog={catalog} />
         <Link className={buttonClass()} href={`/admin/calendar/new?lead=${lead.id}`}><CalendarPlus size={16} aria-hidden="true" />Book appointment</Link>
         {can(user, "customers.manage") && lead.status !== "lost" && <Link className={buttonClass({ variant: "primary" })} href={`/admin/customers/convert/${lead.id}`}>Convert to customer</Link>}
       </div>
     </div>
     <div className="task-layout">
       <div className="task-main">
+        <LeadDetailsPanel key={JSON.stringify(lead)} lead={lead} catalog={catalog} editable={meta.can_update} />
+        {lead.description && <Panel className="work-panel"><h2 className="visually-hidden">Description</h2><p className="pre-line">{lead.description}</p></Panel>}
+        <LeadNotesPanel leadId={lead.id} notes={notes} editable={meta.can_update} now={now} />
         <CallLogPanel subject={subject} calls={calls} phone={lead.phone} now={now} />
       </div>
       <aside className="task-side">
@@ -48,7 +58,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           <dl className="side-facts">
             {lead.phone && <div><dt><Phone size={14} aria-hidden="true" />Phone</dt><dd><a href={`tel:${lead.phone}`}>{lead.phone}</a></dd></div>}
             {lead.email && <div><dt><Mail size={14} aria-hidden="true" />Email</dt><dd><a href={`mailto:${lead.email}`}>{lead.email}</a></dd></div>}
-            <div><dt>Source</dt><dd>{leadSources[lead.source] ?? lead.source}</dd></div>
+            <div><dt>Source</dt><dd>{sourceName(catalog, lead.source)}</dd></div>
+            {lead.value_cents != null && <div><dt>Value</dt><dd>{usdWhole(lead.value_cents)}</dd></div>}
+            {lead.website && <div><dt>Website</dt><dd>{lead.website}</dd></div>}
+            {place && <div><dt>Address</dt><dd className="pre-line">{place}</dd></div>}
+            {(lead.tags ?? []).length > 0 && <div><dt>Tags</dt><dd>{lead.tags!.join(", ")}</dd></div>}
+            {custom.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
             <div><dt>Assigned</dt><dd>{lead.assignees.map((a) => a.name).join(", ") || "Unassigned"}</dd></div>
             <div><dt>Added</dt><dd>{formatDay(lead.created_at.slice(0, 10))}</dd></div>
           </dl>

@@ -1067,3 +1067,16 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 }
 .recurring-box > .field-hint { display: block; margin-top: 8px; }
 @media (max-width: 720px) { .topbar-title > span, .topbar-title > svg { display: none; } }
+
+/* Lead details */
+.lead-company { display: block; color: var(--muted); font-size: 12.5px; }
+.pre-line { white-space: pre-line; overflow-wrap: anywhere; }
+.lead-notes { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.lead-notes li { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
+.lead-notes p { margin: 0 0 4px; white-space: pre-line; overflow-wrap: anywhere; }
+.lead-notes small { color: var(--muted); }
+.option-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.option-list li { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.option-list form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; flex: 1 1 260px; min-width: 0; }
+.option-list .field { flex: 1 1 140px; min-width: 0; }
+.option-list input[type="color"] { width: 48px; height: 38px; padding: 2px; }

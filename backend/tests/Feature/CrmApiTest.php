@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Models\CustomerAccount;
 use App\Models\Lead;
@@ -96,12 +95,12 @@ class CrmApiTest extends TestCase
             ->assertJsonCount(2, 'data.recent_leads');
 
         $this->patchJson("/api/v1/leads/{$outside->id}", ['status' => 'won'])->assertNotFound();
-        $this->assertSame(LeadStatus::New, $outside->refresh()->status);
+        $this->assertSame('new', $outside->refresh()->status);
 
         foreach ([$assignedLead, $createdLead] as $lead) {
             $this->patchJson("/api/v1/leads/{$lead->id}", ['status' => 'qualified'])
                 ->assertOk()->assertJsonPath('data.status', 'qualified');
-            $this->assertSame(LeadStatus::Qualified, $lead->refresh()->status);
+            $this->assertSame('qualified', $lead->refresh()->status);
         }
 
         $this->getJson('/api/v1/leads?q=Patio&status=qualified')
