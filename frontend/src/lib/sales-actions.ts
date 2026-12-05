@@ -70,11 +70,25 @@ export async function changeSalesDocument(id: number, revision: number, operatio
   if (operation === "delete" && data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
   try {
     if (operation === "delete") await crmApi(`/sales/documents/${id}`, { method: "DELETE", body: { revision, confirmation: "DELETE" } });
-    else await crmApi(`/sales/documents/${id}/transition`, { method: "POST", body: { revision, action: operation } });
+    else await crmApi(`/sales/documents/${id}/transition`, { method: "POST", body: { revision, action: operation, notify: operation === "publish" && data.get("notify") === "on" } });
   } catch (error) { return salesError(error); }
   refresh(id);
   if (operation === "delete") redirect("/admin/sales");
   return { saved: true };
+}
+
+export async function emailSalesDocument(id: number): Promise<SalesState> {
+  await requirePermission("sales.manage");
+  let result: { data: { sent: number } };
+  try {
+    result = await crmApi(`/sales/documents/${id}/send`, { method: "POST" });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) return { message: "No contact on this account can receive it. Check their portal access and invoice or estimate rights." };
+    if (error instanceof ApiError && error.status === 429) return { message: "That was sent a lot just now. Wait a minute and try again." };
+    return salesError(error);
+  }
+  refresh(id);
+  return { saved: true, message: `Emailed to ${result.data.sent} ${result.data.sent === 1 ? "contact" : "contacts"}.` };
 }
 
 export async function convertEstimate(id: number): Promise<SalesState> {

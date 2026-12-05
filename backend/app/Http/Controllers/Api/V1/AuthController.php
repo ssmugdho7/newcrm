@@ -119,8 +119,12 @@ class AuthController extends Controller
 
     public function updateProfile(Request $request): UserResource
     {
-        $input = $request->validate(['name' => ['required', 'string', 'max:120']]);
-        $request->user()->forceFill(['name' => trim($input['name'])])->save();
+        $input = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email_notifications' => ['sometimes', 'boolean'],
+        ]);
+        $request->user()->forceFill(['name' => trim($input['name'])]
+            + (isset($input['email_notifications']) ? ['email_notifications' => (bool) $input['email_notifications']] : []))->save();
 
         return new UserResource($request->user());
     }

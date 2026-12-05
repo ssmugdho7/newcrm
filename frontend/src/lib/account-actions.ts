@@ -50,7 +50,7 @@ export async function resetPassword(area: Area, _: AccountState, data: FormData)
 export async function updateProfile(area: Area, _: AccountState, data: FormData): Promise<AccountState> {
   await requireUser(area);
   try {
-    await crmApi("/auth/profile", { method: "PATCH", body: { name: text(data, "name").trim() } });
+    await crmApi("/auth/profile", { method: "PATCH", body: { name: text(data, "name").trim(), email_notifications: data.get("email_notifications") === "on" } });
   } catch (error) {
     return failure(error, "We couldn't save your profile. Try again.");
   }

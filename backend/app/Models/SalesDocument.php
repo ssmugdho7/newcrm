@@ -38,6 +38,8 @@ class SalesDocument extends Model
             'due_date' => 'immutable_date',
             'next_recurs_on' => 'immutable_date',
             'recurrence_ends_on' => 'immutable_date',
+            'last_emailed_at' => 'datetime',
+            'last_reminded_at' => 'datetime',
             'published_at' => 'datetime',
             'voided_at' => 'datetime',
         ];

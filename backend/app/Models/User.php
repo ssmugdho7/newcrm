@@ -40,6 +40,7 @@ class User extends Authenticatable
             'disabled_at' => 'datetime',
             'permissions' => 'array',
             'portal_permissions' => 'array',
+            'email_notifications' => 'boolean',
         ];
     }
 

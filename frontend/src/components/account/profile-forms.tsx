@@ -6,7 +6,7 @@ import { FieldError, PasswordInput } from "./password-forms";
 import { changePassword, updateProfile } from "@/lib/account-actions";
 import type { Area } from "@/lib/crm";
 
-export function ProfileForms({ area, name, email, role }: { area: Area; name: string; email: string; role: string }) {
+export function ProfileForms({ area, name, email, role, emailNotifications = true }: { area: Area; name: string; email: string; role: string; emailNotifications?: boolean }) {
   const [profile, saveProfile, savingProfile] = useActionState(updateProfile.bind(null, area), {});
   const [password, savePassword, savingPassword] = useActionState(changePassword.bind(null, area), {});
   return <div className="profile-grid">
@@ -15,6 +15,7 @@ export function ProfileForms({ area, name, email, role }: { area: Area; name: st
       <form action={saveProfile} className="form-stack">
         <label className="field">Full name<input name="name" required maxLength={120} defaultValue={name} autoComplete="name" aria-invalid={Boolean(profile.fields?.name) || undefined} /><FieldError state={profile} name="name" /></label>
         <label className="field">Email address<input value={email} readOnly disabled /><small className="field-hint">{area === "staff" ? "Ask an administrator to change your email." : "Contact us to change your email."}</small></label>
+        <label className="checkbox-row"><input type="checkbox" name="email_notifications" defaultChecked={emailNotifications} />{area === "customer" ? "Email me new invoices, estimates and support replies" : "Email me my CRM alerts (assignments, new tickets and replies)"}</label>
         {area === "staff" && <p className="profile-role">Role: <strong>{role === "admin" ? "Administrator" : "Staff"}</strong></p>}
         {profile.message && <p className={`notice ${profile.saved ? "success" : "error"}`} role={profile.saved ? "status" : "alert"}>{profile.message}</p>}
         <div className="form-actions"><Button type="submit" variant="primary" disabled={savingProfile} aria-busy={savingProfile}>{savingProfile ? "Saving…" : "Save details"}</Button></div>

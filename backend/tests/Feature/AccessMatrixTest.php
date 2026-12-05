@@ -176,6 +176,7 @@ class AccessMatrixTest extends TestCase
         'DELETE api/v1/sales/documents/{document}',
         'POST api/v1/sales/documents/{document}/convert',
         'POST api/v1/sales/documents/{document}/stop-recurring',
+        'POST api/v1/sales/documents/{document}/send',
         'POST api/v1/sales/documents/{document}/payments',
         'DELETE api/v1/sales/payments/{payment}',
         'GET api/v1/expenses',
