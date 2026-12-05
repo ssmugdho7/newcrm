@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Trash2 } from "lucide-react";
 import { Button } from "./ui";
 
@@ -53,6 +54,7 @@ export function DeleteDialog({ label, quiet, ...props }: DeleteDialogProps) {
   return <>
     <Button type="button" variant={quiet ? "ghost" : "danger"} size={quiet ? "compact" : "normal"}
       className={quiet ? "danger-text" : undefined} onClick={() => setOpen(true)}><Trash2 size={16} /> {label}</Button>
-    {open && <DeletePrompt {...props} onClose={() => setOpen(false)} />}
+    {/* The prompt has its own form, so it renders at the end of the page: a form inside an edit form never submits. */}
+    {open && createPortal(<DeletePrompt {...props} onClose={() => setOpen(false)} />, document.body)}
   </>;
 }
