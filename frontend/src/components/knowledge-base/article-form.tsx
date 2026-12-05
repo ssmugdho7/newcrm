@@ -31,8 +31,12 @@ export function ArticleForm({ article, groups, defaultGroup }: { article?: KbArt
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
     <div className="form-actions">
       <Button variant="primary" disabled={pending}>{pending ? "Saving…" : article ? "Save article" : "Add article"}</Button>
-      {article && <DeleteDialog quiet label="Delete article" title={`Delete “${article.subject}”?`}
-        description="It disappears for staff and customers at once, and its link stops working. This can't be undone." action={deleteArticle.bind(null, article.id)} />}
     </div>
-  </form></Panel>;
+  </form>
+  {/* Outside the edit form: the dialog has its own form, and forms can't be nested. */}
+  {article && <div className="form-actions form-actions-secondary">
+    <DeleteDialog quiet label="Delete article" title={`Delete “${article.subject}”?`}
+      description="It disappears for staff and customers at once, and its link stops working. This can't be undone." action={deleteArticle.bind(null, article.id)} />
+  </div>}
+  </Panel>;
 }

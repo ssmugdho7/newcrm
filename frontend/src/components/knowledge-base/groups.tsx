@@ -36,11 +36,14 @@ function GroupCard({ group, editable }: { group: KbGroup; editable: boolean }) {
     <form action={action} className="form-stack">
       <Fields group={group} idPrefix={`kb-group-${group.id}`} />
       <Notice state={state} />
-      <div className="form-actions"><Button disabled={pending}>{pending ? "Saving…" : "Save group"}</Button>
-        {group.articles_count === 0
-          ? <DeleteDialog quiet label="Delete group" title={`Delete ${group.name}?`} description="The group has no articles. This can't be undone." action={deleteGroup.bind(null, group.id)} />
-          : <small className="field-hint">Move or delete its articles to delete this group.</small>}</div>
+      <div className="form-actions"><Button disabled={pending}>{pending ? "Saving…" : "Save group"}</Button></div>
     </form>
+    {/* Outside the edit form: the dialog has its own form, and forms can't be nested. */}
+    <div className="form-actions form-actions-secondary">
+      {group.articles_count === 0
+        ? <DeleteDialog quiet label="Delete group" title={`Delete ${group.name}?`} description="The group has no articles. This can't be undone." action={deleteGroup.bind(null, group.id)} />
+        : <small className="field-hint">Move or delete its articles to delete this group.</small>}
+    </div>
   </details></li>;
 }
 

@@ -345,6 +345,7 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--danger
 .staff-option:has(input:checked) { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.form-actions-secondary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); justify-content: flex-start; }
 .form-stack { display: grid; gap: 14px; }
 
 /* ---------- Notices ---------- */
