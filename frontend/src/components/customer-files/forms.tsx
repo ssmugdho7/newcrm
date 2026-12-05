@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { RotateCcw, Upload } from "lucide-react";
 import { Button } from "@/components/ui";
 import { changeCustomerSharing, restoreCustomerFile, uploadCustomerFile } from "@/lib/customer-file-actions";
-import { type CustomerFileState } from "@/lib/customer-files";
+import { fileAccept, type CustomerFileState } from "@/lib/customer-files";
 import styles from "./files.module.css";
 
 function Feedback({ state }: { state: CustomerFileState }) {
@@ -15,9 +15,9 @@ export function UploadFileForm({ accountId = null }: { accountId?: number | null
   const [state, action, pending] = useActionState(uploadCustomerFile.bind(null, accountId), {});
   return <form action={action} className={styles.uploadForm}>
     <label className="field">Choose a file
-      <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt" required aria-describedby="file-types" />
+      <input type="file" name="file" accept={fileAccept} required aria-describedby="file-types" />
     </label>
-    <p id="file-types" className={styles.muted}>PDF, JPEG, PNG, WebP or TXT. Up to 2 MB.</p>
+    <p id="file-types" className={styles.muted}>PDF, photos (including iPhone HEIC), Word, Excel, CSV or text. Up to 10 MB.</p>
     {accountId !== null && <label className={styles.checkbox}><input type="checkbox" name="customer_visible" value="yes" /> Share with this customer account</label>}
     <Feedback state={state} />
     {state.saved && <p className="notice success" role="status">File uploaded.</p>}

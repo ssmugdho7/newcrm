@@ -24,3 +24,5 @@ export function filePage(value: unknown) {
   if (typeof value !== "string" || !/^\d{1,6}$/.test(value)) return 1;
   return Math.max(1, Number(value));
 }
+
+export const fileAccept = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.txt,.csv,.doc,.docx,.xls,.xlsx";

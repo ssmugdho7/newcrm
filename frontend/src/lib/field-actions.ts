@@ -73,3 +73,18 @@ export async function signProject(area: "staff" | "portal", project: number, _: 
   revalidatePath(`/portal/projects/${project}`);
   return { saved: true, message: "Signed. Thank you." };
 }
+
+export async function uploadProjectFile(project: number, _: FieldState, data: FormData): Promise<FieldState> {
+  await requireUser("staff");
+  const file = data.get("file");
+  if (!valid(project) || !(file instanceof File) || !file.name || file.size > 10 * 1024 * 1024) return { message: "Choose a PDF, photo, Word, Excel or text file up to 10 MB." };
+  const body = new FormData();
+  body.set("file", file);
+  body.set("customer_visible", data.get("customer_visible") === "on" ? "1" : "0");
+  try {
+    await crmApi(`/projects/${project}/files`, { method: "POST", body });
+  } catch (error) { return failure(error, "The file could not be uploaded. Try again."); }
+  revalidatePath(`/admin/projects/${project}`);
+  revalidatePath("/portal/files");
+  return { saved: true, message: "File attached." };
+}

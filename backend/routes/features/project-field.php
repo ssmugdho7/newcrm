@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\ProjectFieldController;
+use App\Http\Controllers\Api\V1\ProjectFileController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('portal/projects/{project}/field', [ProjectFieldController::class, 'portalIndex'])->whereNumber('project');
@@ -13,3 +14,6 @@ Route::get('projects/{project}/photos/{photo}', [ProjectFieldController::class, 
 Route::patch('projects/{project}/photos/{photo}', [ProjectFieldController::class, 'update'])->whereNumber(['project', 'photo']);
 Route::delete('projects/{project}/photos/{photo}', [ProjectFieldController::class, 'destroy'])->whereNumber(['project', 'photo']);
 Route::post('projects/{project}/signoffs', [ProjectFieldController::class, 'sign'])->whereNumber('project');
+Route::get('projects/{project}/files', [ProjectFileController::class, 'index'])->whereNumber('project');
+Route::post('projects/{project}/files', [ProjectFileController::class, 'store'])->whereNumber('project')->middleware('throttle:12,1,project-files-upload');
+Route::get('projects/{project}/files/{file}', [ProjectFileController::class, 'download'])->whereNumber(['project', 'file']);

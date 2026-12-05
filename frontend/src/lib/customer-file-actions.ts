@@ -25,8 +25,8 @@ export async function uploadCustomerFile(accountId: number | null, _: CustomerFi
     if (fileId(accountId) === null) return { message: "Choose a valid account." };
   }
   const file = data.get("file");
-  if (!(file instanceof File) || !file.name || file.size > 2 * 1024 * 1024) {
-    return { message: "Choose a PDF, JPEG, PNG, WebP or text file up to 2 MB." };
+  if (!(file instanceof File) || !file.name || file.size > 10 * 1024 * 1024) {
+    return { message: "Choose a PDF, photo, Word, Excel or text file up to 10 MB." };
   }
   const body = new FormData();
   body.set("file", file);
