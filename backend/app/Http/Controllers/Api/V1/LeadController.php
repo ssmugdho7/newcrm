@@ -141,7 +141,7 @@ class LeadController extends Controller
     }
 
     /** @return array<string, list<mixed>> */
-    private static function detailRules(): array
+    public static function detailRules(): array
     {
         return [
             'email' => ['nullable', 'email', 'max:255'],

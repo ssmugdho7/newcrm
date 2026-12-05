@@ -3,9 +3,15 @@ export type PaymentStatus = "unpaid" | "partial" | "paid" | "overdue";
 export type Recurrence = "monthly" | "quarterly" | "yearly";
 export type SalesPayment = { id: number; amount_cents: number; paid_on: string; method: PaymentMethod | "credit"; reference: string | null; note: string | null; recorded_by: string | null; credit_note_id?: number | null };
 export type SalesKind = "estimate" | "invoice" | "credit_note";
+export type Installment = { label: string; percent_bp: number; due_days: number | null; due_date: string | null; amount_cents: number; paid_cents: number; status: "unpaid" | "partial" | "paid" | "overdue" };
+/** Common splits offered in the editor. */
+export const schedulePresets: { label: string; steps: { label: string; percent: string; days: string }[] }[] = [
+  { label: "50% deposit, 50% on completion", steps: [{ label: "Deposit", percent: "50", days: "0" }, { label: "Balance on completion", percent: "50", days: "" }] },
+  { label: "Deposit, progress, balance (30/40/30)", steps: [{ label: "Deposit", percent: "30", days: "0" }, { label: "Progress payment", percent: "40", days: "30" }, { label: "Balance on completion", percent: "30", days: "" }] },
+];
 export type SalesDocument = {
   id: number; number: string; kind: SalesKind; status: "draft" | "published" | "void";
-  title: string; notes?: string | null; items?: SalesItem[];
+  title: string; notes?: string | null; items?: SalesItem[]; schedule?: Installment[];
   subtotal_cents: number; discount_cents: number; tax_basis_points: number; tax_cents: number; total_cents: number;
   paid_cents: number; balance_cents: number; payment_status: PaymentStatus | null;
   issue_date: string | null; due_date: string | null;

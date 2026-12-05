@@ -47,6 +47,18 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
   const taxRate = taxText ? Number(taxText) : 0;
   if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 50 || !/^\d{1,2}(\.\d{1,2})?$/.test(taxText || "0")) return { message: "Enter a tax rate between 0 and 50%.", fields: { tax_basis_points: ["Enter a rate between 0 and 50, like 8.25."] } };
   const recurrence = ["monthly", "quarterly", "yearly"].includes(text(data, "recurrence")) ? text(data, "recurrence") : null;
+  const scheduleLabels = data.getAll("schedule_label").map(String);
+  const schedulePercents = data.getAll("schedule_percent").map(String);
+  const scheduleDays = data.getAll("schedule_days").map(String);
+  let schedule: { label: string; percent_bp: number; due_days: number | null }[] | null = null;
+  if (data.get("split") === "on" && scheduleLabels.length) {
+    if (schedulePercents.some((value) => !/^\d{1,3}(\.\d{1,2})?$/.test(value.trim())) || scheduleDays.some((value) => value.trim() !== "" && !/^\d{1,4}$/.test(value.trim()))) {
+      return { message: "Give each instalment a percentage, like 30, and days after the issue date (or leave days blank).", fields: { schedule: ["Check the instalments."] } };
+    }
+    schedule = scheduleLabels.map((label, index) => ({
+      label: label.trim(), percent_bp: Math.round(Number(schedulePercents[index]) * 100), due_days: scheduleDays[index]?.trim() ? Number(scheduleDays[index]) : null,
+    }));
+  }
   let result: { data: SalesDocument };
   try {
     result = await crmApi(id ? `/sales/documents/${id}` : "/sales/documents", {
@@ -55,7 +67,7 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
         title: data.get("title"), notes: data.get("notes"), items,
         issue_date: day(data, "issue_date"), due_date: day(data, "due_date"),
         discount_cents: discount, tax_basis_points: Math.round(taxRate * 100),
-        recurrence, recurrence_ends_on: recurrence ? day(data, "recurrence_ends_on") : null,
+        recurrence, recurrence_ends_on: recurrence ? day(data, "recurrence_ends_on") : null, schedule,
         ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind"), customer_account_id: Number(data.get("customer")) }),
       },
     });

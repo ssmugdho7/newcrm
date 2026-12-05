@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -348,5 +348,57 @@ test("an administrator publishes a web form and a visitor's submission becomes a
   await expect(page.getByRole("link", { name: "E2E Visitor Vega" }).first()).toBeVisible();
   await page.goto("/admin/lead-forms");
   await expect(page.getByRole("row", { name: /E2E roof quote/ })).toContainText("1");
+  await crashes.assertHealthy();
+});
+
+test("an administrator checks a lead spreadsheet, then imports it", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/leads/import");
+  const csv = "Name,Email,Company\nE2E Import Iris,iris@example.test,Iris Decks\n,missing@example.test,\n";
+  await page.locator('input[name="file"]').setInputFiles({ name: "leads.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Check file" }).click();
+  await expect(page.getByText("1 lead is ready to import.")).toBeVisible();
+  await expect(page.getByText(/Row 3: The name field is required/)).toBeVisible();
+  await page.locator('input[name="file"]').setInputFiles({ name: "leads.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Import leads" }).click();
+  await expect(page.getByText("Imported 1 lead.")).toBeVisible();
+  await page.goto("/admin/leads?q=Iris");
+  await expect(page.getByRole("link", { name: "E2E Import Iris" }).first()).toBeVisible();
+  const template = await page.request.get("/lead-import-template.csv");
+  expect(template.status()).toBe(200);
+  await crashes.assertHealthy();
+});
+
+test("staff split an invoice into a deposit and balance, and the customer sees the schedule", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales/new");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.getByRole("radio", { name: "Invoice" }).check({ force: true });
+  await expect(page.getByRole("radio", { name: "Invoice" })).toBeChecked();
+  await page.locator('input[name="title"]').fill("E2E deck build");
+  await page.locator('input[name="description"]').fill("Composite deck");
+  await page.locator('input[name="price"]').fill("8000");
+  await page.locator('input[name="split"]').check();
+  await expect(page.getByText("Shares add up to 100%.")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Payment schedule" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Deposit/ })).toContainText("$4,000.00");
+  await page.locator('input[name="notify"]').uncheck();
+  await page.getByRole("button", { name: "Publish to customer portal" }).click();
+  await expect(page.getByRole("row", { name: /Balance on completion/ })).toContainText("Unpaid");
+  const id = page.url().match(/\/admin\/sales\/(\d+)/)![1];
+
+  const customer = await browser.newPage();
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto(`/portal/documents/${id}`);
+  await expect(customer.getByRole("row", { name: /Balance on completion/ })).toContainText("$4,000.00");
+  await customer.close();
   await crashes.assertHealthy();
 });

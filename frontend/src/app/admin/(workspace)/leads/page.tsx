@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
-import { ChevronLeft, ChevronRight, Columns3, List, Plus, Search, Settings2, FileInput } from "lucide-react";
+import { ChevronLeft, ChevronRight, Columns3, List, Plus, Search, Settings2, FileInput, Upload } from "lucide-react";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";
 import { LeadBoard, type BoardColumn } from "@/components/lead-board";
@@ -40,6 +40,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Qu
       </nav>
       {user.role === "admin" && <Link className={buttonClass()} href="/admin/lead-settings"><Settings2 size={16} aria-hidden="true" /> Statuses</Link>}
         {user.role === "admin" && <Link className={buttonClass()} href="/admin/lead-forms"><FileInput size={16} aria-hidden="true" /> Web forms</Link>}
+        {user.role === "admin" && <Link className={buttonClass()} href="/admin/leads/import"><Upload size={16} aria-hidden="true" /> Import</Link>}
       <Link className={buttonClass({ variant: "primary" })} href="/admin/leads/new"><Plus size={18} /> New lead</Link>
     </div>
   </div>;
