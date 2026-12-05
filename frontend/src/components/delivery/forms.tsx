@@ -10,7 +10,7 @@ function Options({ options }: { options: Record<string, string> }) {
   return Object.entries(options).map(([value, label]) => <option value={value} key={value}>{label}</option>);
 }
 
-function StaffCheckboxes({ name, legend, options, selected }: { name: string; legend: string; options: StaffMember[]; selected: number[] }) {
+export function StaffCheckboxes({ name, legend, options, selected }: { name: string; legend: string; options: StaffMember[]; selected: number[] }) {
   return <fieldset className="staff-picker"><legend>{legend}</legend>
     {options.length ? <div className="staff-options">{options.map((staff) => <label className="staff-option" key={staff.id}>
       <input type="checkbox" name={name} value={staff.id} defaultChecked={selected.includes(staff.id)} /> {staff.name}

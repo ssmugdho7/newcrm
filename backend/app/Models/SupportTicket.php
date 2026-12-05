@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['subject', 'status', 'priority', 'assigned_to', 'customer_account_id', 'contact_id'])]
+#[Fillable(['subject', 'status', 'priority', 'assigned_to', 'support_department_id', 'customer_account_id', 'contact_id'])]
 class SupportTicket extends Model
 {
     use HasCrmTrash;
@@ -30,7 +30,10 @@ class SupportTicket extends Model
     {
         match ($user->role) {
             UserRole::Admin => null,
-            UserRole::Staff => $user->hasPermission(Permissions::SUPPORT_MANAGE) ? null : $query->where('assigned_to', $user->id),
+            // Staff without the support grant see tickets assigned to them and tickets in their departments.
+            UserRole::Staff => $user->hasPermission(Permissions::SUPPORT_MANAGE) ? null : $query->where(fn (Builder $mine) => $mine
+                ->where('assigned_to', $user->id)
+                ->orWhereIn('support_department_id', SupportDepartment::idsFor($user))),
             UserRole::Customer => $query->where('contact_id', $user->id)
                 ->where('customer_account_id', $user->customer_account_id),
         };
@@ -44,6 +47,11 @@ class SupportTicket extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(User::class, 'contact_id');
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(SupportDepartment::class, 'support_department_id');
     }
 
     public function assignee(): BelongsTo

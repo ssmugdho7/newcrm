@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui";
 import { createTicket, sendTicketReply, updateTicket } from "@/lib/support-actions";
 import { fileAccept } from "@/lib/customer-files";
-import { attachmentLimits, ticketPriorities, ticketStatuses, type SupportContact, type Ticket, type TicketActionState } from "@/lib/support";
+import { attachmentLimits, ticketPriorities, ticketStatuses, type DepartmentOption, type SupportContact, type Ticket, type TicketActionState } from "@/lib/support";
 import type { Area, StaffMember } from "@/lib/crm";
 import styles from "./support.module.css";
 
@@ -30,8 +30,19 @@ function PriorityField({ id, defaultValue = "normal" }: { id: string; defaultVal
   </>;
 }
 
+function DepartmentField({ id, departments, defaultValue }: { id: string; departments?: DepartmentOption[]; defaultValue?: number | null }) {
+  if (!departments?.length) return null;
+  return <>
+    <label className="field" htmlFor={id}>Department</label>
+    <select id={id} name="support_department_id" defaultValue={defaultValue ?? ""}>
+      <option value="">No department</option>
+      {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+    </select>
+  </>;
+}
+
 /** Customers open their own ticket; support managers (staff) open one for a contact, for example after a phone call. */
-export function NewTicketForm({ area = "customer", contacts, staff, contactId }: { area?: Area; contacts?: SupportContact[]; staff?: StaffMember[]; contactId?: number }) {
+export function NewTicketForm({ area = "customer", contacts, staff, contactId, departments }: { area?: Area; contacts?: SupportContact[]; staff?: StaffMember[]; contactId?: number; departments?: DepartmentOption[] }) {
   const [state, action, pending] = useActionState(createTicket.bind(null, area), {});
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
@@ -51,7 +62,7 @@ export function NewTicketForm({ area = "customer", contacts, staff, contactId }:
       </>}
     </div>}
     <label className="field">Subject<input required name="subject" maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
-    <div className="form-grid"><PriorityField id="ticket-new-priority" /></div>
+    <div className="form-grid"><PriorityField id="ticket-new-priority" /><DepartmentField id="ticket-new-department" departments={departments} /></div>
     <label className="field">Message<textarea required name="message" rows={7} maxLength={10000} value={message} onChange={(event) => setMessage(event.target.value)} /></label>
     <AttachmentsField id="ticket-new-files" disabled={pending} />
     <Result state={state} />
@@ -79,7 +90,7 @@ export function ReplyForm({ area, id }: { area: Area; id: number }) {
   </form>;
 }
 
-export function ManageTicketForm({ ticket, staff }: { ticket: Ticket; staff?: StaffMember[] }) {
+export function ManageTicketForm({ ticket, staff, departments }: { ticket: Ticket; staff?: StaffMember[]; departments?: DepartmentOption[] }) {
   const [state, action, pending] = useActionState(updateTicket.bind(null, ticket.id), {});
   return <form action={action} className={styles.fieldForm}>
     <div className="form-grid">
@@ -95,6 +106,7 @@ export function ManageTicketForm({ ticket, staff }: { ticket: Ticket; staff?: St
           {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
         </select>
       </>}
+      {staff && <DepartmentField id="ticket-department" departments={departments} defaultValue={ticket.department?.id} />}
     </div>
     <Result state={state} saved="Ticket updated." />
     <div><Button disabled={pending}>{pending ? "Saving…" : "Save changes"}</Button></div>
