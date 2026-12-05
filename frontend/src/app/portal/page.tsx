@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, FileText, FolderOpen, HardHat, Headphones, MessageCircleQuestion } from "lucide-react";
 import { CountUp } from "@/components/count-up";
+import { AnnouncementFeed } from "@/components/announcements/feed";
 import { Panel, buttonClass } from "@/components/ui";
 import { crmApi, requireUser } from "@/lib/api";
 import { formatDate, portalCan, portalPermissions, type PortalPermission, type Project, type Page } from "@/lib/crm";
@@ -40,6 +41,7 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
         <div><p className="eyebrow">Customer portal</p><h1>Welcome, {user.name.split(/\s+/)[0]}</h1><p>See the latest status of your Smart Choice projects.</p></div>
         <HardHat size={52} className="portal-banner-icon" aria-hidden="true" />
       </div>
+      <AnnouncementFeed allHref="/portal/announcements" />
       {missing && <p className="notice info" role="status">{missing} isn’t part of your portal access. Ask the main contact on your account or Smart Choice to turn it on.</p>}
       {glance.length > 0 && <section className="metrics portal-glance" aria-label="At a glance">
         {glance.map(({ label, value, href, icon: Icon, tone }) => <Link className="panel metric" href={href} key={label}>

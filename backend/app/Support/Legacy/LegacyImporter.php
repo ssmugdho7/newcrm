@@ -103,6 +103,7 @@ class LegacyImporter
             'team' => fn () => $this->team(),
             'files' => fn () => $this->files(),
             'knowledge' => fn () => $this->knowledgeBase(),
+            'announcements' => fn () => $this->announcements(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -1638,6 +1639,52 @@ class LegacyImporter
                 'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
                 'updated_at' => $this->now,
             ]);
+        }
+    }
+
+    // ----- Announcements ------------------------------------------------------------------
+
+    /**
+     * Announcements and who dismissed them. The legacy author is a stored name, kept as is.
+     * Legacy rows repeat a dismissal each time it was clicked; one per person is kept.
+     */
+    private function announcements(): void
+    {
+        if (! $this->hasTable('announcements')) {
+            return;
+        }
+        foreach ($this->rows('announcements', 'announcementid') as $row) {
+            $message = SafeHtml::clean((string) ($row->message ?? ''));
+            $this->upsert('announcements', (int) $row->announcementid, 'announcements', [
+                'name' => $this->clip($this->plain($row->name ?? null), 191) ?: 'Announcement '.$row->announcementid,
+                'message' => $message !== '' ? $message : '<p></p>',
+                'show_to_staff' => (bool) ($row->showtostaff ?? false),
+                'show_to_customers' => (bool) ($row->showtousers ?? false),
+                'show_author' => (bool) ($row->showname ?? false),
+                'author_name' => $this->clip(preg_replace('/\s+/u', ' ', (string) $this->plain($row->userid ?? null)), 150) ?: null,
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                'updated_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+            ]);
+        }
+        $this->loadMap();
+        if (! $this->hasTable('dismissed_announcements')) {
+            return;
+        }
+        $orphans = 0;
+        foreach ($this->rows('dismissed_announcements', 'dismissedannouncementid') as $row) {
+            $announcement = $this->target('announcements', $row->announcementid ?? null);
+            $user = $this->target((int) ($row->staff ?? 0) === 1 ? 'staff' : 'contacts', $row->userid ?? null);
+            if ($announcement === null || $user === null) {
+                $this->count('dismissed_announcements', 'skipped');
+                $orphans++;
+
+                continue;
+            }
+            $added = DB::table('announcement_dismissals')->insertOrIgnore(['announcement_id' => $announcement, 'user_id' => $user, 'created_at' => $this->now]);
+            $this->count('dismissed_announcements', $added > 0 ? 'created' : 'updated');
+        }
+        if ($orphans > 0) {
+            $this->warnings[] = "{$orphans} announcement dismissals belong to an announcement or person that wasn't imported; skipped.";
         }
     }
 

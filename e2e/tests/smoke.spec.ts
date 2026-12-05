@@ -10,9 +10,9 @@ const adminPages = [
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
-  "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups",
+  "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new",
 ];
-const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help"];
+const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
 test("every administrator page renders", async ({ page }) => {
   const crashes = watchForCrashes(page);
@@ -619,5 +619,55 @@ test("an administrator writes a help article that visitors and customers read, w
   await expect(customer.getByRole("link", { name: subject })).toBeVisible();
   await expect(customer.getByRole("link", { name: "Office phone script for new leads" })).toHaveCount(0);
   await customer.close();
+  await crashes.assertHealthy();
+});
+
+test("an administrator announces something to customers, who see it on the portal home until they dismiss it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E roof crew update ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("heading", { level: 3, name: "Team meeting on Monday" })).toBeVisible();
+  await page.getByRole("link", { name: "Announcements" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Announcements" })).toBeVisible();
+  await page.getByRole("link", { name: "New announcement" }).click();
+  await page.locator('input[name="name"]').fill(name);
+  const editor = page.getByRole("textbox", { name: "Message" });
+  await editor.click();
+  await editor.pressSequentially("The crew arrives at 8 on Tuesday.");
+  await page.locator('input[name="show_to_staff"]').uncheck();
+  await page.locator('input[name="show_to_customers"]').check();
+  await page.getByRole("button", { name: "Publish announcement" }).click();
+  await expect(page).toHaveURL(/\/admin\/announcements$/);
+  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Customers");
+
+  // The customer sees it on a phone, reads it in full, and dismisses it.
+  const customer = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  const customerCrashes = watchForCrashes(customer);
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  const card = customer.locator(".announcement-card", { hasText: name });
+  await expect(card).toContainText("The crew arrives at 8 on Tuesday.");
+  await expect(customer.getByText("Team meeting on Monday")).toHaveCount(0);
+  await assertNoHorizontalScroll(customer);
+  await card.getByRole("button", { name: `Dismiss “${name}”` }).click();
+  await expect(card).toHaveCount(0);
+  await customer.reload();
+  await expect(customer.locator(".announcement-card", { hasText: name })).toHaveCount(0);
+  await customer.goto("/portal/announcements");
+  await expect(customer.getByRole("heading", { level: 2, name })).toBeVisible();
+  await assertNoHorizontalScroll(customer);
+  await customerCrashes.assertHealthy();
+  await customer.close();
+
+  // The administrator sees who dismissed it, then deletes it with typed confirmation.
+  await page.reload();
+  await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("1 person");
+  await page.getByRole("link", { name: `Edit “${name}”` }).click();
+  await page.getByRole("button", { name: "Delete announcement" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
+  await expect(page).toHaveURL(/\/admin\/announcements$/);
+  await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
   await crashes.assertHealthy();
 });

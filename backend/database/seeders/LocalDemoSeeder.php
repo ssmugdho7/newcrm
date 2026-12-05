@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\UserRole;
+use App\Models\Announcement;
 use App\Models\Appointment;
 use App\Models\CallLog;
 use App\Models\CrmNotification;
@@ -124,7 +125,22 @@ class LocalDemoSeeder extends Seeder
             $this->seedDelivery($project, $staff, $coordinator);
             $this->seedFollowUp($project, $admin, $staff, $coordinator);
             $this->seedKnowledgeBase($admin);
+            $this->seedAnnouncements($admin);
         });
+    }
+
+    /** One announcement for staff and one for customers. */
+    private function seedAnnouncements(User $admin): void
+    {
+        foreach ([
+            ['Team meeting on Monday', '<p>Weekly planning moves to <strong>Monday at 9:00</strong>. Bring your open estimates.</p>', true, false],
+            ['Holiday office hours', '<p>The office closes at noon on Friday. Site visits go ahead as booked.</p>', false, true],
+        ] as [$name, $message, $staff, $customers]) {
+            Announcement::query()->firstOrCreate(['name' => $name], [
+                'message' => $message, 'show_to_staff' => $staff, 'show_to_customers' => $customers,
+                'show_author' => true, 'author_name' => $admin->name, 'created_by' => $admin->id,
+            ]);
+        }
     }
 
     /** Help articles: two public groups, one staff-only article and a draft. */

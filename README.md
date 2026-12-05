@@ -59,6 +59,7 @@ See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netli
 - [Sales and finance](docs/sales-documents.md) covers estimates, invoices, payments, recurring invoices, expenses and reports.
 - [Scheduling and follow-up](docs/scheduling-and-follow-up.md) covers the calendar, reminders, the notification bell and call logs.
 - [Knowledge base](docs/knowledge-base.md) covers help articles, the public help center at the legacy paths and the portal Help page.
+- [Announcements](docs/announcements.md) covers notices for staff and customers, dismissing them and who can write them.
 - [Staff access](docs/staff-access.md) covers roles, per-feature grants, invites, password resets and session length.
 - [Design system](docs/design-system.md) explains the tokens, themes, shell, motion and rules for new screens.
 
