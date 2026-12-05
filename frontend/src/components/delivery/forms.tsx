@@ -60,6 +60,7 @@ export function TaskForm({ projectId, task, staff }: { projectId: number | null;
     <label className="field">Due date<input name="due_on" type="date" defaultValue={task?.due_on?.slice(0, 10)} /></label>
     {projectId !== null && <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={task?.client_visible ?? false} /> Show task name, status and due date in customer portal</label>}
     <StaffCheckboxes name="assignee_ids" legend="Task assignees" options={staff} selected={task?.assignees.map(({ id }) => id) ?? []} />
+    <StaffCheckboxes name="follower_ids" legend="Followers (hear about comments and status changes)" options={staff} selected={task?.followers?.map(({ id }) => id) ?? []} />
     <Feedback state={state} />
     <div><Button variant="primary" type="submit" disabled={busy}>{busy ? "Saving…" : task ? "Update task" : "Create task"}</Button></div>
   </form>;

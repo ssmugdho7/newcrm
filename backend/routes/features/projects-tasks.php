@@ -18,5 +18,7 @@ Route::get('tasks/{task}', [TaskController::class, 'show'])->whereNumber('task')
 Route::put('tasks/{task}', [TaskController::class, 'update'])->whereNumber('task');
 Route::patch('tasks/{task}/status', [TaskController::class, 'updateStatus'])->whereNumber('task');
 Route::delete('tasks/{task}', [TaskController::class, 'destroy'])->whereNumber('task');
+Route::post('tasks/{task}/follow', [TaskController::class, 'follow'])->whereNumber('task');
+Route::delete('tasks/{task}/follow', [TaskController::class, 'unfollow'])->whereNumber('task');
 
 require __DIR__.'/project-milestones.php';

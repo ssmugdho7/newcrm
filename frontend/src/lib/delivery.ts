@@ -23,7 +23,7 @@ export type PortalProject = Pick<Project, "id" | "name" | "status" | "summary"> 
 };
 export type Task = {
   id: number; name: string; description: string | null; status: TaskStatus; due_on: string | null;
-  client_visible: boolean; project_id: number | null; project: StaffMember | null; assignees: StaffMember[];
+  client_visible: boolean; project_id: number | null; project: StaffMember | null; assignees: StaffMember[]; followers?: StaffMember[];
   created_by?: number | null; creator?: StaffMember | null;
   customer_account?: StaffMember | null; lead?: StaffMember | null;
 };

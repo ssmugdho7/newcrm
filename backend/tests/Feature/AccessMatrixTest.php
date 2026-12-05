@@ -110,6 +110,8 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/tasks',
         'PUT api/v1/tasks/{task}',
         'DELETE api/v1/tasks/{task}',
+        'POST api/v1/tasks/{task}/follow',
+        'DELETE api/v1/tasks/{task}/follow',
         'GET api/v1/support/departments',
         'GET api/v1/support/tickets',
         'GET api/v1/support/tickets/{id}',

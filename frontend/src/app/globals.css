@@ -918,6 +918,8 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .avatar-stack .avatar { width: 30px; height: 30px; font-size: 11px; border: 2px solid var(--paper); margin-left: -6px; }
 .avatar-stack .avatar:first-child { margin-left: 0; }
 .task-status-form { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.follow-task { display: grid; gap: 6px; justify-items: start; margin-top: 12px; }
+.follow-task p { margin: 0; }
 .task-visibility { margin: 14px 0 0; color: var(--subtle); font-size: 12.5px; }
 .timer-box { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 12px; margin-bottom: 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); }
 .timer-box strong { display: block; font-size: 13.5px; }

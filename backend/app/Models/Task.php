@@ -51,7 +51,7 @@ class Task extends Model
 
     /**
      * Tasks a staff member can see. Project tasks follow project membership. Standalone tasks
-     * are seen by their creator and assignees, and by staff who manage projects.
+     * are seen by their creator, assignees and followers, and by staff who manage projects.
      *
      * @param  Builder<Task>  $query
      */
@@ -73,12 +73,26 @@ class Task extends Model
             ->whereHas('project', fn (Builder $project) => $project->forStaff($user))
             ->orWhere(fn (Builder $own) => $own->whereNull('project_id')->where(fn (Builder $mine) => $mine
                 ->where('created_by', $user->id)
-                ->orWhereHas('assignees', fn (Builder $staff) => $staff->whereKey($user->id)))));
+                ->orWhereHas('assignees', fn (Builder $staff) => $staff->whereKey($user->id))
+                ->orWhereHas('followers', fn (Builder $staff) => $staff->whereKey($user->id)))));
     }
 
     public function assignees(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'task_assignments');
+    }
+
+    /** Staff who hear about comments and status changes without being assigned. */
+    public function followers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'task_followers')->withPivot('created_at');
+    }
+
+    /** @return list<int> Assignees and followers, for task notifications. */
+    public function watcherIds(): array
+    {
+        return $this->assignees()->pluck('users.id')->merge($this->followers()->pluck('users.id'))
+            ->map(fn ($id): int => (int) $id)->unique()->values()->all();
     }
 
     public function checklistItems(): HasMany
