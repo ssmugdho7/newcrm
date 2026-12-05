@@ -314,6 +314,102 @@ class LegacyImportTest extends TestCase
             $t->dateTime('acceptance_date')->nullable();
             $t->string('acceptance_ip')->nullable();
         });
+        $s->create('tblsmartsource_subcontractors', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('company');
+            $t->string('contact_name')->nullable();
+            $t->string('email')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('trade')->nullable();
+            $t->string('license_number')->nullable();
+            $t->date('insurance_expiration')->nullable();
+            $t->text('address')->nullable();
+            $t->string('city')->nullable();
+            $t->string('state')->nullable();
+            $t->string('zip')->nullable();
+            $t->string('status');
+            $t->text('notes')->nullable();
+            $t->integer('created_by')->nullable();
+            $t->dateTime('datecreated');
+            $t->text('dbpr_link')->nullable();
+            $t->string('category')->nullable();
+        });
+        $s->create('tblsmartsource_subcontractor_files', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->string('file_name');
+            $t->integer('staffid')->nullable();
+            $t->dateTime('dateadded');
+            $t->string('original_file_name')->nullable();
+        });
+        $s->create('tblsmartsource_subcontractor_contracts', function (Blueprint $t) {
+            $t->increments('id');
+        });
+        $s->create('tblsuppliers', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('supplier_name');
+            $t->string('website')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('email')->nullable();
+            $t->string('trade')->nullable();
+            $t->string('supplier_type')->nullable();
+            $t->string('short_description')->nullable();
+            $t->text('notes')->nullable();
+            $t->integer('staff_id')->nullable();
+            $t->dateTime('created_date')->nullable();
+        });
+        $s->create('tblpurchasing_hub_vendors', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('vendor_name');
+            $t->string('contact_name')->nullable();
+            $t->string('email')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('trade')->nullable();
+            $t->string('status');
+            $t->string('insurance_status');
+            $t->text('address')->nullable();
+            $t->text('notes')->nullable();
+            $t->integer('is_active');
+            $t->integer('created_by')->nullable();
+            $t->dateTime('datecreated');
+        });
+        $s->create('tblpurchasing_hub_orders', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('order_number')->nullable();
+            $t->integer('vendor_id')->nullable();
+            $t->string('project_name')->nullable();
+            $t->date('order_date')->nullable();
+            $t->date('expected_date')->nullable();
+            $t->string('status');
+            $t->decimal('subtotal', 15, 2);
+            $t->decimal('tax_total', 15, 2);
+            $t->decimal('total', 15, 2);
+            $t->text('notes')->nullable();
+            $t->integer('created_by')->nullable();
+            $t->dateTime('datecreated');
+            $t->dateTime('updated_at')->nullable();
+            $t->text('shipping_address')->nullable();
+            $t->dateTime('sent_at')->nullable();
+            $t->integer('project_id')->nullable();
+            $t->string('client_name')->nullable();
+            $t->string('invoice_number')->nullable();
+            $t->integer('receipt_confirmed')->default(0);
+            $t->dateTime('receipt_confirmed_at')->nullable();
+        });
+        $s->create('tblpurchasing_hub_document_items', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('document_type');
+            $t->integer('document_id');
+            $t->string('item_code')->nullable();
+            $t->string('sku')->nullable();
+            $t->text('description')->nullable();
+            $t->string('unit')->nullable();
+            $t->decimal('quantity', 15, 4);
+            $t->decimal('unit_price', 15, 2);
+            $t->decimal('line_total', 15, 2);
+            $t->integer('sort_order');
+        });
     }
 
     private function legacyData(): void
@@ -382,6 +478,28 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblproposals')->insert(['id' => 3, 'subject' => 'Gutter proposal', 'content' => '<p>Offer</p>{proposal_items}', 'addedfrom' => 2, 'datecreated' => $when, 'total' => 450, 'open_till' => '2030-01-01', 'rel_id' => 5, 'rel_type' => 'lead', 'hash' => 'prohash0123456789abcdef', 'status' => 4]);
         $db->table('tblitemable')->insert(['rel_id' => 3, 'rel_type' => 'proposal', 'description' => 'Gutters', 'qty' => 3, 'rate' => 150]);
+        $db->table('tblsmartsource_subcontractors')->insert([
+            ['id' => 4, 'company' => 'Ace Roofing LLC', 'contact_name' => 'Al Ace', 'email' => 'AL@ACE.TEST', 'phone' => '555-0300', 'trade' => 'Roofing', 'license_number' => 'CCC123', 'insurance_expiration' => '2030-06-30', 'address' => '9 Dock Rd', 'city' => 'Tampa', 'state' => 'FL', 'zip' => '33602', 'status' => 'approved', 'notes' => '<p>Good crew</p>', 'created_by' => 2, 'datecreated' => $when, 'dbpr_link' => 'https://dbpr.example/ccc123', 'category' => null],
+            ['id' => 5, 'company' => 'Bad Paint', 'contact_name' => null, 'email' => null, 'phone' => null, 'trade' => 'Painting', 'license_number' => null, 'insurance_expiration' => null, 'address' => null, 'city' => null, 'state' => null, 'zip' => null, 'status' => 'rejected', 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'dbpr_link' => null, 'category' => null],
+        ]);
+        $db->table('tblsmartsource_subcontractor_files')->insert([
+            ['id' => 1, 'rel_id' => 4, 'rel_type' => 'subcontractor', 'file_name' => 'coi_1.pdf', 'staffid' => 1, 'dateadded' => $when, 'original_file_name' => 'Ace COI 2030.pdf'],
+            ['id' => 2, 'rel_id' => 4, 'rel_type' => 'subcontractor', 'file_name' => 'gone.pdf', 'staffid' => 1, 'dateadded' => $when, 'original_file_name' => null],
+        ]);
+        File::ensureDirectoryExists($this->uploads.'/smartsource_subcontractors/4');
+        File::put($this->uploads.'/smartsource_subcontractors/4/coi_1.pdf', '%PDF-1.4 coi');
+        $db->table('tblsmartsource_subcontractor_contracts')->insert(['id' => 1]);
+        $db->table('tblsuppliers')->insert(['id' => 7, 'supplier_name' => 'ABC Supply', 'website' => 'https://abc.example', 'phone' => '555-0400', 'email' => null, 'trade' => 'Roofing materials', 'supplier_type' => 'Distributor', 'short_description' => 'Shingles and underlayment', 'notes' => null, 'staff_id' => 1, 'created_date' => $when]);
+        $db->table('tblpurchasing_hub_vendors')->insert(['id' => 3, 'vendor_name' => 'Dumpsters R Us', 'contact_name' => 'Dee', 'email' => 'dee@dump.test', 'phone' => null, 'trade' => 'Waste', 'status' => 'active', 'insurance_status' => 'On file', 'address' => null, 'notes' => null, 'is_active' => 1, 'created_by' => 1, 'datecreated' => $when]);
+        $db->table('tblpurchasing_hub_orders')->insert([
+            ['id' => 1, 'order_number' => 'PO-0001', 'vendor_id' => 3, 'project_name' => 'Harbor roof haul-away', 'order_date' => '2024-03-04', 'expected_date' => '2024-03-08', 'status' => 'Received', 'subtotal' => 412.5, 'tax_total' => 28.88, 'total' => 441.38, 'notes' => null, 'created_by' => 2, 'datecreated' => $when, 'updated_at' => $when, 'shipping_address' => '1 Main St', 'sent_at' => $when, 'project_id' => 30, 'client_name' => 'Harbor Homes', 'invoice_number' => null, 'receipt_confirmed' => 1, 'receipt_confirmed_at' => '2024-03-08 10:00:00'],
+            ['id' => 2, 'order_number' => null, 'vendor_id' => 99, 'project_name' => null, 'order_date' => null, 'expected_date' => null, 'status' => 'draft', 'subtotal' => 0, 'tax_total' => 0, 'total' => 0, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => null, 'shipping_address' => null, 'sent_at' => null, 'project_id' => null, 'client_name' => null, 'invoice_number' => null, 'receipt_confirmed' => 0, 'receipt_confirmed_at' => null],
+        ]);
+        $db->table('tblpurchasing_hub_document_items')->insert([
+            ['document_type' => 'order', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => '20 yd dumpster', 'unit' => 'ea', 'quantity' => 1, 'unit_price' => 350, 'line_total' => 350, 'sort_order' => 1],
+            ['document_type' => 'order', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => 'Overweight', 'unit' => 'ton', 'quantity' => 1.25, 'unit_price' => 50, 'line_total' => 62.5, 'sort_order' => 2],
+            ['document_type' => 'quote', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => 'Not an order line', 'unit' => null, 'quantity' => 1, 'unit_price' => 1, 'line_total' => 1, 'sort_order' => 1],
+        ]);
         $image = imagecreatetruecolor(60, 20);
         ob_start();
         imagepng($image);
@@ -481,6 +599,24 @@ class LegacyImportTest extends TestCase
         // The legacy email links keep working.
         $this->getJson('/api/v1/public/agreements/contract/'.$contract->id.'/conhash0123456789abcdef')->assertOk()->assertJsonPath('data.status', 'accepted');
         $this->getJson('/api/v1/public/agreements/proposal/'.$proposal->id.'/prohash0123456789abcdef')->assertOk()->assertJsonPath('data.can_answer', true);
+
+        // Subcontractors, suppliers and purchase orders.
+        $ace = DB::table('vendors')->where('name', 'Ace Roofing LLC')->first();
+        $this->assertSame(['subcontractor', 'al@ace.test', 'CCC123', '2030-06-30', "9 Dock Rd\nTampa, FL 33602"], [$ace->type, $ace->email, $ace->license_number, substr((string) $ace->insurance_expires_on, 0, 10), $ace->address]);
+        $this->assertStringContainsString('DBPR licence: https://dbpr.example/ccc123', $ace->notes);
+        $this->assertFalse((bool) DB::table('vendors')->where('name', 'Bad Paint')->value('active'));
+        $supplier = DB::table('vendors')->where('name', 'ABC Supply')->first();
+        $this->assertSame(['supplier', 'https://abc.example'], [$supplier->type, $supplier->website]);
+        $this->assertStringContainsString('Shingles and underlayment', $supplier->notes);
+        $this->assertSame(4, DB::table('vendors')->count());
+        $file = DB::table('vendor_files')->where('vendor_id', $ace->id)->sole();
+        $this->assertSame('Ace COI 2030.pdf', $file->name);
+        Storage::disk('local')->assertExists('vendor-files/'.$file->blob_id);
+        $this->assertSame(1, DB::table('purchase_orders')->count(), 'the order with an unknown vendor is skipped');
+        $order = DB::table('purchase_orders')->first();
+        $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
+        $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
+        $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
     }
 
     public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void

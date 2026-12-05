@@ -1,0 +1,126 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ApiError, crmApi, requirePermission } from "./api";
+import { recordId, type PurchaseOrder, type Vendor } from "./purchasing";
+import { parseCents } from "./sales";
+
+export type PurchasingState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
+
+const text = (data: FormData, name: string) => {
+  const value = data.get(name);
+  return typeof value === "string" ? value.trim() : "";
+};
+const day = (data: FormData, name: string) => /^\d{4}-\d{2}-\d{2}$/.test(text(data, name)) ? text(data, name) : null;
+
+function failure(error: unknown, fallback = "The change could not be saved. Try again."): PurchasingState {
+  if (error instanceof ApiError && error.status === 409) return { message: "This changed or can't do that right now. Reload and try again." };
+  if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the fields and try again.", fields: error.fields };
+  if (error instanceof ApiError && error.status === 403) return { message: "You don't have access to do that." };
+  if (error instanceof ApiError && error.status === 404) return { message: "This record is no longer available." };
+  return { message: fallback };
+}
+
+function refresh(vendor?: number | null, order?: number | null) {
+  for (const path of ["/admin/vendors", "/admin/purchase-orders", "/admin/trash", "/admin/expenses"]) revalidatePath(path);
+  if (vendor) revalidatePath(`/admin/vendors/${vendor}`);
+  if (order) revalidatePath(`/admin/purchase-orders/${order}`);
+}
+
+export async function saveVendor(id: number | null, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  const type = text(data, "type");
+  if (type !== "subcontractor" && type !== "supplier") return { message: "Choose subcontractor or supplier.", fields: { type: ["Choose subcontractor or supplier."] } };
+  const body = {
+    type, name: text(data, "name"), contact_name: text(data, "contact_name") || null, email: text(data, "email") || null, phone: text(data, "phone") || null,
+    website: text(data, "website") || null, trade: text(data, "trade") || null, license_number: text(data, "license_number") || null,
+    insurance_expires_on: day(data, "insurance_expires_on"), address: text(data, "address") || null, notes: text(data, "notes") || null,
+    active: data.get("active") === "on",
+  };
+  let result: { data: Vendor };
+  try {
+    result = await crmApi(id ? `/vendors/${id}` : "/vendors", { method: id ? "PATCH" : "POST", body });
+  } catch (error) { return failure(error); }
+  refresh(result.data.id);
+  if (!id) redirect(`/admin/vendors/${result.data.id}`);
+  return { saved: true, message: "Saved." };
+}
+
+export async function deleteVendor(id: number, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/vendors/${id}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) return { message: "Receive or cancel this vendor's open orders first." };
+    return failure(error, "The vendor could not be removed. Try again.");
+  }
+  refresh();
+  redirect("/admin/vendors?saved=deleted");
+}
+
+export async function uploadVendorFile(vendor: number, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  const file = data.get("file");
+  if (recordId(vendor) === null || !(file instanceof File) || !file.name || file.size > 3 * 1024 * 1024) {
+    return { message: "Choose a PDF, image, Word or text file up to 3 MB." };
+  }
+  const body = new FormData();
+  body.set("file", file);
+  try {
+    await crmApi(`/vendors/${vendor}/files`, { method: "POST", body });
+  } catch (error) { return failure(error, "The file could not be uploaded. Try again."); }
+  refresh(vendor);
+  return { saved: true, message: "File added." };
+}
+
+export async function deleteVendorFile(vendor: number, file: number, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/vendors/${vendor}/files/${file}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) { return failure(error, "The file could not be deleted. Try again."); }
+  refresh(vendor);
+  return { saved: true };
+}
+
+export async function savePurchaseOrder(id: number | null, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  const prices = data.getAll("price").map(String);
+  const quantities = data.getAll("quantity");
+  const descriptions = data.getAll("description");
+  if (!prices.length || prices.length !== descriptions.length || prices.length !== quantities.length) return { message: "Add at least one line item." };
+  const cents = prices.map(parseCents);
+  if (cents.some((value) => value === null)) return { message: "Enter a valid price for each item, like 1250 or 1250.50." };
+  const vendor = recordId(text(data, "vendor"));
+  if (vendor === null) return { message: "Choose who the order is for.", fields: { vendor_id: ["Choose a subcontractor or supplier."] } };
+  const body = {
+    vendor_id: vendor, project_id: recordId(text(data, "project")), title: text(data, "title"), notes: text(data, "notes") || null,
+    ordered_on: day(data, "ordered_on"), expected_on: day(data, "expected_on"), revision: id ? Number(text(data, "revision")) : undefined,
+    items: cents.map((unit, index) => ({ description: descriptions[index], quantity: Number(quantities[index]), unit_cents: unit })),
+  };
+  let result: { data: PurchaseOrder };
+  try {
+    result = await crmApi(id ? `/purchase-orders/${id}` : "/purchase-orders", { method: id ? "PATCH" : "POST", body });
+  } catch (error) { return failure(error); }
+  refresh(vendor, result.data.id);
+  if (!id) redirect(`/admin/purchase-orders/${result.data.id}`);
+  return { saved: true, message: "Draft saved." };
+}
+
+export async function changePurchaseOrder(id: number, revision: number, operation: "send" | "receive" | "cancel" | "expense" | "delete", _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  if (operation === "delete" && data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    if (operation === "delete") await crmApi(`/purchase-orders/${id}`, { method: "DELETE", body: { revision, confirmation: "DELETE" } });
+    else if (operation === "expense") await crmApi(`/purchase-orders/${id}/expense`, { method: "POST", body: { revision, billable: data.get("billable") === "on" } });
+    else await crmApi(`/purchase-orders/${id}/transition`, { method: "POST", body: { revision, action: operation, received_on: operation === "receive" ? day(data, "received_on") : undefined } });
+  } catch (error) {
+    if (operation === "expense" && error instanceof ApiError && error.status === 403) return { message: "Recording expenses also needs the sales and finance permission." };
+    return failure(error);
+  }
+  refresh(null, id);
+  if (operation === "delete") redirect("/admin/purchase-orders?saved=deleted");
+  return { saved: true };
+}

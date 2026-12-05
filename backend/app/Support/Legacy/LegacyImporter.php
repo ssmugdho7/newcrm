@@ -91,6 +91,7 @@ class LegacyImporter
             'sales' => fn () => $this->sales(),
             'agreements' => fn () => $this->agreements(),
             'expenses' => fn () => $this->expenses(),
+            'purchasing' => fn () => $this->purchasing(),
             'files' => fn () => $this->files(),
         ];
 
@@ -684,6 +685,177 @@ class LegacyImporter
         }
     }
 
+    // ----- Subcontractors, suppliers and purchase orders ---------------------------------
+
+    private function purchasing(): void
+    {
+        $vendor = function (string $source, object $row, array $values): int {
+            return $this->upsert($source, (int) $row->id, 'vendors', $values + [
+                'created_by' => $this->staffId($row->created_by ?? $row->staff_id ?? null),
+                'created_at' => $this->date($row->datecreated ?? $row->created_date ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        };
+        $notes = fn (array $lines): ?string => ($text = trim(implode("\n", array_filter($lines, fn ($line) => filled($line))))) !== '' ? Str::limit($text, 3000, '') : null;
+
+        // Smart Source subcontractors (the active add-on) and the older Subcontractors add-on share a shape.
+        foreach (['smartsource_subcontractors', 'subcontractors'] as $table) {
+            foreach ($this->rows($table, 'id') as $row) {
+                $status = Str::lower((string) ($row->status ?? ''));
+                $vendor($table, $row, [
+                    'type' => 'subcontractor',
+                    'name' => $this->clip($row->company ?? null, 160) ?? 'Subcontractor #'.$row->id,
+                    'contact_name' => $this->clip($row->contact_name ?? null, 120),
+                    'email' => $this->email($row->email ?? null),
+                    'phone' => $this->clip($row->phone ?? null, 50),
+                    'website' => null,
+                    'trade' => $this->clip($row->trade ?? $row->category ?? null, 80),
+                    'license_number' => $this->clip($row->license_number ?? null, 80),
+                    'insurance_expires_on' => $this->day($row->insurance_expiration ?? null),
+                    'address' => $this->address($row->address ?? null, $row->city ?? null, $row->state ?? null, $row->zip ?? null),
+                    'notes' => $notes([
+                        $this->plain($row->notes ?? null),
+                        filled($row->category ?? null) && filled($row->trade ?? null) ? 'Category: '.$row->category : null,
+                        filled($row->dbpr_link ?? null) ? 'DBPR licence: '.$row->dbpr_link : null,
+                        filled($row->county_license_link ?? null) ? 'County licence: '.$row->county_license_link : null,
+                        $status !== '' ? 'Legacy status: '.$row->status : null,
+                    ]),
+                    'active' => ! Str::contains($status, ['inactive', 'reject', 'declin', 'archiv', 'blacklist', 'do not']),
+                ]);
+            }
+        }
+        foreach ($this->rows('suppliers', 'id') as $row) {
+            $website = filled($row->website ?? null) && filter_var(trim((string) $row->website), FILTER_VALIDATE_URL) ? $this->clip(trim((string) $row->website), 255) : null;
+            $vendor('suppliers', $row, [
+                'type' => 'supplier',
+                'name' => $this->clip($row->supplier_name ?? null, 160) ?? 'Supplier #'.$row->id,
+                'contact_name' => null,
+                'email' => $this->email($row->email ?? null),
+                'phone' => $this->clip($row->phone ?? null, 50),
+                'website' => $website,
+                'trade' => $this->clip($row->trade ?? $row->supplier_type ?? null, 80),
+                'notes' => $notes([
+                    $this->plain($row->short_description ?? null),
+                    $this->plain($row->notes ?? null),
+                    filled($row->supplier_type ?? null) ? 'Type: '.$row->supplier_type : null,
+                    filled($row->registration_url ?? null) ? 'Registration: '.$row->registration_url : null,
+                    $website === null && filled($row->website ?? null) ? 'Website: '.$row->website : null,
+                ]),
+                'active' => true,
+            ]);
+        }
+        foreach ($this->rows('purchasing_hub_vendors', 'id') as $row) {
+            $vendor('purchasing_hub_vendors', $row, [
+                'type' => Str::contains(Str::lower((string) ($row->trade ?? '')), 'sub') ? 'subcontractor' : 'supplier',
+                'name' => $this->clip($row->vendor_name ?? null, 160) ?? 'Vendor #'.$row->id,
+                'contact_name' => $this->clip($row->contact_name ?? null, 120),
+                'email' => $this->email($row->email ?? null),
+                'phone' => $this->clip($row->phone ?? null, 50),
+                'trade' => $this->clip($row->trade ?? null, 80),
+                'address' => $this->plain($row->address ?? null),
+                'notes' => $notes([
+                    $this->plain($row->notes ?? null),
+                    filled($row->insurance_status ?? null) ? 'Insurance: '.$row->insurance_status : null,
+                ]),
+                'active' => (int) ($row->is_active ?? 1) === 1,
+            ]);
+        }
+
+        $items = [];
+        if ($this->hasTable('purchasing_hub_document_items')) {
+            foreach ($this->legacy->table($this->prefix.'purchasing_hub_document_items')->orderBy('sort_order')->orderBy('id')->get() as $item) {
+                if (Str::contains(Str::lower((string) $item->document_type), 'order')) {
+                    $items[(int) $item->document_id][] = $item;
+                }
+            }
+        }
+        foreach ($this->rows('purchasing_hub_orders', 'id') as $row) {
+            $vendorId = $this->target('purchasing_hub_vendors', $row->vendor_id ?? null);
+            if ($vendorId === null) {
+                $this->skip('purchasing_hub_orders', "order #{$row->id} has no imported vendor");
+
+                continue;
+            }
+            $lines = [];
+            foreach ($items[(int) $row->id] ?? [] as $item) {
+                $quantity = (float) $item->quantity;
+                $description = $this->clip($this->plain($item->description ?? null) ?: ($item->item_code ?? $item->sku ?? 'Item'), 200) ?? 'Item';
+                // Whole quantities keep their unit price; fractional ones (2.5 yd) become one line at the legacy line total.
+                $lines[] = $quantity >= 1 && floor($quantity) === $quantity
+                    ? ['description' => $description, 'quantity' => (int) $quantity, 'unit_cents' => $this->cents($item->unit_price) ?? 0]
+                    : ['description' => $this->clip(rtrim(rtrim(number_format($quantity, 4, '.', ''), '0'), '.').' '.($item->unit ?: '×').' '.$description, 200), 'quantity' => 1, 'unit_cents' => $this->cents($item->line_total) ?? 0];
+            }
+            if ($lines === []) {
+                $lines[] = ['description' => 'Order total (no line items in the legacy CRM)', 'quantity' => 1, 'unit_cents' => $this->cents($row->subtotal ?? $row->total ?? 0) ?? 0];
+            }
+            if (($tax = $this->cents($row->tax_total ?? 0) ?? 0) > 0) {
+                $lines[] = ['description' => 'Tax', 'quantity' => 1, 'unit_cents' => $tax];
+            }
+            $status = Str::lower((string) ($row->status ?? ''));
+            $status = match (true) {
+                Str::contains($status, 'cancel') || Str::contains($status, 'void') => 'cancelled',
+                Str::contains($status, ['receiv', 'complete', 'deliver', 'closed', 'paid']) || (int) ($row->receipt_confirmed ?? 0) === 1 => 'received',
+                Str::contains($status, 'draft') || ($status === '' && $row->sent_at === null) => 'draft',
+                default => 'sent',
+            };
+            $project = $this->target('projects', $row->project_id ?? null);
+            $this->upsert('purchasing_hub_orders', (int) $row->id, 'purchase_orders', [
+                'number' => $this->clip($row->order_number ?? null, 40),
+                'vendor_id' => $vendorId,
+                'project_id' => $project,
+                'title' => $this->clip($row->project_name ?? null, 180) ?? 'Purchase order '.($row->order_number ?? '#'.$row->id),
+                'status' => $status,
+                'items' => json_encode($lines),
+                'total_cents' => array_sum(array_map(fn (array $line): int => $line['quantity'] * $line['unit_cents'], $lines)),
+                'ordered_on' => $this->day($row->order_date ?? null),
+                'expected_on' => $this->day($row->expected_date ?? null),
+                'received_on' => $status === 'received' ? ($this->day($row->receipt_confirmed_at ?? null) ?? $this->day($row->updated_at ?? null)) : null,
+                'notes' => $notes([
+                    $this->plain($row->notes ?? null),
+                    filled($row->shipping_address ?? null) ? 'Ship to: '.$this->plain($row->shipping_address) : null,
+                    filled($row->client_name ?? null) && $project === null ? 'Client: '.$row->client_name : null,
+                    filled($row->invoice_number ?? null) ? 'Invoice: '.$row->invoice_number : null,
+                    filled($row->status ?? null) ? 'Legacy status: '.$row->status : null,
+                ]),
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'revision' => 1,
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+
+        // Insurance certificates, W-9s and licences in uploads/smartsource_subcontractors/{id}/.
+        foreach (['smartsource_subcontractor_files' => 'smartsource_subcontractors', 'subcontractors_files' => 'subcontractors'] as $table => $folder) {
+            foreach ($this->rows($table, 'id') as $row) {
+                $vendorId = $this->target($folder, $row->rel_id ?? null);
+                $name = basename((string) ($row->file_name ?? ''));
+                $source = $this->uploads === null || $name === '' ? null : rtrim($this->uploads, '/').'/'.$folder.'/'.(int) $row->rel_id.'/'.$name;
+                if ($vendorId === null || $source === null || ! is_file($source) || ! is_readable($source)) {
+                    $this->skip($table, "file #{$row->id}: {$folder}/{$row->rel_id}/{$name} was not found or its subcontractor was not imported");
+
+                    continue;
+                }
+                $existing = $this->target($table, $row->id);
+                $blob = $existing ? DB::table('vendor_files')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
+                if (! $this->dryRun && ! Storage::disk('local')->exists('vendor-files/'.$blob)) {
+                    $stream = fopen($source, 'rb');
+                    Storage::disk('local')->writeStream('vendor-files/'.$blob, $stream);
+                    is_resource($stream) && fclose($stream);
+                }
+                $label = basename((string) ($row->original_file_name ?? '')) ?: $name;
+                $this->upsert($table, (int) $row->id, 'vendor_files', [
+                    'vendor_id' => $vendorId,
+                    'name' => Str::limit(preg_replace('/[\p{Cc}\/\\\\]+/u', '-', $label) ?? 'Document', 180, ''),
+                    'blob_id' => $blob,
+                    'size' => (int) min(filesize($source), 4294967295),
+                    'uploaded_by' => $this->staffId($row->staffid ?? null),
+                    'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                    'updated_at' => $this->now,
+                ]);
+            }
+        }
+    }
+
     // ----- Contracts and proposals ---------------------------------------------------------
 
     private function agreements(): void
@@ -853,7 +1025,16 @@ class LegacyImporter
     /** Lists legacy data with no home here yet, so nobody assumes it came across. */
     private function notImported(): void
     {
-        foreach (['ticket_attachments' => 'ticket attachments'] as $table => $label) {
+        $later = [
+            'ticket_attachments' => 'ticket attachments',
+            'smartsource_subcontractor_contracts' => 'subcontractor contracts',
+            'smartsource_subcontractor_templates' => 'subcontractor contract templates',
+            'smartsource_subcontractor_project_links' => 'subcontractor project links',
+            'purchasing_hub_quotes' => 'vendor quotes',
+            'purchasing_hub_bills' => 'vendor bills',
+            'purchasing_hub_items' => 'purchasing catalog items',
+        ];
+        foreach ($later as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
                 $this->warnings[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
             }

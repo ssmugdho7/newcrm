@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new",
+  "/admin/agreements", "/admin/agreements/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -172,5 +172,35 @@ test("staff send a contract and the customer signs it from the link", async ({ p
   await expect(visitor.getByRole("button", { name: "Sign contract" })).toHaveCount(0);
   await assertNoHorizontalScroll(visitor);
   await visitor.close();
+  await crashes.assertHealthy();
+});
+
+test("staff order from a subcontractor, receive it and book it as a job cost", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/vendors/new");
+  await page.getByLabel("Company name").fill("Tampa Tile Pros");
+  await page.getByLabel("Trade").fill("Tile");
+  await page.getByRole("button", { name: "Add vendor" }).click();
+  await expect(page).toHaveURL(/\/admin\/vendors\/\d+$/);
+  await expect(page.getByText("No insurance on file")).toBeVisible();
+
+  await page.getByRole("link", { name: "New order" }).click();
+  await page.getByLabel("What is it for?").fill("Backsplash tile and labour");
+  await page.getByLabel("Description").fill("Tile install");
+  await page.getByLabel("Qty").fill("2");
+  await page.getByLabel("Unit price").fill("450");
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/purchase-orders\/\d+$/);
+  await expect(page.getByText("$900.00").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Mark as ordered" }).click();
+  await page.getByRole("button", { name: "Mark as received" }).click();
+  await page.getByRole("button", { name: "Record as expense" }).click();
+  await page.getByRole("link", { name: "View expense" }).click();
+  await expect(page).toHaveURL(/\/admin\/expenses\/\d+$/);
+  await expect(page.getByLabel("Vendor")).toHaveValue("Tampa Tile Pros");
+  await expect(page.getByLabel("Category")).toHaveValue("subcontractor");
   await crashes.assertHealthy();
 });

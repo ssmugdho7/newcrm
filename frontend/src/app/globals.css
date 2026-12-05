@@ -1106,3 +1106,13 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .signature-pad canvas { width: 100%; max-width: 520px; height: 160px; border: 1px dashed var(--line-strong); border-radius: 10px; background: #fff; touch-action: none; cursor: crosshair; }
 .signature-pad canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media print { .agreement-sign { display: none; } }
+
+/* Purchasing */
+.order-total { margin: 0; text-align: right; color: var(--muted); }
+.order-total strong { margin-left: 8px; color: var(--ink); font-size: 1.15rem; }
+.vendor-files { padding: 18px; display: grid; gap: 12px; margin-bottom: 18px; }
+.vendor-files h2 { margin: 0; }
+.vendor-file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vendor-file-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.vendor-file-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; flex: 1 1 180px; }
+.preserve-lines { white-space: pre-line; }

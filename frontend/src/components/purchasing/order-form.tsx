@@ -1,0 +1,81 @@
+"use client";
+import Link from "next/link";
+import { useActionState, useRef, useState } from "react";
+import { PackageCheck, Plus, Receipt, Send, X } from "lucide-react";
+import { Button, IconButton, Panel, buttonClass } from "@/components/ui";
+import { DeleteDialog } from "@/components/delete-dialog";
+import { changePurchaseOrder, savePurchaseOrder } from "@/lib/purchasing-actions";
+import { vendorTypeLabels, type OrderOptions, type PurchaseOrder } from "@/lib/purchasing";
+import { parseCents, todayInNewYork, usd } from "@/lib/sales";
+
+type Line = { id: number; description: string; quantity: string; price: string };
+
+export function OrderForm({ order, options, vendor }: { order?: PurchaseOrder; options: OrderOptions; vendor?: number | null }) {
+  const [state, action, pending] = useActionState(savePurchaseOrder.bind(null, order?.id ?? null), {});
+  const [items, setItems] = useState<Line[]>(() => (order?.items ?? [{ description: "", quantity: 1, unit_cents: 0 }])
+    .map((item, id) => ({ id, description: item.description, quantity: String(item.quantity), price: item.unit_cents ? (item.unit_cents / 100).toFixed(2) : "" })));
+  const nextId = useRef(items.length);
+  const update = (id: number, change: Partial<Line>) => setItems(items.map((entry) => entry.id === id ? { ...entry, ...change } : entry));
+  const error = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{state.fields[name][0]}</small>;
+  const total = items.reduce((sum, item) => sum + (parseCents(item.price) ?? 0) * (Math.round(Number(item.quantity)) || 0), 0);
+  const vendors = order?.vendor && !options.vendors.some((entry) => entry.id === order.vendor!.id) ? [order.vendor, ...options.vendors] : options.vendors;
+  return <Panel className="lead-form sales-editor"><form action={action} className="form-stack">
+    {order && <input type="hidden" name="revision" value={order.revision} />}
+    <div className="form-grid">
+      <label className="field">Subcontractor or supplier<select name="vendor" required defaultValue={order?.vendor?.id ?? vendor ?? ""}>
+        <option value="" disabled>Choose…</option>
+        {vendors.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({vendorTypeLabels[entry.type]})</option>)}</select>{error("vendor_id")}</label>
+      <label className="field">Project<select name="project" defaultValue={order?.project?.id ?? ""}>
+        <option value="">No project</option>{options.projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select>{error("project_id")}</label>
+    </div>
+    <label className="field">What is it for?<input name="title" required maxLength={180} defaultValue={order?.title} placeholder="Shingles for the Harbor roof" />{error("title")}</label>
+    <div className="form-grid">
+      <label className="field">Order date<input type="date" name="ordered_on" defaultValue={order?.ordered_on ?? todayInNewYork()} /></label>
+      <label className="field">Expected by<input type="date" name="expected_on" defaultValue={order?.expected_on ?? ""} />{error("expected_on")}</label>
+    </div>
+    <h2>Line items</h2>
+    <div className="sales-lines">
+      {items.map((item, index) => <fieldset key={item.id} className="sales-item">
+        <legend className="visually-hidden">Item {index + 1}</legend>
+        <label className="field sales-desc">Description<input name="description" required maxLength={200} value={item.description} onChange={(event) => update(item.id, { description: event.target.value })} placeholder="Material or work" /></label>
+        <label className="field">Qty<input type="number" name="quantity" required min="1" max="100000" step="1" value={item.quantity} onChange={(event) => update(item.id, { quantity: event.target.value })} /></label>
+        <label className="field">Unit price<span className="money-input"><span aria-hidden="true">$</span><input name="price" inputMode="decimal" required maxLength={12} value={item.price} placeholder="0.00" onChange={(event) => update(item.id, { price: event.target.value })} /></span></label>
+        <p className="sales-line-amount" aria-label={`Item ${index + 1} amount`}>{usd((parseCents(item.price) ?? 0) * (Math.round(Number(item.quantity)) || 0))}</p>
+        <IconButton type="button" aria-label={`Remove item ${index + 1}`} disabled={items.length < 2} onClick={() => setItems(items.filter((entry) => entry.id !== item.id))}><X size={16} /></IconButton>
+      </fieldset>)}
+    </div>
+    <div><Button type="button" size="compact" disabled={items.length >= 60} onClick={() => setItems([...items, { id: nextId.current++, description: "", quantity: "1", price: "" }])}><Plus size={15} aria-hidden="true" />Add line item</Button></div>
+    <p className="order-total">Total <strong>{usd(total)}</strong></p>
+    <label className="field">Notes for the vendor or your team<textarea name="notes" rows={3} maxLength={3000} defaultValue={order?.notes ?? ""} /></label>
+    {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
+    <div className="form-actions">
+      {!order && <Link className={buttonClass()} href="/admin/purchase-orders">Cancel</Link>}
+      <Button variant="primary" disabled={pending}>{pending ? "Saving…" : order ? "Save draft" : "Create draft"}</Button>
+    </div>
+  </form></Panel>;
+}
+
+function Step({ order, operation, label, icon, variant = "secondary", children }: { order: PurchaseOrder; operation: "send" | "receive" | "cancel" | "expense"; label: string; icon?: React.ReactNode; variant?: "primary" | "secondary"; children?: React.ReactNode }) {
+  const [state, action, pending] = useActionState(changePurchaseOrder.bind(null, order.id, order.revision, operation), {});
+  return <form action={action} className="sales-publish">
+    {children}
+    <Button variant={variant} disabled={pending}>{icon}{pending ? "Saving…" : label}</Button>
+    {state.message && !state.saved && <p role="alert" className="field-error">{state.message}</p>}
+  </form>;
+}
+
+export function OrderControls({ order, canRecordExpense }: { order: PurchaseOrder; canRecordExpense: boolean }) {
+  return <div className="sales-controls">
+    {order.status === "draft" && <Step order={order} operation="send" variant="primary" label="Mark as ordered" icon={<Send size={16} aria-hidden="true" />} />}
+    {order.status === "sent" && <Step order={order} operation="receive" variant="primary" label="Mark as received" icon={<PackageCheck size={16} aria-hidden="true" />}>
+      <label className="compact-field">Received on<input type="date" name="received_on" defaultValue={todayInNewYork()} max={todayInNewYork()} /></label>
+    </Step>}
+    {order.status === "received" && !order.expense && canRecordExpense && <Step order={order} operation="expense" variant="primary" label="Record as expense" icon={<Receipt size={16} aria-hidden="true" />}>
+      <label className="checkbox-row"><input type="checkbox" name="billable" /> Billable to the customer</label>
+    </Step>}
+    {order.expense && <Link className={buttonClass()} href={`/admin/expenses/${order.expense.id}`}><Receipt size={16} aria-hidden="true" />View expense</Link>}
+    {(order.status === "draft" || order.status === "sent") && <Step order={order} operation="cancel" label="Cancel order" />}
+    {(order.status === "draft" || order.status === "cancelled") && <DeleteDialog quiet label="Delete" title="Delete this order?" description="It moves to Trash. An administrator can restore it."
+      action={changePurchaseOrder.bind(null, order.id, order.revision, "delete")} />}
+  </div>;
+}

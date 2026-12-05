@@ -1,0 +1,26 @@
+import type { SalesItem } from "./sales";
+
+export type VendorType = "subcontractor" | "supplier";
+export type InsuranceWarning = "missing" | "expired" | "expiring" | null;
+export type Vendor = {
+  id: number; type: VendorType; name: string; contact_name: string | null; email: string | null; phone: string | null; website: string | null;
+  trade: string | null; license_number: string | null; insurance_expires_on: string | null; insurance_warning: InsuranceWarning;
+  address: string | null; notes: string | null; active: boolean; open_orders: number | null;
+};
+export type VendorFile = { id: number; name: string; size: number; uploaded_at: string | null };
+export type VendorDetail = Vendor & { files: VendorFile[]; spent_cents: number; orders: Pick<PurchaseOrder, "id" | "number" | "title" | "status" | "total_cents" | "ordered_on" | "project">[] };
+
+export type OrderStatus = "draft" | "sent" | "received" | "cancelled";
+export type PurchaseOrder = {
+  id: number; number: string; title: string; status: OrderStatus; total_cents: number; revision: number;
+  ordered_on: string | null; expected_on: string | null; received_on: string | null; late: boolean;
+  vendor: { id: number; name: string; type: VendorType } | null; project: { id: number; name: string } | null;
+  items?: SalesItem[]; notes?: string | null; expense?: { id: number; title: string } | null; created_by?: string | null;
+};
+export type OrderOptions = { vendors: { id: number; name: string; type: VendorType }[]; projects: { id: number; name: string }[] };
+
+export const vendorTypeLabels: Record<VendorType, string> = { subcontractor: "Subcontractor", supplier: "Supplier" };
+export const orderStatusLabels: Record<OrderStatus, string> = { draft: "Draft", sent: "Ordered", received: "Received", cancelled: "Cancelled" };
+export const insuranceLabels: Record<Exclude<InsuranceWarning, null>, string> = { missing: "No insurance on file", expired: "Insurance expired", expiring: "Insurance expires soon" };
+export const recordId = (value: string | number) => /^\d{1,15}$/.test(String(value)) ? Number(value) : null;
+export const orderTone: Record<OrderStatus, string> = { draft: "pill-draft", sent: "pill-open", received: "pill-won", cancelled: "pill-closed" };

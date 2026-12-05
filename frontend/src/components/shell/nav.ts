@@ -1,4 +1,4 @@
-import { BellRing, Building2, CalendarDays, ChartColumn, ClipboardList, FileSignature, FileText, Files, FolderOpen, Headphones, LayoutDashboard, Link2, Palette, Puzzle, Receipt, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { BellRing, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, FileSignature, FileText, Files, FolderOpen, Headphones, LayoutDashboard, Link2, Palette, Puzzle, Receipt, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -22,6 +22,8 @@ const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/sales", label: "Sales", icon: FileText, access: "sales.manage" },
   { href: "/admin/agreements", label: "Contracts", icon: FileSignature, access: "sales.manage" },
   { href: "/admin/expenses", label: "Expenses", icon: Receipt, access: "sales.manage" },
+  { href: "/admin/vendors", label: "Vendors", icon: HardHat, access: "purchasing.manage" },
+  { href: "/admin/purchase-orders", label: "Purchase orders", icon: PackageOpen, access: "purchasing.manage" },
   { href: "/admin/reports", label: "Reports", icon: ChartColumn, access: "sales.manage" },
   { href: "/admin/files", label: "Files", icon: Files, access: "files.manage" },
   { href: "/admin/staff", label: "Staff", icon: UserCog, access: "admin" },
