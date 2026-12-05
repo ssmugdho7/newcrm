@@ -1164,3 +1164,16 @@ main p a:not([class]), main li > p a:not([class]), .notice a:not([class]) { text
 @media (max-width: 640px) { .schedule-step { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .schedule-step .field:first-of-type { grid-column: 1 / -1; } }
 .sales-schedule { margin-top: 18px; }
 .sales-schedule h2 { font-size: 16px; margin-bottom: 8px; }
+
+/* Line taxes, and the taxes and numbering settings */
+.sales-item-taxes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.sales-item-taxes legend { float: left; width: 100%; margin-bottom: 2px; font-size: .8rem; color: var(--muted); }
+.line-taxes { display: block; font-weight: 400; }
+.sales-settings-stack { display: grid; gap: 18px; }
+.sales-settings h2 { display: flex; align-items: center; gap: 8px; }
+.tax-rate-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.tax-rate summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.tax-rate[open] summary { margin-bottom: 10px; }
+.numbering-grid { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.numbering-kind { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); min-inline-size: 0; }
+.numbering-kind .form-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }

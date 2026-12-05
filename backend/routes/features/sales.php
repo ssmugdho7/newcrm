@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\SalesDocumentController;
+use App\Http\Controllers\Api\V1\SalesSettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('sales/documents')->controller(SalesDocumentController::class)->group(function (): void {
@@ -18,4 +19,11 @@ Route::prefix('sales/documents')->controller(SalesDocumentController::class)->gr
 Route::prefix('portal/documents')->controller(SalesDocumentController::class)->group(function (): void {
     Route::get('/', 'portalIndex');
     Route::get('{document}', 'portalShow')->whereNumber('document')->name('portal.documents.show');
+});
+
+Route::prefix('sales/settings')->controller(SalesSettingsController::class)->group(function (): void {
+    Route::get('/', 'show');
+    Route::put('numbering', 'updateNumbering');
+    Route::post('taxes', 'storeTax');
+    Route::patch('taxes/{tax}', 'updateTax')->whereNumber('tax');
 });

@@ -4,9 +4,10 @@ import { ArrowRightLeft, CalendarRange, Mail, Plus, Repeat, X } from "lucide-rea
 import { Button, IconButton, Panel } from "@/components/ui";
 import { changeSalesDocument, convertEstimate, emailSalesDocument, saveSalesDocument, stopRecurring, type SalesState } from "@/lib/sales-actions";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { formatDay, parseCents, previewTotals, recurrenceLabels, salesLabels, schedulePresets, todayInNewYork, usd, type SalesDocument, type SalesKind } from "@/lib/sales";
+import { formatDay, formatQuantity, formatRate, lineCents, parseCents, previewTotals, recurrenceLabels, salesLabels, schedulePresets, taxLabel, todayInNewYork, usd, type LineTax, type SalesDocument, type SalesKind, type TaxRate } from "@/lib/sales";
 
-type Line = { id: number; description: string; quantity: string; price: string };
+type Line = { id: number; description: string; quantity: string; price: string; taxes: LineTax[] };
+const taxKey = (tax: LineTax) => `${tax.name}|${tax.rate_milli}`;
 type Step = { id: number; label: string; percent: string; days: string };
 
 /** Splits the total into deposit, progress and balance instalments. Percentages must add up to 100. */
@@ -39,7 +40,7 @@ function ScheduleEditor({ document, total, error }: { document?: SalesDocument; 
   </fieldset>;
 }
 
-export function SalesForm({ document, customer }: { document?: SalesDocument; customer?: { id: number; name: string } }) {
+export function SalesForm({ document, customer, taxes = [] }: { document?: SalesDocument; customer?: { id: number; name: string }; taxes?: TaxRate[] }) {
   const [state, action, pending] = useActionState(saveSalesDocument.bind(null, document?.id ?? null), {});
   const [title, setTitle] = useState(document?.title ?? "");
   const [notes, setNotes] = useState(document?.notes ?? "");
@@ -51,12 +52,16 @@ export function SalesForm({ document, customer }: { document?: SalesDocument; cu
   const [recurrence, setRecurrence] = useState(document?.recurrence ?? "");
   const [endsOn, setEndsOn] = useState(document?.recurrence_ends_on ?? "");
   const [items, setItems] = useState<Line[]>(() => (document?.items ?? [{ description: "", quantity: 1, unit_cents: 0 }])
-    .map((item, id) => ({ id, description: item.description, quantity: String(item.quantity), price: item.unit_cents ? (item.unit_cents / 100).toFixed(2) : "" })));
+    .map((item, id) => ({ id, description: item.description, quantity: formatQuantity(item.quantity), price: item.unit_cents ? (item.unit_cents / 100).toFixed(2) : "", taxes: item.taxes ?? [] })));
+  // Taxes staff can pick: the active list, plus any already on this document's lines.
+  const choices = [...new Map([...taxes.filter((tax) => !tax.archived), ...items.flatMap((item) => item.taxes)].map((tax) => [taxKey(tax), { name: tax.name, rate_milli: tax.rate_milli }])).values()];
+  const lineTaxes = items.some((item) => item.taxes.length > 0);
+  const toggleTax = (line: Line, tax: LineTax) => update(line.id, { taxes: line.taxes.some((entry) => taxKey(entry) === taxKey(tax)) ? line.taxes.filter((entry) => taxKey(entry) !== taxKey(tax)) : [...line.taxes, tax].slice(0, 3) });
   const nextId = useRef(items.length);
   const update = (id: number, change: Partial<Line>) => setItems(items.map((entry) => entry.id === id ? { ...entry, ...change } : entry));
   const fieldError = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{state.fields[name][0]}</small>;
-  const totals = previewTotals(items.map((item) => ({ quantity: Math.round(Number(item.quantity)) || 0, unit_cents: parseCents(item.price) ?? 0 })),
-    parseCents(discount) ?? 0, Math.round((Number(taxRate) || 0) * 100));
+  const totals = previewTotals(items.map((item) => ({ quantity: Number(item.quantity) || 0, unit_cents: parseCents(item.price) ?? 0, taxes: item.taxes })),
+    parseCents(discount) ?? 0, lineTaxes ? 0 : Math.round((Number(taxRate) || 0) * 100));
   const setTerms = (days: number) => {
     const base = new Date(`${issueDate || todayInNewYork()}T00:00:00Z`);
     base.setUTCDate(base.getUTCDate() + days);
@@ -86,18 +91,24 @@ export function SalesForm({ document, customer }: { document?: SalesDocument; cu
       {items.map((item, index) => <fieldset key={item.id} className="sales-item">
         <legend className="visually-hidden">Item {index + 1}</legend>
         <label className="field sales-desc">Description<input name="description" required maxLength={200} value={item.description} onChange={(event) => update(item.id, { description: event.target.value })} placeholder="What's included" /></label>
-        <label className="field">Qty<input type="number" name="quantity" required min="1" max="100000" step="1" value={item.quantity} onChange={(event) => update(item.id, { quantity: event.target.value })} /></label>
+        <label className="field">Qty<input type="number" name="quantity" required min="0.01" max="100000" step="0.01" inputMode="decimal" value={item.quantity} onChange={(event) => update(item.id, { quantity: event.target.value })} /></label>
         <label className="field">Unit price<span className="money-input"><span aria-hidden="true">$</span><input name="price" inputMode="decimal" required maxLength={12} value={item.price} placeholder="0.00" onChange={(event) => update(item.id, { price: event.target.value })} /></span></label>
-        <p className="sales-line-amount" aria-label={`Item ${index + 1} amount`}>{usd((parseCents(item.price) ?? 0) * (Math.round(Number(item.quantity)) || 0))}</p>
+        <p className="sales-line-amount" aria-label={`Item ${index + 1} amount`}>{usd(lineCents(Number(item.quantity) || 0, parseCents(item.price) ?? 0))}</p>
         <IconButton type="button" aria-label={`Remove item ${index + 1}`} disabled={items.length < 2} onClick={() => setItems(items.filter((entry) => entry.id !== item.id))}><X size={16} /></IconButton>
+        <input type="hidden" name="line_taxes" value={JSON.stringify(item.taxes)} />
+        {choices.length > 0 && <fieldset className="sales-item-taxes"><legend>Taxes on item {index + 1}</legend>
+          {choices.map((tax) => <label key={taxKey(tax)} className="checkbox-row"><input type="checkbox" checked={item.taxes.some((entry) => taxKey(entry) === taxKey(tax))}
+            disabled={item.taxes.length >= 3 && !item.taxes.some((entry) => taxKey(entry) === taxKey(tax))} onChange={() => toggleTax(item, tax)} /> {taxLabel(tax)}</label>)}
+        </fieldset>}
       </fieldset>)}
     </div>
-    <div><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, { id: nextId.current++, description: "", quantity: "1", price: "" }])}><Plus size={15} aria-hidden="true" />Add line item</Button></div>
+    <div><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, { id: nextId.current++, description: "", quantity: "1", price: "", taxes: [] }])}><Plus size={15} aria-hidden="true" />Add line item</Button></div>
     <div className="sales-summary-grid">
       <div className="form-stack">
         <div className="form-grid">
           <label className="field">Discount<span className="money-input"><span aria-hidden="true">$</span><input name="discount" inputMode="decimal" maxLength={12} placeholder="0.00" value={discount} onChange={(event) => setDiscount(event.target.value)} /></span>{fieldError("discount_cents")}</label>
-          <label className="field">Tax rate<span className="money-input suffix"><input name="tax_rate" inputMode="decimal" maxLength={5} placeholder="0" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /><span aria-hidden="true">%</span></span>{fieldError("tax_basis_points")}</label>
+          {lineTaxes ? <p className="field-hint">Taxes come from the items. Clear them to use one rate for the whole document.</p>
+            : <label className="field">Tax rate (whole document)<span className="money-input suffix"><input name="tax_rate" inputMode="decimal" maxLength={5} placeholder="0" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /><span aria-hidden="true">%</span></span>{fieldError("tax_basis_points")}</label>}
         </div>
         {kind !== "credit_note" && <ScheduleEditor document={document} total={totals.total} error={state.fields?.schedule?.[0]} />}
         {kind === "invoice" && <fieldset className="recurring-box">
@@ -113,7 +124,8 @@ export function SalesForm({ document, customer }: { document?: SalesDocument; cu
       <dl className="sales-totals" aria-live="polite">
         <div><dt>Subtotal</dt><dd>{usd(totals.subtotal)}</dd></div>
         {totals.discount > 0 && <div><dt>Discount</dt><dd>−{usd(totals.discount)}</dd></div>}
-        {totals.tax > 0 && <div><dt>Tax ({Number(taxRate)}%)</dt><dd>{usd(totals.tax)}</dd></div>}
+        {lineTaxes ? totals.taxes.map((row) => <div key={taxKey(row)}><dt>{row.name} ({formatRate(row.rate_milli)})</dt><dd>{usd(row.cents)}</dd></div>)
+          : totals.tax > 0 && <div><dt>Tax ({Number(taxRate)}%)</dt><dd>{usd(totals.tax)}</dd></div>}
         <div className="grand"><dt>Total</dt><dd>{usd(totals.total)}</dd></div>
       </dl>
     </div>

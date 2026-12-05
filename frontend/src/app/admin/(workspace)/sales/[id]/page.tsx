@@ -9,7 +9,7 @@ import { SalesControls, SalesForm } from "@/components/sales/sales-form";
 import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import type { Page } from "@/lib/crm";
-import { salesLabels, type SalesDocument } from "@/lib/sales";
+import { salesLabels, type SalesDocument, type SalesSettings } from "@/lib/sales";
 
 const notices: Record<string, string> = { stopped: "This invoice won't repeat any more." };
 
@@ -42,6 +42,7 @@ export default async function SalesDocumentDetail({ params, searchParams }: { pa
     {data.kind === "credit_note" && data.status === "published" && data.customer && <div className="no-print"><ApplyCreditPanel credit={data}
       invoices={(await crmApi<Page<SalesDocument>>(`/sales/documents?kind=invoice&payment=due&customer=${data.customer.id}`)).data} /></div>}
     <div className="no-print"><SalesControls key={data.revision} document={data} /></div>
-    {data.status === "draft" && <div className="no-print"><SalesForm key={data.revision} document={data} /></div>}
+    {data.status === "draft" && <div className="no-print"><SalesForm key={data.revision} document={data}
+      taxes={(await crmApi<{ data: SalesSettings }>("/sales/settings")).data.taxes} /></div>}
   </>;
 }

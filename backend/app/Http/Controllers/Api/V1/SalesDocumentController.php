@@ -276,10 +276,14 @@ class SalesDocumentController extends Controller
             'recurrence' => ['nullable', 'string', Rule::in(array_keys(SalesDocument::RECURRENCES))],
             'recurrence_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
             'items' => ['required', 'list', 'array', 'min:1', 'max:40'],
-            'items.*' => ['required', 'array:description,quantity,unit_cents'],
+            'items.*' => ['required', 'array:description,quantity,unit_cents,taxes'],
             'items.*.description' => ['required', 'string', 'max:200'],
-            'items.*.quantity' => ['required', 'integer', 'between:1,100000'],
+            'items.*.quantity' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,100000'],
             'items.*.unit_cents' => ['required', 'integer', 'between:0,1000000000'],
+            'items.*.taxes' => ['nullable', 'list', 'array', 'max:3'],
+            'items.*.taxes.*' => ['required', 'array:name,rate_milli'],
+            'items.*.taxes.*.name' => ['required', 'string', 'max:60'],
+            'items.*.taxes.*.rate_milli' => ['required', 'integer', 'between:0,100000'],
             'schedule' => ['nullable', 'list', 'array', 'min:2', 'max:12'],
             'schedule.*' => ['required', 'array:label,percent_bp,due_days'],
             'schedule.*.label' => ['required', 'string', 'max:60'],
@@ -292,7 +296,21 @@ class SalesDocumentController extends Controller
     {
         $items = [];
         foreach ($input['items'] as $item) {
-            $items[] = ['description' => $item['description'], 'quantity' => (int) $item['quantity'], 'unit_cents' => (int) $item['unit_cents']];
+            $quantity = round((float) $item['quantity'], 2);
+            $taxes = [];
+            foreach ($item['taxes'] ?? [] as $tax) {
+                // The same named rate twice on one line would tax it twice.
+                $taxes[trim($tax['name']).'|'.(int) $tax['rate_milli']] = ['name' => trim($tax['name']), 'rate_milli' => (int) $tax['rate_milli']];
+            }
+            $items[] = array_filter([
+                'description' => $item['description'],
+                'quantity' => $quantity == floor($quantity) ? (int) $quantity : $quantity,
+                'unit_cents' => (int) $item['unit_cents'],
+                'taxes' => array_values($taxes) ?: null,
+            ], fn ($value) => $value !== null);
+        }
+        if (SalesDocument::hasLineTaxes($items) && (int) ($input['tax_basis_points'] ?? 0) > 0) {
+            throw ValidationException::withMessages(['tax_basis_points' => 'Use either taxes on lines or one tax rate for the whole document, not both.']);
         }
         $totals = SalesDocument::totals($items, (int) ($input['discount_cents'] ?? 0), (int) ($input['tax_basis_points'] ?? 0));
         if ($totals['subtotal_cents'] > 100_000_000_000) {

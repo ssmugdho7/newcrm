@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new", "/admin/sales/settings",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -421,5 +421,40 @@ test("a staff member adds a to-do without a project and finds it in their task l
   await expect(page.getByRole("button", { name: "Update task" })).toBeEnabled();
   await page.goto("/admin/tasks?standalone=1");
   await expect(page.getByRole("link", { name }).first()).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("an administrator adds a tax rate and an invoice line uses it with a fractional quantity", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const tax = `E2E County ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales");
+  await page.getByRole("link", { name: "Taxes and numbering" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Taxes and numbering" })).toBeVisible();
+  const add = page.locator("form").filter({ has: page.getByRole("heading", { name: "Add a tax" }) });
+  await add.locator('input[name="name"]').fill(tax);
+  await add.locator('input[name="rate"]').fill("1.5");
+  await add.getByRole("button", { name: "Add tax" }).click();
+  await expect(page.getByText("Tax added.")).toBeVisible();
+  await expect(page.locator(".tax-rate-list")).toContainText(tax);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await assertNoHorizontalScroll(page);
+
+  await page.goto("/admin/sales/new");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.getByRole("radio", { name: "Invoice" }).check({ force: true });
+  await page.locator('input[name="title"]').fill("E2E mulch delivery");
+  await page.locator('input[name="description"]').fill("Mulch (cubic yards)");
+  await page.locator('input[name="quantity"]').fill("2.5");
+  await page.locator('input[name="price"]').fill("100");
+  await page.getByRole("checkbox", { name: `${tax} 1.5%` }).check();
+  await expect(page.locator(".sales-totals")).toContainText("$3.75");
+  await expect(page.locator(".sales-totals")).toContainText("$253.75");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await expect(page.locator(".sales-sheet")).toContainText(`${tax} (1.5%)`);
+  await expect(page.locator(".sales-sheet")).toContainText("$253.75");
   await crashes.assertHealthy();
 });

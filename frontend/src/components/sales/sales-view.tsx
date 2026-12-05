@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CalendarClock, Repeat } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
-import { formatDay, paymentLabels, recurrenceLabels, salesLabels, usd, type SalesDocument } from "@/lib/sales";
+import { formatDay, formatQuantity, formatRate, lineCents, paymentLabels, recurrenceLabels, salesLabels, taxLabel, usd, type SalesDocument } from "@/lib/sales";
 import type { Page } from "@/lib/crm";
 
 const paymentTone = { unpaid: "pill-contacted", partial: "pill-qualified", paid: "pill-won", overdue: "pill-lost" } as const;
@@ -50,12 +50,14 @@ export function SalesDetail({ document }: { document: SalesDocument }) {
   const invoice = document.kind === "invoice" && document.status === "published";
   return <Panel className="sales-sheet">
     <DataTable label="Document line items"><thead><tr><th>Description</th><th className="numeric">Qty</th><th className="numeric">Unit price</th><th className="numeric">Amount</th></tr></thead>
-      <tbody>{document.items?.map((item, index) => <tr key={index}><th scope="row">{item.description}</th><td className="numeric">{item.quantity}</td><td className="numeric">{usd(item.unit_cents)}</td><td className="numeric">{usd(item.quantity * item.unit_cents)}</td></tr>)}</tbody>
+      <tbody>{document.items?.map((item, index) => <tr key={index}><th scope="row">{item.description}{item.taxes?.length ? <small className="muted line-taxes">{item.taxes.map(taxLabel).join(" · ")}</small> : null}</th>
+        <td className="numeric">{formatQuantity(item.quantity)}</td><td className="numeric">{usd(item.unit_cents)}</td><td className="numeric">{usd(lineCents(item.quantity, item.unit_cents))}</td></tr>)}</tbody>
     </DataTable>
     <dl className="sales-totals sheet">
       {(document.discount_cents > 0 || document.tax_cents > 0) && <div><dt>Subtotal</dt><dd>{usd(document.subtotal_cents)}</dd></div>}
       {document.discount_cents > 0 && <div><dt>Discount</dt><dd>−{usd(document.discount_cents)}</dd></div>}
-      {document.tax_cents > 0 && <div><dt>Tax ({document.tax_basis_points / 100}%)</dt><dd>{usd(document.tax_cents)}</dd></div>}
+      {(document.tax_breakdown ?? (document.tax_cents > 0 ? [{ name: "Tax", rate_milli: document.tax_basis_points * 10, cents: document.tax_cents }] : []))
+        .map((row) => <div key={`${row.name}|${row.rate_milli}`}><dt>{row.name} ({formatRate(row.rate_milli)})</dt><dd>{usd(row.cents)}</dd></div>)}
       <div className="grand"><dt>Total</dt><dd>{usd(document.total_cents)}</dd></div>
       {invoice && document.paid_cents > 0 && <div><dt>Paid</dt><dd>−{usd(document.paid_cents)}</dd></div>}
       {invoice && <div className="due"><dt>Balance due</dt><dd>{usd(document.balance_cents)}</dd></div>}

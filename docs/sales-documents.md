@@ -4,7 +4,7 @@ Everything here needs the **Manage sales and finance** grant (`sales.manage`), w
 
 ## Estimates and invoices
 
-Staff pick a customer and save an estimate or invoice as a draft. Each line has a description, a whole-number quantity and a USD unit price. A draft can also carry an issue date, a due date ("valid until" on estimates), a discount amount and a tax rate (0 to 50%, two decimals). The API calculates every amount in cents: subtotal, discount (never more than the subtotal), tax rounded half up on the discounted amount, and total. The editor shows a live preview with the same formula (`previewTotals` in `frontend/src/lib/sales.ts`). Draft edits use a revision check so two people can't overwrite each other.
+Staff pick a customer and save an estimate or invoice as a draft. Each line has a description, a quantity (up to two decimals, such as 2.5) and a USD unit price; the line amount is rounded to the cent. A draft can also carry an issue date, a due date ("valid until" on estimates), a discount amount, and either taxes on its lines or one tax rate for the whole document (0 to 50%, two decimals), never both. See [taxes and numbering](#taxes-and-numbering). The API calculates every amount in cents: subtotal, discount (never more than the subtotal), tax rounded half up on the discounted amount, and total. The editor shows a live preview with the same formula (`previewTotals` in `frontend/src/lib/sales.ts`). Draft edits use a revision check so two people can't overwrite each other.
 
 Publishing freezes the amounts, sets the issue date to today if it was empty, and shows the document in the customer portal. Drafts can move to Trash with typed confirmation. A published document can be voided, except an invoice that has payments: remove those first.
 
@@ -37,7 +37,8 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/v1/sales/documents` | `kind`, `status`, `payment=due\|overdue\|paid`, `q`, `page` |
-| POST, PATCH | `/api/v1/sales/documents[/{id}]` | draft fields incl. `issue_date`, `due_date`, `discount_cents`, `tax_basis_points`, `recurrence`, `recurrence_ends_on`, `schedule` |
+| POST, PATCH | `/api/v1/sales/documents[/{id}]` | draft fields incl. `items[].taxes`, `issue_date`, `due_date`, `discount_cents`, `tax_basis_points`, `recurrence`, `recurrence_ends_on`, `schedule` |
+| GET, PUT, POST, PATCH | `/api/v1/sales/settings[/numbering\|/taxes[/{id}]]` | tax rates and numbering |
 | POST | `/api/v1/sales/documents/{id}/transition` | `publish` or `void` |
 | POST | `/api/v1/sales/documents/{id}/convert` | published estimate → draft invoice |
 | POST | `/api/v1/sales/documents/{id}/stop-recurring` | needs `revision` |
@@ -46,6 +47,15 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 | GET, POST, PATCH, DELETE | `/api/v1/expenses[/{id}]` | list filters: `category`, `from`, `to`, `customer`, `q` |
 | GET | `/api/v1/finance/summary?year=` | report data |
 | GET | `/api/v1/finance/options` | customers and projects for the expense form |
+
+## Taxes and numbering
+
+**Taxes and numbering** (`/admin/sales/settings`) lists the tax rates and how new documents are numbered. Staff with **Manage sales** can see it; administrators change it.
+
+- **Tax rates** have a name and a percentage with up to three decimals (8.875%). In the editor each line can carry up to three, such as state and county tax. Each tax applies to the lines that carry it, after the document discount, which is shared across lines in proportion to their amounts (the legacy "discount before tax"). Totals show one row per tax. A line keeps a copy of its taxes, so renaming, changing or archiving a rate never changes saved documents; archived rates are no longer offered on new lines.
+- **Numbering** is set per kind: a prefix, the next number, the number of digits and a format: number (`INV-000123`), year and number (`INV-2026/000123`), number and year (`INV-000123-26`) or number, month and year (`INV-000123-12-26`). A document gets its number when it's created, including drafts, conversions and recurring copies, and keeps it. A number already in use, such as one imported from the old CRM, is skipped. Documents made before this change keep the number they showed.
+
+API: `GET /api/v1/sales/settings` (`sales.manage`) returns `taxes` and `numbering`; `PUT /api/v1/sales/settings/numbering`, `POST /api/v1/sales/settings/taxes` and `PATCH /api/v1/sales/settings/taxes/{id}` are for administrators. A line's taxes are `items[].taxes`: a list of `{name, rate_milli}`, where `rate_milli` is the percentage in thousandths (8875 = 8.875%). Detail responses add `tax_breakdown`: `{name, rate_milli, cents}` rows. Run `php artisan test --filter=SalesTaxesAndNumberingTest` in `backend/`.
 
 ## Payment schedules
 

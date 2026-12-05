@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requirePermission } from "./api";
+import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
 import { parseCents, paymentMethods, type SalesDocument } from "./sales";
 
 export type SalesState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
@@ -32,6 +32,16 @@ const text = (data: FormData, name: string) => {
 };
 const day = (data: FormData, name: string) => /^\d{4}-\d{2}-\d{2}$/.test(text(data, name)) ? text(data, name) : null;
 
+/** A line's taxes from the editor's hidden field; anything malformed is dropped and the API validates the rest. */
+function parseLineTaxes(raw: string | undefined): { name: string; rate_milli: number }[] {
+  try {
+    const value: unknown = JSON.parse(raw ?? "[]");
+    if (!Array.isArray(value)) return [];
+    return value.filter((tax): tax is { name: string; rate_milli: number } => typeof tax?.name === "string" && Number.isInteger(tax?.rate_milli)).slice(0, 3)
+      .map((tax) => ({ name: tax.name.slice(0, 60), rate_milli: tax.rate_milli }));
+  } catch { return []; }
+}
+
 export async function saveSalesDocument(id: number | null, _: SalesState, data: FormData): Promise<SalesState> {
   await requirePermission("sales.manage");
   const prices = data.getAll("price").map(String);
@@ -40,10 +50,13 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
   if (!prices.length || prices.length !== descriptions.length || prices.length !== quantities.length) return { message: "Add at least one line item." };
   const cents = prices.map(parseCents);
   if (cents.some((value) => value === null)) return { message: "Enter a valid price for each item, like 1250 or 1250.50." };
-  const items = cents.map((unit, index) => ({ description: descriptions[index], quantity: Number(quantities[index]), unit_cents: unit }));
+  const lineTaxes = data.getAll("line_taxes").map(String);
+  if (quantities.some((value) => !/^\d{1,6}(\.\d{1,2})?$/.test(String(value).trim()))) return { message: "Enter each quantity as a number with up to two decimals, like 2.5." };
+  const items = cents.map((unit, index) => ({ description: descriptions[index], quantity: Number(quantities[index]), unit_cents: unit, taxes: parseLineTaxes(lineTaxes[index]) }));
   const discount = text(data, "discount") ? parseCents(text(data, "discount")) : 0;
   if (discount === null) return { message: "Enter the discount as an amount, like 250 or 250.00.", fields: { discount_cents: ["Enter an amount, like 250.00."] } };
-  const taxText = text(data, "tax_rate");
+  const hasLineTaxes = items.some((item) => item.taxes.length > 0);
+  const taxText = hasLineTaxes ? "" : text(data, "tax_rate");
   const taxRate = taxText ? Number(taxText) : 0;
   if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 50 || !/^\d{1,2}(\.\d{1,2})?$/.test(taxText || "0")) return { message: "Enter a tax rate between 0 and 50%.", fields: { tax_basis_points: ["Enter a rate between 0 and 50, like 8.25."] } };
   const recurrence = ["monthly", "quarterly", "yearly"].includes(text(data, "recurrence")) ? text(data, "recurrence") : null;
@@ -158,4 +171,44 @@ export async function applyCredit(id: number, _: SalesState, data: FormData): Pr
   refresh(id);
   refresh(invoice);
   return { saved: true, message: "Credit applied to the invoice." };
+}
+
+const settingsError = (error: unknown): SalesState => {
+  if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? error.message ?? "Check the fields and try again.", fields: error.fields };
+  if (error instanceof ApiError && error.status === 403) return { message: "Only administrators can change these settings." };
+  return { message: "The change could not be saved. Try again." };
+};
+
+/** Add a tax rate (id null) or rename, change or archive one. Administrators only; the API checks too. */
+export async function saveTaxRate(id: number | null, _: SalesState, data: FormData): Promise<SalesState> {
+  await requireAdmin();
+  const name = text(data, "name");
+  const rate = text(data, "rate");
+  if (!name) return { message: "Name the tax, like State sales tax.", fields: { name: ["Enter a name."] } };
+  if (!/^\d{1,3}(\.\d{1,3})?$/.test(rate) || Number(rate) > 100) return { message: "Enter the rate as a percentage between 0 and 100, like 8.875.", fields: { rate_milli: ["Enter a rate like 8.875."] } };
+  try {
+    await crmApi(id ? `/sales/settings/taxes/${id}` : "/sales/settings/taxes", {
+      method: id ? "PATCH" : "POST",
+      body: { name, rate_milli: Math.round(Number(rate) * 1000), ...(id ? { archived: data.get("archived") === "on" } : {}) },
+    });
+  } catch (error) { return settingsError(error); }
+  revalidatePath("/admin/sales/settings");
+  return { saved: true, message: id ? "Tax saved." : "Tax added." };
+}
+
+export async function saveNumbering(_: SalesState, data: FormData): Promise<SalesState> {
+  await requireAdmin();
+  const numbering: Record<string, { prefix: string; next_number: number; padding: number; format: string }> = {};
+  for (const kind of ["estimate", "invoice", "credit_note"]) {
+    const next = text(data, `${kind}_next`);
+    const padding = text(data, `${kind}_padding`);
+    if (!/^\d{1,9}$/.test(next) || Number(next) < 1) return { message: "Enter each next number as a whole number, 1 or more.", fields: { [`numbering.${kind}.next_number`]: ["Enter a whole number."] } };
+    if (!/^\d{1,2}$/.test(padding) || Number(padding) > 10) return { message: "Padding is the number of digits, from 0 to 10.", fields: { [`numbering.${kind}.padding`]: ["Enter 0 to 10."] } };
+    numbering[kind] = { prefix: String(data.get(`${kind}_prefix`) ?? "").slice(0, 20), next_number: Number(next), padding: Number(padding), format: text(data, `${kind}_format`) };
+  }
+  try {
+    await crmApi("/sales/settings/numbering", { method: "PUT", body: { numbering } });
+  } catch (error) { return settingsError(error); }
+  revalidatePath("/admin/sales/settings");
+  return { saved: true, message: "Numbering saved. New documents use it from now on." };
 }
