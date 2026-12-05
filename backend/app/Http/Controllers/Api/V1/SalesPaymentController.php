@@ -55,6 +55,43 @@ class SalesPaymentController extends Controller
         return response()->json(['data' => ['id' => $payment->id, 'amount_cents' => $payment->amount_cents]], 201);
     }
 
+    /** Uses part or all of a published credit note to pay a published invoice of the same customer. */
+    public function applyCredit(Request $request, int $document): JsonResponse
+    {
+        Gate::authorize(Permissions::SALES_MANAGE);
+        $input = $request->validate([
+            'invoice_id' => ['required', 'integer'],
+            'amount_cents' => ['required', 'integer', 'min:1', 'max:100000000000'],
+        ]);
+        $payment = DB::transaction(function () use ($request, $document, $input): SalesPayment {
+            // Lock in id order so two applications can't deadlock.
+            $ids = [$document, (int) $input['invoice_id']];
+            sort($ids);
+            $locked = SalesDocument::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $credit = $locked->get($document) ?? abort(404);
+            $invoice = $locked->get((int) $input['invoice_id']);
+            abort_unless($credit->kind === 'credit_note' && $credit->status === 'published', 409, 'Only a published credit note can be applied.');
+            if ($invoice === null || $invoice->kind !== 'invoice' || $invoice->status !== 'published' || $invoice->customer_account_id !== $credit->customer_account_id) {
+                throw ValidationException::withMessages(['invoice_id' => 'Choose a published invoice of the same customer.']);
+            }
+            $available = $credit->total_cents - $credit->paid_cents;
+            if ($input['amount_cents'] > $available || $input['amount_cents'] > $invoice->balanceCents()) {
+                throw ValidationException::withMessages(['amount_cents' => 'The amount is more than the credit left or the invoice balance.']);
+            }
+            $payment = new SalesPayment;
+            $payment->forceFill([
+                'sales_document_id' => $invoice->id, 'credit_note_id' => $credit->id, 'amount_cents' => $input['amount_cents'],
+                'paid_on' => now()->toDateString(), 'method' => SalesPayment::CREDIT, 'reference' => $credit->number(), 'recorded_by' => $request->user()->id,
+            ])->save();
+            $invoice->forceFill(['paid_cents' => $invoice->paid_cents + $payment->amount_cents])->save();
+            $credit->forceFill(['paid_cents' => $credit->paid_cents + $payment->amount_cents])->save();
+
+            return $payment;
+        }, 3);
+
+        return response()->json(['data' => ['id' => $payment->id, 'amount_cents' => $payment->amount_cents]], 201);
+    }
+
     public function destroy(Request $request, int $payment): Response
     {
         Gate::authorize(Permissions::SALES_MANAGE);
@@ -64,6 +101,11 @@ class SalesPaymentController extends Controller
             $record = SalesPayment::query()->lockForUpdate()->findOrFail($payment);
             $record->moveToTrash($request->user());
             $invoice->forceFill(['paid_cents' => (int) SalesPayment::where('sales_document_id', $invoice->id)->sum('amount_cents')])->save();
+            if ($record->credit_note_id !== null) {
+                // Removing an applied credit gives the amount back to the credit note.
+                $credit = SalesDocument::query()->lockForUpdate()->findOrFail($record->credit_note_id);
+                $credit->forceFill(['paid_cents' => (int) SalesPayment::where('credit_note_id', $credit->id)->sum('amount_cents')])->save();
+            }
         }, 3);
 
         return response()->noContent();

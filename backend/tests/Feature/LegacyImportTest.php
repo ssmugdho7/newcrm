@@ -182,7 +182,7 @@ class LegacyImportTest extends TestCase
             $t->integer('admin')->nullable();
             $t->dateTime('date');
         });
-        foreach (['tblinvoices' => 'duedate', 'tblestimates' => 'expirydate'] as $table => $due) {
+        foreach (['tblinvoices' => 'duedate', 'tblestimates' => 'expirydate', 'tblcreditnotes' => 'duedate'] as $table => $due) {
             $s->create($table, function (Blueprint $t) use ($due, $table) {
                 $t->increments('id');
                 $t->integer('clientid');
@@ -197,7 +197,7 @@ class LegacyImportTest extends TestCase
                 $t->decimal('adjustment', 15, 2)->nullable();
                 $t->decimal('discount_total', 15, 2)->default(0);
                 $t->integer('addedfrom');
-                $t->string('hash');
+                $t->string('hash')->nullable();
                 $t->integer('status');
                 $t->text('clientnote')->nullable();
                 if ($table === 'tblestimates') {
@@ -236,6 +236,40 @@ class LegacyImportTest extends TestCase
             $t->string('external_link')->nullable();
             $t->integer('staffid')->default(0);
             $t->integer('contact_id')->default(0);
+            $t->dateTime('dateadded');
+        });
+        $s->create('tblcredits', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('invoice_id');
+            $t->integer('credit_id');
+            $t->integer('staff_id');
+            $t->date('date');
+            $t->dateTime('date_applied');
+            $t->decimal('amount', 15, 2);
+        });
+        $s->create('tblexpenses_categories', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+        });
+        $s->create('tbltaxes', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->decimal('taxrate', 15, 2);
+        });
+        $s->create('tblexpenses', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('category');
+            $t->decimal('amount', 15, 2);
+            $t->integer('tax')->nullable();
+            $t->integer('tax2')->default(0);
+            $t->string('reference_no')->nullable();
+            $t->text('note')->nullable();
+            $t->string('expense_name')->nullable();
+            $t->integer('clientid')->default(0);
+            $t->integer('project_id')->default(0);
+            $t->integer('billable')->default(0);
+            $t->date('date');
+            $t->integer('addedfrom');
             $t->dateTime('dateadded');
         });
         $s->create('tblcontracts', function (Blueprint $t) {
@@ -328,6 +362,15 @@ class LegacyImportTest extends TestCase
             ['rel_id' => 70, 'rel_type' => 'invoice', 'description' => 'Shingles', 'qty' => 10, 'rate' => 80],
             ['rel_id' => 70, 'rel_type' => 'invoice', 'description' => 'Labour', 'qty' => 2.5, 'rate' => 80],
         ]);
+        $db->table('tblcreditnotes')->insert(['id' => 75, 'clientid' => 10, 'number' => 3, 'prefix' => 'CN-', 'datecreated' => $when, 'date' => '2024-03-10', 'subtotal' => 200, 'total_tax' => 0, 'total' => 200, 'adjustment' => 0, 'addedfrom' => 1, 'hash' => null, 'status' => 2]);
+        $db->table('tblitemable')->insert(['rel_id' => 75, 'rel_type' => 'credit_note', 'description' => 'Goodwill credit', 'qty' => 1, 'rate' => 200]);
+        $db->table('tblcredits')->insert(['id' => 1, 'invoice_id' => 70, 'credit_id' => 75, 'staff_id' => 1, 'date' => '2024-03-11', 'date_applied' => $when, 'amount' => 150]);
+        $db->table('tblexpenses_categories')->insert([['id' => 1, 'name' => 'Building Materials'], ['id' => 2, 'name' => 'Insurance']]);
+        $db->table('tbltaxes')->insert(['id' => 1, 'name' => 'Sales tax', 'taxrate' => 7]);
+        $db->table('tblexpenses')->insert([
+            ['id' => 1, 'category' => 1, 'amount' => 100, 'tax' => 1, 'reference_no' => 'R-9', 'note' => 'Shingles', 'expense_name' => 'Home Depot run', 'clientid' => 10, 'project_id' => 0, 'billable' => 1, 'date' => '2024-03-02', 'addedfrom' => 2, 'dateadded' => $when],
+            ['id' => 2, 'category' => 2, 'amount' => 50, 'tax' => null, 'reference_no' => null, 'note' => null, 'expense_name' => null, 'clientid' => 0, 'project_id' => 0, 'billable' => 0, 'date' => '2024-03-03', 'addedfrom' => 1, 'dateadded' => $when],
+        ]);
         $db->table('tblinvoicepaymentrecords')->insert(['id' => 80, 'invoiceid' => 70, 'amount' => 500, 'paymentmode' => 'Bank Transfer', 'date' => '2024-03-06', 'daterecorded' => $when, 'transactionid' => 'TX-1']);
         $db->table('tblfiles')->insert([
             ['id' => 90, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'site-plan.pdf', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
@@ -392,7 +435,7 @@ class LegacyImportTest extends TestCase
         $this->assertSame('INV-000012', $invoice->number);
         $this->assertSame('invhash0123456789abcdef', $invoice->public_hash);
         $this->assertSame(107000, (int) $invoice->total_cents);
-        $this->assertSame(50000, (int) $invoice->paid_cents);
+        $this->assertSame(65000, (int) $invoice->paid_cents, '500.00 paid plus 150.00 of credit');
         $this->assertSame(700, (int) $invoice->tax_basis_points);
         $this->assertSame($estimate->id, $invoice->source_document_id);
         $items = json_decode($invoice->items, true);
@@ -405,6 +448,22 @@ class LegacyImportTest extends TestCase
         $this->assertSame('site-plan.pdf', $file->name);
         $this->assertTrue((bool) $file->customer_visible);
         Storage::disk('local')->assertExists('customer-files/'.$file->blob_id);
+
+        $credit = DB::table('sales_documents')->where('kind', 'credit_note')->first();
+        $this->assertSame('CN-000003', $credit->number);
+        $this->assertSame(15000, (int) $credit->paid_cents);
+        $this->assertSame(1, DB::table('sales_payments')->where('method', 'credit')->where('credit_note_id', $credit->id)->count());
+
+        $this->assertSame(2, DB::table('expenses')->count());
+        $materials = DB::table('expenses')->where('title', 'Home Depot run')->first();
+        $this->assertSame('materials', $materials->category);
+        $this->assertSame(10700, (int) $materials->amount_cents);
+        $this->assertSame($account->id, $materials->customer_account_id);
+        $this->assertTrue((bool) $materials->billable);
+        $this->assertSame("Shingles\nReference: R-9", $materials->notes);
+        $insurance = DB::table('expenses')->where('title', 'Insurance')->first();
+        $this->assertSame('other', $insurance->category);
+        $this->assertSame('Legacy category: Insurance', $insurance->notes);
 
         $this->assertSame(2, DB::table('agreements')->count(), 'the trashed contract is skipped');
         $contract = DB::table('agreements')->where('kind', 'contract')->first();
@@ -457,7 +516,7 @@ class LegacyImportTest extends TestCase
         $token = $this->postJson('/api/v1/auth/login', ['email' => 'hana@example.test', 'password' => 'hana-secret-123', 'area' => 'customer'])->json('token');
         $this->withToken($token);
 
-        $this->getJson('/api/v1/portal/documents')->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/v1/portal/documents')->assertOk()->assertJsonCount(3, 'data'); // estimate, invoice and credit note
         $this->getJson('/api/v1/portal/projects')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson('/api/v1/support/tickets')->assertOk()->assertJsonCount(1, 'data');
         $file = $this->getJson('/api/v1/files')->assertOk()->json('data.0.id');

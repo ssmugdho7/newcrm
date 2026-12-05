@@ -45,7 +45,7 @@ It is safe to run again. Each imported record is listed in `legacy_records` (leg
 | `tblestimates`, `tblinvoices`, `tblitemable`, `tblinvoicepaymentrecords` | estimates, invoices, payments | Totals, tax and discount are copied exactly. The legacy number (for example INV-000123) and the public link hash are kept. A fractional quantity becomes one line with its exact amount and the original quantity in the description. Cancelled invoices are void. |
 | `tblfiles` (customer, project and task files) | customer files | Copied from the uploads folder into private storage. Files staff shared with the customer stay visible in the portal; contact uploads stay theirs. Dropbox and Drive links are listed as skipped. |
 
-Contracts and proposals import into [contracts and proposals](agreements.md), with their signing links and signatures. Credit notes, expenses and ticket attachments have no matching feature yet. The import report counts them so nobody assumes they came across.
+Contracts and proposals import into [contracts and proposals](agreements.md), with their signing links and signatures. Credit notes import as sales documents, and their uses on invoices (`tblcredits`) import as "credit" payments. Expenses import with their legacy category mapped to the closest new category, plus tax from `tbltaxes`. Unmapped categories are named in the note, and receipts are not copied. Ticket attachments have no matching feature yet. The import report counts them so nobody assumes they came across.
 
 ## Passwords
 

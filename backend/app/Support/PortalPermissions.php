@@ -40,7 +40,7 @@ final class PortalPermissions
     }
 
     /** Sales document kind => the right that opens it. */
-    public const DOCUMENT_KINDS = ['invoice' => self::INVOICES, 'estimate' => self::ESTIMATES];
+    public const DOCUMENT_KINDS = ['invoice' => self::INVOICES, 'estimate' => self::ESTIMATES, 'credit_note' => self::INVOICES];
 
     /**
      * @param  iterable<mixed>|null  $values

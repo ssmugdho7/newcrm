@@ -15,7 +15,7 @@ class SalesDocument extends Model
 {
     use HasCrmTrash;
 
-    public const KINDS = ['estimate', 'invoice'];
+    public const KINDS = ['estimate', 'invoice', 'credit_note'];
 
     public const STATUSES = ['draft', 'published', 'void'];
 
@@ -61,6 +61,12 @@ class SalesDocument extends Model
         return $this->hasOne(self::class, 'source_document_id')->where('kind', 'invoice');
     }
 
+    /** Where this credit note was used: payments on invoices. */
+    public function applications(): HasMany
+    {
+        return $this->hasMany(SalesPayment::class, 'credit_note_id')->orderByDesc('paid_on')->orderByDesc('id');
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(SalesPayment::class)->orderByDesc('paid_on')->orderByDesc('id');
@@ -77,7 +83,7 @@ class SalesDocument extends Model
     /** Public, sign-in free link for a customer, in the legacy /invoice/{id}/{hash} shape. */
     public function publicPath(): ?string
     {
-        return $this->public_hash ? '/'.$this->kind.'/'.$this->id.'/'.$this->public_hash : null;
+        return $this->public_hash && $this->kind !== 'credit_note' ? '/'.$this->kind.'/'.$this->id.'/'.$this->public_hash : null;
     }
 
     public function number(): string
@@ -87,7 +93,9 @@ class SalesDocument extends Model
             return $this->attributes['number'];
         }
 
-        return strtoupper($this->kind === 'estimate' ? 'EST-' : 'INV-').str_pad((string) $this->id, 6, '0', STR_PAD_LEFT);
+        return match ($this->kind) {
+            'estimate' => 'EST-', 'credit_note' => 'CN-', default => 'INV-'
+        }.str_pad((string) $this->id, 6, '0', STR_PAD_LEFT);
     }
 
     public function balanceCents(): int

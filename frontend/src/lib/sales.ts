@@ -1,9 +1,10 @@
 export type SalesItem = { description: string; quantity: number; unit_cents: number };
 export type PaymentStatus = "unpaid" | "partial" | "paid" | "overdue";
 export type Recurrence = "monthly" | "quarterly" | "yearly";
-export type SalesPayment = { id: number; amount_cents: number; paid_on: string; method: PaymentMethod; reference: string | null; note: string | null; recorded_by: string | null };
+export type SalesPayment = { id: number; amount_cents: number; paid_on: string; method: PaymentMethod | "credit"; reference: string | null; note: string | null; recorded_by: string | null; credit_note_id?: number | null };
+export type SalesKind = "estimate" | "invoice" | "credit_note";
 export type SalesDocument = {
-  id: number; number: string; kind: "estimate" | "invoice"; status: "draft" | "published" | "void";
+  id: number; number: string; kind: SalesKind; status: "draft" | "published" | "void";
   title: string; notes?: string | null; items?: SalesItem[];
   subtotal_cents: number; discount_cents: number; tax_basis_points: number; tax_cents: number; total_cents: number;
   paid_cents: number; balance_cents: number; payment_status: PaymentStatus | null;
@@ -13,13 +14,17 @@ export type SalesDocument = {
   source?: { id: number; number: string; kind: "estimate" | "invoice" };
   converted_invoice?: { id: number; number: string };
   payments?: SalesPayment[];
+  credit_left_cents?: number;
+  applied_to?: { id: number; amount_cents: number; paid_on: string; invoice: { id: number; number: string } | null }[];
   published_at: string | null;
 };
-export const salesLabels = { estimate: "Estimate", invoice: "Invoice", draft: "Draft", published: "Published", void: "Void" };
+export const salesLabels = { estimate: "Estimate", invoice: "Invoice", credit_note: "Credit note", draft: "Draft", published: "Published", void: "Void" };
 export const paymentLabels: Record<PaymentStatus, string> = { unpaid: "Unpaid", partial: "Partly paid", paid: "Paid", overdue: "Overdue" };
 export const recurrenceLabels: Record<Recurrence, string> = { monthly: "Every month", quarterly: "Every 3 months", yearly: "Every year" };
 export const paymentMethods = { bank_transfer: "Bank transfer", card: "Card", check: "Check", cash: "Cash", square: "Square", other: "Other" } as const;
 export type PaymentMethod = keyof typeof paymentMethods;
+/** For display: includes credit notes applied to an invoice, which are never entered by hand. */
+export const paymentMethodLabels: Record<string, string> = { ...paymentMethods, credit: "Credit note" };
 
 const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 export const usd = (cents: number) => formatter.format(cents / 100);

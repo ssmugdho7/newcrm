@@ -30,7 +30,9 @@ class CustomerDocumentMail extends Notification implements ShouldQueue
     {
         $document = $this->document;
         $brand = config('app.name');
-        $label = $document->kind === 'invoice' ? 'invoice' : 'estimate';
+        $label = match ($document->kind) {
+            'invoice' => 'invoice', 'credit_note' => 'credit note', default => 'estimate'
+        };
         $base = rtrim((string) config('crm.frontend_url'), '/');
         $money = fn (int $cents): string => (string) Number::currency($cents / 100, 'USD');
 

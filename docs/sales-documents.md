@@ -56,3 +56,13 @@ Proposals, contracts and e-signatures, credit notes, payment schedules (deposit/
 Every estimate and invoice has a secret link that opens it without signing in: `/invoice/{id}/{hash}` or `/estimate/{id}/{hash}` on the frontend, backed by `GET /api/v1/public/documents/{kind}/{id}/{hash}` (rate limited, 60 a minute). This is the same shape the legacy CRM used in its emails, and imported documents keep their legacy hash, so links customers already have keep working once the domain points here. Drafts never open, and a wrong hash answers 404. The public page shows the document, its status and recorded payments, but not internal notes, who recorded payments or repeat settings. Staff open it from **Customer link** on a published document. Legacy proposal and contract links show a page that sends the customer to the portal.
 
 Imported documents show their legacy number (for example INV-000123), and searching by that number finds them.
+
+## Credit notes
+
+A credit note is a sales document of kind `credit_note` (number `CN-…`). It has line items and totals like an invoice, but no due date and no repeating.
+
+- Once it is published, staff with `sales.manage` can **apply** part or all of it to a published invoice of the same customer (`POST /api/v1/sales/documents/{credit}/apply-credit`, with `invoice_id` and `amount_cents`). The amount can't exceed the credit left or the invoice balance.
+- Applying it records a payment on the invoice with method `credit` that points back to the credit note (`sales_payments.credit_note_id`). The credit note's `paid_cents` is the amount used, and `credit_left_cents` is what remains.
+- Removing that payment from the invoice gives the amount back to the credit note. A credit note with any amount used can't be voided.
+- The finance report doesn't count applied credit as money collected.
+- Contacts with the **Invoices** right see credit notes in the portal. Credit notes have no public link.

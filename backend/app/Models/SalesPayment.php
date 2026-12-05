@@ -12,6 +12,9 @@ class SalesPayment extends Model
 
     public const METHODS = ['bank_transfer', 'card', 'check', 'cash', 'square', 'other'];
 
+    /** Set only by applying a credit note, never by hand. */
+    public const CREDIT = 'credit';
+
     protected function casts(): array
     {
         return [
@@ -23,6 +26,11 @@ class SalesPayment extends Model
     public function document(): BelongsTo
     {
         return $this->belongsTo(SalesDocument::class, 'sales_document_id');
+    }
+
+    public function creditNote(): BelongsTo
+    {
+        return $this->belongsTo(SalesDocument::class, 'credit_note_id');
     }
 
     public function recorder(): BelongsTo

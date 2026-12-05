@@ -90,6 +90,7 @@ class LegacyImporter
             'tickets' => fn () => $this->tickets(),
             'sales' => fn () => $this->sales(),
             'agreements' => fn () => $this->agreements(),
+            'expenses' => fn () => $this->expenses(),
             'files' => fn () => $this->files(),
         ];
 
@@ -486,6 +487,9 @@ class LegacyImporter
             5 => 'void',
             default => 'published',
         }, 'duedate');
+        if ($this->hasTable('creditnotes')) {
+            $this->documents('creditnotes', 'credit_note', fn (int $status) => $status === 3 ? 'void' : 'published', 'duedate');
+        }
 
         // Estimate -> invoice links.
         foreach ($this->rows('estimates', 'id') as $row) {
@@ -525,9 +529,35 @@ class LegacyImporter
                 'updated_at' => $this->now,
             ]);
         }
+        // Credit notes used on invoices become "credit" payments that point back to the credit note.
+        foreach ($this->hasTable('credits') ? $this->rows('credits', 'id') : [] as $row) {
+            $invoice = $this->target('invoices', $row->invoice_id ?? null);
+            $credit = $this->target('creditnotes', $row->credit_id ?? null);
+            if ($invoice === null || $credit === null) {
+                $this->skip('credits', "credit #{$row->id} has no imported invoice or credit note");
+
+                continue;
+            }
+            $this->upsert('credits', (int) $row->id, 'sales_payments', [
+                'sales_document_id' => $invoice,
+                'credit_note_id' => $credit,
+                'amount_cents' => $this->cents($row->amount ?? 0) ?? 0,
+                'paid_on' => $this->day($row->date ?? null) ?? $this->now->toDateString(),
+                'method' => 'credit',
+                'reference' => $this->clip(DB::table('sales_documents')->where('id', $credit)->value('number'), 120),
+                'recorded_by' => $this->staffId($row->staff_id ?? null),
+                'created_at' => $this->date($row->date_applied ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
         foreach (DB::table('legacy_records')->where('source', 'invoices')->pluck('target_id') as $invoice) {
             DB::table('sales_documents')->where('id', $invoice)->update([
                 'paid_cents' => (int) DB::table('sales_payments')->where('sales_document_id', $invoice)->whereNull('deleted_at')->sum('amount_cents'),
+            ]);
+        }
+        foreach (DB::table('legacy_records')->where('source', 'creditnotes')->pluck('target_id') as $credit) {
+            DB::table('sales_documents')->where('id', $credit)->update([
+                'paid_cents' => (int) DB::table('sales_payments')->where('credit_note_id', $credit)->whereNull('deleted_at')->sum('amount_cents'),
             ]);
         }
     }
@@ -561,7 +591,9 @@ class LegacyImporter
                 'created_by' => $this->staffId($row->addedfrom ?? null),
                 'kind' => $kind,
                 'status' => $mapped,
-                'title' => $this->clip(($kind === 'invoice' ? 'Invoice ' : 'Estimate ').$number, 180),
+                'title' => $this->clip(match ($kind) {
+                    'invoice' => 'Invoice ', 'credit_note' => 'Credit note ', default => 'Estimate '
+                }.$number, 180),
                 'number' => $this->clip($number, 40),
                 'public_hash' => $this->clip($row->hash ?? null, 64),
                 'notes' => $this->clip($this->plain($row->clientnote ?? null), 3000),
@@ -602,6 +634,54 @@ class LegacyImporter
         }
 
         return [array_slice($items, 0, 40), 0];
+    }
+
+    // ----- Expenses ---------------------------------------------------------------------
+
+    private function expenses(): void
+    {
+        if (! $this->hasTable('expenses')) {
+            return;
+        }
+        $taxes = $this->hasTable('taxes') ? $this->legacy->table($this->prefix.'taxes')->pluck('taxrate', 'id')->all() : [];
+        $names = $this->hasTable('expenses_categories') ? $this->legacy->table($this->prefix.'expenses_categories')->pluck('name', 'id')->all() : [];
+        $categories = ['material' => 'materials', 'labor' => 'labor', 'labour' => 'labor', 'payroll' => 'labor', 'sub' => 'subcontractor', 'equip' => 'equipment',
+            'tool' => 'equipment', 'rental' => 'equipment', 'permit' => 'permits', 'fuel' => 'vehicle', 'gas' => 'vehicle', 'vehicle' => 'vehicle', 'truck' => 'vehicle',
+            'travel' => 'travel', 'meal' => 'travel', 'office' => 'office', 'rent' => 'office', 'market' => 'marketing', 'advert' => 'marketing', 'software' => 'software', 'subscription' => 'software'];
+        foreach ($this->rows('expenses', 'id') as $row) {
+            $label = Str::lower((string) ($names[$row->category ?? 0] ?? ''));
+            $category = 'other';
+            foreach ($categories as $needle => $value) {
+                if ($label !== '' && str_contains($label, $needle)) {
+                    $category = $value;
+                    break;
+                }
+            }
+            $project = $this->target('projects', $row->project_id ?? null);
+            // Legacy amounts exclude tax; add the expense's tax rates so the total matches what was paid.
+            $rate = (float) ($taxes[$row->tax ?? 0] ?? 0) + (float) ($taxes[$row->tax2 ?? 0] ?? 0);
+            $amount = (int) round(($this->cents($row->amount ?? 0) ?? 0) * (1 + $rate / 100));
+            $title = $this->plain($row->expense_name ?? null) ?: ($names[$row->category ?? 0] ?? 'Expense');
+            $note = trim(implode("\n", array_filter([
+                $this->plain($row->note ?? null),
+                filled($row->reference_no ?? null) ? 'Reference: '.$row->reference_no : null,
+                $label !== '' && $category === 'other' ? 'Legacy category: '.$names[$row->category] : null,
+            ])));
+            $this->upsert('expenses', (int) $row->id, 'expenses', [
+                'category' => $category,
+                'title' => $this->clip($title, 160),
+                'vendor' => null,
+                'amount_cents' => $amount,
+                'spent_on' => $this->day($row->date ?? null) ?? $this->now->toDateString(),
+                'billable' => (int) ($row->billable ?? 0) === 1,
+                'notes' => $note !== '' ? Str::limit($note, 3000, '') : null,
+                'customer_account_id' => $this->target('clients', $row->clientid ?? null) ?? $this->projectAccount($project),
+                'project_id' => $project,
+                'recorded_by' => $this->staffId($row->addedfrom ?? null),
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
     }
 
     // ----- Contracts and proposals ---------------------------------------------------------
@@ -773,7 +853,7 @@ class LegacyImporter
     /** Lists legacy data with no home here yet, so nobody assumes it came across. */
     private function notImported(): void
     {
-        foreach (['creditnotes' => 'credit notes', 'ticket_attachments' => 'ticket attachments', 'expenses' => 'expenses'] as $table => $label) {
+        foreach (['ticket_attachments' => 'ticket attachments'] as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
                 $this->warnings[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
             }

@@ -133,3 +133,17 @@ export async function removePayment(documentId: number, paymentId: number): Prom
   refresh(documentId);
   return { saved: true, message: "Payment removed." };
 }
+
+export async function applyCredit(id: number, _: SalesState, data: FormData): Promise<SalesState> {
+  await requirePermission("sales.manage");
+  const amount = parseCents(text(data, "amount"));
+  const invoice = Number(text(data, "invoice"));
+  if (!invoice) return { message: "Choose an invoice.", fields: { invoice_id: ["Choose an invoice."] } };
+  if (!amount) return { message: "Enter an amount, like 150.00.", fields: { amount_cents: ["Enter an amount, like 150.00."] } };
+  try {
+    await crmApi(`/sales/documents/${id}/apply-credit`, { method: "POST", body: { invoice_id: invoice, amount_cents: amount } });
+  } catch (error) { return salesError(error); }
+  refresh(id);
+  refresh(invoice);
+  return { saved: true, message: "Credit applied to the invoice." };
+}

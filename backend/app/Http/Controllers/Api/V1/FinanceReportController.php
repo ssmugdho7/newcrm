@@ -35,7 +35,8 @@ class FinanceReportController extends Controller
         foreach ($invoices as $invoice) {
             $months[$invoice->issue_date->month]['invoiced_cents'] += $invoice->total_cents;
         }
-        $payments = SalesPayment::query()->whereBetween('paid_on', [$start, $end])->get(['paid_on', 'amount_cents']);
+        // Credit notes applied to invoices are not money received.
+        $payments = SalesPayment::query()->where('method', '!=', SalesPayment::CREDIT)->whereBetween('paid_on', [$start, $end])->get(['paid_on', 'amount_cents']);
         foreach ($payments as $payment) {
             $months[$payment->paid_on->month]['collected_cents'] += $payment->amount_cents;
         }
