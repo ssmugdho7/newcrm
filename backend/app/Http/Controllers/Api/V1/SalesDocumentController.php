@@ -280,6 +280,11 @@ class SalesDocumentController extends Controller
             'items.*.description' => ['required', 'string', 'max:200'],
             'items.*.quantity' => ['required', 'integer', 'between:1,100000'],
             'items.*.unit_cents' => ['required', 'integer', 'between:0,1000000000'],
+            'schedule' => ['nullable', 'list', 'array', 'min:2', 'max:12'],
+            'schedule.*' => ['required', 'array:label,percent_bp,due_days'],
+            'schedule.*.label' => ['required', 'string', 'max:60'],
+            'schedule.*.percent_bp' => ['required', 'integer', 'between:1,10000'],
+            'schedule.*.due_days' => ['nullable', 'integer', 'between:0,3650'],
         ];
     }
 
@@ -297,11 +302,18 @@ class SalesDocumentController extends Controller
             throw ValidationException::withMessages(['discount_cents' => 'The discount can’t be more than the subtotal.']);
         }
         $recurrence = $kind === 'invoice' ? ($input['recurrence'] ?? null) : null;
+        $schedule = $kind === 'credit_note' || empty($input['schedule']) ? null : array_map(fn (array $step) => [
+            'label' => $step['label'], 'percent_bp' => (int) $step['percent_bp'], 'due_days' => isset($step['due_days']) ? (int) $step['due_days'] : null,
+        ], $input['schedule']);
+        if ($schedule !== null && array_sum(array_column($schedule, 'percent_bp')) !== 10000) {
+            throw ValidationException::withMessages(['schedule' => 'The payment schedule must add up to 100%.']);
+        }
 
         return [
             'title' => $input['title'],
             'notes' => $input['notes'] ?? null,
             'items' => $items,
+            'schedule' => $schedule,
             'issue_date' => $input['issue_date'] ?? null,
             'due_date' => $input['due_date'] ?? null,
             'tax_basis_points' => (int) ($input['tax_basis_points'] ?? 0),

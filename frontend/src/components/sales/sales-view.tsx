@@ -5,6 +5,7 @@ import { formatDay, paymentLabels, recurrenceLabels, salesLabels, usd, type Sale
 import type { Page } from "@/lib/crm";
 
 const paymentTone = { unpaid: "pill-contacted", partial: "pill-qualified", paid: "pill-won", overdue: "pill-lost" } as const;
+const scheduleTone = paymentTone;
 
 export function StatusPills({ document }: { document: SalesDocument }) {
   return <span className="pill-row">
@@ -61,6 +62,17 @@ export function SalesDetail({ document }: { document: SalesDocument }) {
     </dl>
     {invoice && document.total_cents > 0 && <div className="paid-meter" role="img" aria-label={`${Math.round(document.paid_cents / document.total_cents * 100)}% paid`}>
       <span style={{ width: `${Math.min(100, document.paid_cents / document.total_cents * 100)}%` }} /></div>}
+    {document.schedule && document.schedule.length > 0 && <section className="sales-schedule" aria-labelledby={`schedule-${document.id}`}>
+      <h2 id={`schedule-${document.id}`}>Payment schedule</h2>
+      <DataTable label="Payment schedule"><thead><tr><th>Instalment</th><th>Due</th><th className="numeric">Amount</th>{invoice && <th>Status</th>}</tr></thead>
+        <tbody>{document.schedule.map((step, index) => <tr key={index}>
+          <th scope="row">{step.label} <small className="muted">({step.percent_bp / 100}%)</small></th>
+          <td>{step.due_date ? formatDay(step.due_date) : step.due_days !== null ? `${step.due_days} days after issue` : "No date set"}</td>
+          <td className="numeric">{usd(step.amount_cents)}</td>
+          {invoice && <td><span className={`pill ${scheduleTone[step.status]}`}>{paymentLabels[step.status]}</span></td>}
+        </tr>)}</tbody>
+      </DataTable>
+    </section>}
     {document.notes && <p className="sales-notes">{document.notes}</p>}
   </Panel>;
 }

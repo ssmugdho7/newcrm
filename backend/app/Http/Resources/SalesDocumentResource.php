@@ -23,6 +23,7 @@ class SalesDocumentResource extends JsonResource
             'title' => $this->title,
             'notes' => $this->when($detail, fn () => $this->notes),
             'items' => $this->when($detail, fn () => $this->items),
+            'schedule' => $this->when($detail && $this->kind !== 'credit_note', fn () => $this->installments()),
             'subtotal_cents' => $this->subtotal_cents,
             'discount_cents' => $this->discount_cents,
             'tax_basis_points' => $this->tax_basis_points,

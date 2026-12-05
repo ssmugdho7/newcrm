@@ -37,7 +37,7 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/v1/sales/documents` | `kind`, `status`, `payment=due\|overdue\|paid`, `q`, `page` |
-| POST, PATCH | `/api/v1/sales/documents[/{id}]` | draft fields incl. `issue_date`, `due_date`, `discount_cents`, `tax_basis_points`, `recurrence`, `recurrence_ends_on` |
+| POST, PATCH | `/api/v1/sales/documents[/{id}]` | draft fields incl. `issue_date`, `due_date`, `discount_cents`, `tax_basis_points`, `recurrence`, `recurrence_ends_on`, `schedule` |
 | POST | `/api/v1/sales/documents/{id}/transition` | `publish` or `void` |
 | POST | `/api/v1/sales/documents/{id}/convert` | published estimate → draft invoice |
 | POST | `/api/v1/sales/documents/{id}/stop-recurring` | needs `revision` |
@@ -47,9 +47,21 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 | GET | `/api/v1/finance/summary?year=` | report data |
 | GET | `/api/v1/finance/options` | customers and projects for the expense form |
 
+## Payment schedules
+
+An estimate or invoice can be split into 2 to 12 instalments, such as a deposit, progress payments and a balance on completion. Each instalment has a label, a share of the total and, optionally, a number of days after the issue date when it is due. Leave the days blank for a stage with no date, such as completion. Shares must add up to exactly 100%.
+
+- Amounts are worked out from the total. Each instalment is rounded down to the cent, and the last one takes the remainder, so they always add up to the total.
+- Payments cover instalments in order. Each instalment shows Paid, Partly paid, Unpaid or Overdue. A scheduled invoice is **Overdue** when an instalment whose date has passed isn't fully paid, instead of going by the invoice's own due date.
+- Converting an estimate to an invoice, and recurring invoice drafts, keep the schedule. Credit notes have none.
+- Staff and the customer (portal and public link) both see the schedule under the line items.
+- The overdue reminder email still goes by the invoice's due date. Set the due date to the last dated instalment if you want reminders.
+
+The API field is `schedule`: a list of `{label, percent_bp, due_days}`, where `percent_bp` is in basis points (5000 = 50%). Responses add `due_date`, `amount_cents`, `paid_cents` and `status` to each instalment. Run `php artisan test --filter=PaymentScheduleTest` in `backend/`.
+
 ## Still to port
 
-Payment schedules (deposit/progress/balance), online payment providers such as Square, multiple currencies, and PDF templates. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).
+Online payment providers such as Square, multiple currencies, and PDF templates. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).
 
 ## Customer links
 

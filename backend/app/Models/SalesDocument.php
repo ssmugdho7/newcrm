@@ -27,6 +27,7 @@ class SalesDocument extends Model
     {
         return [
             'items' => 'array',
+            'schedule' => 'array',
             'subtotal_cents' => 'integer',
             'discount_cents' => 'integer',
             'tax_basis_points' => 'integer',
@@ -103,6 +104,38 @@ class SalesDocument extends Model
         return max(0, $this->total_cents - $this->paid_cents);
     }
 
+    /**
+     * The payment schedule with amounts and dates worked out. Payments cover instalments in order.
+     * Amounts are shares of the total; the last instalment takes any rounding remainder.
+     *
+     * @return list<array{label: string, percent_bp: int, due_days: ?int, due_date: ?string, amount_cents: int, paid_cents: int, status: string}>
+     */
+    public function installments(?CarbonImmutable $today = null): array
+    {
+        $plan = $this->schedule ?? [];
+        if ($plan === []) {
+            return [];
+        }
+        $today ??= CarbonImmutable::today();
+        $left = $this->total_cents;
+        $paid = $this->kind === 'invoice' ? $this->paid_cents : 0;
+        $rows = [];
+        foreach (array_values($plan) as $index => $step) {
+            $amount = $index === count($plan) - 1 ? $left : intdiv($this->total_cents * (int) $step['percent_bp'], 10000);
+            $left -= $amount;
+            $covered = min($amount, max(0, $paid));
+            $paid -= $covered;
+            $due = $this->issue_date !== null && isset($step['due_days']) ? $this->issue_date->addDays((int) $step['due_days']) : null;
+            $status = $covered >= $amount ? 'paid' : ($due !== null && $due->lt($today) && $this->status === 'published' ? 'overdue' : ($covered > 0 ? 'partial' : 'unpaid'));
+            $rows[] = [
+                'label' => $step['label'], 'percent_bp' => (int) $step['percent_bp'], 'due_days' => isset($step['due_days']) ? (int) $step['due_days'] : null,
+                'due_date' => $due?->toDateString(), 'amount_cents' => $amount, 'paid_cents' => $covered, 'status' => $status,
+            ];
+        }
+
+        return $rows;
+    }
+
     /** Payment state for published invoices; null for estimates, drafts and void documents. */
     public function paymentStatus(?CarbonImmutable $today = null): ?string
     {
@@ -113,6 +146,10 @@ class SalesDocument extends Model
             return 'paid';
         }
         $today ??= CarbonImmutable::today();
+        // With a schedule, an invoice is overdue when an instalment that has come due is not covered yet.
+        if ($this->schedule) {
+            return in_array('overdue', array_column($this->installments($today), 'status'), true) ? 'overdue' : ($this->paid_cents > 0 ? 'partial' : 'unpaid');
+        }
         if ($this->due_date !== null && $this->due_date->lt($today)) {
             return 'overdue';
         }
@@ -172,6 +209,7 @@ class SalesDocument extends Model
             'title' => $this->title,
             'notes' => $this->notes,
             'items' => $this->items,
+            'schedule' => $this->schedule,
             'subtotal_cents' => $this->subtotal_cents,
             'discount_cents' => $this->discount_cents,
             'tax_basis_points' => $this->tax_basis_points,

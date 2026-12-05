@@ -370,3 +370,35 @@ test("an administrator checks a lead spreadsheet, then imports it", async ({ pag
   expect(template.status()).toBe(200);
   await crashes.assertHealthy();
 });
+
+test("staff split an invoice into a deposit and balance, and the customer sees the schedule", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales/new");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.getByRole("radio", { name: "Invoice" }).check({ force: true });
+  await expect(page.getByRole("radio", { name: "Invoice" })).toBeChecked();
+  await page.locator('input[name="title"]').fill("E2E deck build");
+  await page.locator('input[name="description"]').fill("Composite deck");
+  await page.locator('input[name="price"]').fill("8000");
+  await page.locator('input[name="split"]').check();
+  await expect(page.getByText("Shares add up to 100%.")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Payment schedule" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Deposit/ })).toContainText("$4,000.00");
+  await page.locator('input[name="notify"]').uncheck();
+  await page.getByRole("button", { name: "Publish to customer portal" }).click();
+  await expect(page.getByRole("row", { name: /Balance on completion/ })).toContainText("Unpaid");
+  const id = page.url().match(/\/admin\/sales\/(\d+)/)![1];
+
+  const customer = await browser.newPage();
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto(`/portal/documents/${id}`);
+  await expect(customer.getByRole("row", { name: /Balance on completion/ })).toContainText("$4,000.00");
+  await customer.close();
+  await crashes.assertHealthy();
+});

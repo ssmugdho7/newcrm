@@ -1,12 +1,43 @@
 "use client";
 import { useActionState, useRef, useState, useTransition } from "react";
-import { ArrowRightLeft, Mail, Plus, Repeat, X } from "lucide-react";
+import { ArrowRightLeft, CalendarRange, Mail, Plus, Repeat, X } from "lucide-react";
 import { Button, IconButton, Panel } from "@/components/ui";
 import { changeSalesDocument, convertEstimate, emailSalesDocument, saveSalesDocument, stopRecurring, type SalesState } from "@/lib/sales-actions";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { formatDay, parseCents, previewTotals, recurrenceLabels, salesLabels, todayInNewYork, usd, type SalesDocument, type SalesKind } from "@/lib/sales";
+import { formatDay, parseCents, previewTotals, recurrenceLabels, salesLabels, schedulePresets, todayInNewYork, usd, type SalesDocument, type SalesKind } from "@/lib/sales";
 
 type Line = { id: number; description: string; quantity: string; price: string };
+type Step = { id: number; label: string; percent: string; days: string };
+
+/** Splits the total into deposit, progress and balance instalments. Percentages must add up to 100. */
+function ScheduleEditor({ document, total, error }: { document?: SalesDocument; total: number; error?: string }) {
+  const [split, setSplit] = useState(Boolean(document?.schedule?.length));
+  const nextId = useRef(100);
+  const [steps, setSteps] = useState<Step[]>(() => document?.schedule?.length
+    ? document.schedule.map((step, id) => ({ id, label: step.label, percent: String(step.percent_bp / 100), days: step.due_days === null ? "" : String(step.due_days) }))
+    : schedulePresets[0].steps.map((step, id) => ({ id, ...step })));
+  const sum = steps.reduce((value, step) => value + (Number(step.percent) || 0), 0);
+  const change = (id: number, update: Partial<Step>) => setSteps(steps.map((step) => step.id === id ? { ...step, ...update } : step));
+  return <fieldset className="recurring-box schedule-box">
+    <legend><CalendarRange size={15} aria-hidden="true" /> Payment schedule</legend>
+    <label className="checkbox-row"><input type="checkbox" name="split" checked={split} onChange={(event) => setSplit(event.target.checked)} /> Split into instalments (deposit, progress, balance)</label>
+    {split && <>
+      <span className="chip-row" aria-label="Common schedules">{schedulePresets.map((preset) => <button type="button" className="chip" key={preset.label}
+        onClick={() => setSteps(preset.steps.map((step) => ({ id: nextId.current++, ...step })))}>{preset.label}</button>)}</span>
+      {steps.map((step, index) => <fieldset className="schedule-step" key={step.id}>
+        <legend className="visually-hidden">Instalment {index + 1}</legend>
+        <label className="field">Instalment<input name="schedule_label" required maxLength={60} value={step.label} onChange={(event) => change(step.id, { label: event.target.value })} /></label>
+        <label className="field">Share<span className="money-input suffix"><input name="schedule_percent" inputMode="decimal" required maxLength={6} value={step.percent} onChange={(event) => change(step.id, { percent: event.target.value })} /><span aria-hidden="true">%</span></span></label>
+        <label className="field">Due (days after issue)<input name="schedule_days" inputMode="numeric" maxLength={4} placeholder="No date" value={step.days} onChange={(event) => change(step.id, { days: event.target.value })} /></label>
+        <p className="sales-line-amount" aria-label={`Instalment ${index + 1} amount`}>{usd(Math.floor(total * (Number(step.percent) || 0) / 100))}</p>
+        <IconButton type="button" aria-label={`Remove instalment ${index + 1}`} disabled={steps.length < 3} onClick={() => setSteps(steps.filter((entry) => entry.id !== step.id))}><X size={16} /></IconButton>
+      </fieldset>)}
+      <div><Button type="button" size="compact" disabled={steps.length >= 12} onClick={() => setSteps([...steps, { id: nextId.current++, label: "", percent: "", days: "" }])}><Plus size={15} aria-hidden="true" />Add instalment</Button></div>
+      <small className={Math.abs(sum - 100) < 0.005 ? "field-hint" : "field-error"} role="status">Shares add up to {Math.round(sum * 100) / 100}%{Math.abs(sum - 100) < 0.005 ? "." : ". They need to add up to 100%."} Leave days blank for a stage with no date, like completion.</small>
+      {error && <small className="field-error">{error}</small>}
+    </>}
+  </fieldset>;
+}
 
 export function SalesForm({ document, customer }: { document?: SalesDocument; customer?: { id: number; name: string } }) {
   const [state, action, pending] = useActionState(saveSalesDocument.bind(null, document?.id ?? null), {});
@@ -68,6 +99,7 @@ export function SalesForm({ document, customer }: { document?: SalesDocument; cu
           <label className="field">Discount<span className="money-input"><span aria-hidden="true">$</span><input name="discount" inputMode="decimal" maxLength={12} placeholder="0.00" value={discount} onChange={(event) => setDiscount(event.target.value)} /></span>{fieldError("discount_cents")}</label>
           <label className="field">Tax rate<span className="money-input suffix"><input name="tax_rate" inputMode="decimal" maxLength={5} placeholder="0" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /><span aria-hidden="true">%</span></span>{fieldError("tax_basis_points")}</label>
         </div>
+        {kind !== "credit_note" && <ScheduleEditor document={document} total={totals.total} error={state.fields?.schedule?.[0]} />}
         {kind === "invoice" && <fieldset className="recurring-box">
           <legend><Repeat size={15} aria-hidden="true" /> Repeat this invoice</legend>
           <div className="form-grid">
