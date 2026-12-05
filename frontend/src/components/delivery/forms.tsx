@@ -48,7 +48,7 @@ export function ProjectForm({ project, staff, accounts = [] }: { project?: Proje
   </form>;
 }
 
-export function TaskForm({ projectId, task, staff }: { projectId: number; task?: Task; staff: StaffMember[] }) {
+export function TaskForm({ projectId, task, staff }: { projectId: number | null; task?: Task; staff: StaffMember[] }) {
   const [state, action, busy] = useActionState(saveTask.bind(null, projectId, task?.id ?? null), {});
   const statusId = useId();
   return <form className="form-stack" action={action}>
@@ -58,7 +58,7 @@ export function TaskForm({ projectId, task, staff }: { projectId: number; task?:
       <select id={statusId} name="status" defaultValue={task?.status ?? "not_started"}><Options options={taskStatuses} /></select>
     </div>
     <label className="field">Due date<input name="due_on" type="date" defaultValue={task?.due_on?.slice(0, 10)} /></label>
-    <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={task?.client_visible ?? false} /> Show task name, status and due date in customer portal</label>
+    {projectId !== null && <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={task?.client_visible ?? false} /> Show task name, status and due date in customer portal</label>}
     <StaffCheckboxes name="assignee_ids" legend="Task assignees" options={staff} selected={task?.assignees.map(({ id }) => id) ?? []} />
     <Feedback state={state} />
     <div><Button variant="primary" type="submit" disabled={busy}>{busy ? "Saving…" : task ? "Update task" : "Create task"}</Button></div>

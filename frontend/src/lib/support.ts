@@ -16,7 +16,7 @@ export const ticketPriorities = {
 export type Status = keyof typeof ticketStatuses;
 export type Priority = keyof typeof ticketPriorities;
 export type Attachment = { id: number; name: string; size: number };
-export type SupportContact = { id: number; name: string; email: string; account: string | null };
+export type SupportContact = { id: number; name: string; email: string | null; account: string | null };
 /** Up to 5 files per message, 10 MB together (the Server Action body limit). */
 export const attachmentLimits = { files: 5, bytes: 10 * 1024 * 1024 };
 export type Ticket = {

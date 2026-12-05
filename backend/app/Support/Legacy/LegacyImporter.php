@@ -93,6 +93,7 @@ class LegacyImporter
             'sales' => fn () => $this->sales(),
             'agreements' => fn () => $this->agreements(),
             'expenses' => fn () => $this->expenses(),
+            'tasks' => fn () => $this->tasks(),
             'purchasing' => fn () => $this->purchasing(),
             'signoffs' => fn () => $this->signoffs(),
             'team' => fn () => $this->team(),
@@ -115,11 +116,6 @@ class LegacyImporter
     {
         foreach ($this->rows('staff', 'staffid') as $row) {
             $email = $this->email($row->email ?? null);
-            if ($email === null) {
-                $this->skip('staff', "staff #{$row->staffid} has no valid email");
-
-                continue;
-            }
             $grants = [];
             foreach ($this->rowsWhere('staff_permissions', 'staff_id', $row->staffid) as $permission) {
                 $feature = (string) ($permission->feature ?? '');
@@ -132,7 +128,7 @@ class LegacyImporter
                 }
             }
             $values = [
-                'name' => $this->name($row->firstname ?? '', $row->lastname ?? '', $email),
+                'name' => $this->name($row->firstname ?? '', $row->lastname ?? '', $email ?? 'Staff '.$row->staffid),
                 'role' => (int) ($row->admin ?? 0) === 1 ? 'admin' : 'staff',
                 'permissions' => json_encode(array_values(array_unique($grants))),
                 'contact_phone' => $this->clip($row->phonenumber ?? null, 50),
@@ -175,8 +171,8 @@ class LegacyImporter
         foreach ($this->rows('contacts', 'id') as $row) {
             $account = $this->target('clients', $row->userid ?? null);
             $email = $this->email($row->email ?? null);
-            if ($account === null || $email === null) {
-                $this->skip('contacts', "contact #{$row->id} has ".($account === null ? 'no imported customer' : 'no valid email'));
+            if ($account === null) {
+                $this->skip('contacts', "contact #{$row->id} has no imported customer");
 
                 continue;
             }
@@ -187,7 +183,7 @@ class LegacyImporter
                 }
             }
             $values = [
-                'name' => $this->name($row->firstname ?? '', $row->lastname ?? '', $email),
+                'name' => $this->name($row->firstname ?? '', $row->lastname ?? '', $email ?? 'Contact '.$row->id),
                 'role' => 'customer',
                 'customer_account_id' => $account,
                 'contact_phone' => $this->clip($row->phonenumber ?? null, 50),
@@ -199,29 +195,43 @@ class LegacyImporter
         }
     }
 
-    private function upsertUser(string $source, int $id, string $email, array $values, ?string $legacyHash, mixed $created): void
+    /**
+     * Staff and contacts. Someone with no valid email, or whose email already belongs to another
+     * person here (for example a contact who is also staff), is imported without sign-in so their
+     * name, history and links survive. The report lists them.
+     */
+    private function upsertUser(string $source, int $id, ?string $email, array $values, ?string $legacyHash, mixed $created): void
     {
         $existing = $this->target($source, $id);
+        $current = $existing === null ? null : DB::table('users')->where('id', $existing)->first(['legacy_password_hash', 'email']);
         $legacyHash = LegacyPassword::supported($legacyHash) ? $legacyHash : null;
+        $owner = $email === null ? null : DB::table('users')->where('email', $email)->value('id');
+        $usable = $email !== null && ($owner === null || $owner === $existing);
+        if (! $usable && $current?->email !== null) {
+            // An administrator already gave this person an email here: leave their account as it is.
+            unset($values['disabled_at'], $values['portal_access_disabled_at']);
+            $email = null;
+            $legacyHash = null;
+        } elseif (! $usable) {
+            $why = $email === null ? 'has no valid email' : "shares {$email} with another user here";
+            $this->warnings[] = "{$source} #{$id} {$why}; imported without sign-in. Add an email to let them sign in.";
+            $email = null;
+            $legacyHash = null;
+            $values[$source === 'staff' ? 'disabled_at' : 'portal_access_disabled_at'] = $this->now;
+        }
         if ($existing !== null) {
-            $current = DB::table('users')->where('id', $existing)->first(['legacy_password_hash']);
             // Keep the legacy hash only until the person has signed in here (then it is null).
             if ($current?->legacy_password_hash !== null && $legacyHash !== null) {
                 $values['legacy_password_hash'] = $legacyHash;
             }
-            DB::table('users')->where('id', $existing)->update($values + ['email' => $email, 'updated_at' => $this->now]);
+            // Never take away an email someone added here after an earlier import.
+            $values['email'] = $email ?? $current?->email;
+            DB::table('users')->where('id', $existing)->update($values + ['updated_at' => $this->now]);
             $this->count($source, 'updated');
 
             return;
         }
-
-        $owner = DB::table('users')->where('email', $email)->first(['id', 'role']);
-        if ($owner !== null) {
-            $this->skip($source, "{$source} #{$id}: {$email} already belongs to another user here");
-
-            return;
-        }
-        if ($legacyHash === null) {
+        if ($usable && $legacyHash === null) {
             $this->warnings[] = "{$source} #{$id} ({$email}) has no usable legacy password and must use \"Forgot password\".";
         }
 
@@ -443,21 +453,39 @@ class LegacyImporter
             ]);
         }
 
+    }
+
+    /**
+     * Tasks run after sales, agreements, tickets and expenses, so a standalone task (a legacy to-do
+     * about a customer, lead, invoice, contract and so on) can be tied to the right customer.
+     */
+    private function tasks(): void
+    {
         $taskStatuses = [1 => 'not_started', 2 => 'review', 3 => 'review', 4 => 'in_progress', 5 => 'completed'];
         foreach ($this->rows('tasks', 'id') as $row) {
-            $project = ($row->rel_type ?? '') === 'project' ? $this->target('projects', $row->rel_id ?? null) : null;
-            if ($project === null) {
-                $this->skip('tasks', "task #{$row->id} is not linked to an imported project");
+            $type = (string) ($row->rel_type ?? '');
+            $project = $type === 'project' ? $this->target('projects', $row->rel_id ?? null) : null;
+            if ($type === 'project' && $project === null) {
+                $this->skip('tasks', "task #{$row->id} belongs to project #{$row->rel_id}, which was not imported");
 
                 continue;
             }
+            [$account, $lead, $note] = $project === null ? $this->taskLink($type, $row->rel_id ?? null) : [null, null, null];
+            $description = $this->clip($this->plain($row->description ?? null), 60000);
+            if ($note !== null) {
+                $description = trim(($description ?? '')."\n\n".$note);
+            }
             $taskId = $this->upsert('tasks', (int) $row->id, 'tasks', [
                 'project_id' => $project,
+                'created_by' => (int) ($row->is_added_from_contact ?? 0) === 1 ? null : $this->target('staff', $row->addedfrom ?? null),
+                'customer_account_id' => $account,
+                'lead_id' => $lead,
                 'name' => $this->clip($row->name ?? '', 255) ?: 'Task '.$row->id,
-                'description' => $this->clip($this->plain($row->description ?? null), 60000),
+                'description' => $description,
                 'status' => $taskStatuses[(int) ($row->status ?? 1)] ?? 'not_started',
                 'due_on' => $this->day($row->duedate ?? null),
-                'client_visible' => (int) ($row->visible_to_client ?? 0) === 1,
+                // Standalone tasks have no portal page, so only project tasks can be shown to customers.
+                'client_visible' => $project !== null && (int) ($row->visible_to_client ?? 0) === 1,
                 'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
                 'updated_at' => $this->now,
             ]);
@@ -467,6 +495,28 @@ class LegacyImporter
                 }
             }
         }
+    }
+
+    /**
+     * Customer account, lead and a note for a task that isn't on a project.
+     *
+     * @return array{0: ?int, 1: ?int, 2: ?string}
+     */
+    private function taskLink(string $type, mixed $id): array
+    {
+        $account = fn (string $table, ?int $target) => $target === null ? null : DB::table($table)->where('id', $target)->value('customer_account_id');
+        $sources = ['invoice' => 'invoices', 'estimate' => 'estimates', 'contract' => 'contracts', 'proposal' => 'proposals', 'ticket' => 'tickets', 'expense' => 'expenses'];
+        $tables = ['invoice' => 'sales_documents', 'estimate' => 'sales_documents', 'contract' => 'agreements', 'proposal' => 'agreements', 'ticket' => 'support_tickets', 'expense' => 'expenses'];
+
+        return match (true) {
+            $type === 'customer' => [$this->target('clients', $id), null, null],
+            $type === 'lead' => [null, $this->target('leads', $id), null],
+            isset($sources[$type]) => [$account($tables[$type], $this->target($sources[$type], $id)), $type === 'proposal'
+                ? DB::table('agreements')->where('id', $this->target('proposals', $id) ?? 0)->value('lead_id') : null,
+                "From the legacy CRM: this task was about {$type} #{$id}."],
+            $type === '' => [null, null, null],
+            default => [null, null, "From the legacy CRM: this task was about {$type} #{$id}."],
+        };
     }
 
     // ----- Support ------------------------------------------------------------------------
@@ -576,8 +626,8 @@ class LegacyImporter
             $this->documents('creditnotes', 'credit_note', fn (int $status) => $status === 3 ? 'void' : 'published', 'duedate');
         }
 
-        // Estimate -> invoice links.
-        foreach ($this->rows('estimates', 'id') as $row) {
+        // Estimate -> invoice links (a second pass, so it doesn't count rows again).
+        foreach ($this->rows('estimates', 'id', count: false) as $row) {
             $estimate = $this->target('estimates', $row->id);
             $invoice = $this->target('invoices', $row->invoiceid ?? null);
             if ($estimate && $invoice) {
@@ -1210,20 +1260,18 @@ class LegacyImporter
         if (! $this->hasTable('files')) {
             return;
         }
-        $folders = ['customer' => 'clients', 'project' => 'projects', 'task' => 'tasks'];
+        // Legacy upload folders, and where each kind of attachment lives here.
+        $folders = ['customer' => 'clients', 'project' => 'projects', 'task' => 'tasks', 'contract' => 'contracts', 'proposal' => 'proposals',
+            'estimate' => 'estimates', 'invoice' => 'invoices', 'credit_note' => 'credit_notes', 'expense' => 'expenses'];
         foreach ($this->rows('files', 'id') as $row) {
             $type = (string) ($row->rel_type ?? '');
-            $account = match ($type) {
-                'customer' => $this->target('clients', $row->rel_id ?? null),
-                'project' => $this->projectAccount($this->target('projects', $row->rel_id ?? null)),
-                'task' => $this->projectAccount(DB::table('tasks')->where('id', $this->target('tasks', $row->rel_id ?? null) ?? 0)->value('project_id')),
-                default => null,
-            };
-            if ($account === null) {
-                $this->skip('files', "file #{$row->id} ({$type}) is not attached to an imported customer, project or task");
+            $link = $this->fileLink($type, $row->rel_id ?? null);
+            if ($link === null) {
+                $this->skip('files', "file #{$row->id} ({$type}) is not attached to an imported customer, project, task, contract, proposal, estimate, invoice or expense");
 
                 continue;
             }
+            $account = $link['customer_account_id'];
             if (filled($row->external ?? null) || filled($row->external_link ?? null)) {
                 $this->skip('files', "file #{$row->id} is a {$row->external} link, not a stored file");
 
@@ -1245,7 +1293,7 @@ class LegacyImporter
                 is_resource($stream) && fclose($stream);
             }
             $contact = $this->target('contacts', $row->contact_id ?? null);
-            $this->upsert('files', (int) $row->id, 'customer_files', [
+            $this->upsert('files', (int) $row->id, 'customer_files', $link + [
                 'customer_account_id' => $account,
                 'uploaded_by' => $contact ?? $this->target('staff', $row->staffid ?? null) ?? $this->fallbackStaff(),
                 'name' => Str::limit(preg_replace('/[\p{Cc}\/\\\\]+/u', '-', $name) ?? 'Document', 180, ''),
@@ -1257,6 +1305,61 @@ class LegacyImporter
                 'updated_at' => $this->now,
             ]);
         }
+    }
+
+    /**
+     * Where a legacy attachment belongs: its customer account (null only for an expense with no
+     * customer) and the project, task's project, contract or proposal, sales document or expense.
+     *
+     * @return array{customer_account_id: ?int, project_id: ?int, agreement_id: ?int, sales_document_id: ?int, expense_id: ?int}|null
+     */
+    private function fileLink(string $type, mixed $id): ?array
+    {
+        $link = ['customer_account_id' => null, 'project_id' => null, 'agreement_id' => null, 'sales_document_id' => null, 'expense_id' => null];
+        $account = fn (string $table, int $target) => DB::table($table)->where('id', $target)->value('customer_account_id');
+        switch ($type) {
+            case 'customer':
+                $link['customer_account_id'] = $this->target('clients', $id);
+                break;
+            case 'project':
+            case 'task':
+                $project = $type === 'project' ? $this->target('projects', $id)
+                    : DB::table('tasks')->where('id', $this->target('tasks', $id) ?? 0)->value('project_id');
+                if ($project === null && $type === 'task') {
+                    // A standalone task's files go to the customer it was about, if any.
+                    $link['customer_account_id'] = DB::table('tasks')->where('id', $this->target('tasks', $id) ?? 0)->value('customer_account_id');
+                    break;
+                }
+                $link['project_id'] = $project;
+                $link['customer_account_id'] = $this->projectAccount($project);
+                break;
+            case 'contract':
+            case 'proposal':
+                if ($target = $this->target($type.'s', $id)) {
+                    $link['agreement_id'] = $target;
+                    $link['customer_account_id'] = $account('agreements', $target);
+                }
+                break;
+            case 'estimate':
+            case 'invoice':
+            case 'credit_note':
+                if ($target = $this->target($type === 'credit_note' ? 'creditnotes' : $type.'s', $id)) {
+                    $link['sales_document_id'] = $target;
+                    $link['customer_account_id'] = $account('sales_documents', $target);
+                }
+                break;
+            case 'expense':
+                if ($target = $this->target('expenses', $id)) {
+                    // A receipt: kept even when the expense has no customer.
+                    $link['expense_id'] = $target;
+                    $link['customer_account_id'] = $account('expenses', $target);
+
+                    return $link;
+                }
+                break;
+        }
+
+        return $link['customer_account_id'] === null ? null : $link;
     }
 
     private function projectAccount(?int $project): ?int
@@ -1340,7 +1443,7 @@ class LegacyImporter
         return $this->fallbackStaff;
     }
 
-    private function rows(string $table, string $key): iterable
+    private function rows(string $table, string $key, bool $count = true): iterable
     {
         if (! $this->hasTable($table)) {
             $this->warnings[] = "Legacy table {$this->prefix}{$table} was not found; skipped.";
@@ -1349,7 +1452,9 @@ class LegacyImporter
         }
         $rows = $this->legacy->table($this->prefix.$table)->orderBy($key)->lazyById(500, $key);
         foreach ($rows as $row) {
-            $this->count($table, 'read');
+            if ($count) {
+                $this->count($table, 'read');
+            }
             yield $row;
         }
     }

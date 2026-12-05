@@ -61,8 +61,13 @@ class StaffMemberController extends Controller
         $input = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'active' => ['sometimes', 'boolean'],
+            // Only for an imported account that came without a usable email. A set email stays fixed.
+            'email' => ['sometimes', 'required', 'email', 'max:254', Rule::unique('users', 'email')->ignore($record->id)],
             ...$this->accessRules(sometimes: true),
         ]);
+        if (isset($input['email']) && $record->email !== null && Str::lower($input['email']) !== $record->email) {
+            throw ValidationException::withMessages(['email' => 'This staff member already has an email address.']);
+        }
 
         $self = $record->is($request->user());
         if ($self && ((isset($input['role']) && $input['role'] !== UserRole::Admin->value) || (($input['active'] ?? true) === false))) {
@@ -75,6 +80,9 @@ class StaffMemberController extends Controller
             $locked = User::lockForUpdate()->findOrFail($record->id);
             if (isset($input['name'])) {
                 $locked->name = trim($input['name']);
+            }
+            if (isset($input['email']) && $locked->email === null) {
+                $locked->email = Str::lower($input['email']);
             }
             if (isset($input['role'])) {
                 $locked->role = UserRole::from($input['role']);
@@ -106,6 +114,9 @@ class StaffMemberController extends Controller
     {
         Gate::authorize('manage-crm');
         $record = User::whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')->findOrFail($member);
+        if ($record->email === null) {
+            throw ValidationException::withMessages(['email' => 'Add an email address before sending a password link.']);
+        }
         $this->sendInvite($record);
 
         return response()->json(['message' => "We sent {$record->name} a link to choose a password."], 202);

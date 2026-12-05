@@ -1,3 +1,4 @@
+import { RecordFiles } from "@/components/record-files";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgreementControls, AgreementForm } from "@/components/agreements/agreement-form";
@@ -24,6 +25,7 @@ export default async function AgreementDetail({ params }: { params: Promise<{ id
       {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Signing link<span className="visually-hidden"> (opens the page the customer sees without signing in)</span></a>}
     </div>
     <AgreementBody agreement={data} />
+    <RecordFiles type="agreement" id={data.id} />
     {data.status === "accepted" && (data.signer_ip || data.created_by) && <p className="field-hint">Signed from IP {data.signer_ip ?? "unknown"}. Written by {data.created_by ?? "a former staff member"}.</p>}
     <div className="no-print"><AgreementControls key={data.revision} agreement={data} /></div>
     {data.status === "draft" && <div className="no-print"><AgreementForm key={data.revision} kind={data.kind} agreement={data} /></div>}

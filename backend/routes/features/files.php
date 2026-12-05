@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\CustomerFileController;
+use App\Http\Controllers\Api\V1\RecordFileController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('files')->controller(CustomerFileController::class)->group(function (): void {
@@ -13,3 +14,7 @@ Route::prefix('files')->controller(CustomerFileController::class)->group(functio
     Route::patch('{id}/sharing', 'share')->whereNumber('id');
     Route::delete('{id}', 'destroy')->whereNumber('id');
 });
+
+// Attachments on contracts, proposals, estimates, invoices and expenses (imported from the legacy CRM).
+Route::get('records/{type}/{id}/files', [RecordFileController::class, 'index'])->whereIn('type', ['agreement', 'sales-document', 'expense'])->whereNumber('id');
+Route::get('records/{type}/{id}/files/{file}', [RecordFileController::class, 'download'])->whereIn('type', ['agreement', 'sales-document', 'expense'])->whereNumber('id')->whereNumber('file');

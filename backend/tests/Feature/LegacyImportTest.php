@@ -6,6 +6,7 @@ use App\Models\EmployeeRecord;
 use App\Models\LeadForm;
 use App\Models\User;
 use App\Support\Auth\Totp;
+use App\Support\Legacy\LegacyImporter;
 use App\Support\Legacy\LegacyPassword;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /** Runs the importer against a small synthetic copy of the legacy (Perfex) schema. */
@@ -49,7 +51,7 @@ class LegacyImportTest extends TestCase
             $t->string('firstname');
             $t->string('lastname');
             $t->string('phonenumber')->nullable();
-            $t->string('password');
+            $t->string('password')->nullable();
             $t->dateTime('datecreated');
             $t->integer('admin')->default(0);
             $t->integer('active')->default(1);
@@ -172,6 +174,8 @@ class LegacyImportTest extends TestCase
             $t->integer('rel_id')->nullable();
             $t->string('rel_type')->nullable();
             $t->integer('visible_to_client')->default(0);
+            $t->integer('addedfrom')->default(0);
+            $t->integer('is_added_from_contact')->default(0);
             $t->dateTime('dateadded');
         });
         $s->create('tbltask_assigned', function (Blueprint $t) {
@@ -497,6 +501,7 @@ class LegacyImportTest extends TestCase
         $db->table('tblstaff')->insert([
             ['staffid' => 1, 'email' => 'Owner@Example.test', 'firstname' => 'Olive', 'lastname' => 'Owner', 'password' => crypt('owner-secret-1', '$2a$08$abcdefghijklmnopqrstuv'), 'datecreated' => $when, 'admin' => 1, 'active' => 1, 'two_factor_auth_enabled' => 0, 'google_auth_secret' => null],
             ['staffid' => 2, 'email' => 'crew@example.test', 'firstname' => 'Cody', 'lastname' => 'Crew', 'password' => LegacyPassword::portable('crew-secret-22', '$P$Babcdefgh'), 'datecreated' => $when, 'admin' => 0, 'active' => 1, 'two_factor_auth_enabled' => 2, 'google_auth_secret' => 'JBSWY3DPEHPK3PXP'],
+            ['staffid' => 4, 'email' => 'not an email', 'firstname' => 'Nell', 'lastname' => 'Noemail', 'password' => null, 'datecreated' => $when, 'admin' => 0, 'active' => 1, 'two_factor_auth_enabled' => 0, 'google_auth_secret' => null],
             ['staffid' => 3, 'email' => 'gone@example.test', 'firstname' => 'Gail', 'lastname' => 'Gone', 'password' => 'md5-not-supported', 'datecreated' => $when, 'admin' => 0, 'active' => 0, 'two_factor_auth_enabled' => 1, 'google_auth_secret' => null],
         ]);
         $db->table('tblstaff_permissions')->insert([
@@ -517,6 +522,8 @@ class LegacyImportTest extends TestCase
         $db->table('tblcontacts')->insert([
             ['id' => 20, 'userid' => 10, 'is_primary' => 1, 'firstname' => 'Hana', 'lastname' => 'Harbor', 'email' => 'hana@example.test', 'password' => crypt('hana-secret-123', '$2y$08$zyxwvutsrqponmlkjihgfe'), 'active' => 1, 'datecreated' => $when],
             ['id' => 21, 'userid' => 10, 'is_primary' => 0, 'firstname' => 'Sid', 'lastname' => 'Site', 'email' => 'sid@example.test', 'password' => null, 'active' => 1, 'datecreated' => $when],
+            // Also a staff member: the email can only belong to one person here.
+            ['id' => 22, 'userid' => 10, 'is_primary' => 0, 'firstname' => 'Cody', 'lastname' => 'AsContact', 'email' => 'CREW@example.test', 'password' => null, 'active' => 1, 'datecreated' => $when],
         ]);
         $db->table('tblcontact_permissions')->insert([
             ['permission_id' => 1, 'userid' => 20], ['permission_id' => 2, 'userid' => 20], ['permission_id' => 5, 'userid' => 20], ['permission_id' => 6, 'userid' => 20],
@@ -525,9 +532,13 @@ class LegacyImportTest extends TestCase
         $db->table('tblprojects')->insert(['id' => 30, 'name' => 'Harbor Roof', 'description' => 'Full tear-off', 'status' => 2, 'clientid' => 10, 'project_created' => '2024-03-02']);
         $db->table('tblproject_members')->insert(['project_id' => 30, 'staff_id' => 2]);
         $db->table('tbltasks')->insert([
-            ['id' => 40, 'name' => 'Order shingles', 'status' => 4, 'duedate' => '2024-03-10', 'rel_id' => 30, 'rel_type' => 'project', 'visible_to_client' => 1, 'dateadded' => $when],
-            ['id' => 41, 'name' => 'Loose task', 'status' => 1, 'duedate' => null, 'rel_id' => null, 'rel_type' => null, 'visible_to_client' => 0, 'dateadded' => $when],
+            ['id' => 40, 'name' => 'Order shingles', 'status' => 4, 'duedate' => '2024-03-10', 'rel_id' => 30, 'rel_type' => 'project', 'visible_to_client' => 1, 'addedfrom' => 0, 'dateadded' => $when],
+            ['id' => 41, 'name' => 'Loose task', 'status' => 1, 'duedate' => null, 'rel_id' => null, 'rel_type' => null, 'visible_to_client' => 0, 'addedfrom' => 0, 'dateadded' => $when],
+            ['id' => 42, 'name' => 'Call Harbor', 'status' => 5, 'duedate' => null, 'rel_id' => 10, 'rel_type' => 'customer', 'visible_to_client' => 1, 'addedfrom' => 2, 'dateadded' => $when],
+            ['id' => 43, 'name' => 'Chase payment', 'status' => 1, 'duedate' => null, 'rel_id' => 70, 'rel_type' => 'invoice', 'visible_to_client' => 0, 'addedfrom' => 1, 'dateadded' => $when],
+            ['id' => 44, 'name' => 'Orphan', 'status' => 1, 'duedate' => null, 'rel_id' => 999, 'rel_type' => 'project', 'visible_to_client' => 0, 'addedfrom' => 0, 'dateadded' => $when],
         ]);
+        $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 42]);
         $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 40]);
         $db->table('tbltickets')->insert(['ticketid' => 50, 'userid' => 10, 'contactid' => 20, 'subject' => 'Leak', 'message' => 'Water in the hall', 'admin' => null, 'status' => 3, 'assigned' => 2, 'date' => $when]);
         $db->table('tbltickets_priorities')->insert([['priorityid' => 1, 'name' => 'Low'], ['priorityid' => 2, 'name' => 'Medium'], ['priorityid' => 3, 'name' => 'High']]);
@@ -560,7 +571,14 @@ class LegacyImportTest extends TestCase
         $db->table('tblfiles')->insert([
             ['id' => 90, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'site-plan.pdf', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
             ['id' => 91, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'missing.pdf', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
+            ['id' => 92, 'rel_id' => 60, 'rel_type' => 'estimate', 'file_name' => 'quote.pdf', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
+            ['id' => 93, 'rel_id' => 2, 'rel_type' => 'expense', 'file_name' => 'receipt.jpg', 'visible_to_customer' => 0, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
+            ['id' => 94, 'rel_id' => 1, 'rel_type' => 'contract', 'file_name' => 'scope.pdf', 'visible_to_customer' => 0, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
         ]);
+        foreach (['estimates/60/quote.pdf' => '%PDF quote', 'expenses/2/receipt.jpg' => 'jpeg', 'contracts/1/scope.pdf' => '%PDF scope'] as $path => $bytes) {
+            File::ensureDirectoryExists(dirname($this->uploads.'/'.$path));
+            File::put($this->uploads.'/'.$path, $bytes);
+        }
         $db->table('tblcontracts')->insert([
             ['id' => 1, 'subject' => 'Roof agreement', 'content' => '<p>Scope of <b>work</b></p><p>Terms</p>', 'client' => 10, 'datestart' => '2024-03-01', 'dateend' => '2024-09-01', 'addedfrom' => 1, 'dateadded' => $when, 'contract_value' => 9000, 'hash' => 'conhash0123456789abcdef', 'signed' => 1, 'signature' => 'signature.png', 'acceptance_firstname' => 'Hana', 'acceptance_lastname' => 'Harbor', 'acceptance_email' => 'hana@example.test', 'acceptance_date' => $when, 'acceptance_ip' => '203.0.113.9', 'trash' => 0],
             ['id' => 2, 'subject' => 'Old draft', 'content' => 'x', 'client' => 10, 'datestart' => null, 'dateend' => null, 'addedfrom' => 1, 'dateadded' => $when, 'contract_value' => 0, 'hash' => 'conhash2', 'signed' => 0, 'signature' => null, 'acceptance_firstname' => null, 'acceptance_lastname' => null, 'acceptance_email' => null, 'acceptance_date' => null, 'acceptance_ip' => null, 'trash' => 1],
@@ -627,7 +645,15 @@ class LegacyImportTest extends TestCase
         $this->assertSame('admin', $owner->role->value);
         $this->assertSame(['leads.view_all', 'sales.manage'], $crew->permissions);
         $this->assertNotNull(User::where('email', 'gone@example.test')->value('disabled_at'));
-        $this->assertSame(3, User::whereIn('role', ['admin', 'staff'])->count());
+        $this->assertSame(4, User::whereIn('role', ['admin', 'staff'])->count());
+        // No valid email, or an email that a staff member already has: imported without sign-in.
+        $nell = User::where('name', 'Nell Noemail')->firstOrFail();
+        $this->assertNull($nell->email);
+        $this->assertNotNull($nell->disabled_at);
+        $codyContact = User::where('name', 'Cody AsContact')->sole();
+        $this->assertSame(['customer', null], [$codyContact->role->value, $codyContact->email]);
+        $this->assertNotNull($codyContact->portal_access_disabled_at);
+        $this->assertSame('staff', User::where('email', 'crew@example.test')->sole()->role->value);
 
         $hana = User::where('email', 'hana@example.test')->firstOrFail();
         $this->assertSame(['projects', 'invoices', 'estimates', 'support'], $hana->portal_permissions);
@@ -651,7 +677,15 @@ class LegacyImportTest extends TestCase
 
         $project = DB::table('projects')->where('name', 'Harbor Roof')->first();
         $this->assertSame('in_progress', $project->status);
-        $this->assertSame(1, DB::table('tasks')->count());
+        // Project tasks and standalone to-dos; the task on a missing project is skipped.
+        $this->assertSame(4, DB::table('tasks')->count());
+        $this->assertNull(DB::table('tasks')->where('name', 'Loose task')->value('project_id'));
+        $call = DB::table('tasks')->where('name', 'Call Harbor')->first();
+        $this->assertSame([null, $account->id, $crew->id, 0], [$call->project_id, $call->customer_account_id, $call->created_by, (int) $call->client_visible]);
+        $this->assertSame(1, DB::table('task_assignments')->where('task_id', $call->id)->count());
+        $chase = DB::table('tasks')->where('name', 'Chase payment')->first();
+        $this->assertSame($account->id, $chase->customer_account_id);
+        $this->assertStringContainsString('invoice #70', $chase->description);
         $this->assertSame(1, DB::table('project_members')->where('project_id', $project->id)->count());
 
         $ticket = DB::table('support_tickets')->first();
@@ -671,9 +705,8 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['description' => 'Labour (2.5 × 80.00)', 'quantity' => 1, 'unit_cents' => 20000], $items[1]);
         $this->assertSame('bank_transfer', DB::table('sales_payments')->value('method'));
 
-        $file = DB::table('customer_files')->first();
-        $this->assertSame(1, DB::table('customer_files')->count());
-        $this->assertSame('site-plan.pdf', $file->name);
+        $file = DB::table('customer_files')->where('name', 'site-plan.pdf')->first();
+        $this->assertSame(4, DB::table('customer_files')->count());
         $this->assertTrue((bool) $file->customer_visible);
         Storage::disk('local')->assertExists('customer-files/'.$file->blob_id);
 
@@ -750,6 +783,19 @@ class LegacyImportTest extends TestCase
         $visit = DB::table('appointments')->where('title', 'Roof inspection')->sole();
         $this->assertSame(['scheduled', 1, 'Bring ladder'], [$visit->status, (int) $visit->client_visible, $visit->notes]);
         $this->assertTrue(DB::table('appointment_attendees')->where(['appointment_id' => $visit->id, 'user_id' => $crew->id])->exists());
+
+        // Attachments on an estimate, an expense with no customer, and a contract.
+        $quote = DB::table('customer_files')->where('name', 'quote.pdf')->first();
+        $this->assertSame([$account->id, DB::table('sales_documents')->where('kind', 'estimate')->value('id'), 1], [$quote->customer_account_id, $quote->sales_document_id, (int) $quote->customer_visible]);
+        $receipt = DB::table('customer_files')->where('name', 'receipt.jpg')->first();
+        $this->assertSame([null, $insurance->id], [$receipt->customer_account_id, $receipt->expense_id]);
+        $this->assertSame($contract->id, DB::table('customer_files')->where('name', 'scope.pdf')->value('agreement_id'));
+        Storage::disk('local')->assertExists('customer-files/'.$receipt->blob_id);
+        // Staff with sales access open them from the record.
+        Sanctum::actingAs($crew);
+        $this->getJson("/api/v1/records/expense/{$insurance->id}/files")->assertOk()->assertJsonPath('data.0.name', 'receipt.jpg');
+        $this->get("/api/v1/records/expense/{$insurance->id}/files/{$receipt->id}")->assertOk();
+        $this->get("/api/v1/records/agreement/{$contract->id}/files/{$receipt->id}")->assertNotFound();
     }
 
     public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void
@@ -777,6 +823,16 @@ class LegacyImportTest extends TestCase
         $this->assertNull($owner->refresh()->legacy_password_hash);
         // Disabled legacy staff stay out, and unsupported hashes need a reset.
         $this->postJson('/api/v1/auth/login', ['email' => 'gone@example.test', 'password' => 'md5-not-supported', 'area' => 'staff'])->assertUnauthorized();
+
+    }
+
+    public function test_the_report_counts_each_legacy_row_once(): void
+    {
+        $importer = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads, true);
+        DB::transaction(fn () => $importer->run());
+
+        $this->assertSame(1, $importer->report['estimates']['read']);
+        $this->assertSame(5, $importer->report['tasks']['read']);
     }
 
     public function test_imported_contacts_see_their_documents_and_files_in_the_portal(): void

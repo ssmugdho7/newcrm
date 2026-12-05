@@ -42,7 +42,7 @@ function ContactFields({ contact, state, prefix = "", editing = false }: {
   const fieldError = (key: string) => state.fields?.[prefix + key]?.[0];
   return <>
     <TextField name={prefix + "name"} label="Contact name" max={200} required initial={contact?.name} error={fieldError("name")} />
-    <TextField name={prefix + "email"} label="Email address" type="email" max={254} required initial={contact?.email} error={fieldError("email")} />
+    <TextField name={prefix + "email"} label="Email address" type="email" max={254} required initial={contact?.email ?? undefined} error={fieldError("email")} />
     <TextField name={prefix + "phone"} label="Contact phone" type="tel" max={50} initial={contact?.phone ?? ""} error={fieldError("phone")} />
     <TextField name={prefix + "title"} label="Job title" max={100} initial={contact?.title ?? ""} error={fieldError("title")} />
     <TextField name={prefix + "password"} label={editing ? "New password (optional)" : "Password"}

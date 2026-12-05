@@ -19,7 +19,8 @@ export function TaskTable({ tasks }: { tasks: Task[] }) {
     <thead><tr><th scope="col">Task</th><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Due</th><th scope="col">Assigned staff</th></tr></thead>
     <tbody>{tasks.map((task) => <tr key={task.id}>
       <th scope="row"><Link href={`/admin/tasks/${task.id}`}>{task.name}</Link></th>
-      <td><Link href={`/admin/projects/${task.project_id}`}>{task.project.name}</Link></td>
+      <td>{task.project && task.project_id ? <Link href={`/admin/projects/${task.project_id}`}>{task.project.name}</Link>
+        : <span className="muted">No project{task.customer_account ? ` · ${task.customer_account.name}` : task.lead ? ` · Lead: ${task.lead.name}` : ""}</span>}</td>
       <td><Status value={task.status} /></td><td>{task.due_on?.slice(0, 10) ?? "—"}</td>
       <td>{task.assignees.map(({ name }) => name).join(", ") || "Unassigned"}</td>
     </tr>)}</tbody>

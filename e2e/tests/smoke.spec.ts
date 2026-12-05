@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -400,5 +400,26 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   await customer.goto(`/portal/documents/${id}`);
   await expect(customer.getByRole("row", { name: /Balance on completion/ })).toContainText("$4,000.00");
   await customer.close();
+  await crashes.assertHealthy();
+});
+
+test("a staff member adds a to-do without a project and finds it in their task list", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E call back about gutters ${Date.now()}`;
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/tasks");
+  await page.getByRole("link", { name: "New to-do" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "New to-do" })).toBeVisible();
+  await expect(page.locator('input[name="client_visible"]')).toHaveCount(0);
+  await page.locator('input[name="name"]').fill(name);
+  await page.getByRole("button", { name: "Create task" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await page.getByText("Edit task", { exact: true }).click();
+  await page.getByLabel("Task status").selectOption("in_progress");
+  await page.getByRole("button", { name: "Update task" }).click();
+  await expect(page.getByRole("button", { name: "Update task" })).toBeEnabled();
+  await page.goto("/admin/tasks?standalone=1");
+  await expect(page.getByRole("link", { name }).first()).toBeVisible();
   await crashes.assertHealthy();
 });

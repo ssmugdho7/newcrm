@@ -17,6 +17,9 @@ class CustomerFile extends Model
 {
     use HasCrmTrash;
 
+    /** Record types a file can be attached to, with their link column. */
+    public const RECORD_COLUMNS = ['agreement' => 'agreement_id', 'sales-document' => 'sales_document_id', 'expense' => 'expense_id'];
+
     /** Documents, phone photos (including HEIC) and office files. */
     public const TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'txt', 'csv', 'doc', 'docx', 'xls', 'xlsx'];
 

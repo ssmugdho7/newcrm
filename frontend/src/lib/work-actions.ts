@@ -16,7 +16,7 @@ function failure(error: unknown): WorkState {
   return { message: "That didn't save. Try again." };
 }
 
-function refresh(taskId?: number, projectId?: number) {
+function refresh(taskId?: number, projectId?: number | null) {
   if (taskId) revalidatePath(`/admin/tasks/${taskId}`);
   if (projectId) revalidatePath(`/admin/projects/${projectId}`);
   revalidatePath("/admin/time");
@@ -32,7 +32,7 @@ async function call(path: string, method: string, body?: unknown): Promise<WorkS
   return { saved: true };
 }
 
-export async function addChecklistItem(taskId: number, projectId: number, _: WorkState, data: FormData): Promise<WorkState> {
+export async function addChecklistItem(taskId: number, projectId: number | null, _: WorkState, data: FormData): Promise<WorkState> {
   const body = String(data.get("body") ?? "").trim();
   if (!body) return { message: "Type a checklist item first." };
   const result = await call(`/tasks/${taskId}/checklist`, "POST", { body });
@@ -40,7 +40,7 @@ export async function addChecklistItem(taskId: number, projectId: number, _: Wor
   return result;
 }
 
-export async function setChecklistItem(taskId: number, projectId: number, itemId: number, done: boolean): Promise<WorkState> {
+export async function setChecklistItem(taskId: number, projectId: number | null, itemId: number, done: boolean): Promise<WorkState> {
   const result = await call(`/task-checklist/${itemId}`, "PATCH", { done });
   refresh(taskId, projectId);
   return result;
@@ -52,7 +52,7 @@ export async function removeChecklistItem(taskId: number, itemId: number): Promi
   return result;
 }
 
-export async function addComment(taskId: number, projectId: number, _: WorkState, data: FormData): Promise<WorkState> {
+export async function addComment(taskId: number, projectId: number | null, _: WorkState, data: FormData): Promise<WorkState> {
   const body = String(data.get("body") ?? "").trim();
   if (!body) return { message: "Write a comment first." };
   const result = await call(`/tasks/${taskId}/comments`, "POST", { body });
@@ -66,7 +66,7 @@ export async function removeComment(taskId: number, commentId: number): Promise<
   return result;
 }
 
-export async function startTimer(taskId: number, projectId: number): Promise<WorkState> {
+export async function startTimer(taskId: number, projectId: number | null): Promise<WorkState> {
   const result = await call(`/tasks/${taskId}/timer`, "POST");
   refresh(taskId, projectId);
   revalidatePath("/admin", "layout");
@@ -79,7 +79,7 @@ export async function stopTimer(): Promise<WorkState> {
   return result;
 }
 
-export async function logTime(taskId: number, projectId: number, _: WorkState, data: FormData): Promise<WorkState> {
+export async function logTime(taskId: number, projectId: number | null, _: WorkState, data: FormData): Promise<WorkState> {
   const minutes = parseDuration(String(data.get("duration") ?? ""));
   if (!minutes || minutes > 960) return { message: "Enter time like 1:30, 1h 30m or 90 (up to 16 hours).", fields: { minutes: ["Enter time like 1:30 or 90."] } };
   const result = await call(`/tasks/${taskId}/time`, "POST", { minutes, worked_on: data.get("worked_on"), note: String(data.get("note") ?? "").trim() || null });

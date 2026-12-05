@@ -47,8 +47,10 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
   return { saved: true, message: "Project updated." };
 }
 
-export async function saveTask(projectId: number, id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
-  await requirePermission("projects.manage");
+/** Project tasks need projects.manage (the API checks); any staff member can keep standalone to-dos. */
+export async function saveTask(projectId: number | null, id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  if (projectId === null) await requireUser("staff");
+  else await requirePermission("projects.manage");
   let response: { data: { id: number } };
   try {
     response = await crmApi(id ? `/tasks/${id}` : "/tasks", {
@@ -83,7 +85,9 @@ export async function setTaskStatus(id: number, _: DeliveryState, form: FormData
 }
 
 export async function deleteDeliveryRecord(type: "projects" | "tasks", id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
-  await requirePermission("projects.manage");
+  // Creators may delete their own standalone tasks; the API checks every other case.
+  if (type === "tasks") await requireUser("staff");
+  else await requirePermission("projects.manage");
   if (type !== "projects" && type !== "tasks") return { message: "Record type is unavailable." };
   if (form.get("confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
   try {
