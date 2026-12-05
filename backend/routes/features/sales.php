@@ -26,6 +26,7 @@ Route::prefix('portal/documents')->controller(SalesDocumentController::class)->g
 Route::prefix('sales/settings')->controller(SalesSettingsController::class)->group(function (): void {
     Route::get('/', 'show');
     Route::put('numbering', 'updateNumbering');
+    Route::post('company', 'updateCompany');
     Route::post('taxes', 'storeTax');
     Route::patch('taxes/{tax}', 'updateTax')->whereNumber('tax');
 });

@@ -441,14 +441,21 @@ test("a staff member adds a to-do without a project and finds it in their task l
   await crashes.assertHealthy();
 });
 
-test("an administrator adds a tax rate and an invoice line uses it with a fractional quantity", async ({ page }) => {
+test("an administrator sets company details and a tax rate, and an invoice line uses it with a fractional quantity", async ({ page }) => {
   const crashes = watchForCrashes(page);
   const tax = `E2E County ${Date.now() % 100000}`;
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/sales");
-  await page.getByRole("link", { name: "Taxes and numbering" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Taxes and numbering" })).toBeVisible();
+  await page.getByRole("link", { name: "Sales settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sales settings" })).toBeVisible();
+  const company = page.locator("form").filter({ has: page.getByRole("button", { name: "Save company details" }) });
+  await company.locator('input[name="name"]').fill("E2E Roofing Co");
+  await company.locator('textarea[name="address"]').fill("12 Main St\nAustin, TX 73301");
+  await company.locator('input[name="logo"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") });
+  await company.getByRole("button", { name: "Save company details" }).click();
+  await expect(page.getByText("Company details saved.")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Current logo" })).toBeVisible();
   const add = page.locator("form").filter({ has: page.getByRole("heading", { name: "Add a tax" }) });
   await add.locator('input[name="name"]').fill(tax);
   await add.locator('input[name="rate"]').fill("1.5");

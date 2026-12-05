@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\CompanyProfile;
 use App\Models\SalesDocument;
 use App\Services\Appearance\AppearanceService;
 use Dompdf\Dompdf;
@@ -118,6 +119,8 @@ class SalesPdf
         }
         $factRows = implode('', array_map(fn (array $fact): string => '<tr><th>'.e($fact[0]).'</th><td>'.e($fact[1]).'</td></tr>', $facts));
         $totalRows = implode('', array_map(fn (array $row): string => '<tr'.(($row[2] ?? '') === 'grand' ? ' class="grand"' : '').'><th>'.e($row[0]).'</th><td>'.e($row[1]).'</td></tr>', $totals));
+        $company = CompanyProfile::current();
+        $from = self::companyBlock($company, (string) ($brand['brand_name'] ?? 'Smart Choice'));
         $notes = filled($document->notes) ? '<h3>Notes</h3><p>'.nl2br(e($document->notes)).'</p>' : '';
         $void = $document->status === 'void' ? '<div class="void">VOID</div>' : '';
 
@@ -127,6 +130,8 @@ body { font-family: "DejaVu Sans", sans-serif; font-size: 10.5px; color: #16243a
 .head { width: 100%; border-bottom: 3px solid '.$color.'; padding-bottom: 14px; margin-bottom: 18px; }
 .head td { vertical-align: top; }
 .brand { font-size: 20px; font-weight: bold; color: '.$color.'; }
+.logo { max-height: 64px; max-width: 220px; margin-bottom: 6px; }
+.company { font-size: 9.5px; color: #4a5568; margin-top: 4px; }
 .kind { text-align: right; font-size: 22px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
 .number { text-align: right; font-size: 12px; color: #4a5568; }
 .meta { width: 100%; margin-bottom: 20px; }
@@ -149,7 +154,7 @@ h3 { font-size: 11px; margin: 18px 0 6px; text-transform: uppercase; letter-spac
 .totals .grand th, .totals .grand td { font-weight: bold; border-top: 1px solid #16243a; }
 .void { position: fixed; top: 300px; left: 120px; font-size: 110px; color: rgba(200, 30, 30, .15); transform: rotate(-25deg); }
 </style></head><body>'.$void.'
-<table class="head"><tr><td><div class="brand">'.e($brand['brand_name'] ?? 'Smart Choice').'</div></td>
+<table class="head"><tr><td>'.$from.'</td>
 <td><div class="kind">'.e($title).'</div><div class="number">'.e($document->number()).'</div></td></tr></table>
 <table class="meta"><tr><td><div class="label">'.($document->kind === 'estimate' ? 'Prepared for' : 'Bill to').'</div>'.$billTo.'</td>
 <td><table class="facts">'.$factRows.'</table></td></tr></table>
@@ -158,5 +163,27 @@ h3 { font-size: 11px; margin: 18px 0 6px; text-transform: uppercase; letter-spac
 <table class="totals">'.$totalRows.'</table>
 '.$schedule.$notes.'
 </body></html>';
+    }
+
+    /** Logo (or the business name in brand colour) and the business details under it, all escaped. */
+    private static function companyBlock(CompanyProfile $company, string $fallbackName): string
+    {
+        $name = $company->name ?: $fallbackName;
+        $logo = $company->logoDataUri();
+        // dompdf decodes PNG through GD; without it, print the name instead of failing the whole PDF.
+        if ($logo !== null && $company->logo_mime === 'image/png' && ! function_exists('imagecreatefrompng')) {
+            $logo = null;
+        }
+        $html = $logo !== null
+            ? '<img class="logo" src="'.e($logo).'" alt="'.e($name).'"><div><strong>'.e($name).'</strong></div>'
+            : '<div class="brand">'.e($name).'</div>';
+        $lines = array_filter([
+            filled($company->address) ? nl2br(e($company->address)) : null,
+            implode(' · ', array_map('e', array_filter([$company->phone, $company->email]))),
+            filled($company->website) ? e($company->website) : null,
+            filled($company->tax_id) ? 'Tax ID '.e($company->tax_id) : null,
+        ]);
+
+        return $html.($lines ? '<div class="company">'.implode('<br>', $lines).'</div>' : '');
     }
 }

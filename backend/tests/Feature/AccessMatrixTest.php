@@ -239,6 +239,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/sales/settings',
         'GET api/v1/sales/documents/{document}/pdf',
         'PUT api/v1/sales/settings/numbering',
+        'POST api/v1/sales/settings/company',
         'POST api/v1/sales/settings/taxes',
         'PATCH api/v1/sales/settings/taxes/{tax}',
         'GET api/v1/records/{type}/{id}/files',
