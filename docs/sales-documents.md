@@ -49,7 +49,7 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 
 ## Still to port
 
-Proposals, contracts and e-signatures, credit notes, payment schedules (deposit/progress/balance), online payment providers such as Square, emailed invoices and reminders, multiple currencies, and importing legacy sales history. See [parity status](parity-status.md).
+Payment schedules (deposit/progress/balance), online payment providers such as Square, multiple currencies, and PDF templates. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).
 
 ## Customer links
 
