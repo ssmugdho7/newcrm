@@ -31,8 +31,12 @@ final class Permissions
 
     public const PURCHASING_VIEW = 'purchasing.view';
 
+    public const KNOWLEDGE_BASE_VIEW = 'knowledge_base.view';
+
+    public const KNOWLEDGE_BASE_MANAGE = 'knowledge_base.manage';
+
     /** A view grant is implied by the matching manage grant. */
-    public const IMPLIED_BY = [self::SALES_VIEW => self::SALES_MANAGE, self::PURCHASING_VIEW => self::PURCHASING_MANAGE];
+    public const IMPLIED_BY = [self::SALES_VIEW => self::SALES_MANAGE, self::PURCHASING_VIEW => self::PURCHASING_MANAGE, self::KNOWLEDGE_BASE_VIEW => self::KNOWLEDGE_BASE_MANAGE];
 
     public const HR_MANAGE = 'hr.manage';
 
@@ -50,6 +54,8 @@ final class Permissions
             self::SALES_MANAGE => ['label' => 'Manage sales and finance', 'description' => 'Estimates, invoices, payments, expenses and finance reports. Includes seeing them.'],
             self::PURCHASING_VIEW => ['label' => 'See purchasing', 'description' => 'Read-only: subcontractors, suppliers, their documents and purchase orders. No changes.'],
             self::PURCHASING_MANAGE => ['label' => 'Manage purchasing', 'description' => 'Subcontractors, suppliers and purchase orders, and turning received orders into expenses. Includes seeing them.'],
+            self::KNOWLEDGE_BASE_VIEW => ['label' => 'Read the knowledge base', 'description' => 'Read every article in the staff knowledge base, including staff-only ones. Customer articles are public anyway.'],
+            self::KNOWLEDGE_BASE_MANAGE => ['label' => 'Manage the knowledge base', 'description' => 'Write, edit, hide and delete articles and their groups. Includes reading them.'],
             self::HR_MANAGE => ['label' => 'Manage team and payroll', 'description' => 'Employment and pay details, payroll hours and the private tax and bank details of every staff member.'],
             self::APPOINTMENTS_MANAGE => ['label' => 'Manage every appointment', 'description' => 'See and change everyone\'s appointments, not only the ones they booked or attend.'],
         ];

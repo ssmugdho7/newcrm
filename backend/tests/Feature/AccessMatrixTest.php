@@ -35,6 +35,8 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/public/agreements/{kind}/{agreement}/{hash}/answer',
         'GET api/v1/public/lead-forms/{key}',
         'POST api/v1/public/lead-forms/{key}',
+        'GET api/v1/public/knowledge-base',
+        'GET api/v1/public/knowledge-base/articles/{slug}',
         'POST api/v1/auth/login',
         'POST api/v1/auth/two-factor-challenge',
         'POST api/v1/auth/google',
@@ -156,6 +158,15 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
+        // Knowledge base: reading needs knowledge_base.view, changes need knowledge_base.manage.
+        'GET api/v1/knowledge-base',
+        'GET api/v1/knowledge-base/articles/{article}',
+        'POST api/v1/knowledge-base/articles',
+        'PATCH api/v1/knowledge-base/articles/{article}',
+        'DELETE api/v1/knowledge-base/articles/{article}',
+        'POST api/v1/knowledge-base/groups',
+        'PATCH api/v1/knowledge-base/groups/{group}',
+        'DELETE api/v1/knowledge-base/groups/{group}',
         'GET api/v1/team',
         'GET api/v1/team/export',
         'GET api/v1/team/{member}',

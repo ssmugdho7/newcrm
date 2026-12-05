@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\AppearanceController;
 use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
+use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,3 +40,8 @@ Route::get('public/lead-forms/{key}', [LeadFormController::class, 'publicShow'])
     ->where('key', '[A-Za-z0-9]{8,64}')->middleware(['throttle:60,1'])->name('public.lead-forms.show');
 Route::post('public/lead-forms/{key}', [LeadFormController::class, 'publicSubmit'])
     ->where('key', '[A-Za-z0-9]{8,64}')->middleware(['throttle:crm-lead-form', 'cache.headers:private;no_store'])->name('public.lead-forms.submit');
+
+// The public knowledge base (also the legacy CRM's /knowledge-base pages, which needed no sign-in).
+Route::get('public/knowledge-base', [PublicKnowledgeBaseController::class, 'index'])->middleware('throttle:120,1');
+Route::get('public/knowledge-base/articles/{slug}', [PublicKnowledgeBaseController::class, 'show'])
+    ->where('slug', '[A-Za-z0-9-]{1,191}')->middleware('throttle:120,1');
