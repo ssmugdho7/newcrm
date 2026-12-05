@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\SupportDepartmentController;
 use App\Http\Controllers\Api\V1\SupportTicketController;
 use Illuminate\Support\Facades\Route;
 
@@ -12,4 +13,11 @@ Route::prefix('support/tickets')->controller(SupportTicketController::class)->gr
     Route::patch('{id}', 'update')->whereNumber('id');
     Route::delete('{id}', 'destroy')->whereNumber('id');
     Route::get('{id}/attachments/{attachment}', 'attachment')->whereNumber(['id', 'attachment']);
+});
+
+Route::prefix('support/departments')->controller(SupportDepartmentController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::patch('{department}', 'update')->whereNumber('department');
+    Route::delete('{department}', 'destroy')->whereNumber('department');
 });

@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new", "/admin/sales/settings",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -473,5 +473,41 @@ test("an administrator adds a tax rate and an invoice line uses it with a fracti
   await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
   await expect(page.locator(".sales-sheet")).toContainText(`${tax} (1.5%)`);
   await expect(page.locator(".sales-sheet")).toContainText("$253.75");
+  await crashes.assertHealthy();
+});
+
+test("an administrator sets up a department and a customer files a ticket with it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E Gutters ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/support");
+  await page.getByRole("link", { name: "Departments" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Support departments" })).toBeVisible();
+  const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add department" }) });
+  await add.locator('input[name="name"]').fill(name);
+  await add.locator('input[name="member_ids"]').first().check();
+  await add.getByRole("button", { name: "Add department" }).click();
+  await expect(page.getByText("Department added.")).toBeVisible();
+  await expect(page.locator(".tax-rate-list")).toContainText(name);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await assertNoHorizontalScroll(page);
+
+  const customer = await browser.newPage();
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto("/portal/support/new");
+  await customer.locator('input[name="subject"]').fill("E2E gutter overflow");
+  await customer.locator('select[name="support_department_id"]').selectOption({ label: name });
+  await customer.locator('textarea[name="message"]').fill("Overflowing at the back corner.");
+  await customer.getByRole("button", { name: "Submit ticket" }).click();
+  await expect(customer.getByRole("heading", { name: "E2E gutter overflow" })).toBeVisible();
+  await expect(customer.getByText(name)).toBeVisible();
+  await customer.close();
+
+  await page.goto("/admin/support");
+  await page.locator('select[name="department"]').selectOption({ label: name });
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("link", { name: /E2E gutter overflow/ })).toBeVisible();
   await crashes.assertHealthy();
 });

@@ -5,7 +5,7 @@ import { Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
 import { can, formatDate, type Area, type StaffMember } from "@/lib/crm";
-import { fileSize, ticketId, ticketPage, ticketPriorities, ticketStatuses, type Attachment, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";
+import { fileSize, ticketId, ticketPage, ticketPriorities, ticketStatuses, type Attachment, type DepartmentOption, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";
 import { trashTicket } from "@/lib/support-actions";
 import { ManageTicketForm, ReplyForm } from "./forms";
 import styles from "./support.module.css";
@@ -27,6 +27,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
     throw error;
   });
   const staff = can(user, "support.manage") ? (await crmApi<{ data: StaffMember[] }>("/staff")).data : undefined;
+  const departments = staff ? (await crmApi<{ data: DepartmentOption[] }>("/support/departments")).data : undefined;
   const root = area === "staff" ? "/admin/support" : "/portal/support";
   const laterPage = meta.current_page > 1 ? Math.min(meta.current_page - 1, meta.last_page) : undefined;
   return <div className={styles.stack}>
@@ -34,6 +35,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
       <div className="page-heading"><div><p className="eyebrow">Ticket #{ticket.id}</p><h1 className={styles.ticketTitle}>{ticket.subject}</h1></div></div>
       <div className={styles.conditions}><span className="pill">{ticketStatuses[ticket.status]}</span>
         <span className={`pill priority-${ticket.priority}`}>{ticketPriorities[ticket.priority] ?? ticket.priority} priority</span>
+        {ticket.department && <span>{ticket.department.name}</span>}
         {ticket.contact && <span>Opened by {ticket.contact}</span>}
         {area === "staff" && <span>{ticket.assigned_name ? `Assigned to ${ticket.assigned_name}` : "Unassigned"}</span>}
       </div>
@@ -57,7 +59,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
     {ticket.status === "closed" && <p className="notice">This ticket is closed. {area === "staff" ? "Change its status to reopen the conversation." : "Open a new request if you still need help."}</p>}
     {area === "staff" && <Panel className={styles.block}>
       <h2>Manage ticket</h2>
-      <ManageTicketForm key={`${ticket.status}-${ticket.priority}-${ticket.assigned_to}`} ticket={ticket} staff={staff} />
+      <ManageTicketForm key={`${ticket.status}-${ticket.priority}-${ticket.assigned_to}-${ticket.department?.id}`} ticket={ticket} staff={staff} departments={departments} />
     </Panel>}
     {can(user, "support.manage") && <div><DeleteDialog label="Delete ticket" title="Delete this ticket?" description="The ticket and its conversation will move to Trash and can be restored by an administrator." action={trashTicket.bind(null, ticket.id)} quiet /></div>}
   </div>;

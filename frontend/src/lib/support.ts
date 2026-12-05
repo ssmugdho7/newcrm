@@ -30,7 +30,10 @@ export type Ticket = {
   contact?: string | null;
   assigned_to?: number | null;
   assigned_name?: string | null;
+  department?: { id: number; name: string } | null;
 };
+export type DepartmentOption = { id: number; name: string };
+export type Department = DepartmentOption & { email: string | null; hidden_from_customers: boolean; members: { id: number; name: string }[]; tickets_count: number };
 export type Reply = {
   id: number;
   author: string;
@@ -41,7 +44,7 @@ export type Reply = {
 };
 export type TicketDetail = { data: Ticket; replies: Reply[]; meta: Page<Ticket>["meta"] };
 export type TicketActionState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
-export type TicketQuery = { page?: string | string[]; status?: string | string[]; priority?: string | string[] };
+export type TicketQuery = { page?: string | string[]; status?: string | string[]; priority?: string | string[]; department?: string | string[] };
 
 export function ticketPage(query: TicketQuery) {
   return typeof query.page === "string" && /^\d{1,6}$/.test(query.page) ? Math.max(1, Number(query.page)) : 1;

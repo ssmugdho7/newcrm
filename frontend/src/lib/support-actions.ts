@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can } from "./crm";
-import { ApiError, crmApi, requirePermission, requireUser } from "./api";
+import { ApiError, crmApi, requireAdmin, requirePermission, requireUser } from "./api";
 import type { Area } from "./crm";
 import { attachmentLimits, ticketPriorities, type Ticket, type TicketActionState } from "./support";
 
@@ -43,6 +43,8 @@ export async function createTicket(area: Area, _: TicketActionState, data: FormD
   body.set("subject", String(data.get("subject") ?? ""));
   const priority = data.get("priority");
   if (typeof priority === "string" && Object.hasOwn(ticketPriorities, priority)) body.set("priority", priority);
+  const department = data.get("support_department_id");
+  if (typeof department === "string" && /^\d{1,15}$/.test(department)) body.set("support_department_id", department);
   if (area === "staff") {
     body.set("contact_id", String(data.get("contact_id") ?? ""));
     const assignee = data.get("assigned_to");
@@ -79,6 +81,7 @@ export async function updateTicket(id: number, _: TicketActionState, data: FormD
   const body: Record<string, FormDataEntryValue | null> = { status: data.get("status") };
   if (data.has("priority")) body.priority = data.get("priority");
   if (can(user, "support.manage") && data.has("assigned_to")) body.assigned_to = data.get("assigned_to") || null;
+  if (can(user, "support.manage") && data.has("support_department_id")) body.support_department_id = data.get("support_department_id") || null;
   try {
     await crmApi(`/support/tickets/${id}`, { method: "PATCH", body });
   } catch (error) {
@@ -101,4 +104,37 @@ export async function trashTicket(id: number, _: TicketActionState, data: FormDa
   refresh(id);
   revalidatePath("/admin/trash");
   redirect("/admin/support");
+}
+
+/** Add (id null) or change a support department. Administrators only; the API checks too. */
+export async function saveDepartment(id: number | null, _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  await requireAdmin();
+  const name = String(data.get("name") ?? "").trim();
+  if (!name) return { message: "Name the department.", fields: { name: ["Enter a name."] } };
+  const email = String(data.get("email") ?? "").trim();
+  const members = data.getAll("member_ids").map(String).filter((value) => /^\d{1,15}$/.test(value)).map(Number);
+  try {
+    await crmApi(id ? `/support/departments/${id}` : "/support/departments", {
+      method: id ? "PATCH" : "POST",
+      body: { name, email: email || null, hidden_from_customers: data.get("hidden_from_customers") === "on", member_ids: members },
+    });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/support/departments");
+  return { saved: true, message: id ? "Department saved." : "Department added." };
+}
+
+export async function deleteDepartment(id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  await requireAdmin();
+  const confirmation = data.get("confirmation");
+  if (confirmation !== "DELETE") return { message: "Type DELETE exactly as shown." };
+  try {
+    await crmApi(`/support/departments/${id}`, { method: "DELETE", body: { confirmation } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/support/departments");
+  revalidatePath("/admin/support");
+  return { saved: true };
 }

@@ -196,6 +196,18 @@ class LegacyImportTest extends TestCase
             $t->dateTime('date');
             $t->dateTime('lastreply')->nullable();
             $t->integer('priority')->default(2);
+            $t->integer('department')->default(0);
+        });
+        $s->create('tbldepartments', function (Blueprint $t) {
+            $t->increments('departmentid');
+            $t->string('name');
+            $t->string('email')->nullable();
+            $t->integer('hidefromclient')->default(0);
+        });
+        $s->create('tblstaff_departments', function (Blueprint $t) {
+            $t->increments('staffdepartmentid');
+            $t->integer('staffid');
+            $t->integer('departmentid');
         });
         $s->create('tbltickets_priorities', function (Blueprint $t) {
             $t->increments('priorityid');
@@ -556,7 +568,9 @@ class LegacyImportTest extends TestCase
         $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 40]);
         $db->table('tbltickets')->insert(['ticketid' => 50, 'userid' => 10, 'contactid' => 20, 'subject' => 'Leak', 'message' => 'Water in the hall', 'admin' => null, 'status' => 3, 'assigned' => 2, 'date' => $when]);
         $db->table('tbltickets_priorities')->insert([['priorityid' => 1, 'name' => 'Low'], ['priorityid' => 2, 'name' => 'Medium'], ['priorityid' => 3, 'name' => 'High']]);
-        $db->table('tbltickets')->where('ticketid', 50)->update(['priority' => 3]);
+        $db->table('tbltickets')->where('ticketid', 50)->update(['priority' => 3, 'department' => 2]);
+        $db->table('tbldepartments')->insert([['departmentid' => 1, 'name' => 'Billing', 'email' => 'billing@example.test', 'hidefromclient' => 1], ['departmentid' => 2, 'name' => 'Repairs', 'email' => null, 'hidefromclient' => 0]]);
+        $db->table('tblstaff_departments')->insert([['staffid' => 2, 'departmentid' => 2], ['staffid' => 99, 'departmentid' => 2]]);
         $db->table('tblticket_attachments')->insert([
             ['id' => 1, 'ticketid' => 50, 'replyid' => null, 'file_name' => 'leak.jpg', 'filetype' => 'image/jpeg', 'dateadded' => $when],
             ['id' => 2, 'ticketid' => 50, 'replyid' => null, 'file_name' => 'gone.jpg', 'filetype' => 'image/jpeg', 'dateadded' => $when],
@@ -712,6 +726,10 @@ class LegacyImportTest extends TestCase
         $this->assertSame(1, DB::table('project_members')->where('project_id', $project->id)->count());
 
         $ticket = DB::table('support_tickets')->first();
+        $repairs = DB::table('support_departments')->where('name', 'Repairs')->first();
+        $this->assertSame((int) $repairs->id, (int) $ticket->support_department_id);
+        $this->assertTrue((bool) DB::table('support_departments')->where('name', 'Billing')->value('hidden_from_customers'));
+        $this->assertSame(1, DB::table('support_department_user')->where('support_department_id', $repairs->id)->count(), 'only staff who were imported');
         $this->assertSame('awaiting_customer', $ticket->status);
         $this->assertSame(2, DB::table('support_replies')->where('support_ticket_id', $ticket->id)->count());
 

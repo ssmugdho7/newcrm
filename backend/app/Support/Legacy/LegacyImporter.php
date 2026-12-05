@@ -523,6 +523,36 @@ class LegacyImporter
 
     // ----- Support ------------------------------------------------------------------------
 
+    /** Support departments, their staff and whether customers may pick them. */
+    private function departments(): void
+    {
+        if (! $this->hasTable('departments')) {
+            return;
+        }
+        foreach ($this->rows('departments', 'departmentid') as $row) {
+            $name = $this->clip($row->name ?? null, 80) ?? 'Department '.$row->departmentid;
+            // Names are unique here; a legacy duplicate gets its ID added.
+            $taken = DB::table('support_departments')->where('name', $name)
+                ->where('id', '!=', $this->target('departments', $row->departmentid) ?? 0)->exists();
+            $this->upsert('departments', (int) $row->departmentid, 'support_departments', [
+                'name' => $taken ? $this->clip($name.' ('.$row->departmentid.')', 80) : $name,
+                'email' => $this->email($row->email ?? null),
+                'hidden_from_customers' => (bool) ($row->hidefromclient ?? false),
+                'created_at' => $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+        if ($this->hasTable('staff_departments')) {
+            foreach ($this->legacy->table($this->prefix.'staff_departments')->get() as $row) {
+                $department = $this->target('departments', $row->departmentid ?? null);
+                $staff = $this->target('staff', $row->staffid ?? null);
+                if ($department && $staff) {
+                    DB::table('support_department_user')->insertOrIgnore(['support_department_id' => $department, 'user_id' => $staff]);
+                }
+            }
+        }
+    }
+
     private function tickets(): void
     {
         $statuses = [3 => 'awaiting_customer', 5 => 'closed'];
@@ -537,6 +567,7 @@ class LegacyImporter
                 default => 'normal',
             };
         };
+        $this->departments();
         foreach ($this->rows('tickets', 'ticketid') as $row) {
             $account = $this->target('clients', $row->userid ?? null);
             $contact = $this->target('contacts', $row->contactid ?? null)
@@ -551,6 +582,7 @@ class LegacyImporter
                 'customer_account_id' => $account,
                 'contact_id' => $contact,
                 'assigned_to' => $this->target('staff', $row->assigned ?? null),
+                'support_department_id' => $this->target('departments', $row->department ?? null),
                 'subject' => $this->clip($row->subject ?? '', 160) ?: 'Ticket '.$row->ticketid,
                 'status' => $statuses[(int) ($row->status ?? 1)] ?? 'open',
                 'priority' => $priority($row->priority ?? null),
