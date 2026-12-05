@@ -32,6 +32,8 @@ pids+=($!)
 
 cd "$root/frontend"
 export CRM_API_ORIGIN="http://127.0.0.1:$api_port"
+# A fake client id shows the Google button; the browser checks stop before reaching Google.
+export GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-e2e-test-client.apps.googleusercontent.com}"
 if [ -z "${SKIP_BUILD:-}" ]; then npm run build >"$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }; fi
 npx next start --hostname localhost --port "$web_port" >"$work/web.log" 2>&1 &
 pids+=($!)

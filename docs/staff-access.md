@@ -48,7 +48,25 @@ Staff can turn on two-step sign-in from **Your profile**. They enter their passw
 - An administrator can reset another staff member who lost their phone (**Staff → Reset two-step sign-in**, typed confirmation). That also signs them out everywhere. The staff list shows who has it on.
 - Customer contacts don't have two-step sign-in yet.
 - Imported staff who used Google Authenticator in the legacy CRM (`two_factor_auth_enabled = 2`) keep the same app entry. The importer copies `google_auth_secret`. Legacy email codes (`= 1`) have no equivalent. The import report lists those people so they can set up an app.
-- Google sign-in (the legacy `sc_social_login` module) is not built yet. It needs a Google OAuth client for the production domain.
+
+## Sign in with Google
+
+Staff and customer contacts who already have an account can use **Continue with Google** on either sign-in page. This replaces the legacy `sc_social_login` module.
+
+- Google never creates accounts. Its verified email must match an active account in that workspace (staff or customer). Otherwise the page says no account uses that address.
+- At the first Google sign-in, the account saves Google's stable account id (`users.google_sub`). After that only that Google account signs in, even if its email changes, and a different Google account with the same email is refused.
+- Staff with two-step sign-in still enter their code after Google.
+- The Next.js server starts the redirect with a one-time `state` and a PKCE verifier in an httpOnly cookie. Google returns to `/auth/google/callback`, which checks the state and sends the code to `POST /api/v1/auth/google`. Only the API holds the client secret. It exchanges the code, reads the verified email and starts the session.
+
+### Setup (owner, once)
+
+1. In Google Cloud Console → APIs & Services → Credentials, create an **OAuth client ID** of type **Web application**.
+2. Add the authorized redirect URI `https://<frontend site>/auth/google/callback`. It must equal `CRM_FRONTEND_URL` + `/auth/google/callback`.
+3. On the OAuth consent screen, publish the app (External) with the scopes `openid`, `email` and `profile`.
+4. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server `~/newcrm-api/.env` and run `php artisan config:cache`.
+5. In Netlify's environment, set `GOOGLE_CLIENT_ID` (the same id, no secret) and `CRM_SITE_URL` (the site URL, same as `CRM_FRONTEND_URL`), then redeploy.
+
+Never paste the client secret into chat, an issue or the repository. With either value missing, the button stays hidden and the API answers 503.
 
 ## API
 
@@ -62,5 +80,6 @@ Staff can turn on two-step sign-in from **Your profile**. They enter their passw
 | PATCH | `/api/v1/staff-members/{id}` | administrators |
 | POST | `/api/v1/staff-members/{id}/invite` | administrators |
 | POST | `/api/v1/auth/two-factor-challenge` | anyone holding a challenge, rate limited |
+| POST | `/api/v1/auth/google` | anyone with a Google code, rate limited |
 | POST, DELETE | `/api/v1/auth/two-factor`, POST `/auth/two-factor/confirm`, `/auth/two-factor/recovery-codes` | staff, for their own account |
 | DELETE | `/api/v1/staff-members/{id}/two-factor` | administrators, for another staff member |
