@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
-use App\Enums\UserRole;
 use App\Support\HasCrmTrash;
 use App\Support\Permissions;
+use App\Support\PortalPermissions;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -62,7 +62,7 @@ class Project extends Model
     #[Scope]
     protected function forCustomer(Builder $query, User $user): void
     {
-        if ($user->role !== UserRole::Customer || $user->customer_account_id === null) {
+        if (! $user->hasPortalPermission(PortalPermissions::PROJECTS)) {
             $query->whereRaw('1 = 0');
 
             return;

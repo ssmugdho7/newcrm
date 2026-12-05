@@ -1,8 +1,8 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { can, type Area, type Permission, type User } from "./crm";
+import { can, portalCan, type Area, type Permission, type PortalPermission, type User } from "./crm";
 
 export const sessionCookie = "smart_choice_session";
 export const sessionSeconds = 8 * 60 * 60;
@@ -11,6 +11,26 @@ export class ApiError extends Error {
   constructor(public status: number, public fields: Record<string, string[]> = {}) {
     super("CRM API request failed");
   }
+}
+
+/**
+ * Forwards the visitor's IP to the API with the shared proxy secret, so the API's sign-in and
+ * password rate limits count each visitor separately instead of everyone as this server.
+ * Netlify sets x-nf-client-connection-ip itself; visitors cannot choose it.
+ */
+export async function forwardClientIp(headers: Headers) {
+  const secret = process.env.CRM_PROXY_SECRET;
+  if (!secret) return;
+  const source = process.env.CRM_CLIENT_IP_HEADER || "x-nf-client-connection-ip";
+  let ip: string | undefined;
+  try {
+    ip = (await requestHeaders()).get(source)?.split(",")[0]?.trim();
+  } catch {
+    return; // Outside a request (build time): nothing to forward.
+  }
+  if (!ip || ip.length > 45 || !/^[0-9a-fA-F:.]+$/.test(ip)) return;
+  headers.set("X-CRM-Proxy-Secret", secret);
+  headers.set("X-CRM-Client-IP", ip);
 }
 
 export async function crmApi<T>(path: string, options: { method?: string; body?: unknown; authenticated?: boolean } = {}): Promise<T> {
@@ -26,6 +46,7 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
     ? options.body
     : options.body === undefined ? undefined : JSON.stringify(options.body);
   if (typeof body === "string") headers.set("Content-Type", "application/json");
+  await forwardClientIp(headers);
 
   let response: Response;
   try {
@@ -74,5 +95,12 @@ export async function requirePermission(permission: Permission) {
 export async function requireAdmin() {
   const user = await requireUser("staff");
   if (user.role !== "admin") redirect("/admin");
+  return user;
+}
+
+/** Customer page guard: the contact needs at least one of these portal rights. The API enforces the same rule. */
+export async function requirePortal(...rights: PortalPermission[]) {
+  const user = await requireUser("customer");
+  if (!rights.some((right) => portalCan(user, right))) redirect(`/portal?unavailable=${rights[0]}`);
   return user;
 }

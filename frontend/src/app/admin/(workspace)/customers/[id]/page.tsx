@@ -4,7 +4,7 @@ import { buttonClass, DataTable, Panel } from "@/components/ui";
 import { CallLogPanel } from "@/components/follow-up/call-log-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { crmApi, requirePermission, requireUser } from "@/lib/api";
-import type { Page, StaffMember } from "@/lib/crm";
+import { portalPermissions, type Page, type StaffMember } from "@/lib/crm";
 import type { CallLog, Reminder } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
 import { AccountForm } from "../_components/forms";
@@ -60,10 +60,11 @@ export default async function CustomerPage({ params, searchParams }: {
         <div className="panel-heading"><div><h2>Contacts</h2><p>People linked to this customer account.</p></div>
           <Link href={`${base}/contacts/new`} className={buttonClass({ variant: "primary" })}><Plus size={16} /> Add contact</Link></div>
         {contacts.length ? <DataTable label="Customer contacts">
-          <thead><tr><th scope="col">Contact</th><th scope="col">Email</th><th scope="col">Portal access</th><th scope="col">Action</th></tr></thead>
+          <thead><tr><th scope="col">Contact</th><th scope="col">Email</th><th scope="col">Portal access</th><th scope="col">Can see</th><th scope="col">Action</th></tr></thead>
           <tbody>{contacts.map(contact => <tr key={contact.id}>
             <th scope="row">{contact.name}</th><td>{contact.email}</td>
             <td><span className={`pill ${contact.portal_enabled ? "pill-won" : "pill-lost"}`}>{contact.portal_enabled ? "Enabled" : "Disabled"}</span></td>
+            <td>{contact.portal_permissions.filter((key) => key in portalPermissions).map((key) => portalPermissions[key as keyof typeof portalPermissions].label).join(", ") || "Files and visits only"}</td>
             <td><Link className={buttonClass({ size: "compact" })} href={`${base}/contacts/${contact.id}`}>Edit <span className="visually-hidden">{contact.name}</span></Link></td>
           </tr>)}</tbody>
         </DataTable> : <div className="empty-state"><UsersRound size={23} /><h3>No contacts on this page</h3><p>Add a contact or return to a previous page.</p></div>}

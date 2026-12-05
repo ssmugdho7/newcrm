@@ -1,3 +1,5 @@
+import type { PortalPermission } from "@/lib/crm";
+
 export type Account = {
   id: number;
   name: string;
@@ -15,6 +17,7 @@ export type Contact = {
   phone: string | null;
   title: string | null;
   portal_enabled: boolean;
+  portal_permissions: PortalPermission[];
 };
 
 export type Conversion = {

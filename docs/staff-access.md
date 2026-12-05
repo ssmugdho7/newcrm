@@ -31,7 +31,9 @@ Normal sign-in lasts 8 hours (`CRM_SESSION_MINUTES`). "Keep me signed in" lasts 
 
 ## Password links
 
-Forgot password, reset password and staff invites all send a one-time link to `CRM_FRONTEND_URL` + `/admin/reset-password` (staff) or `/reset-password` (customers). Links expire after 60 minutes. The forgot password answer is the same whether or not the account exists, and requests are limited to 30 a minute per IP and 3 a minute per email.
+Forgot password, reset password and staff invites all send a one-time link to `CRM_FRONTEND_URL` + `/admin/reset-password` (staff) or `/reset-password` (customers). Links expire after 60 minutes. The forgot password answer is the same whether or not the account exists, and requests are limited to 30 a minute per IP and 3 a minute per email. Sign-in is limited to 120 attempts a minute per IP and 8 per email.
+
+The IP is the visitor's, not the Netlify server's. The Next.js server forwards it in `X-CRM-Client-IP` together with `X-CRM-Proxy-Secret`, and the API only believes the forwarded IP when the secret matches its own `CRM_PROXY_SECRET` (`ResolveClientIp` middleware). Set the same long random value as `CRM_PROXY_SECRET` in the server `.env` and in Netlify's environment. Without it every visitor shares one bucket, so one person guessing passwords can lock everyone out. Direct callers cannot pick their own IP because they do not know the secret.
 
 Production needs `CRM_FRONTEND_URL` set to the Netlify site and working `MAIL_*` settings in the server `.env`, then `php artisan migrate --force` for the `disabled_at` and `permissions` columns.
 

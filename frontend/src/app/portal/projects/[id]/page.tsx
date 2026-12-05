@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeliveryPagination, DeliveryPanel, Status } from "@/components/delivery/list";
 import { DataTable, Panel } from "@/components/ui";
-import { ApiError, crmApi, requireUser } from "@/lib/api";
+import { ApiError, crmApi, requirePortal } from "@/lib/api";
 import { recordId } from "@/lib/delivery-api";
 import { pageNumber, type DeliveryPage, type PortalProject } from "@/lib/delivery";
 import { ProjectMilestones } from "@/components/delivery/milestones";
@@ -13,7 +13,7 @@ export default async function PortalProjectPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ page?: string; milestone_page?: string }>;
 }) {
-  await requireUser("customer");
+  await requirePortal("projects");
   const id = recordId((await params).id);
   const query = await searchParams;
   const page = pageNumber(query.page);

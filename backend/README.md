@@ -22,6 +22,7 @@ Use an existing `.env` if the project is already configured. Set `CRM_DEMO_DATA=
 | Staff administrator | `admin@smartchoice.test` |
 | Staff member | `staff@smartchoice.test` |
 | Customer | `customer@smartchoice.test` |
+| Customer site contact (projects and support only) | `site@smartchoice.test` |
 
 The synthetic demo password for all three is `SmartChoice-demo-2026!`. These identities are for the local workspace.
 

@@ -1,12 +1,12 @@
 import { SalesList } from "@/components/sales/sales-view";
-import { crmApi, requireUser } from "@/lib/api";
+import { crmApi, requirePortal } from "@/lib/api";
 import type { Page } from "@/lib/crm";
 import { usd, type SalesDocument } from "@/lib/sales";
 
 export const metadata = { title: "Documents" };
 
 export default async function Documents({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  await requireUser("customer");
+  await requirePortal("invoices", "estimates");
   const { page } = await searchParams;
   const number = typeof page === "string" && /^\d{1,6}$/.test(page) ? Math.max(1, Number(page)) : 1;
   const records = await crmApi<Page<SalesDocument>>(`/portal/documents?page=${number}`);

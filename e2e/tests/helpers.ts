@@ -6,6 +6,7 @@ export const accounts = {
   admin: "admin@smartchoice.test",
   staff: "staff@smartchoice.test",
   customer: "customer@smartchoice.test",
+  siteContact: "site@smartchoice.test",
 } as const;
 
 /**

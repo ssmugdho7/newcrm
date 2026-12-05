@@ -8,6 +8,7 @@ use App\Http\Resources\SalesDocumentResource;
 use App\Models\SalesDocument;
 use App\Models\User;
 use App\Support\Permissions;
+use App\Support\PortalPermissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -162,8 +163,11 @@ class SalesDocumentController extends Controller
     private function customerScope(Builder $query, User $user): Builder
     {
         abort_unless($user->role === UserRole::Customer && $user->customer_account_id !== null, 403);
+        // Each contact sees only the document kinds their own portal rights cover.
+        $kinds = array_keys(array_filter(PortalPermissions::DOCUMENT_KINDS, fn (string $right): bool => $user->hasPortalPermission($right)));
+        abort_if($kinds === [], 403, 'Your portal access does not include invoices or estimates.');
 
-        return $query->where('customer_account_id', $user->customer_account_id)->whereIn('status', ['published', 'void']);
+        return $query->where('customer_account_id', $user->customer_account_id)->whereIn('kind', $kinds)->whereIn('status', ['published', 'void']);
     }
 
     private function summaryQuery(): Builder

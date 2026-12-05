@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Support\Permissions;
+use App\Support\PortalPermissions;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -28,6 +29,7 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'disabled_at' => 'datetime',
             'permissions' => 'array',
+            'portal_permissions' => 'array',
         ];
     }
 
@@ -56,6 +58,20 @@ class User extends Authenticatable
     public function effectivePermissions(): array
     {
         return array_values(array_filter(Permissions::keys(), fn (string $key): bool => $this->hasPermission($key)));
+    }
+
+    /** A customer contact's own portal right (invoices, estimates, support, projects, ...). */
+    public function hasPortalPermission(string $permission): bool
+    {
+        return $this->role === UserRole::Customer
+            && $this->customer_account_id !== null
+            && in_array($permission, $this->portal_permissions ?? [], true);
+    }
+
+    /** @return list<string> */
+    public function effectivePortalPermissions(): array
+    {
+        return $this->role === UserRole::Customer ? PortalPermissions::normalize($this->portal_permissions) : [];
     }
 
     public function isStaff(): bool

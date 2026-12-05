@@ -9,17 +9,18 @@ const links = [
   { href: "/portal/documents", label: "Documents", icon: FileText },
   { href: "/portal/files", label: "Files", icon: Files },
   { href: "/portal/support", label: "Support", icon: Headphones },
-];
+] as const;
+export type PortalLink = (typeof links)[number]["href"];
 
 function active(path: string, href: string) {
   return href === "/portal" ? path === "/portal" || path.startsWith("/portal/projects") : path === href || path.startsWith(href + "/");
 }
 
-/** Pill tabs in the header on wide screens; the same links as a bottom tab bar on phones. */
-export function PortalNav({ variant }: { variant: "header" | "tabbar" }) {
+/** Pill tabs (only the areas this contact may open) in the header on wide screens; the same links as a bottom tab bar on phones. */
+export function PortalNav({ variant, allowed }: { variant: "header" | "tabbar"; allowed: PortalLink[] }) {
   const path = usePathname();
   return <nav className={variant === "header" ? "portal-nav" : "portal-tabbar"} aria-label={variant === "header" ? "Customer navigation" : "Customer navigation (mobile)"}>
-    {links.map(({ href, label, icon: Icon }) => {
+    {links.filter(({ href }) => allowed.includes(href)).map(({ href, label, icon: Icon }) => {
       const isActive = active(path, href);
       return <Link key={href} href={href} className={isActive ? "active" : undefined} aria-current={isActive ? "page" : undefined}>
         <Icon size={variant === "header" ? 16 : 20} aria-hidden="true" />{label}

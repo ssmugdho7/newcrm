@@ -48,3 +48,13 @@ test("signing out ends the staff session", async ({ page }) => {
   await expect(page).toHaveURL(/\/admin\/sign-in$/);
   await crashes.assertHealthy();
 });
+
+test("a contact without invoice rights cannot open the account's documents", async ({ page }) => {
+  await signIn(page, "customer", accounts.siteContact);
+  await expect(page).toHaveURL(/\/portal$/);
+  await expect(page.getByRole("link", { name: "Documents" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Support" }).first()).toBeVisible();
+  await page.goto("/portal/documents");
+  await expect(page).toHaveURL(/\/portal\?unavailable=invoices$/);
+  await expect(page.getByRole("status")).toContainText("isn’t part of your portal access");
+});

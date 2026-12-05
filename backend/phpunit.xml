@@ -16,6 +16,8 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Test-only key so a fresh checkout runs the suite without a .env. Never used outside tests. -->
+        <env name="APP_KEY" value="base64:+wVE2+Y9PfQgjm+yYDD0nX0DdJhBUDJMP67ZgdAKM/A="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
