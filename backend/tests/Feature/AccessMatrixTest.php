@@ -136,6 +136,11 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
+        'GET api/v1/team',
+        'GET api/v1/team/export',
+        'GET api/v1/team/{member}',
+        'PUT api/v1/team/{member}',
+        'POST api/v1/team/{member}/reveal',
         'GET api/v1/vendors',
         'POST api/v1/vendors',
         'GET api/v1/vendors/{vendor}',

@@ -1131,3 +1131,8 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .signoff-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .signoff-list li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .signature-image { width: 180px; max-width: 100%; height: auto; background: #fff; border-radius: 6px; border: 1px solid var(--line); }
+
+/* Team and payroll */
+.secret-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.secret-value { font-family: var(--font-mono, ui-monospace, monospace); color: var(--ink); }
+.reveal-log { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }

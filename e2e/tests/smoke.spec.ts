@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new",
+  "/admin/agreements", "/admin/agreements/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -249,5 +249,27 @@ test("staff share a site photo and the customer signs off the project", async ({
 
   await page.reload();
   await expect(page.getByRole("img", { name: /^Signature of / }).first()).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("payroll details stay masked until shown, and the view is recorded", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/team");
+  await page.getByRole("link", { name: "Jordan Ellis" }).click();
+  await expect(page).toHaveURL(/\/admin\/team\/\d+$/);
+  await page.getByLabel("Job title").fill("Site lead");
+  await page.getByLabel("Rate").fill("31.50");
+  await page.getByLabel("SSN or tax ID").fill("123-45-6789");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("•••• 6789")).toBeVisible();
+  await expect(page.getByText("123-45-6789")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page.getByText("123-45-6789")).toBeVisible();
+  await page.reload();
+  await page.getByText("Who viewed full numbers").click();
+  await expect(page.getByText(/viewed ssn or tax id/)).toBeVisible();
+  await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });

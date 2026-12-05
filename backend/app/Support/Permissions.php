@@ -27,6 +27,8 @@ final class Permissions
 
     public const PURCHASING_MANAGE = 'purchasing.manage';
 
+    public const HR_MANAGE = 'hr.manage';
+
     /** @return array<string, array{label: string, description: string}> */
     public static function catalog(): array
     {
@@ -39,6 +41,7 @@ final class Permissions
             self::FILES_MANAGE => ['label' => 'Manage customer files', 'description' => 'Upload, share and remove files for any customer account.'],
             self::SALES_MANAGE => ['label' => 'Manage sales and finance', 'description' => 'Estimates, invoices, payments, expenses and finance reports.'],
             self::PURCHASING_MANAGE => ['label' => 'Manage purchasing', 'description' => 'Subcontractors, suppliers and purchase orders, and turning received orders into expenses.'],
+            self::HR_MANAGE => ['label' => 'Manage team and payroll', 'description' => 'Employment and pay details, payroll hours and the private tax and bank details of every staff member.'],
             self::APPOINTMENTS_MANAGE => ['label' => 'Manage every appointment', 'description' => 'See and change everyone\'s appointments, not only the ones they booked or attend.'],
         ];
     }

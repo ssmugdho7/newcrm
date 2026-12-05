@@ -93,6 +93,7 @@ class LegacyImporter
             'expenses' => fn () => $this->expenses(),
             'purchasing' => fn () => $this->purchasing(),
             'signoffs' => fn () => $this->signoffs(),
+            'team' => fn () => $this->team(),
             'files' => fn () => $this->files(),
         ];
 
@@ -945,6 +946,76 @@ class LegacyImporter
         }
     }
 
+    // ----- Team: payroll details and crew assignments ----------------------------------------
+
+    private function team(): void
+    {
+        // HR Payroll keeps one row per staff member per month; the latest month is current.
+        $latest = [];
+        foreach ($this->rows('hrp_employees_value', 'id') as $row) {
+            $staff = (int) ($row->staff_id ?? 0);
+            if ($staff > 0 && (! isset($latest[$staff]) || (string) $row->month >= (string) $latest[$staff]->month)) {
+                $latest[$staff] = $row;
+            }
+        }
+        $secret = fn (mixed $value, int $max): ?string => filled($value) ? Str::limit(trim((string) $value), $max, '') : null;
+        foreach ($latest as $staff => $row) {
+            $user = $this->target('staff', $staff);
+            if ($user === null) {
+                $this->skip('hrp_employees_value', "payroll details for staff #{$staff} have no imported staff member");
+
+                continue;
+            }
+            $contract = array_filter([
+                filled($row->probationary_effective ?? null) ? 'Probation from '.$this->day($row->probationary_effective).(filled($row->probationary_expiration ?? null) ? ' to '.$this->day($row->probationary_expiration) : '') : null,
+                filled($row->primary_effective ?? null) ? 'Contract from '.$this->day($row->primary_effective).(filled($row->primary_expiration ?? null) ? ' to '.$this->day($row->primary_expiration) : '') : null,
+                filled($row->income_tax_rate ?? null) ? 'Income tax rate: '.$row->income_tax_rate : null,
+            ]);
+            $values = [
+                'job_title' => $this->clip($row->job_title ?? null, 120),
+                'start_date' => $this->day($row->primary_effective ?? null) ?? $this->day($row->probationary_effective ?? null),
+                // Encrypted like the app's own writes, since this goes straight to the table.
+                'address' => ($address = $this->plain($row->residential_address ?? null)) ? Crypt::encryptString($address) : null,
+                'tax_id' => ($tax = $secret($row->social_security_no ?? null, 40) ?? $secret($row->income_tax_number ?? null, 40)) ? Crypt::encryptString($tax) : null,
+                'bank_name' => ($bank = $secret($row->bank_name ?? null, 120)) ? Crypt::encryptString($bank) : null,
+                'bank_account' => ($account = $secret($row->account_number ?? null, 40)) ? Crypt::encryptString($account) : null,
+                'notes' => $contract === [] ? null : implode("\n", $contract),
+                'updated_at' => $this->now,
+            ];
+            $existing = DB::table('employee_records')->where('user_id', $user)->value('id');
+            if ($existing !== null && $this->target('hrp_employees_value', $staff) === null) {
+                // Someone already entered details here; keep theirs.
+                $this->skip('hrp_employees_value', "staff #{$staff} already has payroll details in the new CRM");
+
+                continue;
+            }
+            $this->upsert('hrp_employees_value', $staff, 'employee_records', $values + ['user_id' => $user, 'employment_type' => 'employee', 'pay_type' => 'hourly', 'revision' => 1, 'created_at' => $this->now]);
+        }
+
+        // Employee Tracker job assignments become calendar visits with the crew member attending.
+        foreach ($this->rows('employees_tracker_assignments', 'id') as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            $staff = $this->target('staff', $row->staff_id ?? null);
+            $start = $this->date($row->scheduled_start ?? null);
+            if ($project === null || $staff === null || $start === null) {
+                $this->skip('employees_tracker_assignments', "assignment #{$row->id} has no imported project or staff member, or no start time");
+
+                continue;
+            }
+            $id = $this->upsert('employees_tracker_assignments', (int) $row->id, 'appointments', [
+                'title' => $this->clip($row->service_type ?? null, 150) ?? 'Crew visit',
+                'starts_at' => $start, 'ends_at' => $start->addHours(2),
+                'notes' => $this->plain($row->job_notes ?? null) ?: null,
+                'status' => (int) ($row->enabled ?? 1) === 0 ? 'cancelled' : ($start->isPast() ? 'completed' : 'scheduled'),
+                'customer_account_id' => $this->projectAccount($project), 'project_id' => $project,
+                'client_visible' => (int) ($row->notify_client ?? 0) === 1,
+                'created_by' => $staff,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            DB::table('appointment_attendees')->insertOrIgnore(['appointment_id' => $id, 'user_id' => $staff]);
+        }
+    }
+
     // ----- Contracts and proposals ---------------------------------------------------------
 
     private function agreements(): void
@@ -1122,6 +1193,10 @@ class LegacyImporter
             'purchasing_hub_quotes' => 'vendor quotes',
             'purchasing_hub_bills' => 'vendor bills',
             'purchasing_hub_items' => 'purchasing catalog items',
+            'hrp_payroll_columns' => 'payroll column settings',
+            'hrp_payslip_templates' => 'payslip templates',
+            'payroll_table' => 'payroll runs',
+            'sc_payment_notification_ledger' => 'payment notification log entries',
         ];
         foreach ($later as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {

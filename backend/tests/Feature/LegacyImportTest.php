@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\EmployeeRecord;
 use App\Models\User;
 use App\Support\Auth\Totp;
 use App\Support\Legacy\LegacyPassword;
@@ -431,6 +432,33 @@ class LegacyImportTest extends TestCase
             $t->text('signature')->nullable();
             $t->string('ip_address')->nullable();
         });
+        $s->create('tblhrp_employees_value', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('staff_id')->nullable();
+            $t->date('month');
+            $t->string('job_title')->nullable();
+            $t->string('income_tax_number')->nullable();
+            $t->text('residential_address')->nullable();
+            $t->string('income_tax_rate')->nullable();
+            $t->date('probationary_effective')->nullable();
+            $t->date('probationary_expiration')->nullable();
+            $t->date('primary_effective')->nullable();
+            $t->date('primary_expiration')->nullable();
+            $t->string('bank_name')->nullable();
+            $t->string('account_number')->nullable();
+            $t->text('social_security_no')->nullable();
+        });
+        $s->create('tblemployees_tracker_assignments', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('project_id');
+            $t->integer('staff_id');
+            $t->string('service_type')->nullable();
+            $t->text('job_notes')->nullable();
+            $t->dateTime('scheduled_start')->nullable();
+            $t->integer('enabled');
+            $t->integer('notify_client');
+            $t->dateTime('created_at');
+        });
     }
 
     private function legacyData(): void
@@ -531,6 +559,12 @@ class LegacyImportTest extends TestCase
             ['id' => 1, 'task_id' => 40, 'signer_type' => 'staff', 'signer_id' => 2, 'required' => 1, 'signed_at' => $when, 'signature' => 'data:image/png;base64,'.base64_encode($padPng), 'ip_address' => '198.51.100.7'],
             ['id' => 2, 'task_id' => 40, 'signer_type' => 'contact', 'signer_id' => 20, 'required' => 1, 'signed_at' => null, 'signature' => null, 'ip_address' => null],
         ]);
+        $db->table('tblhrp_employees_value')->insert([
+            ['staff_id' => 2, 'month' => '2024-01-01', 'job_title' => 'Helper', 'income_tax_number' => null, 'residential_address' => null, 'income_tax_rate' => null, 'probationary_effective' => null, 'probationary_expiration' => null, 'primary_effective' => null, 'primary_expiration' => null, 'bank_name' => null, 'account_number' => null, 'social_security_no' => null],
+            ['staff_id' => 2, 'month' => '2024-03-01', 'job_title' => 'Crew lead', 'income_tax_number' => 'TIN-1', 'residential_address' => '5 Bay St', 'income_tax_rate' => '10%', 'probationary_effective' => null, 'probationary_expiration' => null, 'primary_effective' => '2023-06-01', 'primary_expiration' => null, 'bank_name' => 'Harbor Bank', 'account_number' => '000987654321', 'social_security_no' => '987-65-4321'],
+            ['staff_id' => 99, 'month' => '2024-03-01', 'job_title' => 'Ghost', 'income_tax_number' => null, 'residential_address' => null, 'income_tax_rate' => null, 'probationary_effective' => null, 'probationary_expiration' => null, 'primary_effective' => null, 'primary_expiration' => null, 'bank_name' => null, 'account_number' => null, 'social_security_no' => null],
+        ]);
+        $db->table('tblemployees_tracker_assignments')->insert(['id' => 1, 'project_id' => 30, 'staff_id' => 2, 'service_type' => 'Roof inspection', 'job_notes' => 'Bring ladder', 'scheduled_start' => '2030-05-01 09:00:00', 'enabled' => 1, 'notify_client' => 1, 'created_at' => $when]);
         $image = imagecreatetruecolor(60, 20);
         ob_start();
         imagepng($image);
@@ -656,6 +690,15 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['staff', '198.51.100.7'], [$signoffs[1]->signer_role, $signoffs[1]->signer_ip]);
         $this->assertSame($crew->name, $signoffs[1]->signed_name);
         $this->assertStringStartsWith('data:image/png;base64,', $signoffs[1]->signature);
+
+        // Payroll details (latest month, encrypted) and crew assignments.
+        $record = EmployeeRecord::where('user_id', $crew->id)->sole();
+        $this->assertSame(['Crew lead', '987-65-4321', '000987654321', '5 Bay St', '2023-06-01'], [$record->job_title, $record->tax_id, $record->bank_account, $record->address, $record->start_date->toDateString()]);
+        $this->assertStringNotContainsString('987-65-4321', (string) DB::table('employee_records')->value('tax_id'));
+        $this->assertStringContainsString('Income tax rate: 10%', $record->notes);
+        $visit = DB::table('appointments')->where('title', 'Roof inspection')->sole();
+        $this->assertSame(['scheduled', 1, 'Bring ladder'], [$visit->status, (int) $visit->client_visible, $visit->notes]);
+        $this->assertTrue(DB::table('appointment_attendees')->where(['appointment_id' => $visit->id, 'user_id' => $crew->id])->exists());
     }
 
     public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void
