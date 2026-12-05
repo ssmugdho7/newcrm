@@ -14,6 +14,10 @@ Route::get('public/documents/{kind}/{document}/{hash}', [SalesDocumentController
     ->whereIn('kind', ['invoice', 'estimate'])->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:60,1', 'cache.headers:private;no_store'])->name('public.documents.show');
 
+Route::get('public/documents/{kind}/{document}/{hash}/pdf', [SalesDocumentController::class, 'publicPdf'])
+    ->whereIn('kind', ['invoice', 'estimate'])->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:20,1', 'cache.headers:private;no_store'])->name('public.documents.pdf');
+
 // Contract and proposal links (also the legacy CRM's /contract/{id}/{hash} and /proposal/{id}/{hash}).
 Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::class, 'publicShow'])
     ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')

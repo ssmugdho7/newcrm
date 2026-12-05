@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { ApplyCreditPanel } from "@/components/sales/apply-credit";
 import { PaymentsPanel } from "@/components/sales/payments";
+import { PdfButton } from "@/components/sales/pdf-button";
 import { SalesControls, SalesForm } from "@/components/sales/sales-form";
 import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
@@ -27,8 +28,8 @@ export default async function SalesDocumentDetail({ params, searchParams }: { pa
       <div><p className="eyebrow">{salesLabels[data.kind]} {data.number}</p><h1>{data.title}</h1>
         <p>{data.customer && <Link href={`/admin/customers/${data.customer.id}`}>{data.customer.name}</Link>}</p>
         <StatusPills document={data} /></div>
-      {data.status !== "draft" && <PrintButton />}
-      {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Customer link<span className="visually-hidden"> (opens the page customers see without signing in)</span></a>}
+      <div className="heading-actions"><PdfButton href={`/document-pdf/staff/${data.id}`} />{data.status !== "draft" && <PrintButton label="Print" />}
+        {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Customer link<span className="visually-hidden"> (opens the page customers see without signing in)</span></a>}</div>
     </div>
     {saved && notices[saved] && <p className="notice success no-print" role="status">{notices[saved]}</p>}
     <SalesFacts document={data} />
