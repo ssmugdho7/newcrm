@@ -3,6 +3,7 @@
 namespace App\Support\Legacy;
 
 use App\Http\Controllers\Api\V1\LeadCatalogController;
+use App\Models\LeadForm;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Support\Auth\Totp;
@@ -83,6 +84,7 @@ class LegacyImporter
         $steps = [
             'staff' => fn () => $this->staff(),
             'catalogs' => fn () => $this->catalogs(),
+            'forms' => fn () => $this->leadForms(),
             'leads' => fn () => $this->leads(),
             'customers' => fn () => $this->customers(),
             'contacts' => fn () => $this->contacts(),
@@ -268,6 +270,44 @@ class LegacyImporter
         }
     }
 
+    /** Web-to-lead forms keep their legacy key, so /forms/wtl/{key} links can point at the new form page. */
+    private function leadForms(): void
+    {
+        if (! $this->hasTable('web_to_lead')) {
+            return;
+        }
+        if ($this->statusKeys === [] && $this->sourceKeys === []) {
+            $this->catalogs();
+        }
+        $aliases = ['phonenumber' => 'phone'];
+        foreach ($this->rows('web_to_lead', 'id') as $row) {
+            $fields = [];
+            foreach (json_decode((string) ($row->form_data ?? ''), true) ?: [] as $field) {
+                $name = $aliases[$field['name'] ?? ''] ?? ($field['name'] ?? '');
+                if (isset(LeadForm::FIELDS[$name]) && ! in_array($name, array_column($fields, 'name'), true)) {
+                    $fields[] = ['name' => $name, 'required' => filter_var($field['required'] ?? false, FILTER_VALIDATE_BOOLEAN)];
+                }
+            }
+            $key = preg_match('/^[A-Za-z0-9]{8,64}$/', (string) ($row->form_key ?? '')) ? $row->form_key : Str::random(40);
+            $this->upsert('web_to_lead', (int) $row->id, 'lead_forms', [
+                'form_key' => $key,
+                'name' => $this->clip($row->name ?? '', 120) ?: 'Web form '.$row->id,
+                'source' => $this->sourceKeys[(int) ($row->lead_source ?? 0)] ?? 'website',
+                'status' => $this->statusKeys[(int) ($row->lead_status ?? 0)] ?? 'new',
+                'assigned_to' => $this->target('staff', $row->responsible ?? null),
+                'fields' => json_encode($fields),
+                'submit_label' => $this->clip($this->plain($row->submit_btn_name ?? null), 60) ?: 'Send',
+                'success_message' => $this->clip($this->plain($row->success_submit_msg ?? null), 500) ?: 'Thank you. We will be in touch soon.',
+                'notify' => (int) ($row->notify_lead_imported ?? 1) === 1,
+                'allow_duplicates' => (int) ($row->allow_duplicate ?? 1) === 1,
+                'is_active' => true,
+                'created_by' => $this->fallbackStaff(),
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
     private function leads(): void
     {
         if ($this->statusKeys === [] && $this->sourceKeys === []) {
@@ -299,6 +339,7 @@ class LegacyImporter
                 'tags' => $tags === [] ? null : json_encode($tags),
                 'custom_fields' => ($custom[(int) $row->id] ?? []) === [] ? null : json_encode($custom[(int) $row->id]),
                 'is_public' => (int) ($row->is_public ?? 0) === 1,
+                'lead_form_id' => $this->target('web_to_lead', $row->from_form_id ?? null),
                 'last_contacted_at' => $this->date($row->lastcontact ?? null),
                 'created_by' => $this->staffId($row->addedfrom ?? null),
                 'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,

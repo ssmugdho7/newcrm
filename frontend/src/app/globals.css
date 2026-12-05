@@ -1151,3 +1151,10 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 main p a:not([class]), main li > p a:not([class]), .notice a:not([class]) { text-decoration: underline; text-underline-offset: 2px; }
 .lead-meta-phone { display: none; }
 @media (max-width: 760px) { .lead-meta-phone { display: block; } }
+
+/* Web-to-lead forms */
+.lead-form-fields { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px 16px; }
+.lead-form-fields legend { padding: 0 6px; font-weight: 650; }
+.lead-form-fields .field-hint { grid-column: 1 / -1; margin: 0; }
+.lead-form-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lead-form-embed { padding: 12px; background: var(--paper); min-height: 100vh; }

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\AppearanceController;
+use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,3 +21,9 @@ Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::
 Route::post('public/agreements/{kind}/{agreement}/{hash}/answer', [AgreementController::class, 'publicAnswer'])
     ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:10,1', 'cache.headers:private;no_store'])->name('public.agreements.answer');
+
+// Web-to-lead forms (also the legacy CRM's /forms/wtl/{key} links, when the form was imported).
+Route::get('public/lead-forms/{key}', [LeadFormController::class, 'publicShow'])
+    ->where('key', '[A-Za-z0-9]{8,64}')->middleware(['throttle:60,1'])->name('public.lead-forms.show');
+Route::post('public/lead-forms/{key}', [LeadFormController::class, 'publicSubmit'])
+    ->where('key', '[A-Za-z0-9]{8,64}')->middleware(['throttle:crm-lead-form', 'cache.headers:private;no_store'])->name('public.lead-forms.submit');

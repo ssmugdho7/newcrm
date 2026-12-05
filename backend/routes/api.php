@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\DirectoryController;
 use App\Http\Controllers\Api\V1\GoogleSignInController;
 use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Http\Controllers\Api\V1\LeadController;
+use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\StaffMemberController;
 use App\Http\Controllers\Api\V1\TrashController;
@@ -55,6 +56,10 @@ Route::prefix('v1')->group(function (): void {
         Route::post('lead-sources', [LeadCatalogController::class, 'storeSource']);
         Route::patch('lead-sources/{source}', [LeadCatalogController::class, 'updateSource'])->whereNumber('source');
         Route::delete('lead-sources/{source}', [LeadCatalogController::class, 'destroySource'])->whereNumber('source');
+        Route::get('lead-forms', [LeadFormController::class, 'index']);
+        Route::post('lead-forms', [LeadFormController::class, 'store']);
+        Route::patch('lead-forms/{form}', [LeadFormController::class, 'update'])->whereNumber('form');
+        Route::delete('lead-forms/{form}', [LeadFormController::class, 'destroy'])->whereNumber('form');
         Route::get('trash', [TrashController::class, 'index']);
         Route::post('trash/{type}/{id}/restore', [TrashController::class, 'restore'])->whereNumber('id');
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\EmployeeRecord;
+use App\Models\LeadForm;
 use App\Models\User;
 use App\Support\Auth\Totp;
 use App\Support\Legacy\LegacyPassword;
@@ -125,6 +126,21 @@ class LegacyImportTest extends TestCase
             $t->integer('junk')->default(0);
             $t->integer('is_public')->default(0);
             $t->decimal('lead_value', 15, 2)->nullable();
+            $t->integer('from_form_id')->default(0);
+        });
+        $s->create('tblweb_to_lead', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('form_key', 32);
+            $t->integer('lead_source');
+            $t->integer('lead_status');
+            $t->integer('notify_lead_imported')->default(1);
+            $t->integer('responsible')->default(0);
+            $t->string('name');
+            $t->mediumText('form_data')->nullable();
+            $t->string('submit_btn_name', 40)->nullable();
+            $t->text('success_submit_msg')->nullable();
+            $t->integer('allow_duplicate')->default(1);
+            $t->dateTime('dateadded');
         });
         $s->create('tblnotes', function (Blueprint $t) {
             $t->increments('id');
@@ -490,8 +506,11 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblleads_status')->insert([['id' => 1, 'name' => 'New', 'statusorder' => 1, 'color' => '#111111'], ['id' => 2, 'name' => 'Site Visit', 'statusorder' => 2, 'color' => '#22aa22']]);
         $db->table('tblleads_sources')->insert([['id' => 1, 'name' => 'Facebook'], ['id' => 2, 'name' => 'Referral']]);
+        $db->table('tblweb_to_lead')->insert(['id' => 3, 'form_key' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'lead_source' => 2, 'lead_status' => 1, 'responsible' => 2,
+            'name' => 'Roof quote', 'form_data' => json_encode([['type' => 'text', 'name' => 'name', 'required' => true], ['type' => 'text', 'name' => 'phonenumber', 'required' => true], ['type' => 'text', 'name' => 'form-cf-4'], ['type' => 'textarea', 'name' => 'description']]),
+            'submit_btn_name' => 'Get a quote', 'success_submit_msg' => '<p>Thanks!</p>', 'allow_duplicate' => 0, 'dateadded' => $when]);
         $db->table('tblleads')->insert([
-            ['id' => 5, 'name' => 'Lena Lead', 'company' => 'Lena Roofing', 'description' => '<p>Needs a <b>roof</b></p>', 'city' => 'Tampa', 'assigned' => 2, 'additional_assigned_staff' => '1', 'dateadded' => $when, 'status' => 2, 'source' => 1, 'addedfrom' => 1, 'email' => 'lena@example.test', 'lost' => 0, 'is_public' => 1, 'lead_value' => 12500.50],
+            ['id' => 5, 'from_form_id' => 3, 'name' => 'Lena Lead', 'company' => 'Lena Roofing', 'description' => '<p>Needs a <b>roof</b></p>', 'city' => 'Tampa', 'assigned' => 2, 'additional_assigned_staff' => '1', 'dateadded' => $when, 'status' => 2, 'source' => 1, 'addedfrom' => 1, 'email' => 'lena@example.test', 'lost' => 0, 'is_public' => 1, 'lead_value' => 12500.50],
         ]);
         $db->table('tblnotes')->insert(['rel_id' => 5, 'rel_type' => 'lead', 'description' => 'Called back', 'addedfrom' => 2, 'dateadded' => $when]);
         $db->table('tblclients')->insert(['userid' => 10, 'company' => 'Harbor Homes', 'phonenumber' => '555-0100', 'billing_street' => '1 Main St', 'billing_city' => 'Tampa', 'billing_state' => 'FL', 'billing_zip' => '33601', 'leadid' => 5, 'datecreated' => $when]);
@@ -624,6 +643,11 @@ class LegacyImportTest extends TestCase
         $this->assertSame(1250050, (int) $lead->value_cents);
         $this->assertSame(2, DB::table('lead_assignments')->where('lead_id', $lead->id)->count());
         $this->assertSame(1, DB::table('lead_notes')->where('lead_id', $lead->id)->count());
+        $form = LeadForm::query()->where('form_key', 'a1b2c3d4e5f60718293a4b5c6d7e8f90')->sole();
+        $this->assertSame($form->id, (int) $lead->lead_form_id);
+        $this->assertSame(['Roof quote', 'referral', 'new', 'Get a quote', 'Thanks!', false], [$form->name, $form->source, $form->status, $form->submit_label, $form->success_message, $form->allow_duplicates]);
+        $this->assertSame([['name' => 'phone', 'required' => true], ['name' => 'description', 'required' => false]], $form->fields);
+        $this->assertNotNull($form->assigned_to);
 
         $project = DB::table('projects')->where('name', 'Harbor Roof')->first();
         $this->assertSame('in_progress', $project->status);
