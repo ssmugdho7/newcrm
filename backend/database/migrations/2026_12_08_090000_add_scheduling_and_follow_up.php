@@ -11,8 +11,8 @@ return new class extends Migration
         Schema::create('appointments', function (Blueprint $table) {
             $table->id();
             $table->string('title', 150);
-            $table->timestamp('starts_at');
-            $table->timestamp('ends_at');
+            $table->dateTime('starts_at');
+            $table->dateTime('ends_at');
             $table->string('location', 255)->nullable();
             $table->text('notes')->nullable();
             $table->string('status', 20)->default('scheduled');
@@ -41,7 +41,7 @@ return new class extends Migration
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->string('subject_type', 20);
             $table->unsignedBigInteger('subject_id');
-            $table->timestamp('remind_at');
+            $table->dateTime('remind_at');
             $table->string('note', 500);
             $table->timestamp('notified_at')->nullable();
             $table->timestamp('done_at')->nullable();
@@ -61,7 +61,7 @@ return new class extends Migration
             $table->string('phone', 50)->nullable();
             $table->unsignedSmallInteger('duration_minutes')->nullable();
             $table->text('notes')->nullable();
-            $table->timestamp('called_at');
+            $table->dateTime('called_at');
             $table->timestamps();
             $table->softDeletes();
             $table->foreignId('deleted_by')->nullable()->constrained('users')->nullOnDelete();

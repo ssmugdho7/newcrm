@@ -42,7 +42,7 @@ jobs:
         database: [sqlite, mysql]
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:5.7 # matches Bluehost production (5.7.44)
         env:
           MYSQL_DATABASE: smart_choice_crm_testing
           MYSQL_USER: crm_test
@@ -81,7 +81,7 @@ jobs:
       - name: Feature tests (SQLite)
         if: matrix.database == 'sqlite'
         run: php artisan test --compact
-      - name: Feature tests (MySQL 8)
+      - name: Feature tests (MySQL 5.7, same as Bluehost)
         if: matrix.database == 'mysql'
         env:
           DB_CONNECTION: mysql

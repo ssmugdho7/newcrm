@@ -31,7 +31,7 @@ Ask for one change per request. Large redesigns go page by page so each pull req
 | Browser checks | `e2e/` via `ops/e2e-local.sh` | Pages that crash, broken sign-in or sign-out, role redirects, sideways scrolling at phone width, missing security headers |
 | Repo checks | `ops/check-guardrails.sh` | Committed `.env` or keys, code that targets the legacy crm.justsmartchoice.com, deploy script losing its database/host pins or `.env`/storage excludes, debug leftovers, secrets in client code, edits to shipped migrations |
 | Claude permissions | `.claude/settings.json` | Reading `.env` files and SSH keys, destructive database commands, force pushes; deploys, SSH and pushes to `main` always ask first |
-| CI | `.github/workflows/ci.yml` | All of the above, plus Pint, ESLint, TypeScript, the production build, MySQL 8 tests and dependency audits on every pull request |
+| CI | `.github/workflows/ci.yml` | All of the above, plus Pint, ESLint, TypeScript, the production build, MySQL 5.7 tests (the Bluehost version) and dependency audits on every pull request |
 
 ## Recommended GitHub settings (owner)
 
