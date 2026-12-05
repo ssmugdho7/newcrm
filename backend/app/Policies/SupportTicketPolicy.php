@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\SupportTicket;
 use App\Models\User;
 use App\Support\Permissions;
+use App\Support\PortalPermissions;
 
 class SupportTicketPolicy
 {
@@ -16,7 +17,7 @@ class SupportTicketPolicy
 
     public function create(User $user): bool
     {
-        return $user->role === UserRole::Customer && $user->customer_account_id !== null;
+        return $user->hasPortalPermission(PortalPermissions::SUPPORT);
     }
 
     public function manage(User $user, SupportTicket $ticket): bool

@@ -20,6 +20,7 @@ use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Support\PortalPermissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,9 @@ class LocalDemoSeeder extends Seeder
             $staff = $this->demoUser('staff@smartchoice.test', 'Jordan Ellis', UserRole::Staff);
             $coordinator = $this->demoUser('coordination@smartchoice.test', 'Casey Nguyen', UserRole::Staff);
             $this->demoUser('customer@smartchoice.test', 'Jamie Morgan', UserRole::Customer, $customerAccount->id);
+            // A site contact who follows the work but may not see what the account owes.
+            $this->demoUser('site@smartchoice.test', 'Riley Morgan', UserRole::Customer, $customerAccount->id,
+                [PortalPermissions::PROJECTS, PortalPermissions::SUPPORT]);
 
             $examples = [
                 ['Taylor Kitchen Remodel', LeadStatus::Won, LeadSource::Referral, [$staff->id, $admin->id]],
@@ -237,7 +241,7 @@ class LocalDemoSeeder extends Seeder
         }
     }
 
-    private function demoUser(string $email, string $name, UserRole $role, ?int $accountId = null): User
+    private function demoUser(string $email, string $name, UserRole $role, ?int $accountId = null, ?array $portalRights = null): User
     {
         $user = User::query()->where('email', $email)->first();
 
@@ -252,6 +256,7 @@ class LocalDemoSeeder extends Seeder
         ]);
         $user->role = $role;
         $user->customer_account_id = $accountId;
+        $user->portal_permissions = $role === UserRole::Customer ? ($portalRights ?? PortalPermissions::keys()) : null;
         $user->save();
 
         return $user;

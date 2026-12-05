@@ -18,6 +18,7 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'role' => $this->role->value,
             'permissions' => $this->effectivePermissions(),
+            'portal_permissions' => $this->effectivePortalPermissions(),
         ];
     }
 }

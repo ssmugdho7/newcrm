@@ -1,6 +1,6 @@
-import { requireUser } from "@/lib/api";
+import { requirePortal } from "@/lib/api";
 
 export default async function SupportLayout({ children }: { children: React.ReactNode }) {
-  await requireUser("customer");
+  await requirePortal("support");
   return children;
 }

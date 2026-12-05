@@ -16,6 +16,7 @@ class CustomerContactResource extends JsonResource
             'phone' => $this->contact_phone,
             'title' => $this->contact_title,
             'portal_enabled' => $this->portal_access_disabled_at === null,
+            'portal_permissions' => $this->effectivePortalPermissions(),
         ];
     }
 }

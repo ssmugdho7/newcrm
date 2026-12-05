@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { sessionCookie } from "@/lib/api";
+import { forwardClientIp, sessionCookie } from "@/lib/api";
 import { fileId } from "@/lib/customer-files";
 
 const privateDownload = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
@@ -13,8 +13,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!origin) return new Response("File unavailable.", { status: 503, headers: privateDownload });
 
   try {
+    const headers = new Headers({ Authorization: `Bearer ${token}`, Accept: "application/octet-stream" });
+    await forwardClientIp(headers);
     const response = await fetch(new URL(`/api/v1/files/${id}/download`, origin), {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/octet-stream" },
+      headers,
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(12_000),

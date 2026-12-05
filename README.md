@@ -29,6 +29,7 @@ npm run dev -- --hostname localhost --port 3100
 | Administrator | `admin@smartchoice.test` |
 | Staff member | `staff@smartchoice.test` |
 | Customer | `customer@smartchoice.test` |
+| Customer site contact (projects and support only) | `site@smartchoice.test` |
 
 The local demo password is `SmartChoice-demo-2026!` for all three. Use separate browser profiles to keep staff and customer sessions open simultaneously.
 

@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { PaymentsPanel } from "@/components/sales/payments";
 import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
-import { ApiError, crmApi, requireUser } from "@/lib/api";
+import { ApiError, crmApi, requirePortal } from "@/lib/api";
 import { salesLabels, type SalesDocument } from "@/lib/sales";
 
 export default async function CustomerDocument({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser("customer");
+  await requirePortal("invoices", "estimates");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
   const { data } = await crmApi<{ data: SalesDocument }>(`/portal/documents/${id}`).catch((error) => {

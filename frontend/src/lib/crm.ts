@@ -1,6 +1,22 @@
 export type Area = "staff" | "customer";
 export type StaffMember = { id: number; name: string };
-export type User = StaffMember & { email: string; role: "admin" | "staff" | "customer"; permissions: Permission[] };
+export type User = StaffMember & {
+  email: string; role: "admin" | "staff" | "customer"; permissions: Permission[]; portal_permissions?: PortalPermission[];
+};
+
+/** A customer contact's own portal rights (see backend app/Support/PortalPermissions.php). */
+export const portalPermissions = {
+  projects: { label: "Projects", description: "Project progress, tasks and milestones" },
+  invoices: { label: "Invoices", description: "Invoices, balances and payments" },
+  estimates: { label: "Estimates", description: "Estimates sent to the account" },
+  support: { label: "Support", description: "Open and reply to their own tickets" },
+} as const;
+/** Kept from legacy records for when contracts and proposals reach the portal. */
+export const futurePortalPermissions = ["contracts", "proposals"] as const;
+export type PortalPermission = keyof typeof portalPermissions | (typeof futurePortalPermissions)[number];
+export function portalCan(user: Pick<User, "role" | "portal_permissions">, permission: PortalPermission) {
+  return user.role === "customer" && (user.portal_permissions ?? []).includes(permission);
+}
 
 /** Feature grants (see backend app/Support/Permissions.php). Administrators hold all of them. */
 export const permissions = ["leads.view_all", "leads.delete", "customers.manage", "projects.manage", "support.manage", "files.manage", "sales.manage", "appointments.manage"] as const;

@@ -11,6 +11,7 @@ use App\Models\CustomerAccount;
 use App\Models\Lead;
 use App\Models\User;
 use App\Support\Permissions;
+use App\Support\PortalPermissions;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -146,7 +147,7 @@ class CustomerManagementController extends Controller
             }
 
             $input = $request->validate($this->accountRules() + [
-                'contact' => ['nullable', 'array:name,email,phone,title,password,portal_enabled'],
+                'contact' => ['nullable', 'array:name,email,phone,title,password,portal_enabled,portal_permissions'],
             ] + $this->contactRules(prefix: 'contact.', conditional: true));
 
             $customer = new CustomerAccount;
@@ -191,6 +192,9 @@ class CustomerManagementController extends Controller
             $prefix.'phone' => ['nullable', 'string', 'max:50'],
             $prefix.'title' => ['nullable', 'string', 'max:100'],
             $prefix.'portal_enabled' => [$required, 'boolean'],
+            // Omitted on a new contact means every right, as the legacy add-contact form preselects them.
+            $prefix.'portal_permissions' => ['sometimes', 'array', 'max:'.count(PortalPermissions::keys())],
+            $prefix.'portal_permissions.*' => ['string', 'distinct', Rule::in(PortalPermissions::keys())],
             $prefix.'password' => [
                 'bail', $contact === null ? $required : 'nullable', 'string', 'min:12', 'max:72',
                 function (string $attribute, string $value, Closure $fail): void {
@@ -228,6 +232,11 @@ class CustomerManagementController extends Controller
             'contact_title' => $data['title'] ?? null,
             'portal_access_disabled_at' => $data['portal_enabled'] ? null : ($contact->portal_access_disabled_at ?? now()),
         ]);
+        if (array_key_exists('portal_permissions', $data)) {
+            $contact->portal_permissions = PortalPermissions::normalize($data['portal_permissions']);
+        } elseif (! $contact->exists) {
+            $contact->portal_permissions = PortalPermissions::keys();
+        }
         if (isset($data['password'])) {
             $contact->password = $data['password'];
         }
