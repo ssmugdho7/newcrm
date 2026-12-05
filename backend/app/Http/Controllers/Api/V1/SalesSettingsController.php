@@ -67,7 +67,7 @@ class SalesSettingsController extends Controller
             'remove_logo' => ['sometimes', 'boolean'],
         ], ['website.regex' => 'Enter a web address like smartchoice.com.', 'logo.max' => 'Choose a logo up to 300 KB.', 'logo.mimetypes' => 'Choose a PNG or JPEG logo.']);
 
-        $profile = CompanyProfile::query()->firstOrNew(['id' => CompanyProfile::SINGLETON_ID]);
+        $profile = CompanyProfile::query()->find(CompanyProfile::SINGLETON_ID) ?? (new CompanyProfile)->forceFill(['id' => CompanyProfile::SINGLETON_ID]);
         $profile->fill(array_map(fn ($value) => is_string($value) && trim($value) !== '' ? trim($value) : null, collect($input)->only($profile->getFillable())->all()));
         if ($request->file('logo')) {
             $profile->logo_mime = $request->file('logo')->getMimeType();

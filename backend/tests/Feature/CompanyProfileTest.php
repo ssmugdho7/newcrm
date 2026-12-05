@@ -41,6 +41,7 @@ class CompanyProfileTest extends TestCase
         $this->getJson('/api/v1/sales/settings')->assertOk()->assertJsonPath('data.company.tax_id', '12-3456789');
         $this->postJson('/api/v1/sales/settings/company', $this->fields(['name' => 'Hijacked']))->assertForbidden();
         $this->assertSame('Smart Choice Roofing', CompanyProfile::current()->name);
+        $this->assertSame([CompanyProfile::SINGLETON_ID], CompanyProfile::query()->pluck('id')->all(), 'the single row is id 1');
 
         Sanctum::actingAs(User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => CustomerAccount::factory()->create()->id]));
         $this->getJson('/api/v1/sales/settings')->assertForbidden();
@@ -69,6 +70,7 @@ class CompanyProfileTest extends TestCase
         $this->postJson('/api/v1/sales/settings/company', $this->fields(['email' => 'not-an-email', 'website' => 'javascript:alert(1)']))
             ->assertUnprocessable()->assertJsonValidationErrors(['email', 'website']);
         $this->assertNull(CompanyProfile::query()->find(CompanyProfile::SINGLETON_ID));
+        $this->assertSame(0, CompanyProfile::query()->count());
     }
 
     public function test_the_pdf_prints_the_company_details_escaped_and_falls_back_to_the_brand_name(): void
