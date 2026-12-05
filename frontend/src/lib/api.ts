@@ -88,13 +88,13 @@ export async function requireUser(area: Area) {
 /** Staff page or action guard for one feature grant. The API enforces the same rule. */
 export async function requirePermission(permission: Permission) {
   const user = await requireUser("staff");
-  if (!can(user, permission)) redirect("/admin");
+  if (!can(user, permission)) redirect(`/admin?denied=${encodeURIComponent(permission)}`);
   return user;
 }
 
 export async function requireAdmin() {
   const user = await requireUser("staff");
-  if (user.role !== "admin") redirect("/admin");
+  if (user.role !== "admin") redirect("/admin?denied=admin");
   return user;
 }
 
