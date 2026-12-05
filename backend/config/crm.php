@@ -12,6 +12,9 @@ return [
     'overdue_reminders' => (bool) env('CRM_OVERDUE_REMINDERS', false),
     'overdue_reminder_days' => (int) env('CRM_OVERDUE_REMINDER_DAYS', 7),
 
+    // Close tickets that have waited on the customer this many days. 0 turns it off.
+    'ticket_auto_close_days' => (int) env('CRM_TICKET_AUTO_CLOSE_DAYS', 0),
+
     // Name shown beside the account in authenticator apps for two-step sign-in.
     'two_factor_issuer' => env('CRM_TWO_FACTOR_ISSUER', 'Smart Choice CRM'),
 

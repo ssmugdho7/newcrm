@@ -1,13 +1,22 @@
 import Link from "next/link";
+import { Paperclip } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
 import { can, formatDate, type Area, type StaffMember } from "@/lib/crm";
-import { ticketId, ticketPage, ticketStatuses, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";
+import { fileSize, ticketId, ticketPage, ticketPriorities, ticketStatuses, type Attachment, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";
 import { trashTicket } from "@/lib/support-actions";
 import { ManageTicketForm, ReplyForm } from "./forms";
 import styles from "./support.module.css";
+
+function Attachments({ ticket, files }: { ticket: number; files?: Attachment[] }) {
+  if (!files?.length) return null;
+  return <ul className={styles.attachments} aria-label="Attachments">
+    {files.map((file) => <li key={file.id}><Paperclip size={14} aria-hidden="true" />
+      <a href={`/support-attachment/${ticket}/${file.id}`} download>{file.name}</a> <span>{fileSize(file.size)}</span></li>)}
+  </ul>;
+}
 
 export async function TicketDetail({ area, param, query }: { area: Area; param: string; query: TicketQuery }) {
   const user = await requireUser(area);
@@ -24,6 +33,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
     <div><Link href={root} className="back-link">Back to support tickets</Link>
       <div className="page-heading"><div><p className="eyebrow">Ticket #{ticket.id}</p><h1 className={styles.ticketTitle}>{ticket.subject}</h1></div></div>
       <div className={styles.conditions}><span className="pill">{ticketStatuses[ticket.status]}</span>
+        <span className={`pill priority-${ticket.priority}`}>{ticketPriorities[ticket.priority] ?? ticket.priority} priority</span>
         {ticket.contact && <span>Opened by {ticket.contact}</span>}
         {area === "staff" && <span>{ticket.assigned_name ? `Assigned to ${ticket.assigned_name}` : "Unassigned"}</span>}
       </div>
@@ -34,8 +44,10 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
         {replies.map((reply) => <li className={`${styles.message} ${reply.from_staff ? styles.staff : ""}`} key={reply.id}>
           <div className={styles.messageHeading}><strong>{reply.author}</strong><time dateTime={reply.created_at}>{formatDate(reply.created_at)}</time></div>
           <p>{reply.message}</p>
+          <Attachments ticket={ticket.id} files={reply.attachments} />
         </li>)}
       </ol>
+      {ticket.attachments?.length ? <div className={styles.earlier}><h3>Files from the original ticket</h3><Attachments ticket={ticket.id} files={ticket.attachments} /></div> : null}
       {(laterPage || meta.current_page < meta.last_page) && <nav aria-label="Conversation pages" className="pager portal-pager">
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${meta.current_page + 1}`}>Older messages</Link>}
         {laterPage && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${laterPage}`}>Newer messages</Link>}
@@ -45,7 +57,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
     {ticket.status === "closed" && <p className="notice">This ticket is closed. {area === "staff" ? "Change its status to reopen the conversation." : "Open a new request if you still need help."}</p>}
     {area === "staff" && <Panel className={styles.block}>
       <h2>Manage ticket</h2>
-      <ManageTicketForm key={`${ticket.status}-${ticket.assigned_to}`} ticket={ticket} staff={staff} />
+      <ManageTicketForm key={`${ticket.status}-${ticket.priority}-${ticket.assigned_to}`} ticket={ticket} staff={staff} />
     </Panel>}
     {can(user, "support.manage") && <div><DeleteDialog label="Delete ticket" title="Delete this ticket?" description="The ticket and its conversation will move to Trash and can be restored by an administrator." action={trashTicket.bind(null, ticket.id)} quiet /></div>}
   </div>;

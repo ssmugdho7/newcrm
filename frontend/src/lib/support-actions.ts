@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { can } from "./crm";
 import { ApiError, crmApi, requirePermission, requireUser } from "./api";
 import type { Area } from "./crm";
-import type { Ticket, TicketActionState } from "./support";
+import { attachmentLimits, ticketPriorities, type Ticket, type TicketActionState } from "./support";
 
 function failure(error: unknown): TicketActionState {
   if (error instanceof ApiError) {
@@ -17,6 +17,17 @@ function failure(error: unknown): TicketActionState {
   return { message: "Your change could not be saved. Try again." };
 }
 
+/** Builds the multipart body for a message and its attachments, or returns an error to show. */
+function messageBody(data: FormData): FormData | TicketActionState {
+  const body = new FormData();
+  body.set("message", String(data.get("message") ?? ""));
+  const files = data.getAll("attachments").filter((file): file is File => file instanceof File && file.size > 0 && file.name !== "");
+  if (files.length > attachmentLimits.files) return { message: `Attach up to ${attachmentLimits.files} files at a time.` };
+  if (files.reduce((total, file) => total + file.size, 0) > attachmentLimits.bytes) return { message: "Attachments can be up to 10 MB together." };
+  for (const file of files) body.append("attachments[]", file);
+  return body;
+}
+
 function refresh(id: number) {
   for (const root of ["/admin/support", "/portal/support"]) {
     revalidatePath(root);
@@ -24,30 +35,37 @@ function refresh(id: number) {
   }
 }
 
-export async function createTicket(_: TicketActionState, data: FormData): Promise<TicketActionState> {
-  await requireUser("customer");
+export async function createTicket(area: Area, _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  if (area === "staff") await requirePermission("support.manage");
+  else await requireUser("customer");
+  const body = messageBody(data);
+  if (!(body instanceof FormData)) return body;
+  body.set("subject", String(data.get("subject") ?? ""));
+  const priority = data.get("priority");
+  if (typeof priority === "string" && Object.hasOwn(ticketPriorities, priority)) body.set("priority", priority);
+  if (area === "staff") {
+    body.set("contact_id", String(data.get("contact_id") ?? ""));
+    const assignee = data.get("assigned_to");
+    if (typeof assignee === "string" && assignee) body.set("assigned_to", assignee);
+  }
   let id: number;
   try {
-    const response = await crmApi<{ data: Ticket }>("/support/tickets", {
-      method: "POST",
-      body: { subject: data.get("subject"), message: data.get("message") },
-    });
+    const response = await crmApi<{ data: Ticket }>("/support/tickets", { method: "POST", body });
     id = response.data.id;
   } catch (error) {
     return failure(error);
   }
   refresh(id);
-  redirect(`/portal/support/${id}`);
+  redirect(`${area === "staff" ? "/admin/support" : "/portal/support"}/${id}`);
 }
 
 export async function sendTicketReply(area: Area, id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
   await requireUser(area);
   if (!Number.isSafeInteger(id) || id <= 0) return { message: "Invalid ticket." };
+  const body = messageBody(data);
+  if (!(body instanceof FormData)) return body;
   try {
-    await crmApi(`/support/tickets/${id}/replies`, {
-      method: "POST",
-      body: { message: data.get("message") },
-    });
+    await crmApi(`/support/tickets/${id}/replies`, { method: "POST", body });
   } catch (error) {
     return failure(error);
   }
@@ -59,6 +77,7 @@ export async function updateTicket(id: number, _: TicketActionState, data: FormD
   const user = await requireUser("staff");
   if (!Number.isSafeInteger(id) || id <= 0) return { message: "Invalid ticket." };
   const body: Record<string, FormDataEntryValue | null> = { status: data.get("status") };
+  if (data.has("priority")) body.priority = data.get("priority");
   if (can(user, "support.manage") && data.has("assigned_to")) body.assigned_to = data.get("assigned_to") || null;
   try {
     await crmApi(`/support/tickets/${id}`, { method: "PATCH", body });

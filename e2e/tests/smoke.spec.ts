@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -273,5 +273,42 @@ test("payroll details stay masked until shown, and the view is recorded", async 
   await page.getByText("Who viewed full numbers").click();
   await expect(page.getByText(/viewed ssn or tax id/)).toBeVisible();
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("a customer attaches a file to an urgent ticket and staff open one for a phone call", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "customer", accounts.customer);
+  await expect(page).toHaveURL(/\/portal$/);
+  await page.goto("/portal/support/new");
+  await page.locator('input[name="subject"]').fill("E2E leaking tap");
+  await page.locator('select[name="priority"]').selectOption("urgent");
+  await page.locator('textarea[name="message"]').fill("Water under the sink since this morning.");
+  await page.locator('input[name="attachments"]').setInputFiles({ name: "sink-notes.txt", mimeType: "text/plain", buffer: Buffer.from("under the sink") });
+  await page.getByRole("button", { name: "Submit ticket" }).click();
+  await expect(page.getByRole("heading", { name: "E2E leaking tap" })).toBeVisible();
+  await expect(page.getByText("Urgent priority")).toBeVisible();
+  const link = page.getByRole("link", { name: "sink-notes.txt" });
+  const download = await page.request.get((await link.getAttribute("href"))!);
+  expect(download.status()).toBe(200);
+  expect(await download.text()).toBe("under the sink");
+  await assertNoHorizontalScroll(page);
+
+  const staff = await browser.newPage();
+  await signIn(staff, "staff", accounts.admin);
+  await expect(staff).toHaveURL(/\/admin$/);
+  await staff.goto("/admin/support?priority=urgent");
+  await expect(staff.getByRole("link", { name: /E2E leaking tap/ })).toBeVisible();
+  await staff.goto("/admin/support/new?q=customer%40smartchoice.test");
+  await staff.locator('select[name="contact_id"]').selectOption({ index: 1 });
+  await staff.locator('input[name="subject"]').fill("E2E phone call about invoice");
+  await staff.locator('textarea[name="message"]').fill("Called to ask about the deposit. Logged here so you can reply.");
+  await staff.getByRole("button", { name: "Submit ticket" }).click();
+  await expect(staff.getByRole("heading", { name: "E2E phone call about invoice" })).toBeVisible();
+  await expect(staff.getByText("Awaiting customer").first()).toBeVisible();
+  await staff.close();
+
+  await page.goto("/portal/support");
+  await expect(page.getByRole("link", { name: /E2E phone call about invoice/ })).toBeVisible();
   await crashes.assertHealthy();
 });

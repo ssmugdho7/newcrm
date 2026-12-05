@@ -13,10 +13,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['subject', 'status', 'assigned_to', 'customer_account_id', 'contact_id'])]
+#[Fillable(['subject', 'status', 'priority', 'assigned_to', 'customer_account_id', 'contact_id'])]
 class SupportTicket extends Model
 {
     use HasCrmTrash;
+
+    public const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 
     protected function casts(): array
     {
@@ -32,6 +34,11 @@ class SupportTicket extends Model
             UserRole::Customer => $query->where('contact_id', $user->id)
                 ->where('customer_account_id', $user->customer_account_id),
         };
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(SupportAttachment::class);
     }
 
     public function contact(): BelongsTo

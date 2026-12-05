@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui";
 import { createTicket, sendTicketReply, updateTicket } from "@/lib/support-actions";
-import { ticketStatuses, type Ticket, type TicketActionState } from "@/lib/support";
+import { fileAccept } from "@/lib/customer-files";
+import { attachmentLimits, ticketPriorities, ticketStatuses, type SupportContact, type Ticket, type TicketActionState } from "@/lib/support";
 import type { Area, StaffMember } from "@/lib/crm";
 import styles from "./support.module.css";
 
@@ -13,13 +14,46 @@ function Result({ state, saved }: { state: TicketActionState; saved?: string }) 
   return null;
 }
 
-export function NewTicketForm() {
-  const [state, action, pending] = useActionState(createTicket, {});
+function AttachmentsField({ id, disabled }: { id: string; disabled?: boolean }) {
+  return <label className="field">Attachments (optional)
+    <input type="file" name="attachments" multiple accept={fileAccept} disabled={disabled} aria-describedby={id} />
+    <small id={id} className="field-hint">Up to {attachmentLimits.files} files, 10 MB together: PDF, photos, Word, Excel or text.</small>
+  </label>;
+}
+
+function PriorityField({ id, defaultValue = "normal" }: { id: string; defaultValue?: string }) {
+  return <>
+    <label className="field" htmlFor={id}>Priority</label>
+    <select id={id} name="priority" defaultValue={defaultValue}>
+      {Object.entries(ticketPriorities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+  </>;
+}
+
+/** Customers open their own ticket; support managers (staff) open one for a contact, for example after a phone call. */
+export function NewTicketForm({ area = "customer", contacts, staff, contactId }: { area?: Area; contacts?: SupportContact[]; staff?: StaffMember[]; contactId?: number }) {
+  const [state, action, pending] = useActionState(createTicket.bind(null, area), {});
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   return <form action={action} className={styles.fieldForm}>
+    {area === "staff" && <div className="form-grid">
+      <label className="field" htmlFor="ticket-contact">Contact</label>
+      <select id="ticket-contact" name="contact_id" required defaultValue={contactId ?? ""}>
+        <option value="" disabled>Choose a contact</option>
+        {contacts?.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}{contact.account ? ` (${contact.account})` : ""}</option>)}
+      </select>
+      {staff && <>
+        <label className="field" htmlFor="ticket-new-assignee">Assigned to</label>
+        <select id="ticket-new-assignee" name="assigned_to" defaultValue="">
+          <option value="">Unassigned</option>
+          {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+        </select>
+      </>}
+    </div>}
     <label className="field">Subject<input required name="subject" maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
+    <div className="form-grid"><PriorityField id="ticket-new-priority" /></div>
     <label className="field">Message<textarea required name="message" rows={7} maxLength={10000} value={message} onChange={(event) => setMessage(event.target.value)} /></label>
+    <AttachmentsField id="ticket-new-files" disabled={pending} />
     <Result state={state} />
     <div><Button variant="primary" disabled={pending}>{pending ? "Sending…" : "Submit ticket"}</Button></div>
   </form>;
@@ -27,14 +61,19 @@ export function NewTicketForm() {
 
 export function ReplyForm({ area, id }: { area: Area; id: number }) {
   const [message, setMessage] = useState("");
+  const [round, setRound] = useState(0);
   const [state, action, pending] = useActionState(async (previous: TicketActionState, data: FormData) => {
     const result = await sendTicketReply(area, id, previous, data);
-    if (result.saved) setMessage("");
+    if (result.saved) {
+      setMessage("");
+      setRound((value) => value + 1);
+    }
     return result;
   }, {});
   return <form action={action} className={styles.fieldForm}>
     <label className="field">Reply<textarea name="message" required rows={5} maxLength={10000}
       value={message} onChange={(event) => setMessage(event.target.value)} disabled={pending} /></label>
+    <AttachmentsField key={round} id={`reply-files-${id}`} disabled={pending} />
     <Result state={state} saved="Reply sent." />
     <div><Button variant="primary" disabled={pending}>{pending ? "Sending…" : "Send reply"}</Button></div>
   </form>;
@@ -48,6 +87,7 @@ export function ManageTicketForm({ ticket, staff }: { ticket: Ticket; staff?: St
       <select id="ticket-status" name="status" defaultValue={ticket.status}>
         {Object.entries(ticketStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
+      <PriorityField id="ticket-priority" defaultValue={ticket.priority} />
       {staff && <>
         <label className="field" htmlFor="ticket-assignee">Assigned to</label>
         <select id="ticket-assignee" name="assigned_to" defaultValue={ticket.assigned_to ?? ""}>

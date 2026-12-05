@@ -174,6 +174,19 @@ class LegacyImportTest extends TestCase
             $t->integer('assigned')->default(0);
             $t->dateTime('date');
             $t->dateTime('lastreply')->nullable();
+            $t->integer('priority')->default(2);
+        });
+        $s->create('tbltickets_priorities', function (Blueprint $t) {
+            $t->increments('priorityid');
+            $t->string('name');
+        });
+        $s->create('tblticket_attachments', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('ticketid');
+            $t->integer('replyid')->nullable();
+            $t->string('file_name');
+            $t->string('filetype')->nullable();
+            $t->dateTime('dateadded');
         });
         $s->create('tblticket_replies', function (Blueprint $t) {
             $t->increments('id');
@@ -498,6 +511,14 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 40]);
         $db->table('tbltickets')->insert(['ticketid' => 50, 'userid' => 10, 'contactid' => 20, 'subject' => 'Leak', 'message' => 'Water in the hall', 'admin' => null, 'status' => 3, 'assigned' => 2, 'date' => $when]);
+        $db->table('tbltickets_priorities')->insert([['priorityid' => 1, 'name' => 'Low'], ['priorityid' => 2, 'name' => 'Medium'], ['priorityid' => 3, 'name' => 'High']]);
+        $db->table('tbltickets')->where('ticketid', 50)->update(['priority' => 3]);
+        $db->table('tblticket_attachments')->insert([
+            ['id' => 1, 'ticketid' => 50, 'replyid' => null, 'file_name' => 'leak.jpg', 'filetype' => 'image/jpeg', 'dateadded' => $when],
+            ['id' => 2, 'ticketid' => 50, 'replyid' => null, 'file_name' => 'gone.jpg', 'filetype' => 'image/jpeg', 'dateadded' => $when],
+        ]);
+        File::ensureDirectoryExists($this->uploads.'/ticket_attachments/50');
+        File::put($this->uploads.'/ticket_attachments/50/leak.jpg', 'jpeg-bytes');
         $db->table('tblticket_replies')->insert(['ticketid' => 50, 'contactid' => 0, 'message' => 'We will visit Monday', 'admin' => 2, 'date' => '2024-03-02 09:00:00']);
         $db->table('tblestimates')->insert(['id' => 60, 'clientid' => 10, 'number' => 7, 'prefix' => 'EST-', 'datecreated' => $when, 'date' => '2024-03-01', 'expirydate' => '2024-03-31', 'subtotal' => 1000, 'total_tax' => 70, 'total' => 1070, 'adjustment' => 0, 'addedfrom' => 1, 'hash' => 'esthash0123456789abcdef', 'status' => 4, 'invoiceid' => 70]);
         $db->table('tblinvoices')->insert(['id' => 70, 'clientid' => 10, 'number' => 12, 'prefix' => 'INV-', 'datecreated' => $when, 'date' => '2024-03-05', 'duedate' => '2024-04-05', 'subtotal' => 1000, 'total_tax' => 70, 'total' => 1070, 'adjustment' => 0, 'addedfrom' => 1, 'hash' => 'invhash0123456789abcdef', 'status' => 3]);
@@ -682,6 +703,12 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
         $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
         $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
+
+        // Ticket priority and attachments.
+        $ticket = DB::table('support_tickets')->where('subject', 'Leak')->sole();
+        $this->assertSame('high', $ticket->priority);
+        $attachment = DB::table('support_attachments')->where('support_ticket_id', $ticket->id)->sole();
+        Storage::disk('local')->assertExists('support-attachments/'.$attachment->blob_id);
 
         // Project and task signatures.
         $signoffs = DB::table('project_signoffs')->orderBy('id')->get();

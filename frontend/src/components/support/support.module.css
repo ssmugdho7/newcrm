@@ -11,3 +11,8 @@
 .messageHeading time { color: var(--muted); font-size: 12px; }
 .conditions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; color: var(--muted); }
 .ticketTitle { overflow-wrap: anywhere; }
+.attachments { list-style: none; display: grid; gap: 6px; margin: 10px 0 0; padding: 0; }
+.attachments li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.attachments span { color: var(--muted); font-size: 12px; }
+.earlier { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.earlier h3 { font-size: 14px; }

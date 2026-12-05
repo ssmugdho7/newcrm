@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\CustomerFile;
 use App\Models\Project;
 use App\Models\ProjectActivity;
-use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;

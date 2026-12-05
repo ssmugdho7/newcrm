@@ -295,6 +295,9 @@ tbody tr:hover { background: var(--table-row-hover); }
 .pill-lost { color: var(--red-ink); background: var(--red-bg); }
 .pill-review, .pill-awaiting_customer, .pill-draft { color: var(--gold-ink); background: var(--gold-bg); }
 .pill-published, .pill-open { color: var(--blue-ink); background: var(--blue-bg); }
+.pill.priority-low { color: var(--muted); background: var(--surface-3); }
+.pill.priority-high { color: var(--gold-ink); background: var(--gold-bg); }
+.pill.priority-urgent { color: var(--red-ink); background: var(--red-bg); }
 .pill-closed, .pill-void, .pill-not_started, .pill-planned { color: var(--muted); background: var(--surface-3); }
 
 /* ---------- Filters, pagination, empty states ---------- */
