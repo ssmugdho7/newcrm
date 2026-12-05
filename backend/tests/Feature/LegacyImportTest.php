@@ -24,12 +24,12 @@ class LegacyImportTest extends TestCase
     {
         parent::setUp();
         config(['database.connections.legacy' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
-        $this->legacySchema();
-        $this->legacyData();
         Storage::fake('local');
         $this->uploads = sys_get_temp_dir().'/legacy-uploads-'.uniqid();
         File::ensureDirectoryExists($this->uploads.'/clients/10');
         File::put($this->uploads.'/clients/10/site-plan.pdf', '%PDF-1.4 plan');
+        $this->legacySchema();
+        $this->legacyData();
     }
 
     protected function tearDown(): void
@@ -240,6 +240,45 @@ class LegacyImportTest extends TestCase
         });
         $s->create('tblcontracts', function (Blueprint $t) {
             $t->increments('id');
+            $t->text('content')->nullable();
+            $t->text('description')->nullable();
+            $t->string('subject')->nullable();
+            $t->integer('client');
+            $t->date('datestart')->nullable();
+            $t->date('dateend')->nullable();
+            $t->integer('addedfrom')->default(0);
+            $t->dateTime('dateadded');
+            $t->decimal('contract_value', 15, 2)->nullable();
+            $t->integer('trash')->default(0);
+            $t->integer('not_visible_to_client')->default(0);
+            $t->string('hash')->nullable();
+            $t->integer('signed')->default(0);
+            $t->integer('marked_as_signed')->default(0);
+            $t->string('signature')->nullable();
+            $t->string('acceptance_firstname')->nullable();
+            $t->string('acceptance_lastname')->nullable();
+            $t->string('acceptance_email')->nullable();
+            $t->dateTime('acceptance_date')->nullable();
+            $t->string('acceptance_ip')->nullable();
+        });
+        $s->create('tblproposals', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('subject')->nullable();
+            $t->text('content')->nullable();
+            $t->integer('addedfrom')->default(0);
+            $t->dateTime('datecreated');
+            $t->decimal('total', 15, 2)->nullable();
+            $t->date('open_till')->nullable();
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->string('hash')->nullable();
+            $t->integer('status')->default(6);
+            $t->string('signature')->nullable();
+            $t->string('acceptance_firstname')->nullable();
+            $t->string('acceptance_lastname')->nullable();
+            $t->string('acceptance_email')->nullable();
+            $t->dateTime('acceptance_date')->nullable();
+            $t->string('acceptance_ip')->nullable();
         });
     }
 
@@ -294,7 +333,17 @@ class LegacyImportTest extends TestCase
             ['id' => 90, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'site-plan.pdf', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
             ['id' => 91, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'missing.pdf', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => $when],
         ]);
-        $db->table('tblcontracts')->insert(['id' => 1]);
+        $db->table('tblcontracts')->insert([
+            ['id' => 1, 'subject' => 'Roof agreement', 'content' => '<p>Scope of <b>work</b></p><p>Terms</p>', 'client' => 10, 'datestart' => '2024-03-01', 'dateend' => '2024-09-01', 'addedfrom' => 1, 'dateadded' => $when, 'contract_value' => 9000, 'hash' => 'conhash0123456789abcdef', 'signed' => 1, 'signature' => 'signature.png', 'acceptance_firstname' => 'Hana', 'acceptance_lastname' => 'Harbor', 'acceptance_email' => 'hana@example.test', 'acceptance_date' => $when, 'acceptance_ip' => '203.0.113.9', 'trash' => 0],
+            ['id' => 2, 'subject' => 'Old draft', 'content' => 'x', 'client' => 10, 'datestart' => null, 'dateend' => null, 'addedfrom' => 1, 'dateadded' => $when, 'contract_value' => 0, 'hash' => 'conhash2', 'signed' => 0, 'signature' => null, 'acceptance_firstname' => null, 'acceptance_lastname' => null, 'acceptance_email' => null, 'acceptance_date' => null, 'acceptance_ip' => null, 'trash' => 1],
+        ]);
+        $db->table('tblproposals')->insert(['id' => 3, 'subject' => 'Gutter proposal', 'content' => '<p>Offer</p>{proposal_items}', 'addedfrom' => 2, 'datecreated' => $when, 'total' => 450, 'open_till' => '2030-01-01', 'rel_id' => 5, 'rel_type' => 'lead', 'hash' => 'prohash0123456789abcdef', 'status' => 4]);
+        $db->table('tblitemable')->insert(['rel_id' => 3, 'rel_type' => 'proposal', 'description' => 'Gutters', 'qty' => 3, 'rate' => 150]);
+        $image = imagecreatetruecolor(60, 20);
+        ob_start();
+        imagepng($image);
+        File::ensureDirectoryExists($this->uploads.'/contracts/1');
+        File::put($this->uploads.'/contracts/1/signature.png', (string) ob_get_clean());
     }
 
     private function import(array $options = []): void
@@ -356,6 +405,23 @@ class LegacyImportTest extends TestCase
         $this->assertSame('site-plan.pdf', $file->name);
         $this->assertTrue((bool) $file->customer_visible);
         Storage::disk('local')->assertExists('customer-files/'.$file->blob_id);
+
+        $this->assertSame(2, DB::table('agreements')->count(), 'the trashed contract is skipped');
+        $contract = DB::table('agreements')->where('kind', 'contract')->first();
+        $this->assertSame('accepted', $contract->status);
+        $this->assertSame($account->id, $contract->customer_account_id);
+        $this->assertSame("Scope of work\nTerms", $contract->content);
+        $this->assertSame('Hana Harbor', $contract->signer_name);
+        $this->assertStringStartsWith('data:image/png;base64,', $contract->signature);
+        $this->assertSame(900000, (int) $contract->value_cents);
+        $proposal = DB::table('agreements')->where('kind', 'proposal')->first();
+        $this->assertSame('sent', $proposal->status);
+        $this->assertSame($lead->id, $proposal->lead_id);
+        $this->assertStringContainsString('- Gutters (3 × 150.00)', $proposal->content);
+
+        // The legacy email links keep working.
+        $this->getJson('/api/v1/public/agreements/contract/'.$contract->id.'/conhash0123456789abcdef')->assertOk()->assertJsonPath('data.status', 'accepted');
+        $this->getJson('/api/v1/public/agreements/proposal/'.$proposal->id.'/prohash0123456789abcdef')->assertOk()->assertJsonPath('data.can_answer', true);
     }
 
     public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void

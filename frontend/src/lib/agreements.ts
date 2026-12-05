@@ -1,0 +1,15 @@
+export type AgreementKind = "contract" | "proposal";
+export type AgreementStatus = "draft" | "sent" | "accepted" | "declined" | "void";
+export type Agreement = {
+  id: number; kind: AgreementKind; number: string; status: AgreementStatus; title: string; content?: string; value_cents: number;
+  starts_on: string | null; ends_on: string | null; valid_until: string | null; expired: boolean; can_answer: boolean;
+  sent_at: string | null; accepted_at: string | null; declined_at: string | null;
+  signer_name?: string | null; signature?: string | null;
+  customer?: { id: number; name: string } | null; lead?: { id: number; name: string } | null;
+  revision?: number; created_by?: string | null; signer_email?: string | null; signer_ip?: string | null;
+  voided_at?: string | null; last_emailed_at?: string | null; public_path?: string;
+};
+
+export const agreementKinds: Record<AgreementKind, string> = { contract: "Contract", proposal: "Proposal" };
+export const agreementStatuses: Record<AgreementStatus, string> = { draft: "Draft", sent: "Awaiting signature", accepted: "Accepted", declined: "Declined", void: "Void" };
+export const agreementTone: Record<AgreementStatus, string> = { draft: "pill-new", sent: "pill-open", accepted: "pill-won", declined: "pill-lost", void: "pill-closed" };

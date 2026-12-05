@@ -5,7 +5,6 @@ namespace App\Support;
 /**
  * What one customer contact may open in the portal. The legacy CRM keeps the same six rights per
  * contact (contact_permissions), so a site worker can follow a project without seeing invoices.
- * Contracts and proposals are carried over from legacy data for when those portal pages exist.
  */
 final class PortalPermissions
 {

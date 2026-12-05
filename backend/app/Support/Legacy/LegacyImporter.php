@@ -89,6 +89,7 @@ class LegacyImporter
             'projects' => fn () => $this->projects(),
             'tickets' => fn () => $this->tickets(),
             'sales' => fn () => $this->sales(),
+            'agreements' => fn () => $this->agreements(),
             'files' => fn () => $this->files(),
         ];
 
@@ -603,6 +604,111 @@ class LegacyImporter
         return [array_slice($items, 0, 40), 0];
     }
 
+    // ----- Contracts and proposals ---------------------------------------------------------
+
+    private function agreements(): void
+    {
+        foreach ($this->hasTable('contracts') ? $this->rows('contracts', 'id') : [] as $row) {
+            if ((int) ($row->trash ?? 0) === 1) {
+                $this->skip('contracts', "contract #{$row->id} is in the legacy trash");
+
+                continue;
+            }
+            $account = $this->target('clients', $row->client ?? null);
+            if ($account === null) {
+                $this->skip('contracts', "contract #{$row->id} has no imported customer");
+
+                continue;
+            }
+            $signed = (int) ($row->signed ?? 0) === 1 || (int) ($row->marked_as_signed ?? 0) === 1;
+            $hidden = (int) ($row->not_visible_to_client ?? 0) === 1;
+            $created = $this->date($row->dateadded ?? null) ?? $this->now;
+            $content = $this->plain($row->content ?? null);
+            $this->upsert('contracts', (int) $row->id, 'agreements', [
+                'kind' => 'contract',
+                'customer_account_id' => $account,
+                'created_by' => $this->staffId($row->addedfrom ?? null),
+                'title' => $this->clip($this->plain($row->subject ?? null) ?: "Contract {$row->id}", 180),
+                'content' => $content !== null && $content !== '' ? $content : ($this->plain($row->description ?? null) ?: 'Imported from the legacy CRM.'),
+                'value_cents' => $this->cents($row->contract_value ?? 0) ?? 0,
+                'starts_on' => $this->day($row->datestart ?? null),
+                'ends_on' => $this->day($row->dateend ?? null),
+                'status' => $signed ? 'accepted' : ($hidden ? 'draft' : 'sent'),
+                'sent_at' => $hidden && ! $signed ? null : $created,
+                'accepted_at' => $signed ? ($this->date($row->acceptance_date ?? null) ?? $created) : null,
+                'signer_name' => $signed ? $this->clip(trim(($row->acceptance_firstname ?? '').' '.($row->acceptance_lastname ?? '')) ?: null, 120) : null,
+                'signer_email' => $signed ? $this->email($row->acceptance_email ?? null) : null,
+                'signer_ip' => $signed ? $this->clip($row->acceptance_ip ?? null, 45) : null,
+                'signature' => $signed ? $this->signatureImage('contracts', (int) $row->id, $row->signature ?? null) : null,
+                'public_hash' => $this->clip($row->hash ?? null, 64) ?: Str::random(32),
+                'revision' => 1,
+                'created_at' => $created,
+                'updated_at' => $this->now,
+            ]);
+        }
+
+        foreach ($this->hasTable('proposals') ? $this->rows('proposals', 'id') : [] as $row) {
+            $type = (string) ($row->rel_type ?? '');
+            $account = $type === 'customer' ? $this->target('clients', $row->rel_id ?? null) : null;
+            $lead = $type === 'lead' ? $this->target('leads', $row->rel_id ?? null) : null;
+            if ($account === null && $lead === null) {
+                $this->skip('proposals', "proposal #{$row->id} has no imported customer or lead");
+
+                continue;
+            }
+            $status = match ((int) ($row->status ?? 0)) {
+                6 => 'draft',
+                2 => 'declined',
+                3 => 'accepted',
+                default => 'sent',
+            };
+            [$items] = $this->items('proposal', (int) $row->id);
+            $list = implode("\n", array_map(fn (array $item): string => "- {$item['description']} ({$item['quantity']} × ".number_format($item['unit_cents'] / 100, 2).')', $items));
+            $content = $this->plain(str_ireplace('{proposal_items}', '<p>'.e($list).'</p>', (string) ($row->content ?? ''))) ?? '';
+            if (! str_contains((string) ($row->content ?? ''), '{proposal_items}') && $list !== '') {
+                $content = trim($content."\n\nItems\n".$list);
+            }
+            $created = $this->date($row->datecreated ?? null) ?? $this->now;
+            $answered = $this->date($row->acceptance_date ?? null) ?? $created;
+            $this->upsert('proposals', (int) $row->id, 'agreements', [
+                'kind' => 'proposal',
+                'customer_account_id' => $account,
+                'lead_id' => $lead,
+                'created_by' => $this->staffId($row->addedfrom ?? null),
+                'title' => $this->clip($this->plain($row->subject ?? null) ?: "Proposal {$row->id}", 180),
+                'content' => $content !== '' ? $content : 'Imported from the legacy CRM.',
+                'value_cents' => $this->cents($row->total ?? 0) ?? 0,
+                'valid_until' => $this->day($row->open_till ?? null),
+                'status' => $status,
+                'sent_at' => $status === 'draft' ? null : $created,
+                'accepted_at' => $status === 'accepted' ? $answered : null,
+                'declined_at' => $status === 'declined' ? $answered : null,
+                'signer_name' => $status === 'accepted' ? $this->clip(trim(($row->acceptance_firstname ?? '').' '.($row->acceptance_lastname ?? '')) ?: null, 120) : null,
+                'signer_email' => $status === 'accepted' ? $this->email($row->acceptance_email ?? null) : null,
+                'signer_ip' => $status === 'accepted' ? $this->clip($row->acceptance_ip ?? null, 45) : null,
+                'signature' => $status === 'accepted' ? $this->signatureImage('proposals', (int) $row->id, $row->signature ?? null) : null,
+                'public_hash' => $this->clip($row->hash ?? null, 64) ?: Str::random(32),
+                'revision' => 1,
+                'created_at' => $created,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** The legacy CRM keeps signatures as PNG files in uploads/{contracts|proposals}/{id}/. */
+    private function signatureImage(string $folder, int $id, mixed $file): ?string
+    {
+        $name = basename((string) $file);
+        $path = $this->uploads === null || $name === '' ? null : rtrim($this->uploads, '/')."/{$folder}/{$id}/{$name}";
+        if ($path === null || ! is_file($path) || filesize($path) > 200_000) {
+            return null;
+        }
+        $bytes = (string) file_get_contents($path);
+        $size = @getimagesizefromstring($bytes);
+
+        return $size !== false && $size[2] === IMAGETYPE_PNG ? 'data:image/png;base64,'.base64_encode($bytes) : null;
+    }
+
     // ----- Files --------------------------------------------------------------------------
 
     private function files(): void
@@ -667,7 +773,7 @@ class LegacyImporter
     /** Lists legacy data with no home here yet, so nobody assumes it came across. */
     private function notImported(): void
     {
-        foreach (['contracts' => 'contracts', 'proposals' => 'proposals', 'creditnotes' => 'credit notes', 'ticket_attachments' => 'ticket attachments', 'expenses' => 'expenses'] as $table => $label) {
+        foreach (['creditnotes' => 'credit notes', 'ticket_attachments' => 'ticket attachments', 'expenses' => 'expenses'] as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
                 $this->warnings[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
             }

@@ -27,6 +27,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/appearance',
         'GET api/v1/public/appearance/media/{id}',
         'GET api/v1/public/documents/{kind}/{document}/{hash}',
+        'GET api/v1/public/agreements/{kind}/{agreement}/{hash}',
+        'POST api/v1/public/agreements/{kind}/{agreement}/{hash}/answer',
         'POST api/v1/auth/login',
         'POST api/v1/auth/two-factor-challenge',
         'POST api/v1/auth/google',
@@ -46,6 +48,9 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/portal/projects/{project}/milestones',
         'GET api/v1/portal/documents',
         'GET api/v1/portal/documents/{document}',
+        'GET api/v1/portal/agreements',
+        'GET api/v1/portal/agreements/{agreement}',
+        'POST api/v1/portal/agreements/{agreement}/answer',
         'GET api/v1/support/tickets',
         'POST api/v1/support/tickets',
         'GET api/v1/support/tickets/{id}',
@@ -122,6 +127,13 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
+        'GET api/v1/agreements',
+        'POST api/v1/agreements',
+        'GET api/v1/agreements/{agreement}',
+        'PATCH api/v1/agreements/{agreement}',
+        'POST api/v1/agreements/{agreement}/transition',
+        'POST api/v1/agreements/{agreement}/send',
+        'DELETE api/v1/agreements/{agreement}',
         'DELETE api/v1/leads/{lead}',
         'POST api/v1/lead-statuses',
         'PATCH api/v1/lead-statuses/{status}',

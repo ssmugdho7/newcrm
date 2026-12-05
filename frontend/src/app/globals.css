@@ -1094,3 +1094,15 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .recovery-codes p { margin: 0; }
 .recovery-codes ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 16px; margin: 0; padding-left: 22px; }
 .google-button { width: 100%; }
+.heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.picker-heading { margin: 16px 0 6px; font-size: 0.9rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.agreement-text, .agreement-signed, .agreement-sign { padding: clamp(16px, 3vw, 24px); margin-bottom: 16px; }
+.agreement-text { line-height: 1.65; overflow-wrap: anywhere; }
+.agreement-text p { margin: 0 0 1em; }
+.agreement-text p:last-child { margin-bottom: 0; }
+.agreement-signed h2, .agreement-sign h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; }
+.signature-image { display: block; max-width: min(360px, 100%); height: auto; margin-top: 8px; padding: 6px; border-radius: 8px; background: #fff; border: 1px solid var(--line); }
+.signature-pad { display: grid; gap: 6px; justify-items: start; }
+.signature-pad canvas { width: 100%; max-width: 520px; height: 160px; border: 1px dashed var(--line-strong); border-radius: 10px; background: #fff; touch-action: none; cursor: crosshair; }
+.signature-pad canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media print { .agreement-sign { display: none; } }

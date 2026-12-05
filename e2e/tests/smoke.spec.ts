@@ -9,8 +9,9 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
+  "/admin/agreements", "/admin/agreements/new",
 ];
-const portalPages = ["/portal", "/portal/documents", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
+const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
 test("every administrator page renders", async ({ page }) => {
   const crashes = watchForCrashes(page);
@@ -131,4 +132,45 @@ test("Continue with Google sends a PKCE request to Google and a forged return is
   await page.goto("/auth/google/callback?code=forged&state=wrong");
   await expect(page).toHaveURL(/\/admin\/sign-in\?google=failed$/);
   await expect(page.locator(".notice.error")).toContainText("Google sign-in didn't finish");
+});
+
+test("staff send a contract and the customer signs it from the link", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/agreements/new?kind=contract");
+  await page.locator('a[href*="/admin/agreements/new?kind=contract&customer="]').first().click();
+  await page.locator('input[name="title"]').fill("E2E roof agreement");
+  await page.locator('textarea[name="content"]').fill("Scope: replace the roof.\n\nTerms: half up front.");
+  await page.locator('input[name="value"]').fill("12500");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/agreements\/\d+$/);
+  await page.locator('input[name="notify"]').uncheck();
+  await page.getByRole("button", { name: "Send for signature" }).click();
+  const link = page.getByRole("link", { name: /Signing link/ });
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute("href");
+  expect(href).toMatch(/^\/contract\/\d+\/[A-Za-z0-9]{32}$/);
+
+  const visitor = await browser.newPage();
+  await visitor.goto(href!);
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("E2E roof agreement");
+  await visitor.locator('input[name="name"]').fill("Jamie Morgan");
+  const pad = visitor.locator(".signature-pad canvas");
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await visitor.mouse.move(box.x + 20, box.y + box.height - 30);
+  await visitor.mouse.down();
+  await visitor.mouse.move(box.x + box.width / 2, box.y + 30, { steps: 8 });
+  await visitor.mouse.move(box.x + box.width - 20, box.y + box.height - 40, { steps: 8 });
+  await visitor.mouse.up();
+  await visitor.locator('input[name="agree"]').check();
+  await visitor.getByRole("button", { name: "Sign contract" }).click();
+  await expect(visitor.getByText("Signed by Jamie Morgan")).toBeVisible();
+  await expect(visitor.getByRole("img", { name: "Signature of Jamie Morgan" })).toBeVisible();
+  await visitor.reload();
+  await expect(visitor.getByRole("button", { name: "Sign contract" })).toHaveCount(0);
+  await assertNoHorizontalScroll(visitor);
+  await visitor.close();
+  await crashes.assertHealthy();
 });

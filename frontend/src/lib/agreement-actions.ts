@@ -1,0 +1,110 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ApiError, crmApi, requirePermission, requirePortal } from "./api";
+import { parseCents } from "./sales";
+import type { Agreement, AgreementKind } from "./agreements";
+
+export type AgreementState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
+export type AnswerState = AgreementState;
+
+const text = (data: FormData, name: string) => {
+  const value = data.get(name);
+  return typeof value === "string" ? value.trim() : "";
+};
+const day = (data: FormData, name: string) => /^\d{4}-\d{2}-\d{2}$/.test(text(data, name)) ? text(data, name) : null;
+
+function failure(error: unknown, fallback = "The change could not be saved. Try again."): AgreementState {
+  if (error instanceof ApiError && error.status === 409) return { message: "This changed or can't do that right now. Reload and try again." };
+  if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the fields and try again.", fields: error.fields };
+  if (error instanceof ApiError && error.status === 403) return { message: "You don't have access to contracts and proposals." };
+  if (error instanceof ApiError && error.status === 429) return { message: "Too many attempts. Wait a minute and try again." };
+  return { message: fallback };
+}
+
+function refresh(id?: number) {
+  for (const path of ["/admin/agreements", "/portal/agreements", "/admin/trash"]) revalidatePath(path);
+  if (id) {
+    revalidatePath(`/admin/agreements/${id}`);
+    revalidatePath(`/portal/agreements/${id}`);
+  }
+}
+
+export async function saveAgreement(id: number | null, _: AgreementState, data: FormData): Promise<AgreementState> {
+  await requirePermission("sales.manage");
+  const valueText = text(data, "value");
+  const value = valueText ? parseCents(valueText) : 0;
+  if (value === null) return { message: "Enter the value as an amount, like 12500 or 12500.00.", fields: { value_cents: ["Enter an amount, like 12500.00."] } };
+  const customer = Number(text(data, "customer")) || null;
+  const lead = Number(text(data, "lead")) || null;
+  let result: { data: Agreement };
+  try {
+    result = await crmApi(id ? `/agreements/${id}` : "/agreements", {
+      method: id ? "PATCH" : "POST",
+      body: {
+        title: text(data, "title"), content: data.get("content"), value_cents: value,
+        customer_account_id: customer, lead_id: customer ? null : lead,
+        starts_on: day(data, "starts_on"), ends_on: day(data, "ends_on"), valid_until: day(data, "valid_until"),
+        ...(id ? { revision: Number(data.get("revision")) } : { kind: text(data, "kind") }),
+      },
+    });
+  } catch (error) { return failure(error); }
+  refresh(result.data.id);
+  if (!id) redirect(`/admin/agreements/${result.data.id}`);
+  return { saved: true, message: "Draft saved." };
+}
+
+export async function changeAgreement(id: number, revision: number, operation: "send" | "void" | "delete", _: AgreementState, data: FormData): Promise<AgreementState> {
+  await requirePermission("sales.manage");
+  if (operation === "delete" && data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    if (operation === "delete") await crmApi(`/agreements/${id}`, { method: "DELETE", body: { revision, confirmation: "DELETE" } });
+    else await crmApi(`/agreements/${id}/transition`, { method: "POST", body: { revision, action: operation, notify: operation === "send" && data.get("notify") === "on" } });
+  } catch (error) { return failure(error); }
+  refresh(id);
+  if (operation === "delete") redirect("/admin/agreements");
+  return { saved: true };
+}
+
+export async function emailAgreement(id: number): Promise<AgreementState> {
+  await requirePermission("sales.manage");
+  let result: { data: { sent: number } };
+  try {
+    result = await crmApi(`/agreements/${id}/send`, { method: "POST" });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) return { message: "Nobody can receive it. Check the contacts' portal rights, or the lead's email." };
+    return failure(error);
+  }
+  refresh(id);
+  return { saved: true, message: `Emailed to ${result.data.sent} ${result.data.sent === 1 ? "person" : "people"}.` };
+}
+
+function answerBody(data: FormData) {
+  const decision = text(data, "decision") === "decline" ? "decline" : "accept";
+  return decision === "accept"
+    ? { decision, name: text(data, "name"), email: text(data, "email") || null, signature: text(data, "signature"), agree: data.get("agree") === "on" }
+    : { decision, email: text(data, "email") || null };
+}
+
+function answered(data: FormData): AnswerState {
+  return { saved: true, message: text(data, "decision") === "decline" ? "Thanks. We let the team know you declined." : "Signed. Thank you! A copy stays on this page." };
+}
+
+export async function answerPortalAgreement(id: number, _: AnswerState, data: FormData): Promise<AnswerState> {
+  await requirePortal("contracts", "proposals");
+  try {
+    await crmApi(`/portal/agreements/${id}/answer`, { method: "POST", body: answerBody(data) });
+  } catch (error) { return failure(error, "We couldn't save your answer. Try again."); }
+  refresh(id);
+  return answered(data);
+}
+
+export async function answerPublicAgreement(kind: AgreementKind, id: number, hash: string, _: AnswerState, data: FormData): Promise<AnswerState> {
+  if (!["contract", "proposal"].includes(kind) || !Number.isSafeInteger(id) || !/^[A-Za-z0-9]{8,64}$/.test(hash)) return { message: "This link is not valid." };
+  try {
+    await crmApi(`/public/agreements/${kind}/${id}/${hash}/answer`, { method: "POST", body: answerBody(data), authenticated: false });
+  } catch (error) { return failure(error, "We couldn't save your answer. Try again."); }
+  revalidatePath(`/${kind}/${id}/${hash}`);
+  return answered(data);
+}

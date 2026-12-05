@@ -10,10 +10,10 @@ export const portalPermissions = {
   invoices: { label: "Invoices", description: "Invoices, balances and payments" },
   estimates: { label: "Estimates", description: "Estimates sent to the account" },
   support: { label: "Support", description: "Open and reply to their own tickets" },
+  contracts: { label: "Contracts", description: "Read and sign contracts" },
+  proposals: { label: "Proposals", description: "Read, accept or decline proposals" },
 } as const;
-/** Kept from legacy records for when contracts and proposals reach the portal. */
-export const futurePortalPermissions = ["contracts", "proposals"] as const;
-export type PortalPermission = keyof typeof portalPermissions | (typeof futurePortalPermissions)[number];
+export type PortalPermission = keyof typeof portalPermissions;
 export function portalCan(user: Pick<User, "role" | "portal_permissions">, permission: PortalPermission) {
   return user.role === "customer" && (user.portal_permissions ?? []).includes(permission);
 }

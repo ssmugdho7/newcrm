@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Agreement;
 use App\Models\Appointment;
 use App\Models\CallLog;
 use App\Models\CustomerFile;
@@ -13,6 +14,7 @@ use App\Models\Task;
 
 return [
     'types' => [
+        'agreement' => ['model' => Agreement::class, 'label' => 'Contracts and proposals', 'title_column' => 'title'],
         'appointment' => ['model' => Appointment::class, 'label' => 'Appointments', 'title_column' => 'title'],
         'call-log' => ['model' => CallLog::class, 'label' => 'Call logs', 'title_column' => 'outcome'],
         'expense' => ['model' => Expense::class, 'label' => 'Expenses', 'title_column' => 'title'],

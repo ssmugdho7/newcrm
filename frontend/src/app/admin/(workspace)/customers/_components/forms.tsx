@@ -4,7 +4,7 @@ import { useActionState, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button, buttonClass, Panel } from "@/components/ui";
 import { convertLead, saveAccount, saveContact, type CustomerFormState } from "./actions";
-import { futurePortalPermissions, portalPermissions } from "@/lib/crm";
+import { portalPermissions } from "@/lib/crm";
 import type { Account, Contact, Conversion } from "./types";
 import styles from "./workspace.module.css";
 
@@ -38,7 +38,7 @@ function ContactFields({ contact, state, prefix = "", editing = false }: {
 }) {
   const [enabled, setEnabled] = useState(contact?.portal_enabled ?? true);
   // New contacts start with every right, as in the legacy CRM. Files and visits stay account-wide.
-  const granted: readonly string[] = contact?.portal_permissions ?? [...Object.keys(portalPermissions), ...futurePortalPermissions];
+  const granted: readonly string[] = contact?.portal_permissions ?? Object.keys(portalPermissions);
   const fieldError = (key: string) => state.fields?.[prefix + key]?.[0];
   return <>
     <TextField name={prefix + "name"} label="Contact name" max={200} required initial={contact?.name} error={fieldError("name")} />
@@ -57,8 +57,6 @@ function ContactFields({ contact, state, prefix = "", editing = false }: {
         <span><strong>{item.label}</strong><small>{item.description}</small></span>
       </label>)}
     </fieldset>
-    {futurePortalPermissions.filter((key) => granted.includes(key)).map((key) =>
-      <input key={key} type="hidden" name={prefix + "portal_permissions"} value={key} />)}
     {fieldError("portal_permissions") && <small className="field-error">{fieldError("portal_permissions")}</small>}
     <p className={styles.hint}>Use at least 12 characters. The CRM does not email the password. Turning off portal access signs the contact out. Shared files and visits are visible to every contact on the account.</p>
   </>;
