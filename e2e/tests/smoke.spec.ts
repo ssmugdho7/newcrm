@@ -219,7 +219,8 @@ test("staff share a site photo and the customer signs off the project", async ({
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await page.locator('input[name="photo"]').setInputFiles({ name: "cabinets.png", mimeType: "image/png", buffer: png });
   await page.locator('input[name="caption"]').fill("E2E cabinets installed");
-  await page.locator('input[name="customer_visible"]').check();
+  // The project files form on the same page has its own sharing checkbox.
+  await page.locator("form").filter({ has: page.locator('input[name="photo"]') }).locator('input[name="customer_visible"]').check();
   await page.getByRole("button", { name: "Add photo" }).click();
   await expect(page.getByRole("img", { name: "E2E cabinets installed" })).toBeVisible();
   const projectUrl = page.url();
