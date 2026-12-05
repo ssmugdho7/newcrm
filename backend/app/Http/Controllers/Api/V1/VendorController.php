@@ -24,7 +24,7 @@ class VendorController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        Gate::authorize(Permissions::PURCHASING_MANAGE);
+        Gate::authorize(Permissions::PURCHASING_VIEW);
         $input = $request->validate([
             'type' => ['nullable', Rule::in(Vendor::TYPES)],
             'q' => ['nullable', 'string', 'max:100'],
@@ -52,7 +52,7 @@ class VendorController extends Controller
 
     public function show(int $vendor): JsonResponse
     {
-        Gate::authorize(Permissions::PURCHASING_MANAGE);
+        Gate::authorize(Permissions::PURCHASING_VIEW);
         $record = Vendor::query()->findOrFail($vendor);
         $orders = $record->purchaseOrders()->with('project:id,name')->latest('id')->limit(50)->get();
 
@@ -126,7 +126,7 @@ class VendorController extends Controller
 
     public function download(int $vendor, int $file): StreamedResponse
     {
-        Gate::authorize(Permissions::PURCHASING_MANAGE);
+        Gate::authorize(Permissions::PURCHASING_VIEW);
         $record = VendorFile::query()->where('vendor_id', Vendor::query()->findOrFail($vendor)->id)->findOrFail($file);
         $disk = Storage::disk('local');
         abort_unless($disk->exists($record->storagePath()), 404);

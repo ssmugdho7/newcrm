@@ -15,7 +15,7 @@ function Dollars({ cents }: { cents: number }) {
 }
 
 export default async function Reports({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
-  await requirePermission("sales.manage");
+  await requirePermission("sales.view");
   const { year: rawYear } = await searchParams;
   const thisYear = Number(new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: "America/New_York" }).format(new Date()));
   const year = rawYear && /^\d{4}$/.test(rawYear) && Number(rawYear) >= 2000 && Number(rawYear) <= thisYear ? Number(rawYear) : thisYear;

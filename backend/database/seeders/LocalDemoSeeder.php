@@ -20,6 +20,7 @@ use App\Models\TaskComment;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -41,6 +42,9 @@ class LocalDemoSeeder extends Seeder
             $admin = $this->demoUser('admin@smartchoice.test', 'Avery Bennett', UserRole::Admin);
             $staff = $this->demoUser('staff@smartchoice.test', 'Jordan Ellis', UserRole::Staff);
             $coordinator = $this->demoUser('coordination@smartchoice.test', 'Casey Nguyen', UserRole::Staff);
+            // A bookkeeper who may read sales, finance and purchasing but not change them.
+            $bookkeeper = $this->demoUser('books@smartchoice.test', 'Drew Patel', UserRole::Staff);
+            $bookkeeper->forceFill(['permissions' => [Permissions::SALES_VIEW, Permissions::PURCHASING_VIEW]])->save();
             $this->demoUser('customer@smartchoice.test', 'Jamie Morgan', UserRole::Customer, $customerAccount->id);
             // A site contact who follows the work but may not see what the account owes.
             $this->demoUser('site@smartchoice.test', 'Riley Morgan', UserRole::Customer, $customerAccount->id,

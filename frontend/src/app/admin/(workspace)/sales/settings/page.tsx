@@ -7,7 +7,7 @@ export const metadata = { title: "Sales settings" };
 
 /** Sales staff can see company details, the tax list and numbering; administrators change them. */
 export default async function SalesSettingsPage() {
-  const user = await requirePermission("sales.manage");
+  const user = await requirePermission("sales.view");
   const { data } = await crmApi<{ data: SalesSettings }>("/sales/settings");
   const editable = user.role === "admin";
   return <>

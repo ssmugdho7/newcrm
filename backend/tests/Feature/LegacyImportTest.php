@@ -534,6 +534,9 @@ class LegacyImportTest extends TestCase
             ['staff_id' => 2, 'feature' => 'leads', 'capability' => 'view'],
             ['staff_id' => 2, 'feature' => 'invoices', 'capability' => 'create'],
             ['staff_id' => 2, 'feature' => 'customers', 'capability' => 'view_own'],
+            ['staff_id' => 2, 'feature' => 'expenses', 'capability' => 'view'],
+            ['staff_id' => 3, 'feature' => 'invoices', 'capability' => 'view'],
+            ['staff_id' => 3, 'feature' => 'estimates', 'capability' => 'view'],
         ]);
         $db->table('tblleads_status')->insert([['id' => 1, 'name' => 'New', 'statusorder' => 1, 'color' => '#111111'], ['id' => 2, 'name' => 'Site Visit', 'statusorder' => 2, 'color' => '#22aa22']]);
         $db->table('tblleads_sources')->insert([['id' => 1, 'name' => 'Facebook'], ['id' => 2, 'name' => 'Referral']]);
@@ -688,6 +691,8 @@ class LegacyImportTest extends TestCase
         $this->assertSame('admin', $owner->role->value);
         $this->assertSame(['leads.view_all', 'sales.manage'], $crew->permissions);
         $this->assertNotNull(User::where('email', 'gone@example.test')->value('disabled_at'));
+        // Global "view" on sales becomes read-only sales access; with a manage grant it adds nothing.
+        $this->assertSame(['sales.view'], User::where('email', 'gone@example.test')->sole()->permissions);
         $this->assertSame(4, User::whereIn('role', ['admin', 'staff'])->count());
         // No valid email, or an email that a staff member already has: imported without sign-in.
         $nell = User::where('name', 'Nell Noemail')->firstOrFail();

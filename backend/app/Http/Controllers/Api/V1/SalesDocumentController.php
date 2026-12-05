@@ -26,14 +26,14 @@ class SalesDocumentController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
 
         return $this->listing($request, $this->summaryQuery(), SalesDocument::STATUSES);
     }
 
     public function show(int $document): SalesDocumentResource
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
 
         return new SalesDocumentResource($this->detailQuery()->findOrFail($document));
     }
@@ -185,7 +185,7 @@ class SalesDocumentController extends Controller
     /** Staff download of any document, drafts included (marked by status). */
     public function pdf(int $document): Response
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
 
         return $this->pdfResponse($this->detailQuery()->findOrFail($document));
     }

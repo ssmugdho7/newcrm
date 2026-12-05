@@ -127,8 +127,13 @@ class LegacyImporter
                 } elseif ($feature === 'leads' ? $capability === 'view' : (isset(self::STAFF_GRANTS[$feature]) && in_array($capability, ['create', 'edit', 'delete'], true))) {
                     // Legacy "view own" rights need no grant here: staff already see their own records.
                     $grants[] = self::STAFF_GRANTS[$feature];
+                } elseif ($capability === 'view' && isset(self::STAFF_GRANTS[$feature]) && ($view = array_search(self::STAFF_GRANTS[$feature], Permissions::IMPLIED_BY, true)) !== false) {
+                    // Global "view" on invoices, estimates, payments, expenses or credit notes: read-only sales access.
+                    $grants[] = $view;
                 }
             }
+            // A manage grant already includes seeing.
+            $grants = array_filter($grants, fn (string $grant): bool => ! isset(Permissions::IMPLIED_BY[$grant]) || ! in_array(Permissions::IMPLIED_BY[$grant], $grants, true));
             $values = [
                 'name' => $this->name($row->firstname ?? '', $row->lastname ?? '', $email ?? 'Staff '.$row->staffid),
                 'role' => (int) ($row->admin ?? 0) === 1 ? 'admin' : 'staff',

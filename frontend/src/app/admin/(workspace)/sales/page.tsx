@@ -3,7 +3,7 @@ import { Plus, Search, Settings2 } from "lucide-react";
 import { SalesList } from "@/components/sales/sales-view";
 import { buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
-import type { Page } from "@/lib/crm";
+import { can, type Page } from "@/lib/crm";
 import type { SalesDocument } from "@/lib/sales";
 
 const views = {
@@ -21,7 +21,7 @@ type View = keyof typeof views;
 export const metadata = { title: "Sales" };
 
 export default async function Sales({ searchParams }: { searchParams: Promise<{ page?: string; view?: string; q?: string }> }) {
-  await requirePermission("sales.manage");
+  const user = await requirePermission("sales.view");
   const { page, view: rawView, q } = await searchParams;
   const view: View = rawView && rawView in views ? rawView as View : "all";
   const search = typeof q === "string" ? q.trim().slice(0, 100) : "";
@@ -45,7 +45,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
   return <>
     <div className="page-heading"><div><h1>Sales</h1><p>Estimates and invoices, what&apos;s been paid and what&apos;s still owed.</p></div>
       <div className="heading-actions"><Link href="/admin/sales/settings" className={buttonClass()}><Settings2 size={16} aria-hidden="true" />Sales settings</Link>
-        <Link href="/admin/sales/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New document</Link></div></div>
+        {can(user, "sales.manage") && <Link href="/admin/sales/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New document</Link>}</div></div>
     <div className="filter-bar sales-filters">
       <nav className="segmented scroll-x" aria-label="Sales views">
         {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>

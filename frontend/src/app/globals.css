@@ -1179,3 +1179,4 @@ main p a:not([class]), main li > p a:not([class]), .notice a:not([class]) { text
 .numbering-kind .form-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .company-logo { display: grid; gap: 12px; }
 .company-logo img { max-width: min(100%, 240px); max-height: 80px; object-fit: contain; justify-self: start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }

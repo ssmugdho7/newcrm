@@ -17,7 +17,7 @@ class ExpenseController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
         $input = $request->validate([
             'category' => ['nullable', 'string', Rule::in(Expense::CATEGORIES)],
             'from' => ['nullable', 'date_format:Y-m-d'],
@@ -48,7 +48,7 @@ class ExpenseController extends Controller
 
     public function show(int $expense): JsonResponse
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
 
         return response()->json(['data' => $this->present(Expense::with(['customerAccount:id,name', 'project:id,name', 'recorder:id,name'])->findOrFail($expense))]);
     }

@@ -40,7 +40,7 @@ export function VendorForm({ vendor }: { vendor?: Vendor }) {
 
 const size = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-export function VendorFiles({ vendor, files }: { vendor: number; files: VendorFile[] }) {
+export function VendorFiles({ vendor, files, editable }: { vendor: number; files: VendorFile[]; editable: boolean }) {
   const [state, action, pending] = useActionState(uploadVendorFile.bind(null, vendor), {});
   return <Panel className="vendor-files">
     <h2>Documents</h2>
@@ -48,13 +48,13 @@ export function VendorFiles({ vendor, files }: { vendor: number; files: VendorFi
     {files.length ? <ul className="vendor-file-list">{files.map((file) => <li key={file.id}>
       <a href={`/vendor-file/${vendor}/${file.id}`} className="vendor-file-name"><Download size={15} aria-hidden="true" />{file.name}</a>
       <small className="muted">{size(file.size)}</small>
-      <DeleteDialog quiet label="Delete" title={`Delete ${file.name}?`} description="The file is removed for good. It can't be restored from Trash." action={deleteVendorFile.bind(null, vendor, file.id)} />
+      {editable && <DeleteDialog quiet label="Delete" title={`Delete ${file.name}?`} description="The file is removed for good. It can't be restored from Trash." action={deleteVendorFile.bind(null, vendor, file.id)} />}
     </li>)}</ul> : <p className="muted">No documents yet.</p>}
-    <form action={action} className="form-stack">
+    {editable && <form action={action} className="form-stack">
       <label className="field">Add a document<input type="file" name="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.doc,.docx" aria-describedby="vendor-file-types" /></label>
       <small id="vendor-file-types" className="field-hint">PDF, image, Word or text file. Up to 3 MB.</small>
       {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
       <div><Button disabled={pending}><Upload size={16} aria-hidden="true" />{pending ? "Uploading…" : "Upload"}</Button></div>
-    </form>
+    </form>}
   </Panel>;
 }

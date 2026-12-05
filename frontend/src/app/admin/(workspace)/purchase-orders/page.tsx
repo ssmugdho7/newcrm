@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PackageOpen, Plus, Search } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
-import type { Page } from "@/lib/crm";
+import { can, type Page } from "@/lib/crm";
 import { orderStatusLabels, orderTone, type PurchaseOrder } from "@/lib/purchasing";
 import { formatDay, usd } from "@/lib/sales";
 
@@ -10,7 +10,7 @@ export const metadata = { title: "Purchase orders" };
 const notices: Record<string, string> = { deleted: "Order moved to Trash." };
 
 export default async function PurchaseOrders({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requirePermission("purchasing.manage");
+  const user = await requirePermission("purchasing.view");
   const raw = await searchParams;
   const status = raw.status && raw.status in orderStatusLabels ? raw.status : "";
   const q = (raw.q ?? "").trim().slice(0, 100);
@@ -21,7 +21,7 @@ export default async function PurchaseOrders({ searchParams }: { searchParams: P
   const filtered = Object.keys(filters).length > 0;
   return <>
     <div className="page-heading"><div><h1>Purchase orders</h1><p>Order work and materials, track deliveries and turn received orders into job costs.</p></div>
-      <Link href="/admin/purchase-orders/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New order</Link></div>
+      {can(user, "purchasing.manage") && <Link href="/admin/purchase-orders/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New order</Link>}</div>
     {raw.saved && notices[raw.saved] && <p className="notice success" role="status">{notices[raw.saved]}</p>}
     <Panel>
       <form className="filter-bar" action="/admin/purchase-orders">

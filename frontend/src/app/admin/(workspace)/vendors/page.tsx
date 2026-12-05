@@ -2,14 +2,14 @@ import Link from "next/link";
 import { HardHat, Plus, Search } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
-import type { Page } from "@/lib/crm";
+import { can, type Page } from "@/lib/crm";
 import { insuranceLabels, vendorTypeLabels, type Vendor, type VendorType } from "@/lib/purchasing";
 
 export const metadata = { title: "Subcontractors and suppliers" };
 const notices: Record<string, string> = { deleted: "Vendor moved to Trash." };
 
 export default async function Vendors({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requirePermission("purchasing.manage");
+  const user = await requirePermission("purchasing.view");
   const raw = await searchParams;
   const type = raw.type === "subcontractor" || raw.type === "supplier" ? raw.type as VendorType : "";
   const q = (raw.q ?? "").trim().slice(0, 100);
@@ -20,7 +20,7 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
   const filtered = Object.keys(filters).length > 0;
   return <>
     <div className="page-heading"><div><h1>Subcontractors and suppliers</h1><p>Who you buy work and materials from, with their licence and insurance.</p></div>
-      <Link href="/admin/vendors/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />Add vendor</Link></div>
+      {can(user, "purchasing.manage") && <Link href="/admin/vendors/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />Add vendor</Link>}</div>
     {raw.saved && notices[raw.saved] && <p className="notice success" role="status">{notices[raw.saved]}</p>}
     <Panel>
       <form className="filter-bar" action="/admin/vendors">

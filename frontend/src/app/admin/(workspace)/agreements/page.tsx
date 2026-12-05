@@ -4,7 +4,7 @@ import { AgreementList } from "@/components/agreements/agreement-view";
 import { buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
 import type { Agreement } from "@/lib/agreements";
-import type { Page } from "@/lib/crm";
+import { can, type Page } from "@/lib/crm";
 
 const views = {
   all: { label: "All", query: {} },
@@ -19,7 +19,7 @@ type View = keyof typeof views;
 export const metadata = { title: "Contracts and proposals" };
 
 export default async function Agreements({ searchParams }: { searchParams: Promise<{ page?: string; view?: string; q?: string }> }) {
-  await requirePermission("sales.manage");
+  const user = await requirePermission("sales.view");
   const { page, view: rawView, q } = await searchParams;
   const view: View = rawView && rawView in views ? rawView as View : "all";
   const search = typeof q === "string" ? q.trim().slice(0, 100) : "";
@@ -37,10 +37,10 @@ export default async function Agreements({ searchParams }: { searchParams: Promi
   };
   return <>
     <div className="page-heading"><div><h1>Contracts and proposals</h1><p>Write them, send them, and see who has signed.</p></div>
-      <span className="heading-actions">
+      {can(user, "sales.manage") && <span className="heading-actions">
         <Link href="/admin/agreements/new?kind=proposal" className={buttonClass()}><Plus size={16} aria-hidden="true" />New proposal</Link>
         <Link href="/admin/agreements/new?kind=contract" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New contract</Link>
-      </span></div>
+      </span>}</div>
     <div className="filter-bar sales-filters">
       <nav className="segmented scroll-x" aria-label="Agreement views">
         {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>{views[key].label}</Link>)}

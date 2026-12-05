@@ -529,3 +529,28 @@ test("an administrator sets up a department and a customer files a ticket with i
   await expect(page.getByRole("link", { name: /E2E gutter overflow/ })).toBeVisible();
   await crashes.assertHealthy();
 });
+
+test("a bookkeeper with see-only access reads sales and purchasing but gets no edit controls", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.bookkeeper);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales");
+  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "New document" })).toHaveCount(0);
+  await page.locator("tbody th a").first().click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await expect(page.getByRole("link", { name: /Download PDF/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record payment" })).toHaveCount(0);
+  await expect(page.locator('input[name="file"]')).toHaveCount(0);
+  await page.goto("/admin/reports");
+  await expect(page.getByRole("heading", { level: 1, name: "Finance reports" })).toBeVisible();
+  await page.goto("/admin/purchase-orders");
+  await expect(page.getByRole("link", { name: "New order" })).toHaveCount(0);
+  await page.goto("/admin/sales/new");
+  await expect(page).toHaveURL(/\/admin\?denied=sales\.manage/);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/admin/expenses");
+  await expect(page.getByRole("link", { name: "Add expense" })).toHaveCount(0);
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});

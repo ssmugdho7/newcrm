@@ -21,7 +21,7 @@ class SalesSettingsController extends Controller
 {
     public function show(): JsonResponse
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
 
         return response()->json(['data' => $this->settings()]);
     }

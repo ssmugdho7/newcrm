@@ -10,14 +10,15 @@ import { formatDay, usd } from "@/lib/sales";
 export const metadata = { title: "Purchase order" };
 
 export default async function PurchaseOrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requirePermission("purchasing.manage");
+  const user = await requirePermission("purchasing.view");
+  const editable = can(user, "purchasing.manage");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
   const { data } = await crmApi<{ data: PurchaseOrder }>(`/purchase-orders/${id}`).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
-  const options = data.status === "draft" ? (await crmApi<{ data: OrderOptions }>("/purchase-orders/options")).data : null;
+  const options = editable && data.status === "draft" ? (await crmApi<{ data: OrderOptions }>("/purchase-orders/options")).data : null;
   return <>
     <Link href="/admin/purchase-orders" className="back-link">Back to purchase orders</Link>
     <div className="page-heading sales-heading"><div><p className="eyebrow">Purchase order {data.number}</p><h1>{data.title}</h1>
@@ -29,7 +30,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
       {data.expected_on && <div><dt>Expected</dt><dd>{formatDay(data.expected_on)}</dd></div>}
       {data.received_on && <div><dt>Received</dt><dd>{formatDay(data.received_on)}</dd></div>}
     </dl>
-    <OrderControls key={data.revision} order={data} canRecordExpense={can(user, "sales.manage")} />
+    {editable && <OrderControls key={data.revision} order={data} canRecordExpense={can(user, "sales.manage")} />}
     {options ? <OrderForm key={data.revision} order={data} options={options} /> : <Panel>
       <DataTable label="Order items"><thead><tr><th>Item</th><th className="numeric">Qty</th><th className="numeric">Unit price</th><th className="numeric">Amount</th></tr></thead>
         <tbody>{(data.items ?? []).map((item, index) => <tr key={index}><th scope="row">{item.description}</th><td className="numeric">{item.quantity}</td>

@@ -31,7 +31,7 @@ class AgreementController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
         $input = $request->validate([
             'kind' => ['nullable', Rule::in(Agreement::KINDS)],
             'status' => ['nullable', Rule::in(Agreement::STATUSES)],
@@ -56,7 +56,7 @@ class AgreementController extends Controller
 
     public function show(int $agreement): AgreementResource
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize(Permissions::SALES_VIEW);
 
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
     }

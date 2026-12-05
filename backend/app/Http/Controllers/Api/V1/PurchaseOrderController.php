@@ -22,7 +22,7 @@ class PurchaseOrderController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        Gate::authorize(Permissions::PURCHASING_MANAGE);
+        Gate::authorize(Permissions::PURCHASING_VIEW);
         $input = $request->validate([
             'status' => ['nullable', Rule::in(PurchaseOrder::STATUSES)],
             'vendor' => ['nullable', 'integer'],
@@ -54,7 +54,7 @@ class PurchaseOrderController extends Controller
     /** Choices for the order form: active vendors and open projects. */
     public function options(): JsonResponse
     {
-        Gate::authorize(Permissions::PURCHASING_MANAGE);
+        Gate::authorize(Permissions::PURCHASING_VIEW);
 
         return response()->json(['data' => [
             'vendors' => Vendor::query()->where('active', true)->orderBy('name')->limit(1000)->get(['id', 'name', 'type']),
@@ -64,7 +64,7 @@ class PurchaseOrderController extends Controller
 
     public function show(int $order): JsonResponse
     {
-        Gate::authorize(Permissions::PURCHASING_MANAGE);
+        Gate::authorize(Permissions::PURCHASING_VIEW);
 
         return response()->json(['data' => $this->present($this->load($order), true)]);
     }

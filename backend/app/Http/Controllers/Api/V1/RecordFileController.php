@@ -24,7 +24,7 @@ use Throwable;
 
 /**
  * Attachments on contracts and proposals, estimates and invoices, and expenses (receipts).
- * Staff with sales.manage see them on the record. Files shared with the customer also show in
+ * Staff with sales.view (or sales.manage) see them on the record. Files shared with the customer also show in
  * the customer's Files, through the usual customer file rules. Staff with sales.manage add files,
  * and move them to Trash with a typed confirmation.
  */
@@ -105,9 +105,9 @@ class RecordFileController extends Controller
         ];
     }
 
-    private function record(string $type, int $id): Model
+    private function record(string $type, int $id, string $ability = Permissions::SALES_MANAGE): Model
     {
-        Gate::authorize(Permissions::SALES_MANAGE);
+        Gate::authorize($ability);
         $model = ['agreement' => Agreement::class, 'sales-document' => SalesDocument::class, 'expense' => Expense::class][$type] ?? abort(404);
 
         return $model::query()->findOrFail($id);
@@ -116,7 +116,7 @@ class RecordFileController extends Controller
     /** @return Builder<CustomerFile> */
     private function files(string $type, int $id): Builder
     {
-        $this->record($type, $id);
+        $this->record($type, $id, Permissions::SALES_VIEW);
 
         return CustomerFile::query()->where(CustomerFile::RECORD_COLUMNS[$type], $id);
     }

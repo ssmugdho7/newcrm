@@ -9,13 +9,14 @@ import { PdfButton } from "@/components/sales/pdf-button";
 import { SalesControls, SalesForm } from "@/components/sales/sales-form";
 import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
-import type { Page } from "@/lib/crm";
+import { can, type Page } from "@/lib/crm";
 import { salesLabels, type SalesDocument, type SalesSettings } from "@/lib/sales";
 
 const notices: Record<string, string> = { stopped: "This invoice won't repeat any more." };
 
 export default async function SalesDocumentDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
-  await requirePermission("sales.manage");
+  const user = await requirePermission("sales.view");
+  const editable = can(user, "sales.manage");
   const [{ id }, { saved }] = await Promise.all([params, searchParams]);
   if (!/^\d{1,15}$/.test(id)) notFound();
   const { data } = await crmApi<{ data: SalesDocument }>(`/sales/documents/${id}`).catch((error) => {
@@ -38,12 +39,12 @@ export default async function SalesDocumentDetail({ params, searchParams }: { pa
       {data.converted_invoice && <>Converted to invoice <Link href={`/admin/sales/${data.converted_invoice.id}`}>{data.converted_invoice.number}</Link>.</>}
     </p>}
     <SalesDetail document={data} />
-    <RecordFiles type="sales-document" id={data.id} shareable />
-    {data.kind === "invoice" && data.status === "published" && <PaymentsPanel document={data} editable />}
-    {data.kind === "credit_note" && data.status === "published" && data.customer && <div className="no-print"><ApplyCreditPanel credit={data}
+    <RecordFiles type="sales-document" id={data.id} shareable editable={editable} />
+    {data.kind === "invoice" && data.status === "published" && <PaymentsPanel document={data} editable={editable} />}
+    {editable && data.kind === "credit_note" && data.status === "published" && data.customer && <div className="no-print"><ApplyCreditPanel credit={data}
       invoices={(await crmApi<Page<SalesDocument>>(`/sales/documents?kind=invoice&payment=due&customer=${data.customer.id}`)).data} /></div>}
-    <div className="no-print"><SalesControls key={data.revision} document={data} /></div>
-    {data.status === "draft" && <div className="no-print"><SalesForm key={data.revision} document={data}
+    {editable && <div className="no-print"><SalesControls key={data.revision} document={data} /></div>}
+    {editable && data.status === "draft" && <div className="no-print"><SalesForm key={data.revision} document={data}
       taxes={(await crmApi<{ data: SalesSettings }>("/sales/settings")).data.taxes} /></div>}
   </>;
 }
