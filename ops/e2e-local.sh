@@ -27,7 +27,8 @@ if [ -z "${APP_KEY:-}" ] && ! grep -qE '^APP_KEY=.+' .env 2>/dev/null; then
     export APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
 fi
 php artisan migrate --force --seed --no-interaction >/dev/null
-php artisan serve --host=127.0.0.1 --port="$api_port" >"$work/api.log" 2>&1 &
+# --no-reload keeps the exported SQLite settings; without it serve reloads backend/.env when one exists.
+php artisan serve --no-reload --host=127.0.0.1 --port="$api_port" >"$work/api.log" 2>&1 &
 pids+=($!)
 
 cd "$root/frontend"
