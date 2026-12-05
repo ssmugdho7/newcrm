@@ -11,6 +11,7 @@ use App\Models\SalesDocument;
 use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
+use App\Support\SafeHtml;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\Crypt;
@@ -63,6 +64,7 @@ class LegacyImporter
         'tickets' => Permissions::SUPPORT_MANAGE,
         'file_sharing' => Permissions::FILES_MANAGE,
         'appointly' => Permissions::APPOINTMENTS_MANAGE,
+        'knowledge_base' => Permissions::KNOWLEDGE_BASE_MANAGE,
     ];
 
     /** contact_permissions.permission_id in the legacy CRM. */
@@ -100,6 +102,7 @@ class LegacyImporter
             'signoffs' => fn () => $this->signoffs(),
             'team' => fn () => $this->team(),
             'files' => fn () => $this->files(),
+            'knowledge' => fn () => $this->knowledgeBase(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -1537,6 +1540,78 @@ class LegacyImporter
     }
 
     /** Lists legacy data with no home here yet, so nobody assumes it came across. */
+    // ----- Knowledge base -----------------------------------------------------------------
+
+    /**
+     * Knowledge base groups and articles. Slugs are kept, so the legacy /knowledge-base/article/{slug}
+     * links keep working; bodies are cleaned with SafeHtml; view counts come from tblviews_tracking.
+     */
+    private function knowledgeBase(): void
+    {
+        if (! $this->hasTable('knowledge_base_groups') || ! $this->hasTable('knowledge_base')) {
+            return;
+        }
+        foreach ($this->rows('knowledge_base_groups', 'groupid') as $row) {
+            $existing = $this->target('knowledge_base_groups', $row->groupid);
+            $name = $this->clip($row->name ?? null, 150) ?? 'Group '.$row->groupid;
+            if (DB::table('knowledge_base_groups')->where('name', $name)->where('id', '!=', $existing ?? 0)->exists()) {
+                $name = $this->clip($name, 140).' ('.$row->groupid.')';
+            }
+            $slug = $this->kbSlug('knowledge_base_groups', $row->group_slug ?? null, $name, (int) $row->groupid, $existing, 160);
+            $color = is_string($row->color ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $row->color) ? strtolower($row->color) : null;
+            $this->upsert('knowledge_base_groups', (int) $row->groupid, 'knowledge_base_groups', [
+                'name' => $name,
+                'slug' => $slug,
+                'description' => $this->clip($this->plain($row->description ?? null), 2000) ?: null,
+                'color' => $color,
+                'position' => max(0, (int) ($row->group_order ?? 0)),
+                'active' => (bool) ($row->active ?? true),
+                'created_at' => $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+
+        $views = $this->hasTable('views_tracking')
+            ? $this->legacy->table($this->prefix.'views_tracking')->where('rel_type', 'kb_article')
+                ->selectRaw('rel_id, count(*) as total')->groupBy('rel_id')->pluck('total', 'rel_id')
+            : collect();
+        foreach ($this->rows('knowledge_base', 'articleid') as $row) {
+            $group = $this->target('knowledge_base_groups', $row->articlegroup ?? null);
+            if ($group === null) {
+                $this->skip('knowledge_base', "article #{$row->articleid} has no imported group");
+
+                continue;
+            }
+            $existing = $this->target('knowledge_base', $row->articleid);
+            $subject = $this->clip($this->plain($row->subject ?? null), 191) ?: 'Article '.$row->articleid;
+            $this->upsert('knowledge_base', (int) $row->articleid, 'knowledge_base_articles', [
+                'knowledge_base_group_id' => $group,
+                'subject' => $subject,
+                'slug' => $this->kbSlug('knowledge_base_articles', $row->slug ?? null, $subject, (int) $row->articleid, $existing, 191),
+                'body' => SafeHtml::clean($row->description ?? ''),
+                'active' => (bool) ($row->active ?? true),
+                'staff_only' => (bool) ($row->staff_article ?? false),
+                'position' => max(0, (int) ($row->article_order ?? 0)),
+                'views' => (int) ($views[$row->articleid] ?? 0),
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** The legacy slug when it is usable and free here, otherwise one made from the name. */
+    private function kbSlug(string $table, mixed $legacy, string $name, int $legacyId, ?int $existing, int $max): string
+    {
+        $slug = is_string($legacy) ? strtolower(trim($legacy)) : '';
+        $free = fn (string $candidate): bool => ! DB::table($table)->where('slug', $candidate)->where('id', '!=', $existing ?? 0)->exists();
+        if ($slug !== '' && strlen($slug) <= $max && preg_match('/^[a-z0-9-]+$/', $slug) && $free($slug)) {
+            return $slug;
+        }
+        $made = Str::limit(Str::slug($slug !== '' ? $slug : $name), $max - 12, '') ?: 'item';
+
+        return $free($made) ? $made : $made.'-'.$legacyId;
+    }
+
     private function notImported(): void
     {
         $later = [

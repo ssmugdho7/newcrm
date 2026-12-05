@@ -8,6 +8,8 @@ use App\Models\CallLog;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Expense;
+use App\Models\KnowledgeBaseArticle;
+use App\Models\KnowledgeBaseGroup;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\ProjectActivity;
@@ -25,6 +27,7 @@ use App\Support\PortalPermissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 
 class LocalDemoSeeder extends Seeder
@@ -120,7 +123,33 @@ class LocalDemoSeeder extends Seeder
             $this->seedPurchasing($admin, $project);
             $this->seedDelivery($project, $staff, $coordinator);
             $this->seedFollowUp($project, $admin, $staff, $coordinator);
+            $this->seedKnowledgeBase($admin);
         });
+    }
+
+    /** Help articles: two public groups, one staff-only article and a draft. */
+    private function seedKnowledgeBase(User $admin): void
+    {
+        $groups = [
+            ['Invoices & Payments', 'invoices-payments', '#7c3aed', 'Paying invoices, deposits and receipts.', [
+                ['How do I pay an invoice online?', '<p>Open the invoice from your email or the <strong>Documents</strong> page in the portal, then choose <strong>Pay by card</strong>.</p><ol><li>Check the amount due.</li><li>Enter your card details.</li><li>Keep the receipt we email you.</li></ol>', false, true],
+                ['Which payment methods do you accept?', '<p>We accept cards, checks and bank transfers. Ask the office about payment schedules for larger projects.</p>', false, true],
+                ['Refund policy (draft)', '<p>Being written.</p>', false, false],
+            ]],
+            ['Appointments & Scheduling', 'appointments-scheduling', '#3598db', 'Site visits, inspections and rescheduling.', [
+                ['How do I reschedule a site visit?', '<p>Open a support ticket from the portal at least 24 hours before the visit and tell us two times that suit you.</p>', false, true],
+                ['Office phone script for new leads', '<h2>Greeting</h2><p>Thank the caller and ask for their address and the kind of work.</p>', true, true],
+            ]],
+        ];
+        foreach ($groups as $position => [$name, $slug, $color, $description, $articles]) {
+            $group = KnowledgeBaseGroup::query()->firstOrCreate(['slug' => $slug], ['name' => $name, 'color' => $color, 'description' => $description, 'position' => $position + 1]);
+            foreach ($articles as $order => [$subject, $body, $staffOnly, $active]) {
+                KnowledgeBaseArticle::query()->firstOrCreate(['slug' => Str::slug($subject)], [
+                    'knowledge_base_group_id' => $group->id, 'subject' => $subject, 'body' => $body, 'staff_only' => $staffOnly,
+                    'active' => $active, 'position' => $order + 1, 'created_by' => $admin->id, 'updated_by' => $admin->id,
+                ]);
+            }
+        }
     }
 
     private function seedDelivery(Project $project, User $staff, User $coordinator): void

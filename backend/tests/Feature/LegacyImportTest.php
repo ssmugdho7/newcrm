@@ -107,6 +107,32 @@ class LegacyImportTest extends TestCase
             $t->integer('statusorder')->nullable();
             $t->string('color')->nullable();
         });
+        $s->create('tblknowledge_base_groups', function (Blueprint $t) {
+            $t->increments('groupid');
+            $t->string('name');
+            $t->text('group_slug')->nullable();
+            $t->text('description')->nullable();
+            $t->integer('active');
+            $t->string('color')->nullable();
+            $t->integer('group_order')->default(0);
+        });
+        $s->create('tblknowledge_base', function (Blueprint $t) {
+            $t->increments('articleid');
+            $t->integer('articlegroup');
+            $t->text('subject');
+            $t->text('description');
+            $t->text('slug');
+            $t->integer('active');
+            $t->dateTime('datecreated');
+            $t->integer('article_order')->default(0);
+            $t->integer('staff_article')->default(0);
+        });
+        $s->create('tblviews_tracking', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->dateTime('date');
+        });
         $s->create('tblleads_sources', function (Blueprint $t) {
             $t->increments('id');
             $t->string('name');
@@ -537,6 +563,21 @@ class LegacyImportTest extends TestCase
             ['staff_id' => 2, 'feature' => 'expenses', 'capability' => 'view'],
             ['staff_id' => 3, 'feature' => 'invoices', 'capability' => 'view'],
             ['staff_id' => 3, 'feature' => 'estimates', 'capability' => 'view'],
+            ['staff_id' => 3, 'feature' => 'knowledge_base', 'capability' => 'view'],
+        ]);
+        $db->table('tblknowledge_base_groups')->insert([
+            ['groupid' => 2, 'name' => 'Frequently Asked Questions', 'group_slug' => 'faq-s', 'description' => '<p>Common <b>questions</b></p>', 'active' => 1, 'color' => '#EF4444', 'group_order' => 2],
+            ['groupid' => 1, 'name' => 'Administration', 'group_slug' => 'administration', 'description' => null, 'active' => 0, 'color' => 'blue', 'group_order' => 1],
+        ]);
+        $db->table('tblknowledge_base')->insert([
+            ['articleid' => 5, 'articlegroup' => 2, 'subject' => 'Payment methods', 'description' => '<p onclick="x()">We take <b>cards</b>.</p><script>alert(1)</script>', 'slug' => 'payment-methods', 'active' => 1, 'datecreated' => $when, 'article_order' => 3, 'staff_article' => 0],
+            ['articleid' => 6, 'articlegroup' => 2, 'subject' => 'Contract review', 'description' => '<p>Read it</p>', 'slug' => 'contract-review ', 'active' => 1, 'datecreated' => $when, 'article_order' => 1, 'staff_article' => 0],
+            ['articleid' => 7, 'articlegroup' => 1, 'subject' => 'Company email list', 'description' => '<p>Internal</p>', 'slug' => 'company-email-list', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 1],
+            ['articleid' => 8, 'articlegroup' => 9, 'subject' => 'Orphan', 'description' => '<p>No group</p>', 'slug' => 'orphan', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 0],
+        ]);
+        $db->table('tblviews_tracking')->insert([
+            ['rel_id' => 5, 'rel_type' => 'kb_article', 'date' => $when], ['rel_id' => 5, 'rel_type' => 'kb_article', 'date' => $when],
+            ['rel_id' => 6, 'rel_type' => 'kb_article', 'date' => $when], ['rel_id' => 5, 'rel_type' => 'invoice', 'date' => $when],
         ]);
         $db->table('tblleads_status')->insert([['id' => 1, 'name' => 'New', 'statusorder' => 1, 'color' => '#111111'], ['id' => 2, 'name' => 'Site Visit', 'statusorder' => 2, 'color' => '#22aa22']]);
         $db->table('tblleads_sources')->insert([['id' => 1, 'name' => 'Facebook'], ['id' => 2, 'name' => 'Referral']]);
@@ -692,7 +733,7 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['leads.view_all', 'sales.manage'], $crew->permissions);
         $this->assertNotNull(User::where('email', 'gone@example.test')->value('disabled_at'));
         // Global "view" on sales becomes read-only sales access; with a manage grant it adds nothing.
-        $this->assertSame(['sales.view'], User::where('email', 'gone@example.test')->sole()->permissions);
+        $this->assertSame(['sales.view', 'knowledge_base.view'], User::where('email', 'gone@example.test')->sole()->permissions);
         $this->assertSame(4, User::whereIn('role', ['admin', 'staff'])->count());
         // No valid email, or an email that a staff member already has: imported without sign-in.
         $nell = User::where('name', 'Nell Noemail')->firstOrFail();
@@ -865,6 +906,30 @@ class LegacyImportTest extends TestCase
         $this->getJson("/api/v1/records/expense/{$insurance->id}/files")->assertOk()->assertJsonPath('data.0.name', 'receipt.jpg');
         $this->get("/api/v1/records/expense/{$insurance->id}/files/{$receipt->id}")->assertOk();
         $this->get("/api/v1/records/agreement/{$contract->id}/files/{$receipt->id}")->assertNotFound();
+    }
+
+    public function test_it_imports_the_knowledge_base_and_keeps_its_public_links(): void
+    {
+        $this->import();
+        $this->import();
+
+        $faq = DB::table('knowledge_base_groups')->where('name', 'Frequently Asked Questions')->sole();
+        $this->assertSame(['faq-s', '#ef4444', 2, 1], [$faq->slug, $faq->color, (int) $faq->position, (int) $faq->active]);
+        $this->assertSame('Common questions', $faq->description);
+        $admin = DB::table('knowledge_base_groups')->where('name', 'Administration')->sole();
+        $this->assertSame([null, 0], [$admin->color, (int) $admin->active]);
+
+        $this->assertSame(3, DB::table('knowledge_base_articles')->count(), 'the article without a group is skipped');
+        $payment = DB::table('knowledge_base_articles')->where('slug', 'payment-methods')->sole();
+        $this->assertSame('<p>We take <strong>cards</strong>.</p>', $payment->body);
+        $this->assertSame([2, 3, '2024-03-01 10:00:00'], [(int) $payment->views, (int) $payment->position, (string) $payment->created_at]);
+        $this->assertSame(1, (int) DB::table('knowledge_base_articles')->where('slug', 'contract-review')->value('views'));
+        $this->assertTrue((bool) DB::table('knowledge_base_articles')->where('slug', 'company-email-list')->value('staff_only'));
+
+        // The legacy public link works without signing in; staff-only articles and hidden groups stay private.
+        $this->getJson('/api/v1/public/knowledge-base/articles/payment-methods')->assertOk()->assertJsonPath('data.group.slug', 'faq-s');
+        $this->getJson('/api/v1/public/knowledge-base/articles/company-email-list')->assertNotFound();
+        $this->getJson('/api/v1/public/knowledge-base')->assertOk()->assertJsonCount(1, 'data.groups')->assertJsonPath('data.groups.0.articles.0.slug', 'contract-review');
     }
 
     public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void

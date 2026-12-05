@@ -19,7 +19,7 @@ export function portalCan(user: Pick<User, "role" | "portal_permissions">, permi
 }
 
 /** Feature grants (see backend app/Support/Permissions.php). Administrators hold all of them. */
-export const permissions = ["leads.view_all", "leads.delete", "customers.manage", "projects.manage", "support.manage", "files.manage", "sales.view", "sales.manage", "purchasing.view", "purchasing.manage", "hr.manage", "appointments.manage"] as const;
+export const permissions = ["leads.view_all", "leads.delete", "customers.manage", "projects.manage", "support.manage", "files.manage", "sales.view", "sales.manage", "purchasing.view", "purchasing.manage", "knowledge_base.view", "knowledge_base.manage", "hr.manage", "appointments.manage"] as const;
 export type Permission = (typeof permissions)[number];
 export function can(user: Pick<User, "role" | "permissions">, permission: Permission) {
   return user.role === "admin" || (user.role === "staff" && (user.permissions ?? []).includes(permission));

@@ -24,6 +24,12 @@ const paymentPolicy = contentSecurityPolicy
   .replace("connect-src 'self'", `connect-src 'self' ${squareHosts} https://pci-connect.squareupsandbox.com https://pci-connect.squareup.com`)
   .replace("object-src 'none'", `frame-src ${squareHosts}; object-src 'none'`);
 
+// Help articles may show images from other https sites and YouTube or Vimeo players (the API allows nothing else).
+const articlePolicy = contentSecurityPolicy
+  .replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https:")
+  .replace("object-src 'none'", "frame-src https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'");
+const articlePaths = ["/knowledge-base/:path*", "/portal/help/:path*", "/admin/knowledge-base/:path*"];
+
 // Public lead forms may be embedded on the company's own websites in an iframe.
 const embeddablePolicy = contentSecurityPolicy.replace("frame-ancestors 'none'", "frame-ancestors *");
 
@@ -41,7 +47,11 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "11mb" } },
   async headers() {
     return [
-      { source: "/((?!forms/|invoice/|portal/documents/).*)", headers: securityHeaders },
+      { source: "/((?!forms/|invoice/|portal/documents/|knowledge-base|portal/help|admin/knowledge-base).*)", headers: securityHeaders },
+      ...articlePaths.map((source) => ({
+        source,
+        headers: securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: articlePolicy } : header),
+      })),
       ...["/invoice/:path*", "/portal/documents/:path*"].map((source) => ({
         source,
         headers: securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: paymentPolicy } : header),

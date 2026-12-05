@@ -10,8 +10,9 @@ const adminPages = [
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups",
 ];
-const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
+const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help"];
 
 test("every administrator page renders", async ({ page }) => {
   const crashes = watchForCrashes(page);
@@ -556,5 +557,58 @@ test("a bookkeeper with see-only access reads sales and purchasing but gets no e
   await page.goto("/admin/expenses");
   await expect(page.getByRole("link", { name: "Add expense" })).toHaveCount(0);
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("an administrator writes a help article that visitors and customers read, while staff-only articles stay private", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const subject = `E2E gutter cleaning ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/knowledge-base");
+  await expect(page.getByRole("heading", { level: 1, name: "Knowledge base" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Office phone script for new leads" })).toBeVisible();
+  await page.getByRole("link", { name: "New article" }).click();
+  await page.locator('input[name="subject"]').fill(subject);
+  await page.locator('select[name="knowledge_base_group_id"]').selectOption({ label: "Appointments & Scheduling" });
+  const editor = page.getByRole("textbox", { name: "Article" });
+  await editor.click();
+  await editor.pressSequentially("Clean gutters twice a year.");
+  await editor.press("Enter");
+  await page.getByRole("button", { name: "Bulleted list" }).click();
+  await editor.pressSequentially("Spring");
+  await page.getByRole("button", { name: "Add article" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: subject })).toBeVisible();
+  await expect(page.locator(".kb-body p").first()).toHaveText("Clean gutters twice a year.");
+  await expect(page.locator(".kb-body li")).toHaveText("Spring");
+
+  // A visitor who is not signed in finds it in the public help center, at the legacy CRM's paths.
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  const visitorCrashes = watchForCrashes(visitor);
+  await visitor.goto("/knowledge-base");
+  await expect(visitor.getByRole("heading", { level: 1, name: "How can we help?" })).toBeVisible();
+  await assertNoHorizontalScroll(visitor);
+  await visitor.getByRole("searchbox", { name: "Search help articles" }).fill(subject);
+  await visitor.getByRole("button", { name: "Search" }).click();
+  await visitor.getByRole("link", { name: subject }).click();
+  await expect(visitor).toHaveURL(/\/knowledge-base\/article\/e2e-gutter-cleaning-/);
+  await expect(visitor.getByRole("heading", { level: 1, name: subject })).toBeVisible();
+  await assertNoHorizontalScroll(visitor);
+  const staffOnly = await visitor.goto("/knowledge-base/article/office-phone-script-for-new-leads");
+  expect(staffOnly?.status()).toBe(404);
+  await visitor.goto("/knowledge-base?q=phone+script");
+  await expect(visitor.getByText("0 articles match")).toBeVisible();
+  await visitorCrashes.assertHealthy();
+  await visitor.close();
+
+  // Customers read the same articles inside the portal.
+  const customer = await browser.newPage();
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.getByRole("link", { name: "Help" }).first().click();
+  await customer.getByRole("link", { name: "Appointments & Scheduling" }).click();
+  await expect(customer.getByRole("link", { name: subject })).toBeVisible();
+  await expect(customer.getByRole("link", { name: "Office phone script for new leads" })).toHaveCount(0);
+  await customer.close();
   await crashes.assertHealthy();
 });
