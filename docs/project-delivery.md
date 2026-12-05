@@ -16,6 +16,14 @@ A task doesn't need a project. Any staff member can add a to-do from **Tasks →
 
 Routes: `POST /api/v1/tasks` (any staff; `projects.manage` when `project_id` is set), `PUT|DELETE /api/v1/tasks/{task}` (project managers, or the creator of a standalone to-do).
 
+## Followers
+
+Staff can follow a task to hear about it without being assigned, like legacy task followers. Anyone who can see a task can **Follow** or **Stop following** it on the task page. Whoever can edit the task can also pick its followers in **Edit task**. On a project task, followers must be in the project team, the same rule as assignees. On a standalone to-do, followers can be any active staff member, and following is enough to see the to-do. If you stop following a to-do you otherwise can't see, the page takes you back to Tasks.
+
+Assignees and followers get a bell notification (and an email, if they keep email notifications on) when someone comments or changes the task's status. The person who made the change isn't notified. The import brings across `tbltask_followers` for staff who were imported.
+
+Routes: `POST|DELETE /api/v1/tasks/{task}/follow` (any staff member who can see the task). `POST /api/v1/tasks` and `PUT /api/v1/tasks/{task}` take `follower_ids`; leaving it out keeps the current followers. Run `php artisan test --filter=TaskFollowersTest` in `backend/`.
+
 ## Checklists, discussion and time
 
 Each task has a checklist, a staff-only discussion and a time log. Anyone who can see a task can add checklist items, tick them off and comment. Authors and project managers can delete comments. Checklist items record who completed them and when.

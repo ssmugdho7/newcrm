@@ -226,6 +226,11 @@ class LegacyImportTest extends TestCase
             $t->integer('staffid');
             $t->integer('taskid');
         });
+        $s->create('tbltask_followers', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('staffid');
+            $t->integer('taskid');
+        });
         $s->create('tbltickets', function (Blueprint $t) {
             $t->increments('ticketid');
             $t->integer('userid');
@@ -641,6 +646,7 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 42]);
         $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 40]);
+        $db->table('tbltask_followers')->insert([['staffid' => 2, 'taskid' => 42], ['staffid' => 99, 'taskid' => 42]]);
         $db->table('tbltickets')->insert(['ticketid' => 50, 'userid' => 10, 'contactid' => 20, 'subject' => 'Leak', 'message' => 'Water in the hall', 'admin' => null, 'status' => 3, 'assigned' => 2, 'date' => $when]);
         $db->table('tbltickets_priorities')->insert([['priorityid' => 1, 'name' => 'Low'], ['priorityid' => 2, 'name' => 'Medium'], ['priorityid' => 3, 'name' => 'High']]);
         $db->table('tbltickets')->where('ticketid', 50)->update(['priority' => 3, 'department' => 2]);
@@ -807,6 +813,7 @@ class LegacyImportTest extends TestCase
         $call = DB::table('tasks')->where('name', 'Call Harbor')->first();
         $this->assertSame([null, $account->id, $crew->id, 0], [$call->project_id, $call->customer_account_id, $call->created_by, (int) $call->client_visible]);
         $this->assertSame(1, DB::table('task_assignments')->where('task_id', $call->id)->count());
+        $this->assertSame([$crew->id], DB::table('task_followers')->where('task_id', $call->id)->pluck('user_id')->map(fn ($id) => (int) $id)->all(), 'only followers who were imported');
         $chase = DB::table('tasks')->where('name', 'Chase payment')->first();
         $this->assertSame($account->id, $chase->customer_account_id);
         $this->assertStringContainsString('invoice #70', $chase->description);

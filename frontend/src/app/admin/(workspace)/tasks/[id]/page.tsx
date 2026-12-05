@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { CalendarDays, FolderOpen, UsersRound } from "lucide-react";
+import { Bell, CalendarDays, FolderOpen, UsersRound } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { TaskForm, TaskStatusForm } from "@/components/delivery/forms";
+import { FollowTask } from "@/components/delivery/follow-task";
 import { DeliveryPanel, Status } from "@/components/delivery/list";
 import { ChecklistPanel, CommentsPanel, TimePanel } from "@/components/delivery/task-work";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
@@ -31,6 +32,8 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   const canEdit = canManage || (standalone && task.created_by === user.id);
   const staffOptions = standalone && canEdit ? (await crmApi<{ data: StaffMember[] }>("/staff")).data : project?.members ?? [];
   const assigned = task.assignees.some(({ id: assignee }) => assignee === user.id);
+  const followers = task.followers ?? [];
+  const following = followers.some(({ id: follower }) => follower === user.id);
   const now = requestTime();
   return <div className="delivery-stack">
     {task.project ? <Link href={`/admin/projects/${task.project_id}`} className="back-link">Back to {task.project.name}</Link>
@@ -56,9 +59,11 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             <div><dt><UsersRound size={15} aria-hidden="true" />Assigned</dt><dd>{task.assignees.length ? <span className="avatar-stack">{task.assignees.map((person) =>
               <span key={person.id} className={`avatar tone-${person.id % 5}`} title={person.name}>{initials(person.name)}</span>)}</span> : "Unassigned"}
               {task.assignees.length > 0 && <small>{task.assignees.map(({ name }) => name).join(", ")}</small>}</dd></div>
+            <div><dt><Bell size={15} aria-hidden="true" />Followers</dt><dd>{followers.length ? followers.map(({ name }) => name).join(", ") : "None"}</dd></div>
           </dl>
+          <FollowTask taskId={id} following={following} />
           {!canEdit && assigned && <div className="task-status-form"><TaskStatusForm task={task} /></div>}
-          <p className="task-visibility">{task.client_visible ? "Visible to the customer in their portal" : standalone ? "Seen by its creator, assignees and project managers" : "Staff only"}</p>
+          <p className="task-visibility">{task.client_visible ? "Visible to the customer in their portal" : standalone ? "Seen by its creator, assignees, followers and project managers" : "Staff only"}</p>
         </section>
         <TimePanel taskId={id} projectId={task.project_id} entries={task.time.entries} total={task.time.total_minutes} running={timer} now={now} />
         <RemindersPanel subject={{ type: "task", id }} reminders={reminders} staff={task.assignees} viewerId={user.id} now={now} />

@@ -437,6 +437,10 @@ test("a staff member adds a to-do without a project and finds it in their task l
   await page.locator('input[name="name"]').fill(name);
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await page.getByRole("button", { name: "Follow" }).click();
+  await expect(page.getByRole("button", { name: "Stop following" })).toBeVisible();
+  await page.getByRole("button", { name: "Stop following" }).click();
+  await expect(page.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
   await page.getByText("Edit task", { exact: true }).click();
   await page.getByLabel("Task status").selectOption("in_progress");
   await page.getByRole("button", { name: "Update task" }).click();

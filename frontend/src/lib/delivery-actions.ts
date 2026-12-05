@@ -63,6 +63,7 @@ export async function saveTask(projectId: number | null, id: number | null, _: D
         due_on: text(form, "due_on"),
         client_visible: form.has("client_visible"),
         assignee_ids: form.getAll("assignee_ids").map(Number),
+        follower_ids: form.getAll("follower_ids").map(Number),
       },
     });
   } catch (error) {
@@ -71,6 +72,23 @@ export async function saveTask(projectId: number | null, id: number | null, _: D
   refresh();
   if (!id) redirect(`/admin/tasks/${response.data.id}`);
   return { saved: true, message: "Task updated." };
+}
+
+/** Follow a task to hear about its comments and status changes, or stop following it. */
+export async function setFollowing(id: number, follow: boolean): Promise<DeliveryState> {
+  await requireUser("staff");
+  try {
+    await crmApi(`/tasks/${id}/follow`, { method: follow ? "POST" : "DELETE" });
+  } catch (error) {
+    return errorState(error);
+  }
+  refresh();
+  if (!follow) {
+    // Following may have been the only reason this to-do was visible.
+    const stillVisible = await crmApi(`/tasks/${id}`).then(() => true).catch(() => false);
+    if (!stillVisible) redirect("/admin/tasks");
+  }
+  return { saved: true, message: follow ? "You're following this task." : "You stopped following this task." };
 }
 
 export async function setTaskStatus(id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {

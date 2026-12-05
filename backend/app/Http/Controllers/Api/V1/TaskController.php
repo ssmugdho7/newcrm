@@ -81,7 +81,8 @@ class TaskController extends Controller
         $task = DB::transaction(function () use ($request, $input, $projectId): Task {
             $project = $projectId === null ? null : Project::query()->lockForUpdate()->findOrFail($projectId);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
-            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'customer_account_id', 'lead_id']));
+            $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
+            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id']));
             $task->forceFill([
                 'project_id' => $project?->id,
                 'created_by' => $request->user()->id,
@@ -91,6 +92,7 @@ class TaskController extends Controller
                 'client_visible' => $project !== null && $input['client_visible'],
             ])->save();
             $task->assignees()->sync($input['assignee_ids'] ?? []);
+            $task->followers()->sync(collect($input['follower_ids'] ?? [])->mapWithKeys(fn (int $id): array => [$id => ['created_at' => now()]])->all());
             ProjectActivity::record($project?->id, $request->user(), 'task.created', "added task {$task->name}", $task->id);
             self::notifyAssigned($input['assignee_ids'] ?? [], $request->user(), $task, $project?->name ?? 'Standalone task');
 
@@ -113,8 +115,9 @@ class TaskController extends Controller
             $project = $record->project_id === null ? null : Project::query()->lockForUpdate()->findOrFail($record->project_id);
             $record = Task::query()->lockForUpdate()->findOrFail($task);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
+            $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
             $before = $record->status;
-            $values = Arr::except($input, ['assignee_ids', 'customer_account_id', 'lead_id']);
+            $values = Arr::except($input, ['assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id']);
             if ($project === null) {
                 $values['client_visible'] = false;
                 foreach (['customer_account_id', 'lead_id'] as $link) {
@@ -126,6 +129,12 @@ class TaskController extends Controller
             $record->update($values);
             $changes = $record->assignees()->sync($input['assignee_ids'] ?? []);
             self::notifyAssigned($changes['attached'], $request->user(), $record, $project?->name ?? 'Standalone task');
+            if (array_key_exists('follower_ids', $input)) {
+                $record->followers()->sync(collect($input['follower_ids'])->mapWithKeys(fn (int $id): array => [$id => ['created_at' => now()]])->all());
+            }
+            if ($before !== $record->status) {
+                self::notifyStatus($record, $request->user(), $before);
+            }
             ProjectActivity::record($record->project_id, $request->user(), 'task.updated', $before !== $record->status
                 ? "moved {$record->name} from ".self::statusLabel($before).' to '.self::statusLabel($record->status)
                 : "updated {$record->name}", $record->id);
@@ -151,6 +160,7 @@ class TaskController extends Controller
             $record->update($input);
             if ($before !== $record->status) {
                 ProjectActivity::record($record->project_id, $request->user(), 'task.status', "moved {$record->name} from ".self::statusLabel($before).' to '.self::statusLabel($record->status), $record->id);
+                self::notifyStatus($record, $request->user(), $before);
             }
 
             return $record;
@@ -181,12 +191,39 @@ class TaskController extends Controller
         CrmNotification::send($userIds, $actor, 'task.assigned', "{$actor->name} assigned you {$task->name}", $projectName, "/admin/tasks/{$task->id}");
     }
 
+    /** Assignees and followers hear about a status change, except whoever made it. */
+    private static function notifyStatus(Task $task, User $actor, string $before): void
+    {
+        CrmNotification::send($task->watcherIds(), $actor, 'task.status',
+            "{$actor->name} moved {$task->name} to ".self::statusLabel($task->status), 'From '.self::statusLabel($before), "/admin/tasks/{$task->id}");
+    }
+
+    /** Anyone who can see a task can follow it to hear about comments and status changes. */
+    public function follow(Request $request, int $task): JsonResponse
+    {
+        abort_unless($request->user()->isStaff(), 403);
+        $record = $this->forStaff($request->user())->findOrFail($task);
+        $record->followers()->syncWithoutDetaching([$request->user()->id => ['created_at' => now()]]);
+
+        return $this->response($record);
+    }
+
+    public function unfollow(Request $request, int $task): JsonResponse
+    {
+        abort_unless($request->user()->isStaff(), 403);
+        $record = $this->forStaff($request->user())->findOrFail($task);
+        $record->followers()->detach($request->user()->id);
+
+        // Unfollowing a standalone to-do can take away access to it; the page then leaves it.
+        return response()->json(['data' => ['id' => $record->id, 'following' => false]]);
+    }
+
     private static function statusLabel(string $status): string
     {
         return ['not_started' => 'Not started', 'in_progress' => 'In progress', 'review' => 'Review', 'completed' => 'Completed'][$status] ?? $status;
     }
 
-    private const RELATIONS = ['assignees:id,name', 'project:id,name', 'customerAccount:id,name', 'lead:id,name', 'creator:id,name'];
+    private const RELATIONS = ['assignees:id,name', 'followers:id,name', 'project:id,name', 'customerAccount:id,name', 'lead:id,name', 'creator:id,name'];
 
     private function forStaff(User $user): Builder
     {
@@ -211,23 +248,25 @@ class TaskController extends Controller
             'client_visible' => ['required', 'boolean'],
             'assignee_ids' => ['sometimes', 'array', 'list', 'max:50'],
             'assignee_ids.*' => ['integer', 'min:1', 'distinct'],
+            'follower_ids' => ['sometimes', 'array', 'list', 'max:50'],
+            'follower_ids.*' => ['integer', 'min:1', 'distinct'],
         ]);
     }
 
-    private function validateAssignees(?Project $project, array $ids): void
+    private function validateAssignees(?Project $project, array $ids, string $field = 'assignee_ids'): void
     {
         if ($ids === []) {
             return;
         }
         if ($project === null) {
             if (User::query()->whereIn('id', $ids)->whereIn('role', [UserRole::Admin, UserRole::Staff])->whereNull('disabled_at')->count() !== count($ids)) {
-                throw ValidationException::withMessages(['assignee_ids' => 'Assign the task to active staff members.']);
+                throw ValidationException::withMessages([$field => $field === 'assignee_ids' ? 'Assign the task to active staff members.' : 'Followers must be active staff members.']);
             }
 
             return;
         }
         if ($project->members()->whereIn('users.id', $ids)->count() !== count($ids)) {
-            throw ValidationException::withMessages(['assignee_ids' => 'Every task assignee must belong to the project team.']);
+            throw ValidationException::withMessages([$field => $field === 'assignee_ids' ? 'Every task assignee must belong to the project team.' : 'Every follower must belong to the project team.']);
         }
     }
 }

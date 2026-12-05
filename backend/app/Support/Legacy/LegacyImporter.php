@@ -505,6 +505,13 @@ class LegacyImporter
                     DB::table('task_assignments')->insertOrIgnore(['task_id' => $taskId, 'user_id' => $userId]);
                 }
             }
+            if ($this->hasTable('task_followers')) {
+                foreach ($this->rowsWhere('task_followers', 'taskid', $row->id) as $follower) {
+                    if ($userId = $this->target('staff', $follower->staffid ?? null)) {
+                        DB::table('task_followers')->insertOrIgnore(['task_id' => $taskId, 'user_id' => $userId, 'created_at' => $this->now]);
+                    }
+                }
+            }
         }
     }
 
