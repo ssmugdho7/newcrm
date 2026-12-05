@@ -50,3 +50,9 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 ## Still to port
 
 Proposals, contracts and e-signatures, credit notes, payment schedules (deposit/progress/balance), online payment providers such as Square, emailed invoices and reminders, multiple currencies, and importing legacy sales history. See [parity status](parity-status.md).
+
+## Customer links
+
+Every estimate and invoice has a secret link that opens it without signing in: `/invoice/{id}/{hash}` or `/estimate/{id}/{hash}` on the frontend, backed by `GET /api/v1/public/documents/{kind}/{id}/{hash}` (rate limited, 60 a minute). This is the same shape the legacy CRM used in its emails, and imported documents keep their legacy hash, so links customers already have keep working once the domain points here. Drafts never open, and a wrong hash answers 404. The public page shows the document, its status and recorded payments, but not internal notes, who recorded payments or repeat settings. Staff open it from **Customer link** on a published document. Legacy proposal and contract links show a page that sends the customer to the portal.
+
+Imported documents show their legacy number (for example INV-000123), and searching by that number finds them.

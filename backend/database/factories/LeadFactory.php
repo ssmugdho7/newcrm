@@ -2,8 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\LeadSource;
-use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Models\Lead;
 use App\Models\User;
@@ -18,8 +16,8 @@ class LeadFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->safeEmail(),
             'phone' => null,
-            'source' => LeadSource::Website,
-            'status' => LeadStatus::New,
+            'source' => 'website',
+            'status' => 'new',
             'created_by' => User::factory()->state(['role' => UserRole::Staff]),
         ];
     }

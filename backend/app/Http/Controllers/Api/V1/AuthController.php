@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Notifications\AccountPasswordLink;
+use App\Support\Legacy\LegacyPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -32,6 +33,13 @@ class AuthController extends Controller
             'email' => Str::lower($input['email']),
             'password' => $input['password'],
         ]);
+
+        if (! $authenticated) {
+            $authenticated = $this->signInWithLegacyPassword(Str::lower($input['email']), $input['password']);
+            if ($authenticated) {
+                $guard->setUser($authenticated);
+            }
+        }
 
         $user = $guard->user();
 
@@ -134,5 +142,21 @@ class AuthController extends Controller
         $user->tokens()->whereKeyNot($user->currentAccessToken()->getKey())->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * Imported accounts keep their legacy CRM password. On the first correct sign-in it becomes a
+     * normal Laravel hash and the legacy hash is dropped, so it is checked at most once per user.
+     */
+    private function signInWithLegacyPassword(string $email, string $password): ?User
+    {
+        $user = User::query()->where('email', $email)->whereNotNull('legacy_password_hash')->first();
+        if (! $user || ! LegacyPassword::verify($password, $user->legacy_password_hash)) {
+            return null;
+        }
+
+        $user->forceFill(['password' => $password, 'legacy_password_hash' => null])->save();
+
+        return $user;
     }
 }

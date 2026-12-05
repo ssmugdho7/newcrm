@@ -1,0 +1,863 @@
+<?php
+
+namespace App\Support\Legacy;
+
+use App\Http\Controllers\Api\V1\LeadCatalogController;
+use App\Models\LeadSource;
+use App\Models\LeadStatus;
+use App\Support\Permissions;
+use App\Support\PortalPermissions;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * Copies the legacy (Perfex-based) CRM into this schema from a restored copy of its database.
+ *
+ * Read-only on the legacy side: it only runs SELECT queries there and reads upload files. Every
+ * imported row is recorded in legacy_records, so running it again updates the same records
+ * instead of creating duplicates. Staff and contacts keep their legacy password hash and switch
+ * to a Laravel hash at their first sign-in (see LegacyPassword).
+ */
+class LegacyImporter
+{
+    /** @var array<string, array{read: int, created: int, updated: int, skipped: int}> */
+    public array $report = [];
+
+    /** @var list<string> */
+    public array $warnings = [];
+
+    /** @var array<string, array<int, int>> legacy table => legacy id => new id */
+    private array $map = [];
+
+    /** @var array<int, string> */
+    private array $statusKeys = [];
+
+    /** @var array<int, string> */
+    private array $sourceKeys = [];
+
+    private ?int $fallbackStaff = null;
+
+    private CarbonImmutable $now;
+
+    /** Legacy staff permission features that map onto a grant in the new CRM. */
+    private const STAFF_GRANTS = [
+        'leads' => Permissions::LEADS_VIEW_ALL,
+        'customers' => Permissions::CUSTOMERS_MANAGE,
+        'projects' => Permissions::PROJECTS_MANAGE,
+        'tasks' => Permissions::PROJECTS_MANAGE,
+        'invoices' => Permissions::SALES_MANAGE,
+        'estimates' => Permissions::SALES_MANAGE,
+        'payments' => Permissions::SALES_MANAGE,
+        'expenses' => Permissions::SALES_MANAGE,
+        'credit_notes' => Permissions::SALES_MANAGE,
+        'support' => Permissions::SUPPORT_MANAGE,
+        'tickets' => Permissions::SUPPORT_MANAGE,
+        'file_sharing' => Permissions::FILES_MANAGE,
+        'appointly' => Permissions::APPOINTMENTS_MANAGE,
+    ];
+
+    /** contact_permissions.permission_id in the legacy CRM. */
+    private const CONTACT_RIGHTS = [
+        1 => PortalPermissions::INVOICES, 2 => PortalPermissions::ESTIMATES, 3 => PortalPermissions::CONTRACTS,
+        4 => PortalPermissions::PROPOSALS, 5 => PortalPermissions::SUPPORT, 6 => PortalPermissions::PROJECTS,
+    ];
+
+    public function __construct(
+        private ConnectionInterface $legacy,
+        private string $prefix = 'tbl',
+        private ?string $uploads = null,
+        private bool $dryRun = false,
+    ) {
+        $this->now = CarbonImmutable::now();
+    }
+
+    /** @param list<string>|null $only */
+    public function run(?array $only = null): void
+    {
+        $steps = [
+            'staff' => fn () => $this->staff(),
+            'catalogs' => fn () => $this->catalogs(),
+            'leads' => fn () => $this->leads(),
+            'customers' => fn () => $this->customers(),
+            'contacts' => fn () => $this->contacts(),
+            'projects' => fn () => $this->projects(),
+            'tickets' => fn () => $this->tickets(),
+            'sales' => fn () => $this->sales(),
+            'files' => fn () => $this->files(),
+        ];
+
+        foreach ($steps as $name => $step) {
+            $this->loadMap();
+            if ($only === null || in_array($name, $only, true)) {
+                $step();
+            }
+        }
+
+        $this->notImported();
+    }
+
+    // ----- Staff and identity -------------------------------------------------------------
+
+    private function staff(): void
+    {
+        foreach ($this->rows('staff', 'staffid') as $row) {
+            $email = $this->email($row->email ?? null);
+            if ($email === null) {
+                $this->skip('staff', "staff #{$row->staffid} has no valid email");
+
+                continue;
+            }
+            $grants = [];
+            foreach ($this->rowsWhere('staff_permissions', 'staff_id', $row->staffid) as $permission) {
+                $feature = (string) ($permission->feature ?? '');
+                $capability = (string) ($permission->capability ?? '');
+                if ($feature === 'leads' && $capability === 'delete') {
+                    $grants[] = Permissions::LEADS_DELETE;
+                } elseif ($feature === 'leads' ? $capability === 'view' : (isset(self::STAFF_GRANTS[$feature]) && in_array($capability, ['create', 'edit', 'delete'], true))) {
+                    // Legacy "view own" rights need no grant here: staff already see their own records.
+                    $grants[] = self::STAFF_GRANTS[$feature];
+                }
+            }
+            $values = [
+                'name' => $this->name($row->firstname ?? '', $row->lastname ?? '', $email),
+                'role' => (int) ($row->admin ?? 0) === 1 ? 'admin' : 'staff',
+                'permissions' => json_encode(array_values(array_unique($grants))),
+                'contact_phone' => $this->clip($row->phonenumber ?? null, 50),
+                'disabled_at' => (int) ($row->active ?? 1) === 1 ? null : $this->now,
+            ];
+            $this->upsertUser('staff', (int) $row->staffid, $email, $values, $row->password ?? null, $row->datecreated ?? null);
+        }
+
+        $this->fallbackStaff = DB::table('users')->where('role', 'admin')->whereNull('disabled_at')->orderBy('id')->value('id');
+    }
+
+    private function contacts(): void
+    {
+        foreach ($this->rows('contacts', 'id') as $row) {
+            $account = $this->target('clients', $row->userid ?? null);
+            $email = $this->email($row->email ?? null);
+            if ($account === null || $email === null) {
+                $this->skip('contacts', "contact #{$row->id} has ".($account === null ? 'no imported customer' : 'no valid email'));
+
+                continue;
+            }
+            $rights = [];
+            foreach ($this->rowsWhere('contact_permissions', 'userid', $row->id) as $permission) {
+                if (isset(self::CONTACT_RIGHTS[(int) $permission->permission_id])) {
+                    $rights[] = self::CONTACT_RIGHTS[(int) $permission->permission_id];
+                }
+            }
+            $values = [
+                'name' => $this->name($row->firstname ?? '', $row->lastname ?? '', $email),
+                'role' => 'customer',
+                'customer_account_id' => $account,
+                'contact_phone' => $this->clip($row->phonenumber ?? null, 50),
+                'contact_title' => $this->clip($row->title ?? null, 100),
+                'portal_permissions' => json_encode(PortalPermissions::normalize($rights)),
+                'portal_access_disabled_at' => (int) ($row->active ?? 1) === 1 ? null : $this->now,
+            ];
+            $this->upsertUser('contacts', (int) $row->id, $email, $values, $row->password ?? null, $row->datecreated ?? null);
+        }
+    }
+
+    private function upsertUser(string $source, int $id, string $email, array $values, ?string $legacyHash, mixed $created): void
+    {
+        $existing = $this->target($source, $id);
+        $legacyHash = LegacyPassword::supported($legacyHash) ? $legacyHash : null;
+        if ($existing !== null) {
+            $current = DB::table('users')->where('id', $existing)->first(['legacy_password_hash']);
+            // Keep the legacy hash only until the person has signed in here (then it is null).
+            if ($current?->legacy_password_hash !== null && $legacyHash !== null) {
+                $values['legacy_password_hash'] = $legacyHash;
+            }
+            DB::table('users')->where('id', $existing)->update($values + ['email' => $email, 'updated_at' => $this->now]);
+            $this->count($source, 'updated');
+
+            return;
+        }
+
+        $owner = DB::table('users')->where('email', $email)->first(['id', 'role']);
+        if ($owner !== null) {
+            $this->skip($source, "{$source} #{$id}: {$email} already belongs to another user here");
+
+            return;
+        }
+        if ($legacyHash === null) {
+            $this->warnings[] = "{$source} #{$id} ({$email}) has no usable legacy password and must use \"Forgot password\".";
+        }
+
+        $newId = DB::table('users')->insertGetId($values + [
+            'email' => $email,
+            'email_verified_at' => null,
+            // Unusable random password: sign-in goes through the legacy hash until it is replaced.
+            'password' => Hash::make(Str::random(64)),
+            'legacy_password_hash' => $legacyHash,
+            'created_at' => $this->date($created) ?? $this->now,
+            'updated_at' => $this->now,
+        ]);
+        $this->remember($source, $id, 'users', $newId);
+        $this->count($source, 'created');
+    }
+
+    // ----- Leads --------------------------------------------------------------------------
+
+    private function catalogs(): void
+    {
+        foreach ($this->rows('leads_status', 'id') as $row) {
+            $name = $this->clip($row->name ?? '', 80) ?: 'Status '.$row->id;
+            $key = LeadStatus::query()->whereRaw('lower(name) = ?', [Str::lower($name)])->value('key');
+            if ($key === null) {
+                $key = LeadCatalogController::uniqueKey(LeadStatus::class, $name);
+                $color = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($row->color ?? '')) ? $row->color : '#64748b';
+                $outcome = Str::contains(Str::lower($name), ['won', 'customer', 'converted']) ? 'won' : (Str::contains(Str::lower($name), ['lost', 'junk']) ? 'lost' : 'open');
+                LeadStatus::create(['key' => $key, 'name' => $name, 'color' => $color, 'outcome' => $outcome, 'position' => (int) ($row->statusorder ?? 0)]);
+                $this->count('leads_status', 'created');
+            } else {
+                $this->count('leads_status', 'updated');
+            }
+            $this->statusKeys[(int) $row->id] = $key;
+        }
+        foreach ($this->rows('leads_sources', 'id') as $row) {
+            $name = $this->clip($row->name ?? '', 80) ?: 'Source '.$row->id;
+            $key = LeadSource::query()->whereRaw('lower(name) = ?', [Str::lower($name)])->value('key');
+            if ($key === null) {
+                $key = LeadCatalogController::uniqueKey(LeadSource::class, $name);
+                LeadSource::create(['key' => $key, 'name' => $name, 'position' => (int) LeadSource::max('position') + 1]);
+                $this->count('leads_sources', 'created');
+            } else {
+                $this->count('leads_sources', 'updated');
+            }
+            $this->sourceKeys[(int) $row->id] = $key;
+        }
+    }
+
+    private function leads(): void
+    {
+        if ($this->statusKeys === [] && $this->sourceKeys === []) {
+            $this->catalogs();
+        }
+        $custom = $this->customFields('leads');
+        foreach ($this->rows('leads', 'id') as $row) {
+            $status = $this->statusKeys[(int) ($row->status ?? 0)] ?? 'new';
+            if ((int) ($row->lost ?? 0) === 1 || (int) ($row->junk ?? 0) === 1) {
+                $status = 'lost';
+            }
+            $tags = $this->tags('lead', (int) $row->id);
+            $values = [
+                'name' => $this->clip($row->name ?? '', 255) ?: 'Lead '.$row->id,
+                'email' => $this->email($row->email ?? null),
+                'phone' => $this->clip($row->phonenumber ?? null, 50),
+                'status' => $status,
+                'source' => $this->sourceKeys[(int) ($row->source ?? 0)] ?? 'other',
+                'company' => $this->clip($row->company ?? null, 200),
+                'title' => $this->clip($row->title ?? null, 100),
+                'website' => $this->clip($row->website ?? null, 255),
+                'address' => $this->clip($row->address ?? null, 1000),
+                'city' => $this->clip($row->city ?? null, 100),
+                'state' => $this->clip($row->state ?? null, 100),
+                'zip' => $this->clip($row->zip ?? null, 20),
+                'country' => $this->country($row->country ?? null),
+                'description' => $this->clip($this->plain($row->description ?? null), 10000),
+                'value_cents' => $this->cents($row->lead_value ?? null),
+                'tags' => $tags === [] ? null : json_encode($tags),
+                'custom_fields' => ($custom[(int) $row->id] ?? []) === [] ? null : json_encode($custom[(int) $row->id]),
+                'is_public' => (int) ($row->is_public ?? 0) === 1,
+                'last_contacted_at' => $this->date($row->lastcontact ?? null),
+                'created_by' => $this->staffId($row->addedfrom ?? null),
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ];
+            $leadId = $this->upsert('leads', (int) $row->id, 'leads', $values);
+
+            $assignees = array_filter([$this->target('staff', $row->assigned ?? null)]);
+            foreach ($this->idList($row->additional_assigned_staff ?? null) as $staffId) {
+                $assignees[] = $this->target('staff', $staffId);
+            }
+            foreach (array_unique(array_filter($assignees)) as $userId) {
+                DB::table('lead_assignments')->insertOrIgnore(['lead_id' => $leadId, 'user_id' => $userId]);
+            }
+
+            foreach ($this->notes('lead', (int) $row->id) as $note) {
+                $noteId = $this->target('notes', $note->id);
+                $values = ['lead_id' => $leadId, 'author_id' => $this->target('staff', $note->addedfrom ?? null),
+                    'body' => $this->clip($this->plain($note->description ?? ''), 5000) ?: '(empty note)',
+                    'created_at' => $this->date($note->dateadded ?? null) ?? $this->now, 'updated_at' => $this->now];
+                if ($noteId === null) {
+                    $this->remember('notes', (int) $note->id, 'lead_notes', DB::table('lead_notes')->insertGetId($values));
+                } else {
+                    DB::table('lead_notes')->where('id', $noteId)->update($values);
+                }
+            }
+        }
+    }
+
+    // ----- Customers ----------------------------------------------------------------------
+
+    private function customers(): void
+    {
+        foreach ($this->rows('clients', 'userid') as $row) {
+            $name = $this->clip($row->company ?? null, 200);
+            if ($name === null) {
+                $contact = $this->legacy->table($this->prefix.'contacts')->where('userid', $row->userid)->orderByDesc('is_primary')->first();
+                $name = $contact ? $this->name($contact->firstname ?? '', $contact->lastname ?? '', 'Customer '.$row->userid) : 'Customer '.$row->userid;
+            }
+            $billing = $this->address($row->billing_street ?? null, $row->billing_city ?? null, $row->billing_state ?? null, $row->billing_zip ?? null)
+                ?? $this->address($row->address ?? null, $row->city ?? null, $row->state ?? null, $row->zip ?? null);
+            $lead = $this->target('leads', $row->leadid ?? null);
+            if ($lead !== null && DB::table('customer_accounts')->where('source_lead_id', $lead)->where('id', '!=', $this->target('clients', $row->userid) ?? 0)->exists()) {
+                $lead = null;
+            }
+            $this->upsert('clients', (int) $row->userid, 'customer_accounts', [
+                'name' => $name,
+                'phone' => $this->clip($row->phonenumber ?? null, 50),
+                'billing_address' => $billing,
+                'service_address' => $this->address($row->shipping_street ?? null, $row->shipping_city ?? null, $row->shipping_state ?? null, $row->shipping_zip ?? null),
+                'source_lead_id' => $lead,
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    // ----- Projects, milestones and tasks -------------------------------------------------
+
+    private function projects(): void
+    {
+        $statuses = [1 => 'planning', 2 => 'in_progress', 3 => 'in_progress', 4 => 'completed', 5 => 'completed'];
+        foreach ($this->rows('projects', 'id') as $row) {
+            $account = $this->target('clients', $row->clientid ?? null);
+            if ($account === null) {
+                $this->skip('projects', "project #{$row->id} has no imported customer");
+
+                continue;
+            }
+            $projectId = $this->upsert('projects', (int) $row->id, 'projects', [
+                'customer_account_id' => $account,
+                'name' => $this->clip($row->name ?? '', 255) ?: 'Project '.$row->id,
+                'status' => $statuses[(int) ($row->status ?? 1)] ?? 'planning',
+                'summary' => $this->clip($this->plain($row->description ?? ''), 60000) ?? '',
+                'client_visible' => true,
+                'created_at' => $this->date($row->project_created ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+            foreach ($this->rowsWhere('project_members', 'project_id', $row->id) as $member) {
+                if ($userId = $this->target('staff', $member->staff_id ?? null)) {
+                    DB::table('project_members')->insertOrIgnore(['project_id' => $projectId, 'user_id' => $userId]);
+                }
+            }
+        }
+
+        foreach ($this->rows('milestones', 'id') as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            if ($project === null) {
+                $this->skip('milestones', "milestone #{$row->id} has no imported project");
+
+                continue;
+            }
+            $this->upsert('milestones', (int) $row->id, 'project_milestones', [
+                'project_id' => $project,
+                'name' => $this->clip($row->name ?? '', 180) ?: 'Milestone '.$row->id,
+                'due_on' => $this->day($row->due_date ?? null),
+                'status' => 'planned',
+                'client_visible' => (int) ($row->hide_from_customer ?? 0) !== 1,
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+
+        $taskStatuses = [1 => 'not_started', 2 => 'review', 3 => 'review', 4 => 'in_progress', 5 => 'completed'];
+        foreach ($this->rows('tasks', 'id') as $row) {
+            $project = ($row->rel_type ?? '') === 'project' ? $this->target('projects', $row->rel_id ?? null) : null;
+            if ($project === null) {
+                $this->skip('tasks', "task #{$row->id} is not linked to an imported project");
+
+                continue;
+            }
+            $taskId = $this->upsert('tasks', (int) $row->id, 'tasks', [
+                'project_id' => $project,
+                'name' => $this->clip($row->name ?? '', 255) ?: 'Task '.$row->id,
+                'description' => $this->clip($this->plain($row->description ?? null), 60000),
+                'status' => $taskStatuses[(int) ($row->status ?? 1)] ?? 'not_started',
+                'due_on' => $this->day($row->duedate ?? null),
+                'client_visible' => (int) ($row->visible_to_client ?? 0) === 1,
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+            foreach ($this->rowsWhere('task_assigned', 'taskid', $row->id) as $assigned) {
+                if ($userId = $this->target('staff', $assigned->staffid ?? null)) {
+                    DB::table('task_assignments')->insertOrIgnore(['task_id' => $taskId, 'user_id' => $userId]);
+                }
+            }
+        }
+    }
+
+    // ----- Support ------------------------------------------------------------------------
+
+    private function tickets(): void
+    {
+        $statuses = [3 => 'awaiting_customer', 5 => 'closed'];
+        foreach ($this->rows('tickets', 'ticketid') as $row) {
+            $account = $this->target('clients', $row->userid ?? null);
+            $contact = $this->target('contacts', $row->contactid ?? null)
+                ?? ($account ? DB::table('users')->where('customer_account_id', $account)->where('role', 'customer')->orderBy('id')->value('id') : null);
+            if ($account === null || $contact === null) {
+                $this->skip('tickets', "ticket #{$row->ticketid} has no imported customer contact");
+
+                continue;
+            }
+            $created = $this->date($row->date ?? null) ?? $this->now;
+            $ticketId = $this->upsert('tickets', (int) $row->ticketid, 'support_tickets', [
+                'customer_account_id' => $account,
+                'contact_id' => $contact,
+                'assigned_to' => $this->target('staff', $row->assigned ?? null),
+                'subject' => $this->clip($row->subject ?? '', 160) ?: 'Ticket '.$row->ticketid,
+                'status' => $statuses[(int) ($row->status ?? 1)] ?? 'open',
+                'created_at' => $created,
+                'updated_at' => $this->date($row->lastreply ?? null) ?? $created,
+            ]);
+
+            // The opening message lives on the ticket row; replies in ticket_replies. Rebuild the thread each run.
+            DB::table('support_replies')->where('support_ticket_id', $ticketId)->delete();
+            $fromStaff = (int) ($row->admin ?? 0) > 0;
+            DB::table('support_replies')->insert([
+                'support_ticket_id' => $ticketId,
+                'author_id' => $fromStaff ? $this->target('staff', $row->admin) : $contact,
+                'from_staff' => $fromStaff,
+                'message' => $this->clip($this->plain($row->message ?? ''), 60000) ?: '(no message)',
+                'created_at' => $created, 'updated_at' => $created,
+            ]);
+            foreach ($this->rowsWhere('ticket_replies', 'ticketid', $row->ticketid) as $reply) {
+                $staffReply = (int) ($reply->admin ?? 0) > 0;
+                $when = $this->date($reply->date ?? null) ?? $created;
+                DB::table('support_replies')->insert([
+                    'support_ticket_id' => $ticketId,
+                    'author_id' => $staffReply ? $this->target('staff', $reply->admin) : ($this->target('contacts', $reply->contactid ?? null) ?? $contact),
+                    'from_staff' => $staffReply,
+                    'message' => $this->clip($this->plain($reply->message ?? ''), 60000) ?: '(no message)',
+                    'created_at' => $when, 'updated_at' => $when,
+                ]);
+            }
+        }
+    }
+
+    // ----- Sales --------------------------------------------------------------------------
+
+    private function sales(): void
+    {
+        $this->documents('estimates', 'estimate', fn (int $status) => match ($status) {
+            1 => 'draft',
+            default => 'published',
+        }, 'expirydate');
+        $this->documents('invoices', 'invoice', fn (int $status) => match ($status) {
+            6 => 'draft',
+            5 => 'void',
+            default => 'published',
+        }, 'duedate');
+
+        // Estimate -> invoice links.
+        foreach ($this->rows('estimates', 'id') as $row) {
+            $estimate = $this->target('estimates', $row->id);
+            $invoice = $this->target('invoices', $row->invoiceid ?? null);
+            if ($estimate && $invoice) {
+                DB::table('sales_documents')->where('id', $invoice)->update(['source_document_id' => $estimate]);
+            }
+        }
+
+        $methods = ['bank' => 'bank_transfer', 'transfer' => 'bank_transfer', 'card' => 'card', 'stripe' => 'card', 'square' => 'square',
+            'check' => 'check', 'cheque' => 'check', 'cash' => 'cash'];
+        foreach ($this->rows('invoicepaymentrecords', 'id') as $row) {
+            $invoice = $this->target('invoices', $row->invoiceid ?? null);
+            if ($invoice === null) {
+                $this->skip('invoicepaymentrecords', "payment #{$row->id} has no imported invoice");
+
+                continue;
+            }
+            $mode = Str::lower((string) ($row->paymentmode ?? '').' '.($row->paymentmethod ?? ''));
+            $method = 'other';
+            foreach ($methods as $needle => $value) {
+                if (str_contains($mode, $needle)) {
+                    $method = $value;
+                    break;
+                }
+            }
+            $this->upsert('invoicepaymentrecords', (int) $row->id, 'sales_payments', [
+                'sales_document_id' => $invoice,
+                'amount_cents' => $this->cents($row->amount ?? 0) ?? 0,
+                'paid_on' => $this->day($row->date ?? null) ?? $this->now->toDateString(),
+                'method' => $method,
+                'reference' => $this->clip($row->transactionid ?? null, 120),
+                'note' => $this->clip($this->plain($row->note ?? null), 500),
+                'recorded_by' => $this->fallbackStaff(),
+                'created_at' => $this->date($row->daterecorded ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+        foreach (DB::table('legacy_records')->where('source', 'invoices')->pluck('target_id') as $invoice) {
+            DB::table('sales_documents')->where('id', $invoice)->update([
+                'paid_cents' => (int) DB::table('sales_payments')->where('sales_document_id', $invoice)->whereNull('deleted_at')->sum('amount_cents'),
+            ]);
+        }
+    }
+
+    private function documents(string $table, string $kind, callable $status, string $dueColumn): void
+    {
+        foreach ($this->rows($table, 'id') as $row) {
+            $account = $this->target('clients', $row->clientid ?? null);
+            if ($account === null) {
+                $this->skip($table, "{$kind} #{$row->id} has no imported customer");
+
+                continue;
+            }
+            [$items, $extraSubtotal] = $this->items($kind, (int) $row->id);
+            $adjustment = $this->cents($row->adjustment ?? 0, true) ?? 0;
+            $discount = $this->cents($row->discount_total ?? 0) ?? 0;
+            if ($adjustment > 0) {
+                $items[] = ['description' => 'Adjustment', 'quantity' => 1, 'unit_cents' => $adjustment];
+                $extraSubtotal += $adjustment;
+            } elseif ($adjustment < 0) {
+                $discount += -$adjustment;
+            }
+            $subtotal = ($this->cents($row->subtotal ?? 0) ?? 0) + $extraSubtotal;
+            $tax = $this->cents($row->total_tax ?? 0) ?? 0;
+            $base = max(0, $subtotal - $discount);
+            $mapped = $status((int) ($row->status ?? 0));
+            $issued = $this->day($row->date ?? null);
+            $number = trim(($row->prefix ?? '').str_pad((string) ($row->number ?? $row->id), 6, '0', STR_PAD_LEFT));
+            $this->upsert($table, (int) $row->id, 'sales_documents', [
+                'customer_account_id' => $account,
+                'created_by' => $this->staffId($row->addedfrom ?? null),
+                'kind' => $kind,
+                'status' => $mapped,
+                'title' => $this->clip(($kind === 'invoice' ? 'Invoice ' : 'Estimate ').$number, 180),
+                'number' => $this->clip($number, 40),
+                'public_hash' => $this->clip($row->hash ?? null, 64),
+                'notes' => $this->clip($this->plain($row->clientnote ?? null), 3000),
+                'items' => json_encode($items === [] ? [['description' => 'Imported total', 'quantity' => 1, 'unit_cents' => $subtotal]] : $items),
+                'issue_date' => $issued,
+                'due_date' => $this->day($row->{$dueColumn} ?? null),
+                'subtotal_cents' => $subtotal,
+                'discount_cents' => min($discount, $subtotal),
+                'tax_basis_points' => $base > 0 ? min(5000, (int) round($tax * 10000 / $base)) : 0,
+                'tax_cents' => $tax,
+                'total_cents' => $this->cents($row->total ?? 0) ?? 0,
+                'revision' => 1,
+                'published_at' => $mapped === 'draft' ? null : ($this->date($row->datecreated ?? null) ?? $this->now),
+                'voided_at' => $mapped === 'void' ? $this->now : null,
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** @return array{0: list<array{description: string, quantity: int, unit_cents: int}>, 1: int} */
+    private function items(string $kind, int $id): array
+    {
+        $items = [];
+        $query = $this->legacy->table($this->prefix.'itemable')->where('rel_type', $kind)->where('rel_id', $id)->orderBy('item_order')->orderBy('id');
+        foreach ($query->get() as $item) {
+            $quantity = (float) ($item->qty ?? 1);
+            $rate = (float) ($item->rate ?? 0);
+            $description = trim(($item->description ?? '').(filled($item->long_description ?? null) ? ' — '.$this->plain($item->long_description) : ''));
+            $description = Str::limit($description !== '' ? $description : 'Item', 200, '…');
+            if ($quantity == floor($quantity) && $quantity >= 1 && $quantity <= 100000) {
+                $items[] = ['description' => $description, 'quantity' => (int) $quantity, 'unit_cents' => (int) round($rate * 100)];
+            } else {
+                // Whole quantities only here: keep the exact line amount and show the original quantity.
+                $label = Str::limit($description, 160, '…').' ('.rtrim(rtrim(number_format($quantity, 4, '.', ''), '0'), '.').' × '.number_format($rate, 2).')';
+                $items[] = ['description' => $label, 'quantity' => 1, 'unit_cents' => (int) round($quantity * $rate * 100)];
+            }
+        }
+
+        return [array_slice($items, 0, 40), 0];
+    }
+
+    // ----- Files --------------------------------------------------------------------------
+
+    private function files(): void
+    {
+        if (! $this->hasTable('files')) {
+            return;
+        }
+        $folders = ['customer' => 'clients', 'project' => 'projects', 'task' => 'tasks'];
+        foreach ($this->rows('files', 'id') as $row) {
+            $type = (string) ($row->rel_type ?? '');
+            $account = match ($type) {
+                'customer' => $this->target('clients', $row->rel_id ?? null),
+                'project' => $this->projectAccount($this->target('projects', $row->rel_id ?? null)),
+                'task' => $this->projectAccount(DB::table('tasks')->where('id', $this->target('tasks', $row->rel_id ?? null) ?? 0)->value('project_id')),
+                default => null,
+            };
+            if ($account === null) {
+                $this->skip('files', "file #{$row->id} ({$type}) is not attached to an imported customer, project or task");
+
+                continue;
+            }
+            if (filled($row->external ?? null) || filled($row->external_link ?? null)) {
+                $this->skip('files', "file #{$row->id} is a {$row->external} link, not a stored file");
+
+                continue;
+            }
+            $name = basename((string) ($row->file_name ?? ''));
+            $source = $this->uploads === null ? null : rtrim($this->uploads, '/').'/'.$folders[$type].'/'.(int) $row->rel_id.'/'.$name;
+            if ($source === null || $name === '' || ! is_file($source) || ! is_readable($source)) {
+                $this->skip('files', "file #{$row->id}: {$folders[$type]}/{$row->rel_id}/{$name} was not found in the uploads copy");
+
+                continue;
+            }
+
+            $existing = $this->target('files', $row->id);
+            $blob = $existing ? DB::table('customer_files')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
+            if (! $this->dryRun && ! Storage::disk('local')->exists('customer-files/'.$blob)) {
+                $stream = fopen($source, 'rb');
+                Storage::disk('local')->writeStream('customer-files/'.$blob, $stream);
+                is_resource($stream) && fclose($stream);
+            }
+            $contact = $this->target('contacts', $row->contact_id ?? null);
+            $this->upsert('files', (int) $row->id, 'customer_files', [
+                'customer_account_id' => $account,
+                'uploaded_by' => $contact ?? $this->target('staff', $row->staffid ?? null) ?? $this->fallbackStaff(),
+                'name' => Str::limit(preg_replace('/[\p{Cc}\/\\\\]+/u', '-', $name) ?? 'Document', 180, ''),
+                'blob_id' => $blob,
+                'size' => (int) min(filesize($source), 4294967295),
+                'customer_visible' => $contact !== null || (int) ($row->visible_to_customer ?? 0) === 1,
+                'customer_upload' => $contact !== null,
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    private function projectAccount(?int $project): ?int
+    {
+        return $project === null ? null : DB::table('projects')->where('id', $project)->value('customer_account_id');
+    }
+
+    /** Lists legacy data with no home here yet, so nobody assumes it came across. */
+    private function notImported(): void
+    {
+        foreach (['contracts' => 'contracts', 'proposals' => 'proposals', 'creditnotes' => 'credit notes', 'ticket_attachments' => 'ticket attachments', 'expenses' => 'expenses'] as $table => $label) {
+            if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
+                $this->warnings[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
+            }
+        }
+    }
+
+    // ----- Helpers ------------------------------------------------------------------------
+
+    private function upsert(string $source, int $id, string $table, array $values): int
+    {
+        $existing = $this->target($source, $id);
+        if ($existing !== null && DB::table($table)->where('id', $existing)->exists()) {
+            unset($values['created_at']);
+            DB::table($table)->where('id', $existing)->update($values);
+            $this->count($source, 'updated');
+
+            return $existing;
+        }
+        $newId = DB::table($table)->insertGetId($values);
+        $this->remember($source, $id, $table, $newId);
+        $this->count($source, 'created');
+
+        return $newId;
+    }
+
+    private function remember(string $source, int $id, string $table, int $newId): void
+    {
+        DB::table('legacy_records')->updateOrInsert(['source' => $source, 'source_id' => $id],
+            ['target' => $table, 'target_id' => $newId, 'created_at' => $this->now, 'updated_at' => $this->now]);
+        $this->map[$source][$id] = $newId;
+    }
+
+    private function loadMap(): void
+    {
+        $this->map = [];
+        foreach (DB::table('legacy_records')->get(['source', 'source_id', 'target_id']) as $row) {
+            $this->map[$row->source][(int) $row->source_id] = (int) $row->target_id;
+        }
+    }
+
+    private function target(string $source, mixed $id): ?int
+    {
+        return is_numeric($id) && (int) $id > 0 ? ($this->map[$source][(int) $id] ?? null) : null;
+    }
+
+    private function staffId(mixed $legacyId): int
+    {
+        return $this->target('staff', $legacyId) ?? $this->fallbackStaff();
+    }
+
+    private function fallbackStaff(): int
+    {
+        $this->fallbackStaff ??= DB::table('users')->where('role', 'admin')->whereNull('disabled_at')->orderBy('id')->value('id');
+        if ($this->fallbackStaff === null) {
+            throw new \RuntimeException('Import staff first, or create an active administrator to own records with no legacy author.');
+        }
+
+        return $this->fallbackStaff;
+    }
+
+    private function rows(string $table, string $key): iterable
+    {
+        if (! $this->hasTable($table)) {
+            $this->warnings[] = "Legacy table {$this->prefix}{$table} was not found; skipped.";
+
+            return [];
+        }
+        $rows = $this->legacy->table($this->prefix.$table)->orderBy($key)->lazyById(500, $key);
+        foreach ($rows as $row) {
+            $this->count($table, 'read');
+            yield $row;
+        }
+    }
+
+    private function rowsWhere(string $table, string $column, mixed $value): iterable
+    {
+        return $this->hasTable($table) ? $this->legacy->table($this->prefix.$table)->where($column, $value)->get() : [];
+    }
+
+    /** @var array<string, bool> */
+    private array $tables = [];
+
+    private function hasTable(string $table): bool
+    {
+        return $this->tables[$table] ??= $this->legacy->getSchemaBuilder()->hasTable($this->prefix.$table);
+    }
+
+    /** @return array<int, array<string, string>> record id => label => value */
+    private function customFields(string $for): array
+    {
+        if (! $this->hasTable('customfields') || ! $this->hasTable('customfieldsvalues')) {
+            return [];
+        }
+        $labels = $this->legacy->table($this->prefix.'customfields')->where('fieldto', $for)->pluck('name', 'id');
+        $values = [];
+        foreach ($this->legacy->table($this->prefix.'customfieldsvalues')->where('fieldto', $for)->get() as $row) {
+            if (isset($labels[$row->fieldid]) && filled($row->value)) {
+                $values[(int) $row->relid][Str::limit((string) $labels[$row->fieldid], 80, '')] = Str::limit((string) $row->value, 1000, '');
+            }
+        }
+
+        return $values;
+    }
+
+    /** @return list<string> */
+    private function tags(string $type, int $id): array
+    {
+        if (! $this->hasTable('taggables') || ! $this->hasTable('tags')) {
+            return [];
+        }
+
+        return $this->legacy->table($this->prefix.'taggables')
+            ->join($this->prefix.'tags', $this->prefix.'tags.id', '=', $this->prefix.'taggables.tag_id')
+            ->where('rel_type', $type)->where('rel_id', $id)->limit(20)
+            ->pluck($this->prefix.'tags.name')->map(fn ($tag) => Str::limit((string) $tag, 40, ''))->unique()->values()->all();
+    }
+
+    private function notes(string $type, int $id): iterable
+    {
+        return $this->hasTable('notes') ? $this->legacy->table($this->prefix.'notes')->where('rel_type', $type)->where('rel_id', $id)->orderBy('id')->get() : [];
+    }
+
+    /** @return list<int> */
+    private function idList(mixed $value): array
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return [];
+        }
+        $decoded = json_decode($value, true);
+        $parts = is_array($decoded) ? $decoded : preg_split('/[^0-9]+/', $value);
+
+        return array_values(array_filter(array_map('intval', $parts ?: [])));
+    }
+
+    private function count(string $table, string $what): void
+    {
+        $this->report[$table] ??= ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0];
+        $this->report[$table][$what]++;
+    }
+
+    private function skip(string $table, string $why): void
+    {
+        $this->count($table, 'skipped');
+        $this->warnings[] = $why;
+    }
+
+    private function email(mixed $value): ?string
+    {
+        $email = Str::lower(trim((string) $value));
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($email) <= 254 ? $email : null;
+    }
+
+    private function name(string $first, string $last, string $fallback): string
+    {
+        $name = trim(trim($first).' '.trim($last));
+
+        return Str::limit($name !== '' ? $name : $fallback, 200, '');
+    }
+
+    private function clip(mixed $value, int $max): ?string
+    {
+        $text = trim((string) $value);
+
+        return $text === '' ? null : Str::limit($text, $max, '');
+    }
+
+    private function plain(mixed $html): ?string
+    {
+        if ($html === null) {
+            return null;
+        }
+        $text = preg_replace('/<br\s*\/?>|<\/p>/i', "\n", (string) $html) ?? '';
+
+        return trim(html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5));
+    }
+
+    private function cents(mixed $value, bool $signed = false): ?int
+    {
+        if ($value === null || $value === '' || ! is_numeric($value)) {
+            return null;
+        }
+        $cents = (int) round(((float) $value) * 100);
+
+        return $signed ? $cents : max(0, $cents);
+    }
+
+    private function date(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || $value === '' || str_starts_with($value, '0000')) {
+            return null;
+        }
+        try {
+            return CarbonImmutable::parse($value);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function day(mixed $value): ?string
+    {
+        return $this->date($value)?->toDateString();
+    }
+
+    private function address(mixed $street, mixed $city, mixed $state, mixed $zip): ?string
+    {
+        $line = trim(implode(' ', array_filter([trim((string) $state), trim((string) $zip)])));
+        $text = implode("\n", array_filter([trim((string) $street), trim(implode(', ', array_filter([trim((string) $city), $line])))]));
+
+        return $text === '' ? null : Str::limit($text, 1000, '');
+    }
+
+    private function country(mixed $id): ?string
+    {
+        if (! is_numeric($id) || (int) $id === 0 || ! $this->hasTable('countries')) {
+            return null;
+        }
+
+        return $this->clip($this->legacy->table($this->prefix.'countries')->where('country_id', $id)->value('short_name'), 100);
+    }
+}

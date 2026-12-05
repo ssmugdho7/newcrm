@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CustomerAccountResource;
@@ -155,7 +154,7 @@ class CustomerManagementController extends Controller
             if (! empty($input['contact'])) {
                 $this->saveContact($customer, new User, $input['contact']);
             }
-            $record->update(['status' => LeadStatus::Won]);
+            $record->update(['status' => 'won']);
 
             return [$customer, true];
         }, 3));

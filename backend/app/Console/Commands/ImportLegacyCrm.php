@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Support\Legacy\LegacyImporter;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Imports a restored copy of the legacy CRM database (and optionally a copy of its uploads folder).
+ * Safe to repeat: records are matched by legacy ID. --dry-run rolls everything back and copies no files.
+ */
+#[Signature('crm:import-legacy
+    {--connection=legacy : Database connection holding the restored legacy copy}
+    {--prefix=tbl : Legacy table prefix}
+    {--uploads= : Path to a copy of the legacy "uploads" folder, for customer, project and task files}
+    {--only=* : Limit to steps: staff, catalogs, leads, customers, contacts, projects, tickets, sales, files}
+    {--dry-run : Run inside a transaction and roll it back}')]
+#[Description('Import staff, customers, contacts, leads, projects, tickets, invoices, estimates and files from the legacy CRM copy')]
+class ImportLegacyCrm extends Command
+{
+    public function handle(): int
+    {
+        $connection = (string) $this->option('connection');
+        if ($connection === config('database.default')) {
+            $this->error('The legacy connection must be a separate copy, not this application\'s own database.');
+
+            return self::FAILURE;
+        }
+        $uploads = $this->option('uploads');
+        if ($uploads !== null && ! is_dir($uploads)) {
+            $this->error("The uploads folder {$uploads} does not exist.");
+
+            return self::FAILURE;
+        }
+
+        $dryRun = (bool) $this->option('dry-run');
+        $importer = new LegacyImporter(DB::connection($connection), (string) $this->option('prefix'), $uploads, $dryRun);
+        $only = $this->option('only') ?: null;
+
+        DB::beginTransaction();
+        try {
+            $importer->run($only);
+            $dryRun ? DB::rollBack() : DB::commit();
+        } catch (Throwable $error) {
+            DB::rollBack();
+            $this->error('Import stopped and nothing was saved: '.$error->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->table(['Legacy table', 'Read', 'Created', 'Updated', 'Skipped'],
+            collect($importer->report)->map(fn (array $row, string $table) => [$table, ...array_values($row)])->values()->all());
+        foreach (array_slice($importer->warnings, 0, 200) as $warning) {
+            $this->warn($warning);
+        }
+        if (count($importer->warnings) > 200) {
+            $this->warn((count($importer->warnings) - 200).' more warnings not shown.');
+        }
+        $this->info($dryRun ? 'Dry run finished. Nothing was saved.' : 'Import finished.');
+
+        return self::SUCCESS;
+    }
+}

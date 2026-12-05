@@ -1,0 +1,54 @@
+# Importing the legacy CRM
+
+`php artisan crm:import-legacy` copies the legacy CRM into the new schema. It reads a **restored copy** of the legacy database (and optionally a copy of its `uploads` folder). It never connects to, writes to or changes the live legacy CRM.
+
+## What the owner exports
+
+1. A full SQL dump of the legacy CRM database (phpMyAdmin → Export, or `mysqldump --single-transaction`). Export only; don't change anything there.
+2. A copy (zip) of the legacy CRM's `uploads` folder, for customer, project and task files.
+
+Restore the dump into a separate, private MySQL database that the new API can reach (for a rehearsal, a local MySQL). Unzip the uploads somewhere private on the same machine, outside any web root.
+
+## Running it
+
+Set the copy's connection in the server `.env` (never the live legacy database):
+
+```
+LEGACY_DB_HOST=127.0.0.1
+LEGACY_DB_DATABASE=legacy_copy
+LEGACY_DB_USERNAME=...
+LEGACY_DB_PASSWORD=...
+```
+
+```sh
+php artisan crm:import-legacy --uploads=/path/to/uploads-copy --dry-run   # report only, saves nothing
+php artisan crm:import-legacy --uploads=/path/to/uploads-copy             # import
+php artisan crm:import-legacy --only=sales --only=files                   # repeat one area
+```
+
+The command prints a table of rows read, created, updated and skipped per legacy table, then every skipped record with the reason. It refuses to run when the legacy connection is the application's own database. Everything happens in one transaction: if any step fails, nothing is saved.
+
+It is safe to run again. Each imported record is listed in `legacy_records` (legacy table and ID → new table and ID), so a repeat run updates the same records instead of creating duplicates. Run it once for the rehearsal, then again at cutover to pick up changes.
+
+## What comes across
+
+| Legacy | New CRM | Notes |
+| --- | --- | --- |
+| `tblstaff`, `tblstaff_permissions` | staff users and grants | `admin = 1` becomes an administrator. Inactive staff are imported disabled. Legacy create, edit and delete rights map to the matching grant; "view own" rights need no grant. |
+| `tblclients` | customer accounts | Company (or the primary contact's name), phone, billing and shipping addresses, link to the converted lead. |
+| `tblcontacts`, `tblcontact_permissions` | customer contacts | Each contact keeps its own portal rights (invoices, estimates, contracts, proposals, support, projects). Inactive contacts can't sign in. |
+| `tblleads_status`, `tblleads_sources` | lead statuses and sources | Matched by name, otherwise added. |
+| `tblleads`, `tblnotes`, tags, custom fields | leads, lead notes | Primary and additional assignees, value, public flag, address, description, tags and custom field values. Lost or junk leads become Lost. |
+| `tblprojects`, `tblproject_members`, `tblmilestones` | projects, members, milestones | Not started → Planning; In progress and On hold → In progress; Finished and Cancelled → Completed. |
+| `tbltasks` (project tasks), `tbltask_assigned` | tasks | Awaiting feedback and Testing → Review. Tasks not linked to a project are listed as skipped. |
+| `tbltickets`, `tblticket_replies` | support tickets and replies | Answered → Awaiting customer; Closed → Closed; others Open. |
+| `tblestimates`, `tblinvoices`, `tblitemable`, `tblinvoicepaymentrecords` | estimates, invoices, payments | Totals, tax and discount are copied exactly. The legacy number (for example INV-000123) and the public link hash are kept. A fractional quantity becomes one line with its exact amount and the original quantity in the description. Cancelled invoices are void. |
+| `tblfiles` (customer, project and task files) | customer files | Copied from the uploads folder into private storage. Files staff shared with the customer stay visible in the portal; contact uploads stay theirs. Dropbox and Drive links are listed as skipped. |
+
+Contracts, proposals, credit notes, expenses and ticket attachments have no matching feature yet. The import report counts them so nobody assumes they came across.
+
+## Passwords
+
+Staff and contacts keep signing in with the passwords they use today. The importer stores each legacy password hash (PHPass bcrypt `$2a$`/`$2y$`, or the portable `$P$` form) in `users.legacy_password_hash` and gives the account an unusable random Laravel password. At the first correct sign-in, the API checks the legacy hash, saves a normal Laravel hash of the same password and deletes the legacy one. A password reset or change also deletes it. A repeat import never restores a legacy hash for someone who has already signed in here. Accounts whose legacy hash is in another format are listed in the report and need "Forgot password".
+
+Emails must be unique across staff and contacts here. If the same email is a legacy staff member and a contact, the second one is skipped and listed.

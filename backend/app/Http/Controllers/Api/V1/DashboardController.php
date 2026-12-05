@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\LeadStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LeadResource;
 use App\Models\Lead;
@@ -22,7 +21,7 @@ class DashboardController extends Controller
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as new_leads,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as qualified_leads,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as won_leads',
-            [LeadStatus::New->value, LeadStatus::Qualified->value, LeadStatus::Won->value]
+            ['new', 'qualified', 'won']
         )->first();
 
         $recent = $query->with('assignees:id,name')->latest('id')->limit(5)->get();

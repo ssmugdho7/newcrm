@@ -150,6 +150,19 @@ class SalesDocumentController extends Controller
         return new SalesDocumentResource($this->detailQuery()->findOrFail($updated->id));
     }
 
+    /**
+     * The sign-in free document page behind links in customer emails, including links sent by the
+     * legacy CRM (/invoice/{id}/{hash}). Only published or void documents, only with the right hash.
+     */
+    public function publicShow(string $kind, int $document, string $hash): SalesDocumentResource
+    {
+        abort_unless(in_array($kind, SalesDocument::KINDS, true), 404);
+        $record = $this->detailQuery()->where('kind', $kind)->whereIn('status', ['published', 'void'])->find($document);
+        abort_unless($record !== null && is_string($record->public_hash) && hash_equals($record->public_hash, $hash), 404);
+
+        return new SalesDocumentResource($record);
+    }
+
     public function portalIndex(Request $request): AnonymousResourceCollection
     {
         return $this->listing($request, $this->customerScope($this->summaryQuery(), $request->user()), ['published', 'void']);
@@ -173,7 +186,7 @@ class SalesDocumentController extends Controller
     private function summaryQuery(): Builder
     {
         return SalesDocument::query()->select([
-            'id', 'kind', 'status', 'title', 'subtotal_cents', 'discount_cents', 'tax_basis_points', 'tax_cents', 'total_cents', 'paid_cents',
+            'id', 'number', 'kind', 'status', 'title', 'subtotal_cents', 'discount_cents', 'tax_basis_points', 'tax_cents', 'total_cents', 'paid_cents',
             'customer_account_id', 'revision', 'issue_date', 'due_date', 'recurrence', 'next_recurs_on', 'published_at', 'voided_at',
         ])->with('customerAccount:id,name');
     }
@@ -213,6 +226,7 @@ class SalesDocumentController extends Controller
             $number = preg_match('/^(?:INV|EST)?-?0*(\d{1,15})$/i', trim($input['q']), $match) ? (int) $match[1] : null;
             $query->where(fn (Builder $inner) => $inner->where('title', 'like', $term)
                 ->orWhereHas('customerAccount', fn (Builder $account) => $account->where('name', 'like', $term))
+                ->orWhere('number', trim($input['q']))
                 ->when($number !== null, fn (Builder $byId) => $byId->orWhere('id', $number)));
         }
 

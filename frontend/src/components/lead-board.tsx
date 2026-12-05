@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GripVertical } from "lucide-react";
 import { updateLeadStatus } from "@/lib/actions";
-import { formatDate, initials, leadSources, leadStatuses, type Lead, type LeadStatus } from "@/lib/crm";
+import { formatDate, initials, type Lead, type LeadStatus } from "@/lib/crm";
+import { sourceName, statusName, statusPill, type LeadCatalog } from "@/lib/leads";
 
 export type BoardColumn = { status: LeadStatus; leads: Lead[]; total: number };
 
@@ -14,7 +15,7 @@ export type BoardColumn = { status: LeadStatus; leads: Lead[]; total: number };
  * (keyboard and touch friendly). Both call the same server action as the list view,
  * so permissions and validation stay in the API.
  */
-export function LeadBoard({ columns: initial, query }: { columns: BoardColumn[]; query: string }) {
+export function LeadBoard({ columns: initial, query, catalog }: { columns: BoardColumn[]; query: string; catalog: LeadCatalog }) {
   const router = useRouter();
   const [columns, setColumns] = useState(initial);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -38,7 +39,7 @@ export function LeadBoard({ columns: initial, query }: { columns: BoardColumn[];
         setColumns(previous);
         setMessage({ tone: "error", text: `${lead.name}: ${result.message}` });
       } else {
-        setMessage({ tone: "status", text: `${lead.name} moved to ${leadStatuses[to]}.` });
+        setMessage({ tone: "status", text: `${lead.name} moved to ${statusName(catalog, to)}.` });
         router.refresh();
       }
     });
@@ -47,12 +48,12 @@ export function LeadBoard({ columns: initial, query }: { columns: BoardColumn[];
   return <>
     {message && <p className={message.tone === "error" ? "notice error" : "visually-hidden"} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
     <div className="lead-board" aria-label="Leads by status">
-      {columns.map((column) => <section key={column.status} className={`board-column${over === column.status ? " is-over" : ""}`} aria-label={`${leadStatuses[column.status]}, ${column.total} leads`}
+      {columns.map((column) => <section key={column.status} className={`board-column${over === column.status ? " is-over" : ""}`} aria-label={`${statusName(catalog, column.status)}, ${column.total} leads`}
         onDragOver={(event) => { if (dragging !== null) { event.preventDefault(); setOver(column.status); } }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(null); }}
         onDrop={(event) => { event.preventDefault(); setOver(null); if (dragging !== null) move(dragging, column.status); setDragging(null); }}>
         <header className="board-column-head">
-          <span className={`pill pill-${column.status}`}>{leadStatuses[column.status]}</span>
+          <span className={statusPill(catalog, column.status)}>{statusName(catalog, column.status)}</span>
           <span className="board-count">{column.total}</span>
         </header>
         <div className="board-cards">
@@ -64,11 +65,11 @@ export function LeadBoard({ columns: initial, query }: { columns: BoardColumn[];
               <div><Link className="lead-link" href={`/admin/leads/${lead.id}`}><strong>{lead.name}</strong></Link>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</div>
               <GripVertical size={16} className="board-grip" aria-hidden="true" />
             </div>
-            <p className="board-meta">{leadSources[lead.source]} · {formatDate(lead.created_at)}</p>
+            <p className="board-meta">{lead.company ? `${lead.company} · ` : ""}{sourceName(catalog, lead.source)} · {formatDate(lead.created_at)}</p>
             <p className="board-meta">{lead.assignees.map((member) => member.name).join(", ") || "Unassigned"}</p>
             <label className="board-move"><span>Move to</span>
               <select value={lead.status} onChange={(event) => move(lead.id, event.target.value as LeadStatus)} aria-label={`Move ${lead.name} to another status`}>
-                {Object.entries(leadStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {catalog.statuses.map((option) => <option key={option.key} value={option.key}>{option.name}</option>)}
               </select>
             </label>
           </article>)}

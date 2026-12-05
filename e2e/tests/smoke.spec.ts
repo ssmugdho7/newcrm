@@ -8,7 +8,7 @@ const adminPages = [
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
-  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders",
+  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -44,10 +44,18 @@ test("staff can create a lead and see it in the list", async ({ page }) => {
   await page.goto("/admin/leads/new");
   const nameField = page.locator('input[name="name"]');
   await nameField.fill(name);
+  await page.locator('input[name="company"]').fill("E2E Roofing");
   await nameField.press("Enter");
   await expect(page).not.toHaveURL(/\/admin\/leads\/new$/);
   await page.goto(`/admin/leads?q=${encodeURIComponent(name)}`);
   await expect(page.getByText(name).first()).toBeVisible();
+
+  await page.getByRole("link", { name }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.getByText("E2E Roofing").first()).toBeVisible();
+  await page.locator('textarea[name="body"]').fill("Asked for a site visit next week");
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(page.locator(".lead-notes")).toContainText("Asked for a site visit next week");
 });
 
 test.describe("phone width", () => {
@@ -71,4 +79,21 @@ test("frontend sends baseline security headers", async ({ request }) => {
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+});
+
+test("a customer document link opens without signing in", async ({ page, browser }) => {
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales?view=due");
+  await page.locator('table a[href^="/admin/sales/"]').first().click();
+  const link = await page.getByRole("link", { name: /Customer link/ }).getAttribute("href");
+  expect(link).toMatch(/^\/invoice\/\d+\/[A-Za-z0-9]{32}$/);
+
+  const visitor = await browser.newPage();
+  await visitor.goto(link!);
+  await expect(visitor.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Customer sign in" })).toBeVisible();
+  const wrong = await visitor.goto(link!.replace(/[A-Za-z0-9]{32}$/, "x".repeat(32)));
+  expect(wrong?.status()).toBe(404);
+  await visitor.close();
 });

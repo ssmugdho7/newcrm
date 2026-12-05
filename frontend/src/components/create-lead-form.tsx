@@ -4,11 +4,13 @@ import { useActionState, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button, buttonClass } from "./ui";
 import { createLead } from "@/lib/actions";
-import { leadSources, leadStatuses, type StaffMember } from "@/lib/crm";
+import type { StaffMember } from "@/lib/crm";
+import type { LeadCatalog } from "@/lib/leads";
+import { LeadDetailFields } from "./lead-detail-fields";
 
-export function CreateLeadForm({ staff }: { staff: StaffMember[] }) {
+export function CreateLeadForm({ staff, catalog }: { staff: StaffMember[]; catalog: LeadCatalog }) {
   const [state, action, pending] = useActionState(createLead, {});
-  const [values, setValues] = useState({ name: "", email: "", phone: "", status: "new", source: "referral" });
+  const [values, setValues] = useState({ name: "", email: "", phone: "", status: catalog.statuses[0]?.key ?? "new", source: catalog.sources[0]?.key ?? "referral" });
   const [assignees, setAssignees] = useState<number[]>([]);
   function control(name: keyof typeof values) {
     return {
@@ -32,9 +34,11 @@ export function CreateLeadForm({ staff }: { staff: StaffMember[] }) {
     </div>
     <h2>Pipeline details</h2>
     <div className="form-grid">
-      <div className="field"><label htmlFor="lead-status">Status</label><select id="lead-status" name="status" {...control("status")}>{Object.entries(leadStatuses).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>{error("status")}</div>
-      <div className="field"><label htmlFor="lead-source">Source</label><select id="lead-source" name="source" {...control("source")}>{Object.entries(leadSources).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>{error("source")}</div>
+      <div className="field"><label htmlFor="lead-status">Status</label><select id="lead-status" name="status" {...control("status")}>{catalog.statuses.map((option) => <option value={option.key} key={option.key}>{option.name}</option>)}</select>{error("status")}</div>
+      <div className="field"><label htmlFor="lead-source">Source</label><select id="lead-source" name="source" {...control("source")}>{catalog.sources.map((option) => <option value={option.key} key={option.key}>{option.name}</option>)}</select>{error("source")}</div>
     </div>
+    <h2>Company and project</h2>
+    <LeadDetailFields errors={state.fields} />
     <fieldset className="staff-picker">
       <legend>Assigned staff</legend>
       <p>Select one or more staff members, or leave the lead unassigned.</p>
