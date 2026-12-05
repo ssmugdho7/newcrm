@@ -532,6 +532,15 @@ test("an administrator sets up a department and a customer files a ticket with i
   await page.locator('select[name="department"]').selectOption({ label: name });
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("link", { name: /E2E gutter overflow/ })).toBeVisible();
+
+  // Deleting from inside the edit form works (the confirmation has its own form).
+  await page.goto("/admin/support/departments");
+  const card = page.locator(".tax-rate-list > li").filter({ hasText: name });
+  await card.locator("summary").first().click();
+  await card.getByRole("button", { name: "Delete department" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.locator(".tax-rate-list > li").filter({ hasText: name })).toHaveCount(0);
   await crashes.assertHealthy();
 });
 

@@ -33,7 +33,11 @@ export type Ticket = {
   department?: { id: number; name: string } | null;
 };
 export type DepartmentOption = { id: number; name: string };
-export type Department = DepartmentOption & { email: string | null; hidden_from_customers: boolean; members: { id: number; name: string }[]; tickets_count: number };
+export type DepartmentMail = {
+  enabled: boolean; host: string | null; port: number | null; encryption: "ssl" | "starttls" | "none" | null; username: string | null;
+  folder: string | null; delete_after_import: boolean; password_set: boolean; checked_at: string | null; error: string | null;
+};
+export type Department = DepartmentOption & { email: string | null; hidden_from_customers: boolean; members: { id: number; name: string }[]; tickets_count: number; mail?: DepartmentMail | null };
 export type Reply = {
   id: number;
   author: string;

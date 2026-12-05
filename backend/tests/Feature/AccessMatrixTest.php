@@ -282,6 +282,7 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/support/departments',
         'PATCH api/v1/support/departments/{department}',
         'DELETE api/v1/support/departments/{department}',
+        'POST api/v1/support/departments/{department}/mail-check',
         'GET api/v1/staff-members',
         'POST api/v1/staff-members',
         'PATCH api/v1/staff-members/{member}',

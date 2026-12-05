@@ -542,13 +542,32 @@ class LegacyImporter
             // Names are unique here; a legacy duplicate gets its ID added.
             $taken = DB::table('support_departments')->where('name', $name)
                 ->where('id', '!=', $this->target('departments', $row->departmentid) ?? 0)->exists();
-            $this->upsert('departments', (int) $row->departmentid, 'support_departments', [
+            $values = [
                 'name' => $taken ? $this->clip($name.' ('.$row->departmentid.')', 80) : $name,
                 'email' => $this->email($row->email ?? null),
                 'hidden_from_customers' => (bool) ($row->hidefromclient ?? false),
                 'created_at' => $this->now,
                 'updated_at' => $this->now,
-            ]);
+            ];
+            // The old mailbox settings come along, switched off. The legacy password is encrypted with the
+            // old CRM's key, so an administrator types it again before turning email on.
+            $existing = $this->target('departments', $row->departmentid);
+            $host = $this->clip(trim((string) ($row->host ?? '')), 255);
+            if ($host !== null && preg_match('/\A[A-Za-z0-9.-]+\z/', $host)
+                && ($existing === null || DB::table('support_departments')->where('id', $existing)->value('imap_host') === null)) {
+                $encryption = strtolower(trim((string) ($row->encryption ?? '')));
+                $values += [
+                    'mail_enabled' => false,
+                    'imap_host' => $host,
+                    'imap_encryption' => match ($encryption) {
+                        'ssl' => 'ssl', 'tls' => 'starttls', default => 'none'
+                    },
+                    'imap_username' => $this->clip(trim((string) ($row->imap_username ?? '')), 254) ?? $this->email($row->email ?? null),
+                    'imap_folder' => $this->clip(trim((string) ($row->folder ?? '')), 120) ?? 'INBOX',
+                    'imap_delete_after_import' => (bool) ($row->delete_after_import ?? false),
+                ];
+            }
+            $this->upsert('departments', (int) $row->departmentid, 'support_departments', $values);
         }
         if ($this->hasTable('staff_departments')) {
             foreach ($this->legacy->table($this->prefix.'staff_departments')->get() as $row) {
@@ -1076,12 +1095,7 @@ class LegacyImporter
             }
         }
         foreach ($this->rows('purchasing_hub_orders', 'id') as $row) {
-            $vendorId = $this->target('purchasing_hub_vendors', $row->vendor_id ?? null);
-            if ($vendorId === null) {
-                $this->skip('purchasing_hub_orders', "order #{$row->id} has no imported vendor");
-
-                continue;
-            }
+            $vendorId = $this->target('purchasing_hub_vendors', $row->vendor_id ?? null) ?? $this->missingOrderVendor($row);
             $lines = [];
             foreach ($items[(int) $row->id] ?? [] as $item) {
                 $quantity = (float) $item->quantity;
@@ -1163,6 +1177,34 @@ class LegacyImporter
     }
 
     // ----- Project and task signatures, and their photos -----------------------------------
+
+    /**
+     * An order whose vendor row is gone from the legacy CRM still came from someone. Use the vendor
+     * the order was emailed to when it was imported, otherwise keep one inactive stand-in per missing
+     * vendor so the order and its money aren't lost.
+     */
+    private function missingOrderVendor(object $row): int
+    {
+        $sentTo = $this->email($row->sent_to ?? null);
+        if ($sentTo !== null && ($match = DB::table('vendors')->where('email', $sentTo)->orderBy('id')->value('id')) !== null) {
+            $this->warnings[] = "purchase order #{$row->id}: vendor #".((int) ($row->vendor_id ?? 0))." is missing in the legacy CRM; linked to the vendor it was emailed to ({$sentTo}).";
+
+            return (int) $match;
+        }
+        $legacyVendor = (int) ($row->vendor_id ?? 0);
+        $this->warnings[] = "purchase order #{$row->id}: vendor #{$legacyVendor} is missing in the legacy CRM; filed under an inactive stand-in vendor to rename or merge.";
+
+        return $this->upsert('purchasing_hub_missing_vendors', $legacyVendor > 0 ? $legacyVendor : -(int) $row->id, 'vendors', [
+            'type' => 'supplier',
+            'name' => $sentTo !== null ? "Unknown vendor ({$sentTo})" : ($legacyVendor > 0 ? "Vendor #{$legacyVendor} (missing in the old CRM)" : 'Unknown vendor'),
+            'email' => $sentTo,
+            'notes' => 'Created by the import: a legacy purchase order pointed at a vendor that no longer exists in the old CRM. Rename this vendor or move its orders.',
+            'active' => false,
+            'created_by' => $this->fallbackStaff(),
+            'created_at' => $this->now,
+            'updated_at' => $this->now,
+        ]);
+    }
 
     private function signoffs(): void
     {
