@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
-import { parseCents, paymentMethods, type SalesDocument } from "./sales";
+import { companyLogoMaxBytes, companyLogoTypes, parseCents, paymentMethods, type SalesDocument } from "./sales";
 
 export type SalesState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
 
@@ -194,6 +194,25 @@ export async function saveTaxRate(id: number | null, _: SalesState, data: FormDa
   } catch (error) { return settingsError(error); }
   revalidatePath("/admin/sales/settings");
   return { saved: true, message: id ? "Tax saved." : "Tax added." };
+}
+
+/** Business details and logo printed on PDFs. Administrators only; the API checks too. */
+export async function saveCompany(_: SalesState, data: FormData): Promise<SalesState> {
+  await requireAdmin();
+  const input = new FormData();
+  for (const key of ["name", "address", "phone", "email", "website", "tax_id"]) input.set(key, text(data, key));
+  const logo = data.get("logo");
+  if (logo instanceof File && logo.size > 0) {
+    if (!companyLogoTypes.includes(logo.type) || logo.size > companyLogoMaxBytes) return { message: "Choose a PNG or JPEG logo up to 300 KB.", fields: { logo: ["Choose a PNG or JPEG up to 300 KB."] } };
+    input.set("logo", logo);
+  } else if (data.get("remove_logo") === "on") {
+    input.set("remove_logo", "1");
+  }
+  try {
+    await crmApi("/sales/settings/company", { method: "POST", body: input });
+  } catch (error) { return settingsError(error); }
+  revalidatePath("/admin/sales/settings");
+  return { saved: true, message: "Company details saved. New PDFs use them." };
 }
 
 export async function saveNumbering(_: SalesState, data: FormData): Promise<SalesState> {

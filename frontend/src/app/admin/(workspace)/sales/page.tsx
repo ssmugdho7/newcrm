@@ -44,7 +44,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
   const counts: Partial<Record<View, number | null>> = { due, overdue };
   return <>
     <div className="page-heading"><div><h1>Sales</h1><p>Estimates and invoices, what&apos;s been paid and what&apos;s still owed.</p></div>
-      <div className="heading-actions"><Link href="/admin/sales/settings" className={buttonClass()}><Settings2 size={16} aria-hidden="true" />Taxes and numbering</Link>
+      <div className="heading-actions"><Link href="/admin/sales/settings" className={buttonClass()}><Settings2 size={16} aria-hidden="true" />Sales settings</Link>
         <Link href="/admin/sales/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New document</Link></div></div>
     <div className="filter-bar sales-filters">
       <nav className="segmented scroll-x" aria-label="Sales views">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\CompanyProfile;
 use App\Models\DocumentNumberSequence;
 use App\Models\SalesDocument;
 use App\Models\TaxRate;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
- * Tax rates and document numbering. Sales staff read them to fill in documents; administrators change them.
+ * Company details, tax rates and document numbering. Sales staff read them to fill in documents; administrators change them.
  */
 class SalesSettingsController extends Controller
 {
@@ -47,6 +48,35 @@ class SalesSettingsController extends Controller
                 ]);
             }
         });
+
+        return response()->json(['data' => $this->settings()]);
+    }
+
+    /** Business details and logo for PDFs. Multipart, so a logo can come with the fields. */
+    public function updateCompany(Request $request): JsonResponse
+    {
+        Gate::authorize('manage-crm');
+        $input = $request->validate([
+            'name' => ['present', 'nullable', 'string', 'max:150'],
+            'address' => ['present', 'nullable', 'string', 'max:1000'],
+            'phone' => ['present', 'nullable', 'string', 'max:60'],
+            'email' => ['present', 'nullable', 'email', 'max:255'],
+            'website' => ['present', 'nullable', 'string', 'max:255', 'regex:/^(https?:\/\/)?[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\/\S*)?$/'],
+            'tax_id' => ['present', 'nullable', 'string', 'max:60'],
+            'logo' => ['nullable', 'file', 'mimetypes:'.implode(',', CompanyProfile::LOGO_TYPES), 'max:'.CompanyProfile::LOGO_MAX_KB, 'dimensions:max_width=4000,max_height=4000'],
+            'remove_logo' => ['sometimes', 'boolean'],
+        ], ['website.regex' => 'Enter a web address like smartchoice.com.', 'logo.max' => 'Choose a logo up to 300 KB.', 'logo.mimetypes' => 'Choose a PNG or JPEG logo.']);
+
+        $profile = CompanyProfile::query()->find(CompanyProfile::SINGLETON_ID) ?? (new CompanyProfile)->forceFill(['id' => CompanyProfile::SINGLETON_ID]);
+        $profile->fill(array_map(fn ($value) => is_string($value) && trim($value) !== '' ? trim($value) : null, collect($input)->only($profile->getFillable())->all()));
+        if ($request->file('logo')) {
+            $profile->logo_mime = $request->file('logo')->getMimeType();
+            $profile->logo_data = base64_encode((string) file_get_contents($request->file('logo')->getRealPath()));
+        } elseif ($request->boolean('remove_logo')) {
+            $profile->logo_mime = null;
+            $profile->logo_data = null;
+        }
+        $profile->save();
 
         return response()->json(['data' => $this->settings()]);
     }
@@ -87,7 +117,7 @@ class SalesSettingsController extends Controller
         return ['name' => $name, 'rate_milli' => (int) $input['rate_milli']];
     }
 
-    /** @return array{taxes: list<array<string, mixed>>, numbering: array<string, array<string, mixed>>} */
+    /** @return array{company: array<string, mixed>, taxes: list<array<string, mixed>>, numbering: array<string, array<string, mixed>>} */
     private function settings(): array
     {
         $numbering = [];
@@ -100,6 +130,7 @@ class SalesSettingsController extends Controller
         }
 
         return [
+            'company' => CompanyProfile::current()->present(),
             'taxes' => TaxRate::query()->orderByRaw('archived_at is not null')->orderBy('name')->orderBy('rate_milli')->get()->map->present()->all(),
             'numbering' => $numbering,
         ];

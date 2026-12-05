@@ -599,7 +599,13 @@ class LegacyImportTest extends TestCase
             ['name' => 'invoice_prefix', 'value' => 'INV-'], ['name' => 'next_invoice_number', 'value' => '13'], ['name' => 'invoice_number_format', 'value' => '1'],
             ['name' => 'estimate_prefix', 'value' => 'EST-'], ['name' => 'next_estimate_number', 'value' => '8'], ['name' => 'estimate_number_format', 'value' => '2'],
             ['name' => 'number_padding_prefixes', 'value' => '6'], ['name' => 'unrelated', 'value' => 'x'],
+            ['name' => 'companyname', 'value' => 'Smart Choice Roofing'], ['name' => 'invoice_company_address', 'value' => '12 Main St'],
+            ['name' => 'invoice_company_city', 'value' => 'Austin'], ['name' => 'company_state', 'value' => 'TX'], ['name' => 'invoice_company_postal_code', 'value' => '73301'],
+            ['name' => 'invoice_company_country_code', 'value' => 'US'], ['name' => 'invoice_company_phonenumber', 'value' => '512-555-0100'],
+            ['name' => 'company_vat', 'value' => ''], ['name' => 'company_logo', 'value' => 'logo.png'],
         ]);
+        File::ensureDirectoryExists($this->uploads.'/company');
+        File::put($this->uploads.'/company/logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
         $db->table('tblexpenses')->insert([
             ['id' => 1, 'category' => 1, 'amount' => 100, 'tax' => 1, 'reference_no' => 'R-9', 'note' => 'Shingles', 'expense_name' => 'Home Depot run', 'clientid' => 10, 'project_id' => 0, 'billable' => 1, 'date' => '2024-03-02', 'addedfrom' => 2, 'dateadded' => $when],
             ['id' => 2, 'category' => 2, 'amount' => 50, 'tax' => null, 'reference_no' => null, 'note' => null, 'expense_name' => null, 'clientid' => 0, 'project_id' => 0, 'billable' => 0, 'date' => '2024-03-03', 'addedfrom' => 1, 'dateadded' => $when],
@@ -756,6 +762,12 @@ class LegacyImportTest extends TestCase
         $this->assertSame(8, $sequences['estimate']);
         $this->assertSame('year_number', DB::table('document_number_sequences')->where('kind', 'estimate')->value('format'));
         $this->assertSame('bank_transfer', DB::table('sales_payments')->value('method'));
+        $company = DB::table('company_profiles')->first();
+        $this->assertSame('Smart Choice Roofing', $company->name);
+        $this->assertSame("12 Main St\nAustin, TX 73301\nUS", $company->address);
+        $this->assertSame('512-555-0100', $company->phone);
+        $this->assertNull($company->tax_id);
+        $this->assertSame('image/png', $company->logo_mime);
 
         $file = DB::table('customer_files')->where('name', 'site-plan.pdf')->first();
         $this->assertSame(4, DB::table('customer_files')->count());

@@ -649,6 +649,7 @@ class LegacyImporter
     {
         $this->taxRates();
         $this->numbering();
+        $this->company();
         $this->documents('estimates', 'estimate', fn (int $status) => match ($status) {
             1 => 'draft',
             default => 'published',
@@ -777,6 +778,63 @@ class LegacyImporter
                 'updated_at' => $this->now,
             ]);
         }
+    }
+
+    /**
+     * Business details and logo from the legacy company settings (uploads/company/{company_logo}).
+     * Only empty fields are filled, so details already edited in the new CRM survive a re-run.
+     */
+    private function company(): void
+    {
+        if (! $this->hasTable('options')) {
+            return;
+        }
+        $options = $this->legacy->table($this->prefix.'options')->whereIn('name', [
+            'companyname', 'invoice_company_address', 'invoice_company_city', 'company_state', 'invoice_company_postal_code',
+            'invoice_company_country_code', 'invoice_company_phonenumber', 'company_vat', 'company_logo',
+        ])->pluck('value', 'name')->map(fn ($value) => trim((string) $value))->all();
+        if (array_filter($options) === []) {
+            return;
+        }
+        $address = $this->address($options['invoice_company_address'] ?? null, $options['invoice_company_city'] ?? null, $options['company_state'] ?? null, $options['invoice_company_postal_code'] ?? null);
+        if ($address !== null && filled($options['invoice_company_country_code'] ?? null)) {
+            $address .= "\n".$options['invoice_company_country_code'];
+        }
+        $values = [
+            'name' => $this->clip($options['companyname'] ?? null, 150),
+            'address' => $address,
+            'phone' => $this->clip($options['invoice_company_phonenumber'] ?? null, 60),
+            'tax_id' => $this->clip($options['company_vat'] ?? null, 60),
+        ];
+        $current = DB::table('company_profiles')->where('id', 1)->first();
+        $row = ['id' => 1, 'created_at' => $current->created_at ?? $this->now, 'updated_at' => $this->now];
+        foreach ($values as $column => $value) {
+            $row[$column] = filled($current->{$column} ?? null) ? $current->{$column} : $value;
+        }
+        if (blank($current->logo_data ?? null) && ($logo = $this->companyLogo($options['company_logo'] ?? ''))) {
+            [$row['logo_mime'], $row['logo_data']] = $logo;
+        }
+        DB::table('company_profiles')->updateOrInsert(['id' => 1], $row);
+        $this->count('company_profiles', $current ? 'updated' : 'created');
+    }
+
+    /** @return array{0: string, 1: string}|null */
+    private function companyLogo(string $file): ?array
+    {
+        $name = basename($file);
+        $path = $this->uploads === null || $name === '' ? null : rtrim($this->uploads, '/').'/company/'.$name;
+        if ($path === null || ! is_file($path) || filesize($path) > 300 * 1024) {
+            if ($name !== '') {
+                $this->skip('options', "company logo company/{$name} was not found in the uploads copy or is over 300 KB");
+            }
+
+            return null;
+        }
+        $bytes = (string) file_get_contents($path);
+        $size = @getimagesizefromstring($bytes);
+        $mime = $size === false ? null : ([IMAGETYPE_PNG => 'image/png', IMAGETYPE_JPEG => 'image/jpeg'][$size[2]] ?? null);
+
+        return $mime === null ? null : [$mime, base64_encode($bytes)];
     }
 
     private function numberFormat(mixed $legacy): string

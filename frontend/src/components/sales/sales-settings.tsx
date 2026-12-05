@@ -1,9 +1,9 @@
 "use client";
 import { useActionState } from "react";
-import { Hash, Percent, Plus } from "lucide-react";
+import { Building2, Hash, Percent, Plus } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
-import { saveNumbering, saveTaxRate } from "@/lib/sales-actions";
-import { formatRate, numberingFormats, salesLabels, type SalesKind, type SalesSettings, type TaxRate } from "@/lib/sales";
+import { saveCompany, saveNumbering, saveTaxRate } from "@/lib/sales-actions";
+import { formatRate, numberingFormats, salesLabels, type CompanyProfile, type SalesKind, type SalesSettings, type TaxRate } from "@/lib/sales";
 
 function Notice({ state }: { state: { message?: string; saved?: boolean } }) {
   return state.message ? <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p> : null;
@@ -23,6 +23,43 @@ function TaxRow({ tax }: { tax: TaxRate }) {
       <div><Button disabled={pending}>{pending ? "Saving…" : "Save tax"}</Button></div>
     </form>
   </details></li>;
+}
+
+function FieldError({ state, name }: { state: { fields?: Record<string, string[]> }; name: string }) {
+  const message = state.fields?.[name]?.[0];
+  return message ? <span className="field-error" id={`${name}-error`}>{message}</span> : null;
+}
+
+export function CompanyPanel({ company, editable }: { company: CompanyProfile; editable: boolean }) {
+  const [state, action, pending] = useActionState(saveCompany, {});
+  const invalid = (name: string) => state.fields?.[name] ? { "aria-invalid": true, "aria-describedby": `${name}-error` } as const : {};
+  return <Panel className="sales-settings">
+    <h2><Building2 size={17} aria-hidden="true" /> Company details</h2>
+    <p className="field-hint">Printed at the top of every estimate, invoice and credit note PDF. Leave the name empty to use the workspace name.</p>
+    <form action={action} className="form-stack">
+      <fieldset disabled={!editable} className="form-stack">
+        <legend className="visually-hidden">Company details</legend>
+        <div className="form-grid">
+          <label className="field">Business name<input name="name" maxLength={150} defaultValue={company.name ?? ""} autoComplete="organization" {...invalid("name")} /><FieldError state={state} name="name" /></label>
+          <label className="field">Phone<input name="phone" type="tel" maxLength={60} defaultValue={company.phone ?? ""} {...invalid("phone")} /><FieldError state={state} name="phone" /></label>
+          <label className="field">Email<input name="email" type="email" maxLength={255} defaultValue={company.email ?? ""} {...invalid("email")} /><FieldError state={state} name="email" /></label>
+          <label className="field">Website<input name="website" maxLength={255} placeholder="smartchoice.com" defaultValue={company.website ?? ""} {...invalid("website")} /><FieldError state={state} name="website" /></label>
+          <label className="field">Tax ID (EIN)<input name="tax_id" maxLength={60} defaultValue={company.tax_id ?? ""} {...invalid("tax_id")} /><FieldError state={state} name="tax_id" /></label>
+        </div>
+        <label className="field">Address<textarea name="address" rows={3} maxLength={1000} defaultValue={company.address ?? ""} {...invalid("address")} /><FieldError state={state} name="address" /></label>
+        <div className="company-logo">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small data URI from the API, not optimisable */}
+          {company.logo ? <img src={company.logo} alt="Current logo" /> : <p className="muted">No logo yet. PDFs show the business name instead.</p>}
+          <label className="field">{company.logo ? "Replace logo" : "Logo"}<input name="logo" type="file" accept="image/png,image/jpeg" {...invalid("logo")} />
+            <span className="field-hint">PNG or JPEG, up to 300 KB. A wide logo prints best.</span><FieldError state={state} name="logo" /></label>
+          {company.logo && <label className="checkbox-row"><input type="checkbox" name="remove_logo" /> Remove the logo</label>}
+        </div>
+      </fieldset>
+      <Notice state={state} />
+      {editable ? <div><Button variant="primary" disabled={pending}>{pending ? "Saving…" : "Save company details"}</Button></div>
+        : <p className="field-hint">Only administrators can change company details.</p>}
+    </form>
+  </Panel>;
 }
 
 export function TaxRatesPanel({ taxes, editable }: { taxes: TaxRate[]; editable: boolean }) {

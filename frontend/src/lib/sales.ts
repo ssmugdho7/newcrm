@@ -4,7 +4,10 @@ export type TaxRow = LineTax & { cents: number };
 export type TaxRate = LineTax & { id: number; archived: boolean };
 export type NumberingFormat = "number" | "year_number" | "number_yy" | "number_mm_yy";
 export type Numbering = { prefix: string; next_number: number; padding: number; format: NumberingFormat; preview: string };
-export type SalesSettings = { taxes: TaxRate[]; numbering: Record<SalesKind, Numbering> };
+export type CompanyProfile = { name: string | null; address: string | null; phone: string | null; email: string | null; website: string | null; tax_id: string | null; logo: string | null };
+export type SalesSettings = { company: CompanyProfile; taxes: TaxRate[]; numbering: Record<SalesKind, Numbering> };
+export const companyLogoTypes = ["image/png", "image/jpeg"];
+export const companyLogoMaxBytes = 300 * 1024;
 export const numberingFormats: Record<NumberingFormat, string> = { number: "Number (INV-000123)", year_number: "Year and number (INV-2026/000123)", number_yy: "Number and year (INV-000123-26)", number_mm_yy: "Number, month and year (INV-000123-12-26)" };
 /** 8875 → "8.875%". */
 export const formatRate = (milli: number) => `${Number((milli / 1000).toFixed(3))}%`;
