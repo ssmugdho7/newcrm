@@ -16,7 +16,8 @@ import { pageNumber, type DeliveryPage, type Project, type Task } from "@/lib/de
 import { deleteDeliveryRecord } from "@/lib/delivery-actions";
 import { can, type StaffMember } from "@/lib/crm";
 import { FieldPanel } from "@/components/field/field-panel";
-import type { FieldRecords } from "@/lib/field";
+import type { FieldRecords, ProjectFile } from "@/lib/field";
+import { ProjectFiles } from "@/components/field/project-files";
 
 export const metadata = { title: "Project details" };
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ page?: string; milestone_page?: string; activity?: string }> }) {
@@ -29,7 +30,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const href = `/admin/projects/${id}`;
   const project = await deliveryRecord<Project>(`/projects/${id}`);
   const activityLimit = Math.min(100, Math.max(15, Number(/^\d{1,3}$/.test(query.activity ?? "") ? query.activity : 15)));
-  const [tasks, milestones, staff, activity, time, reminders, field] = await Promise.all([
+  const [tasks, milestones, staff, activity, time, reminders, field, files] = await Promise.all([
     crmApi<DeliveryPage<Task>>(`/tasks?project_id=${id}&page=${page}`),
     crmApi<DeliveryPage<Milestone>>(`/projects/${id}/milestones?milestone_page=${milestonePage}`),
     canManage ? deliveryRecord<StaffMember[]>("/staff") : Promise.resolve([]),
@@ -37,6 +38,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     crmApi<{ data: ProjectTime }>(`/projects/${id}/time`).then((result) => result.data),
     crmApi<{ data: Reminder[] }>(`/reminders?subject_type=project&subject_id=${id}`).then((result) => result.data),
     crmApi<{ data: FieldRecords }>(`/projects/${id}/field`).then((result) => result.data),
+    crmApi<{ data: ProjectFile[] }>(`/projects/${id}/files`).then((result) => result.data),
   ]);
   const now = requestTime();
   const moreActivity = activity.meta.total > activity.data.length && activityLimit < 100
@@ -54,6 +56,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <TaskTable tasks={tasks.data} /><DeliveryPagination result={tasks} href={href} query={{ milestone_page: String(milestonePage) }} /></Panel>
     <ProjectMilestones result={milestones} project={id} canManage={canManage} href={href} query={{ page: String(page) }} />
     <FieldPanel area="staff" project={id} records={field} viewer={{ id: user.id, name: user.name, canManage }} />
+    <ProjectFiles project={id} files={files} portalVisible={project.client_visible} />
     <div className="project-insights">
       <ActivityTimeline items={activity.data} now={now} moreHref={moreActivity} />
       <div className="insight-side">

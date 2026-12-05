@@ -22,8 +22,8 @@ export function CashChart({ months, year }: { months: Month[]; year: number }) {
       <span><i className="swatch expenses" aria-hidden="true" />Expenses</span>
     </figcaption>
     <div className="chart-frame" onMouseLeave={() => setActive(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Money collected and expenses by month in ${year}`} preserveAspectRatio="none">
-        {ticks.map((tick) => <g key={tick}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Money collected and expenses by month in ${year}`} preserveAspectRatio="none">
+        {ticks.map((tick) => <g key={tick} aria-hidden="true">
           <line x1={left} x2={W - 8} y1={y(tick)} y2={y(tick)} className="grid" />
           <text x={left - 8} y={y(tick)} className="axis" textAnchor="end" dominantBaseline="middle">{usdShort(tick)}</text>
         </g>)}
@@ -33,8 +33,8 @@ export function CashChart({ months, year }: { months: Month[]; year: number }) {
             {active === i && <rect x={left + i * slot + 2} y={10} width={slot - 4} height={plotH} className="hover-band" rx={6} />}
             <path d={barPath(x - bar - 1, y(m.collected_cents), bar, 10 + plotH - y(m.collected_cents))} className="bar collected" />
             <path d={barPath(x + 1, y(m.expenses_cents), bar, 10 + plotH - y(m.expenses_cents))} className="bar expenses" />
-            <text x={x} y={H - 8} className="axis" textAnchor="middle">{names[m.month - 1]}</text>
-            <rect x={left + i * slot} y={0} width={slot} height={H} fill="transparent" onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} tabIndex={0}
+            <text x={x} y={H - 8} className="axis" textAnchor="middle" aria-hidden="true">{names[m.month - 1]}</text>
+            <rect x={left + i * slot} y={0} width={slot} height={H} fill="transparent" onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} tabIndex={0} role="img"
               aria-label={`${names[m.month - 1]}: collected ${usd(m.collected_cents)}, expenses ${usd(m.expenses_cents)}`} />
           </g>;
         })}

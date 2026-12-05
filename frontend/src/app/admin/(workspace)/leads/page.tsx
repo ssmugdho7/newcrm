@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Columns3, List, Plus, Search, Settings2 } from "lucide-react";
+import { AutoSubmitSelect } from "@/components/auto-submit-select";
+import { ChevronLeft, ChevronRight, Columns3, List, Plus, Search, Settings2, FileInput } from "lucide-react";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";
 import { LeadBoard, type BoardColumn } from "@/components/lead-board";
@@ -38,6 +39,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Qu
         <Link href={viewUrl("board")} aria-current={board ? "page" : undefined}><Columns3 size={16} aria-hidden="true" /> Board</Link>
       </nav>
       {user.role === "admin" && <Link className={buttonClass()} href="/admin/lead-settings"><Settings2 size={16} aria-hidden="true" /> Statuses</Link>}
+        {user.role === "admin" && <Link className={buttonClass()} href="/admin/lead-forms"><FileInput size={16} aria-hidden="true" /> Web forms</Link>}
       <Link className={buttonClass({ variant: "primary" })} href="/admin/leads/new"><Plus size={18} /> New lead</Link>
     </div>
   </div>;
@@ -71,11 +73,11 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Qu
     <Panel>
       <form action="/admin/leads" className="filter-bar">
         <label className="search-field"><Search size={18} /><span className="visually-hidden">Search leads</span><input name="q" defaultValue={q} placeholder="Search leads…" maxLength={100} /></label>
-        <div className="field"><select name="status" aria-label="Filter by status" defaultValue={status}>
+        <div className="field"><AutoSubmitSelect name="status" aria-label="Filter by status" defaultValue={status}>
           <option value="">All statuses</option>
           {catalog.statuses.map((option) => <option key={option.key} value={option.key}>{option.name}</option>)}
-        </select></div>
-        <Button>Apply filters</Button>
+        </AutoSubmitSelect></div>
+        <Button>Search</Button>
         {(q || status) && <Link href="/admin/leads" className={buttonClass({ variant: "ghost", className: "text-button" })}>Clear</Link>}
       </form>
       <LeadTable leads={data} catalog={catalog} editable canDelete={can(user, "leads.delete")} canConvert={can(user, "customers.manage")} />

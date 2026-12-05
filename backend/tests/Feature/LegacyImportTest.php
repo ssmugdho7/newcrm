@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\EmployeeRecord;
+use App\Models\LeadForm;
 use App\Models\User;
 use App\Support\Auth\Totp;
 use App\Support\Legacy\LegacyPassword;
@@ -125,6 +126,21 @@ class LegacyImportTest extends TestCase
             $t->integer('junk')->default(0);
             $t->integer('is_public')->default(0);
             $t->decimal('lead_value', 15, 2)->nullable();
+            $t->integer('from_form_id')->default(0);
+        });
+        $s->create('tblweb_to_lead', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('form_key', 32);
+            $t->integer('lead_source');
+            $t->integer('lead_status');
+            $t->integer('notify_lead_imported')->default(1);
+            $t->integer('responsible')->default(0);
+            $t->string('name');
+            $t->mediumText('form_data')->nullable();
+            $t->string('submit_btn_name', 40)->nullable();
+            $t->text('success_submit_msg')->nullable();
+            $t->integer('allow_duplicate')->default(1);
+            $t->dateTime('dateadded');
         });
         $s->create('tblnotes', function (Blueprint $t) {
             $t->increments('id');
@@ -174,6 +190,19 @@ class LegacyImportTest extends TestCase
             $t->integer('assigned')->default(0);
             $t->dateTime('date');
             $t->dateTime('lastreply')->nullable();
+            $t->integer('priority')->default(2);
+        });
+        $s->create('tbltickets_priorities', function (Blueprint $t) {
+            $t->increments('priorityid');
+            $t->string('name');
+        });
+        $s->create('tblticket_attachments', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('ticketid');
+            $t->integer('replyid')->nullable();
+            $t->string('file_name');
+            $t->string('filetype')->nullable();
+            $t->dateTime('dateadded');
         });
         $s->create('tblticket_replies', function (Blueprint $t) {
             $t->increments('id');
@@ -477,8 +506,11 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblleads_status')->insert([['id' => 1, 'name' => 'New', 'statusorder' => 1, 'color' => '#111111'], ['id' => 2, 'name' => 'Site Visit', 'statusorder' => 2, 'color' => '#22aa22']]);
         $db->table('tblleads_sources')->insert([['id' => 1, 'name' => 'Facebook'], ['id' => 2, 'name' => 'Referral']]);
+        $db->table('tblweb_to_lead')->insert(['id' => 3, 'form_key' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'lead_source' => 2, 'lead_status' => 1, 'responsible' => 2,
+            'name' => 'Roof quote', 'form_data' => json_encode([['type' => 'text', 'name' => 'name', 'required' => true], ['type' => 'text', 'name' => 'phonenumber', 'required' => true], ['type' => 'text', 'name' => 'form-cf-4'], ['type' => 'textarea', 'name' => 'description']]),
+            'submit_btn_name' => 'Get a quote', 'success_submit_msg' => '<p>Thanks!</p>', 'allow_duplicate' => 0, 'dateadded' => $when]);
         $db->table('tblleads')->insert([
-            ['id' => 5, 'name' => 'Lena Lead', 'company' => 'Lena Roofing', 'description' => '<p>Needs a <b>roof</b></p>', 'city' => 'Tampa', 'assigned' => 2, 'additional_assigned_staff' => '1', 'dateadded' => $when, 'status' => 2, 'source' => 1, 'addedfrom' => 1, 'email' => 'lena@example.test', 'lost' => 0, 'is_public' => 1, 'lead_value' => 12500.50],
+            ['id' => 5, 'from_form_id' => 3, 'name' => 'Lena Lead', 'company' => 'Lena Roofing', 'description' => '<p>Needs a <b>roof</b></p>', 'city' => 'Tampa', 'assigned' => 2, 'additional_assigned_staff' => '1', 'dateadded' => $when, 'status' => 2, 'source' => 1, 'addedfrom' => 1, 'email' => 'lena@example.test', 'lost' => 0, 'is_public' => 1, 'lead_value' => 12500.50],
         ]);
         $db->table('tblnotes')->insert(['rel_id' => 5, 'rel_type' => 'lead', 'description' => 'Called back', 'addedfrom' => 2, 'dateadded' => $when]);
         $db->table('tblclients')->insert(['userid' => 10, 'company' => 'Harbor Homes', 'phonenumber' => '555-0100', 'billing_street' => '1 Main St', 'billing_city' => 'Tampa', 'billing_state' => 'FL', 'billing_zip' => '33601', 'leadid' => 5, 'datecreated' => $when]);
@@ -498,6 +530,14 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tbltask_assigned')->insert(['staffid' => 2, 'taskid' => 40]);
         $db->table('tbltickets')->insert(['ticketid' => 50, 'userid' => 10, 'contactid' => 20, 'subject' => 'Leak', 'message' => 'Water in the hall', 'admin' => null, 'status' => 3, 'assigned' => 2, 'date' => $when]);
+        $db->table('tbltickets_priorities')->insert([['priorityid' => 1, 'name' => 'Low'], ['priorityid' => 2, 'name' => 'Medium'], ['priorityid' => 3, 'name' => 'High']]);
+        $db->table('tbltickets')->where('ticketid', 50)->update(['priority' => 3]);
+        $db->table('tblticket_attachments')->insert([
+            ['id' => 1, 'ticketid' => 50, 'replyid' => null, 'file_name' => 'leak.jpg', 'filetype' => 'image/jpeg', 'dateadded' => $when],
+            ['id' => 2, 'ticketid' => 50, 'replyid' => null, 'file_name' => 'gone.jpg', 'filetype' => 'image/jpeg', 'dateadded' => $when],
+        ]);
+        File::ensureDirectoryExists($this->uploads.'/ticket_attachments/50');
+        File::put($this->uploads.'/ticket_attachments/50/leak.jpg', 'jpeg-bytes');
         $db->table('tblticket_replies')->insert(['ticketid' => 50, 'contactid' => 0, 'message' => 'We will visit Monday', 'admin' => 2, 'date' => '2024-03-02 09:00:00']);
         $db->table('tblestimates')->insert(['id' => 60, 'clientid' => 10, 'number' => 7, 'prefix' => 'EST-', 'datecreated' => $when, 'date' => '2024-03-01', 'expirydate' => '2024-03-31', 'subtotal' => 1000, 'total_tax' => 70, 'total' => 1070, 'adjustment' => 0, 'addedfrom' => 1, 'hash' => 'esthash0123456789abcdef', 'status' => 4, 'invoiceid' => 70]);
         $db->table('tblinvoices')->insert(['id' => 70, 'clientid' => 10, 'number' => 12, 'prefix' => 'INV-', 'datecreated' => $when, 'date' => '2024-03-05', 'duedate' => '2024-04-05', 'subtotal' => 1000, 'total_tax' => 70, 'total' => 1070, 'adjustment' => 0, 'addedfrom' => 1, 'hash' => 'invhash0123456789abcdef', 'status' => 3]);
@@ -603,6 +643,11 @@ class LegacyImportTest extends TestCase
         $this->assertSame(1250050, (int) $lead->value_cents);
         $this->assertSame(2, DB::table('lead_assignments')->where('lead_id', $lead->id)->count());
         $this->assertSame(1, DB::table('lead_notes')->where('lead_id', $lead->id)->count());
+        $form = LeadForm::query()->where('form_key', 'a1b2c3d4e5f60718293a4b5c6d7e8f90')->sole();
+        $this->assertSame($form->id, (int) $lead->lead_form_id);
+        $this->assertSame(['Roof quote', 'referral', 'new', 'Get a quote', 'Thanks!', false], [$form->name, $form->source, $form->status, $form->submit_label, $form->success_message, $form->allow_duplicates]);
+        $this->assertSame([['name' => 'phone', 'required' => true], ['name' => 'description', 'required' => false]], $form->fields);
+        $this->assertNotNull($form->assigned_to);
 
         $project = DB::table('projects')->where('name', 'Harbor Roof')->first();
         $this->assertSame('in_progress', $project->status);
@@ -682,6 +727,12 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
         $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
         $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
+
+        // Ticket priority and attachments.
+        $ticket = DB::table('support_tickets')->where('subject', 'Leak')->sole();
+        $this->assertSame('high', $ticket->priority);
+        $attachment = DB::table('support_attachments')->where('support_ticket_id', $ticket->id)->sole();
+        Storage::disk('local')->assertExists('support-attachments/'.$attachment->blob_id);
 
         // Project and task signatures.
         $signoffs = DB::table('project_signoffs')->orderBy('id')->get();

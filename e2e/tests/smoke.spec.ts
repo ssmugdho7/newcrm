@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -80,6 +80,8 @@ test("frontend sends baseline security headers", async ({ request }) => {
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(headers["content-security-policy"]).toContain("object-src 'none'");
 });
 
 test("a customer document link opens without signing in", async ({ page, browser }) => {
@@ -217,7 +219,8 @@ test("staff share a site photo and the customer signs off the project", async ({
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await page.locator('input[name="photo"]').setInputFiles({ name: "cabinets.png", mimeType: "image/png", buffer: png });
   await page.locator('input[name="caption"]').fill("E2E cabinets installed");
-  await page.locator('input[name="customer_visible"]').check();
+  // The project files form on the same page has its own sharing checkbox.
+  await page.locator("form").filter({ has: page.locator('input[name="photo"]') }).locator('input[name="customer_visible"]').check();
   await page.getByRole("button", { name: "Add photo" }).click();
   await expect(page.getByRole("img", { name: "E2E cabinets installed" })).toBeVisible();
   const projectUrl = page.url();
@@ -271,5 +274,79 @@ test("payroll details stay masked until shown, and the view is recorded", async 
   await page.getByText("Who viewed full numbers").click();
   await expect(page.getByText(/viewed ssn or tax id/)).toBeVisible();
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("a customer attaches a file to an urgent ticket and staff open one for a phone call", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "customer", accounts.customer);
+  await expect(page).toHaveURL(/\/portal$/);
+  await page.goto("/portal/support/new");
+  await page.locator('input[name="subject"]').fill("E2E leaking tap");
+  await page.locator('select[name="priority"]').selectOption("urgent");
+  await page.locator('textarea[name="message"]').fill("Water under the sink since this morning.");
+  await page.locator('input[name="attachments"]').setInputFiles({ name: "sink-notes.txt", mimeType: "text/plain", buffer: Buffer.from("under the sink") });
+  await page.getByRole("button", { name: "Submit ticket" }).click();
+  await expect(page.getByRole("heading", { name: "E2E leaking tap" })).toBeVisible();
+  await expect(page.getByText("Urgent priority")).toBeVisible();
+  const link = page.getByRole("link", { name: "sink-notes.txt" });
+  const download = await page.request.get((await link.getAttribute("href"))!);
+  expect(download.status()).toBe(200);
+  expect(await download.text()).toBe("under the sink");
+  await assertNoHorizontalScroll(page);
+
+  const staff = await browser.newPage();
+  await signIn(staff, "staff", accounts.admin);
+  await expect(staff).toHaveURL(/\/admin$/);
+  await staff.goto("/admin/support?priority=urgent");
+  await expect(staff.getByRole("link", { name: /E2E leaking tap/ })).toBeVisible();
+  await staff.goto("/admin/support/new?q=customer%40smartchoice.test");
+  await staff.locator('select[name="contact_id"]').selectOption({ index: 1 });
+  await staff.locator('input[name="subject"]').fill("E2E phone call about invoice");
+  await staff.locator('textarea[name="message"]').fill("Called to ask about the deposit. Logged here so you can reply.");
+  await staff.getByRole("button", { name: "Submit ticket" }).click();
+  await expect(staff.getByRole("heading", { name: "E2E phone call about invoice" })).toBeVisible();
+  await expect(staff.getByText("Awaiting customer").first()).toBeVisible();
+  await staff.close();
+
+  await page.goto("/portal/support");
+  await expect(page.getByRole("link", { name: /E2E phone call about invoice/ })).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("an administrator publishes a web form and a visitor's submission becomes an assigned lead", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/lead-forms/new");
+  await page.locator('input[name="name"]').fill("E2E roof quote");
+  await page.locator('select[name="field_company"]').selectOption("optional");
+  await page.locator('textarea[name="success_message"]').fill("Thanks, a roofer will call you.");
+  await page.getByRole("button", { name: "Create form" }).click();
+  await expect(page.getByRole("heading", { name: "E2E roof quote" })).toBeVisible();
+  const link = await page.getByLabel("Public link").inputValue();
+  const path = new URL(link).pathname;
+  expect(path).toMatch(/^\/forms\/wtl\/[A-Za-z0-9]{40}$/);
+
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const response = await visitor.goto(`${path}?embed=1`);
+  expect(response!.headers()["x-frame-options"]).toBeUndefined();
+  expect(response!.headers()["content-security-policy"]).toContain("frame-ancestors *");
+  await visitor.locator('input[name="name"]').fill("E2E Visitor Vega");
+  await visitor.locator('input[name="email"]').fill("vega@example.test");
+  await visitor.locator('input[name="company"]').fill("Vega Homes");
+  await visitor.locator('textarea[name="description"]').fill("Leak over the garage.");
+  await visitor.getByRole("button", { name: "Send" }).click();
+  await expect(visitor.getByText("Thanks, a roofer will call you.")).toBeVisible();
+  await assertNoHorizontalScroll(visitor);
+  await visitor.close();
+
+  // Other pages still refuse framing.
+  const admin = await page.request.get("/sign-in");
+  expect(admin.headers()["x-frame-options"]).toBe("DENY");
+  await page.goto("/admin/leads?q=Vega");
+  await expect(page.getByRole("link", { name: "E2E Visitor Vega" }).first()).toBeVisible();
+  await page.goto("/admin/lead-forms");
+  await expect(page.getByRole("row", { name: /E2E roof quote/ })).toContainText("1");
   await crashes.assertHealthy();
 });

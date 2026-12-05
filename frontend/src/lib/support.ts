@@ -6,11 +6,25 @@ export const ticketStatuses = {
   closed: "Closed",
 } as const;
 
+export const ticketPriorities = {
+  low: "Low",
+  normal: "Normal",
+  high: "High",
+  urgent: "Urgent",
+} as const;
+
 export type Status = keyof typeof ticketStatuses;
+export type Priority = keyof typeof ticketPriorities;
+export type Attachment = { id: number; name: string; size: number };
+export type SupportContact = { id: number; name: string; email: string; account: string | null };
+/** Up to 5 files per message, 10 MB together (the Server Action body limit). */
+export const attachmentLimits = { files: 5, bytes: 10 * 1024 * 1024 };
 export type Ticket = {
   id: number;
   subject: string;
   status: Status;
+  priority: Priority;
+  attachments?: Attachment[];
   updated_at: string;
   created_at: string;
   contact?: string | null;
@@ -23,10 +37,11 @@ export type Reply = {
   from_staff: boolean;
   message: string;
   created_at: string;
+  attachments?: Attachment[];
 };
 export type TicketDetail = { data: Ticket; replies: Reply[]; meta: Page<Ticket>["meta"] };
 export type TicketActionState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
-export type TicketQuery = { page?: string | string[]; status?: string | string[] };
+export type TicketQuery = { page?: string | string[]; status?: string | string[]; priority?: string | string[] };
 
 export function ticketPage(query: TicketQuery) {
   return typeof query.page === "string" && /^\d{1,6}$/.test(query.page) ? Math.max(1, Number(query.page)) : 1;
@@ -36,4 +51,10 @@ export function ticketId(value: string) {
   if (!/^\d{1,16}$/.test(value)) return null;
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

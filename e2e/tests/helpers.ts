@@ -38,10 +38,13 @@ export async function signIn(page: Page, area: "staff" | "customer", email: stri
   await page.locator('form button[type="submit"]').click();
 }
 
-/** Fails on uncaught page errors and on the shared error boundary. */
+/** Fails on uncaught page errors, Content-Security-Policy violations and the shared error boundary. */
 export function watchForCrashes(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /Content Security Policy/i.test(message.text())) errors.push(message.text());
+  });
   return {
     async assertHealthy() {
       await expect(page.getByText("Workspace unavailable")).toHaveCount(0);

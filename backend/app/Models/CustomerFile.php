@@ -17,6 +17,11 @@ class CustomerFile extends Model
 {
     use HasCrmTrash;
 
+    /** Documents, phone photos (including HEIC) and office files. */
+    public const TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'txt', 'csv', 'doc', 'docx', 'xls', 'xlsx'];
+
+    public const MAX_KB = 10240;
+
     protected function casts(): array
     {
         return ['customer_visible' => 'boolean', 'customer_upload' => 'boolean'];

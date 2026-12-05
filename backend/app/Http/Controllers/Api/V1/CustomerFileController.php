@@ -59,7 +59,7 @@ class CustomerFileController extends Controller
         $user = $this->viewer($request);
         $administrator = $user->hasPermission(Permissions::FILES_MANAGE);
         $input = $request->validate([
-            'file' => ['required', File::types(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt'])->max(2048)],
+            'file' => ['required', File::types(CustomerFile::TYPES)->max(CustomerFile::MAX_KB)],
             'customer_account_id' => $administrator ? ['required', 'integer', Rule::exists('customer_accounts', 'id')] : ['prohibited'],
             'customer_visible' => $administrator ? ['sometimes', 'boolean'] : ['prohibited'],
         ]);

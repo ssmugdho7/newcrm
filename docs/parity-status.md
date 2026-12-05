@@ -6,9 +6,9 @@ The rebuild is an isolated staging application. The current CRM is the reference
 | --- | --- |
 | Staff sign-in and permissions | Map every active staff role and exception, disabled status, password recovery, MFA, OAuth and record visibility. Compare results as administrator, restricted staff and assignees. |
 | Customer sign-in and ownership | Import accounts and contacts and reconcile contact permissions per feature. Check lists, detail routes, files and finance data across accounts and contacts. |
-| Leads and contacts | Reconcile source and status catalogs, public visibility, primary assignees, notes, activities, tags, imports, conversion links and assignee notices. |
+| Leads and contacts | Reconcile activities, CSV lead import, and Facebook and Craigslist intake. Web-to-lead forms are built ([lead forms](lead-forms.md)). |
 | Projects and tasks | Carry project members, milestones, scope-to-task generation, final inspection rules, task comments, followers, attachments, timers, billable states and per-task portal visibility. |
-| Support | Reconcile departments, assignment, contact-specific access, attachments, mail intake, notifications and auto-close. |
+| Support | Reconcile departments and mail intake. Priority, attachments, staff-opened tickets, assignment alerts and auto-close are built. |
 | Sales and finance | Port proposals, estimates, contracts, signatures, invoices, credits, payment schedules, expenses and receipts. Reconcile cents, numbering, converted relationships and immutable historical documents. Exercise payment providers in sandbox. |
 | Portal files and collaboration | Port private file sharing, Dropbox and Drive references, chat, customer reports, project photos and bookings. Verify source and customer permissions on download and removal. |
 | Notifications and automation | Port bell messages, recipient-local task reminders, assignee and assigner workflows, recurrence, delivery retries and cron. Demonstrate recipient, timing and deduplication. |

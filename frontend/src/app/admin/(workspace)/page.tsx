@@ -9,8 +9,16 @@ import { leadCatalog } from "@/lib/leads-server";
 
 export const metadata = { title: "Overview" };
 
-export default async function Overview() {
+const areas: Record<string, string> = {
+  "leads.view_all": "all leads", "leads.delete": "deleting leads", "customers.manage": "Customers", "projects.manage": "managing projects",
+  "support.manage": "managing support", "files.manage": "Files", "sales.manage": "Sales and finance", "purchasing.manage": "Purchasing",
+  "hr.manage": "Team and payroll", "appointments.manage": "everyone's appointments", admin: "workspace settings",
+};
+
+export default async function Overview({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const user = await requireUser("staff");
+  const { denied } = await searchParams;
+  const deniedArea = denied && Object.hasOwn(areas, denied) ? areas[denied] : null;
   const [{ data }, { data: notice }, catalog] = await Promise.all([
     crmApi<{ data: Dashboard }>("/dashboard"),
     crmApi<{ data: { title: string; message: string; tone: "info" | "success" | "warning" } | null }>("/addons/workspace-notice"),
@@ -23,6 +31,7 @@ export default async function Overview() {
     { label: "Won", value: data.metrics.won_leads, icon: Trophy, tone: "green" },
   ];
   return <>
+    {deniedArea && <p className="notice error" role="alert">You don&apos;t have access to {deniedArea}. Ask an administrator if you need it.</p>}
     {notice && <section className={`notice workspace-notice ${notice.tone}`} aria-label="Workspace notice">
       <strong>{notice.title}</strong><p>{notice.message}</p>
     </section>}

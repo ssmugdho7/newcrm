@@ -17,7 +17,7 @@
   --surface-2: color-mix(in srgb, var(--ink) 3%, var(--paper));
   --surface-3: color-mix(in srgb, var(--ink) 6%, var(--paper));
   --muted: color-mix(in srgb, var(--ink) 66%, var(--paper));
-  --subtle: color-mix(in srgb, var(--ink) 48%, var(--paper));
+  --subtle: color-mix(in srgb, var(--ink) 64%, var(--paper)); /* 4.5:1 on paper (WCAG AA) */
   --line: color-mix(in srgb, var(--ink) 11%, var(--paper));
   --line-strong: color-mix(in srgb, var(--ink) 20%, var(--paper));
   --control-hover: color-mix(in srgb, var(--accent) 8%, var(--paper));
@@ -295,6 +295,9 @@ tbody tr:hover { background: var(--table-row-hover); }
 .pill-lost { color: var(--red-ink); background: var(--red-bg); }
 .pill-review, .pill-awaiting_customer, .pill-draft { color: var(--gold-ink); background: var(--gold-bg); }
 .pill-published, .pill-open { color: var(--blue-ink); background: var(--blue-bg); }
+.pill.priority-low { color: var(--muted); background: var(--surface-3); }
+.pill.priority-high { color: var(--gold-ink); background: var(--gold-bg); }
+.pill.priority-urgent { color: var(--red-ink); background: var(--red-bg); }
 .pill-closed, .pill-void, .pill-not_started, .pill-planned { color: var(--muted); background: var(--surface-3); }
 
 /* ---------- Filters, pagination, empty states ---------- */
@@ -482,9 +485,10 @@ dialog::backdrop { background: rgb(8 14 24 / .5); backdrop-filter: blur(3px); }
 }
 @media (max-width: 760px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .metric { grid-template-columns: 34px 1fr; padding: 12px; gap: 2px 10px; }
+  /* Half-width cards: icon above the label so labels like "Tickets waiting on you" keep the full width. */
+  .metric { grid-template-columns: 1fr; padding: 12px; gap: 2px; }
   .metric-icon { width: 34px; height: 34px; }
-  .metric .metric-icon { grid-row: span 2; }
+  .metric .metric-icon { grid-row: auto; margin-bottom: 6px; }
   .metric strong { font-size: 22px; }
   .content { padding-top: 12px; }
   .sign-in-page { grid-template-columns: 1fr; }
@@ -1136,3 +1140,21 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .secret-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .secret-value { font-family: var(--font-mono, ui-monospace, monospace); color: var(--ink); }
 .reveal-log { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
+
+/* Touch screens: checkboxes and radios at least 24px, rows tall enough to tap (WCAG 2.5.8). */
+@media (pointer: coarse) {
+  input[type=checkbox], input[type=radio], .checklist input, .reminder-list input[type="checkbox"] { width: 24px; height: 24px; }
+  .checkbox-row, .permission-option, .role-choice, .switch-row { min-height: 44px; }
+}
+
+/* Links inside running text are underlined so they don't rely on colour alone. */
+main p a:not([class]), main li > p a:not([class]), .notice a:not([class]) { text-decoration: underline; text-underline-offset: 2px; }
+.lead-meta-phone { display: none; }
+@media (max-width: 760px) { .lead-meta-phone { display: block; } }
+
+/* Web-to-lead forms */
+.lead-form-fields { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px 16px; }
+.lead-form-fields legend { padding: 0 6px; font-weight: 650; }
+.lead-form-fields .field-hint { grid-column: 1 / -1; margin: 0; }
+.lead-form-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lead-form-embed { padding: 12px; background: var(--paper); min-height: 100vh; }
