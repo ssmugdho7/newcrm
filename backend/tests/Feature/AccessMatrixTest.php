@@ -27,6 +27,9 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/appearance',
         'GET api/v1/public/appearance/media/{id}',
         'GET api/v1/public/documents/{kind}/{document}/{hash}',
+        'GET api/v1/public/documents/invoice/{document}/{hash}/payment',
+        'POST api/v1/public/documents/invoice/{document}/{hash}/payment',
+        'POST api/v1/public/webhooks/square',
         'GET api/v1/public/documents/{kind}/{document}/{hash}/pdf',
         'GET api/v1/public/agreements/{kind}/{agreement}/{hash}',
         'POST api/v1/public/agreements/{kind}/{agreement}/{hash}/answer',
@@ -41,6 +44,8 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes a customer contact may reach. */
     private const CUSTOMER = [
+        'GET api/v1/portal/documents/{document}/payment',
+        'POST api/v1/portal/documents/{document}/payment',
         'GET api/v1/auth/me',
         'POST api/v1/auth/logout',
         'PATCH api/v1/auth/profile',

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { PrintButton } from "@/components/print-button";
+import { PayOnline, type PaymentOptions } from "@/components/sales/pay-online";
 import { PaymentsPanel } from "@/components/sales/payments";
 import { PdfButton } from "@/components/sales/pdf-button";
 import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
@@ -22,6 +23,8 @@ export async function PublicDocument({ kind, params }: { kind: "invoice" | "esti
     if (error instanceof ApiError && (error.status === 404 || error.status === 429)) notFound();
     throw error;
   });
+  const payment = kind === "invoice" && data.status === "published"
+    ? await crmApi<{ data: PaymentOptions }>(`/public/documents/invoice/${id}/${hash}/payment`, { authenticated: false }).then((r) => r.data).catch(() => null) : null;
   return <div className="portal">
     <header className="portal-header no-print"><Brand /><div className="portal-header-actions"><Link className={buttonClass({ size: "compact" })} href="/sign-in">Customer sign in</Link></div></header>
     <main className="portal-main" id="main-content">
@@ -30,6 +33,7 @@ export async function PublicDocument({ kind, params }: { kind: "invoice" | "esti
         <div className="heading-actions"><PdfButton href={`/document-pdf/link/${kind}/${id}/${hash}`} variant="primary" /><PrintButton label="Print" /></div></div>
       <SalesFacts document={data} />
       <SalesDetail document={data} />
+      {payment?.enabled && <PayOnline target={{ area: "link", id: Number(id), hash }} options={payment} />}
       {data.kind === "invoice" && data.status === "published" && (data.payments?.length ?? 0) > 0 && <PaymentsPanel document={data} editable={false} />}
       <p className="muted no-print">Questions about this {salesLabels[data.kind].toLowerCase()}? Sign in to the customer portal and open a support ticket.</p>
     </main>

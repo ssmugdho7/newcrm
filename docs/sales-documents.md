@@ -79,9 +79,33 @@ An estimate or invoice can be split into 2 to 12 instalments, such as a deposit,
 
 The API field is `schedule`: a list of `{label, percent_bp, due_days}`, where `percent_bp` is in basis points (5000 = 50%). Responses add `due_date`, `amount_cents`, `paid_cents` and `status` to each instalment. Run `php artisan test --filter=PaymentScheduleTest` in `backend/`.
 
+## Online card payments (Square)
+
+Customers can pay a published invoice by card on its sign-in free link (`/invoice/{id}/{hash}`) and in the portal (contacts with the Invoices right, on their own account). This replaces the legacy `smart_square_payments` module.
+
+- **Amounts**: the whole balance, or, on an invoice with a payment schedule, the instalment due next when that is less than the balance. The server works out the amount; the browser only says which of the two.
+- **How it works**: Square's Web Payments SDK shows the card fields in Square's own frame and returns a one-time token. The token goes to a Server Action, then to `POST …/payment`, which charges it with Square's Payments API (`reference_id` `invoice-{id}`, `autocomplete`). On `COMPLETED` the payment is recorded at once with method Square, the Square payment ID as reference, "Paid online: Visa ending 1111" as note and no staff recorder. Card numbers never reach the CRM.
+- **No double charges**: one payment per invoice at a time (a cache lock), Square's idempotency key per attempt, and a unique `external_id` (Square's payment ID) so a retried request and the webhook record a payment only once. A payment that completes after the balance changed is still recorded in full, since the money was taken.
+- **Webhook**: Square calls `POST /api/v1/public/webhooks/square` for `payment.created` and `payment.updated`. The request must carry a valid `x-square-hmacsha256-signature` (HMAC-SHA256 of the notification URL plus the raw body, with the subscription's signature key); anything else gets 403. A completed payment for our location with an `invoice-{id}` reference is recorded if it isn't already. This catches payments whose browser closed before the answer came back.
+- **Alerts**: administrators and staff with Manage sales get a bell notification for each online payment. Staff see "Paid online by the customer" in the payments list.
+- **Declines** show a plain reason (wrong details, ZIP mismatch, insufficient funds, expired) and record nothing. If Square is down, the customer is told their card was not charged.
+- **Page security**: only `/invoice/*` and `/portal/documents/*` allow Square's script, frame and connections in their Content Security Policy.
+
+**Turning it on** (all in the server's `.env`, never in a commit; until the first four are set, no card form shows):
+
+| Setting | Value |
+| --- | --- |
+| `SQUARE_ENVIRONMENT` | `sandbox` to test with Square's test cards, `production` for real payments |
+| `SQUARE_APPLICATION_ID`, `SQUARE_ACCESS_TOKEN` | From the app in the Square Developer Dashboard (Credentials, sandbox or production) |
+| `SQUARE_LOCATION_ID` | Locations page of the same app |
+| `SQUARE_WEBHOOK_URL` | `https://newcrm.justsmartchoice.com/api/v1/public/webhooks/square`, exactly as entered in Square |
+| `SQUARE_WEBHOOK_SIGNATURE_KEY` | From the webhook subscription (events `payment.created`, `payment.updated`) |
+
+Then run `php artisan config:cache`. Routes: `GET`/`POST /api/v1/public/documents/invoice/{id}/{hash}/payment` (public, 6 payments a minute), `GET`/`POST /api/v1/portal/documents/{id}/payment`, `POST /api/v1/public/webhooks/square`. Run `php artisan test --filter=OnlinePaymentTest` in `backend/` (Square is faked; no network).
+
 ## Still to port
 
-Online payment providers such as Square, and multiple currencies. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).
+Refunds through Square (refund in Square, then remove the payment here), saved cards, Apple Pay and Google Pay, and multiple currencies. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).
 
 ## Customer links
 

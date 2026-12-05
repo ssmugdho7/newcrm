@@ -34,6 +34,17 @@ return [
         'client_secret' => env('GOOGLE_CLIENT_SECRET', ''),
     ],
 
+    // Online card payments. Off until the access token, application and location IDs are set.
+    'square' => [
+        'environment' => env('SQUARE_ENVIRONMENT', 'sandbox'),
+        'application_id' => env('SQUARE_APPLICATION_ID', ''),
+        'location_id' => env('SQUARE_LOCATION_ID', ''),
+        'access_token' => env('SQUARE_ACCESS_TOKEN', ''),
+        'webhook_signature_key' => env('SQUARE_WEBHOOK_SIGNATURE_KEY', ''),
+        'webhook_url' => env('SQUARE_WEBHOOK_URL', ''),
+        'version' => env('SQUARE_VERSION', '2026-11-18'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

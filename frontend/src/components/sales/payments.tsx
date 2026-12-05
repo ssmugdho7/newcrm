@@ -33,7 +33,7 @@ export function PaymentsPanel({ document, editable }: { document: SalesDocument;
     {(state.saved || removal.message) && <p className={`notice ${removal.message && !removal.saved ? "error" : "success"}`} role="status">{removal.message ?? state.message}</p>}
     {payments.length > 0 && <DataTable label="Payments"><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th className="numeric">Amount</th>{editable && <th><span className="visually-hidden">Actions</span></th>}</tr></thead>
       <tbody>{payments.map((payment) => <tr key={payment.id}>
-        <td>{formatDay(payment.paid_on)}{editable && payment.recorded_by && <div><small>Recorded by {payment.recorded_by}</small></div>}</td>
+        <td>{formatDay(payment.paid_on)}{editable && payment.recorded_by && <div><small>Recorded by {payment.recorded_by}</small></div>}{editable && !payment.recorded_by && payment.method === "square" && <div><small>Paid online by the customer</small></div>}</td>
         <td>{paymentMethodLabels[payment.method] ?? payment.method}</td>
         <td>{payment.reference ?? <span className="muted">—</span>}{editable && payment.note && <div><small>{payment.note}</small></div>}</td>
         <td className="numeric"><strong>{usd(payment.amount_cents)}</strong></td>

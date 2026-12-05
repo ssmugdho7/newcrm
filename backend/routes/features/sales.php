@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use App\Http\Controllers\Api\V1\SalesSettingsController;
 use Illuminate\Support\Facades\Route;
@@ -22,6 +23,8 @@ Route::prefix('portal/documents')->controller(SalesDocumentController::class)->g
     Route::get('{document}', 'portalShow')->whereNumber('document')->name('portal.documents.show');
     Route::get('{document}/pdf', 'portalPdf')->whereNumber('document')->middleware('throttle:30,1');
 });
+Route::get('portal/documents/{document}/payment', [OnlinePaymentController::class, 'portalShow'])->whereNumber('document');
+Route::post('portal/documents/{document}/payment', [OnlinePaymentController::class, 'portalPay'])->whereNumber('document')->middleware('throttle:6,1');
 
 Route::prefix('sales/settings')->controller(SalesSettingsController::class)->group(function (): void {
     Route::get('/', 'show');
