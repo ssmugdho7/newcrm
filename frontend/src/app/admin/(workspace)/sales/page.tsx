@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Settings2 } from "lucide-react";
 import { SalesList } from "@/components/sales/sales-view";
 import { buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
@@ -44,7 +44,8 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
   const counts: Partial<Record<View, number | null>> = { due, overdue };
   return <>
     <div className="page-heading"><div><h1>Sales</h1><p>Estimates and invoices, what&apos;s been paid and what&apos;s still owed.</p></div>
-      <Link href="/admin/sales/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New document</Link></div>
+      <div className="heading-actions"><Link href="/admin/sales/settings" className={buttonClass()}><Settings2 size={16} aria-hidden="true" />Taxes and numbering</Link>
+        <Link href="/admin/sales/new" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New document</Link></div></div>
     <div className="filter-bar sales-filters">
       <nav className="segmented scroll-x" aria-label="Sales views">
         {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>

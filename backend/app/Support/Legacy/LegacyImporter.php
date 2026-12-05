@@ -3,9 +3,11 @@
 namespace App\Support\Legacy;
 
 use App\Http\Controllers\Api\V1\LeadCatalogController;
+use App\Models\DocumentNumberSequence;
 use App\Models\LeadForm;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
+use App\Models\SalesDocument;
 use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
@@ -613,6 +615,8 @@ class LegacyImporter
 
     private function sales(): void
     {
+        $this->taxRates();
+        $this->numbering();
         $this->documents('estimates', 'estimate', fn (int $status) => match ($status) {
             1 => 'draft',
             default => 'published',
@@ -697,6 +701,57 @@ class LegacyImporter
         }
     }
 
+    /** Legacy tax rates become the list staff pick line taxes from. */
+    private function taxRates(): void
+    {
+        if (! $this->hasTable('taxes')) {
+            return;
+        }
+        foreach ($this->rows('taxes', 'id') as $row) {
+            $this->upsert('taxes', (int) $row->id, 'tax_rates', [
+                'name' => $this->clip($row->name ?? null, 60) ?? 'Tax '.$row->id,
+                'rate_milli' => max(0, min(100000, (int) round(((float) ($row->taxrate ?? 0)) * 1000))),
+                'created_at' => $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** @var array<string, string> */
+    private array $options = [];
+
+    /** Prefixes, next numbers, padding and formats from the legacy finance settings. */
+    private function numbering(): void
+    {
+        if (! $this->hasTable('options')) {
+            return;
+        }
+        $this->options = $this->legacy->table($this->prefix.'options')->whereIn('name', [
+            'invoice_prefix', 'next_invoice_number', 'invoice_number_format', 'estimate_prefix', 'next_estimate_number', 'estimate_number_format',
+            'credit_note_prefix', 'next_credit_note_number', 'credit_note_number_format', 'number_padding_prefixes',
+        ])->pluck('value', 'name')->map(fn ($value) => (string) $value)->all();
+        $padding = max(0, min(10, (int) ($this->options['number_padding_prefixes'] ?? 6)));
+        foreach (['invoice' => 'invoice', 'estimate' => 'estimate', 'credit_note' => 'credit_note'] as $kind => $key) {
+            if (! isset($this->options["next_{$key}_number"]) && ! isset($this->options["{$key}_prefix"])) {
+                continue;
+            }
+            $current = DB::table('document_number_sequences')->where('kind', $kind)->first();
+            DB::table('document_number_sequences')->updateOrInsert(['kind' => $kind], [
+                'prefix' => $this->clip(preg_replace('/[^A-Za-z0-9#\/._ -]/', '', $this->options["{$key}_prefix"] ?? ($current->prefix ?? '')), 20) ?? '',
+                'next_number' => max(1, (int) ($this->options["next_{$key}_number"] ?? ($current->next_number ?? 1))),
+                'padding' => $padding,
+                'format' => $this->numberFormat($this->options["{$key}_number_format"] ?? null),
+                'created_at' => $current->created_at ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    private function numberFormat(mixed $legacy): string
+    {
+        return [2 => 'year_number', 3 => 'number_yy', 4 => 'number_mm_yy'][(int) $legacy] ?? 'number';
+    }
+
     private function documents(string $table, string $kind, callable $status, string $dueColumn): void
     {
         foreach ($this->rows($table, 'id') as $row) {
@@ -720,7 +775,14 @@ class LegacyImporter
             $base = max(0, $subtotal - $discount);
             $mapped = $status((int) ($row->status ?? 0));
             $issued = $this->day($row->date ?? null);
-            $number = trim(($row->prefix ?? '').str_pad((string) ($row->number ?? $row->id), 6, '0', STR_PAD_LEFT));
+            // The number as the legacy CRM showed it: its prefix, padding and format (number, year/number, number-YY, number-MM-YY).
+            $number = trim(DocumentNumberSequence::format(
+                (string) ($row->prefix ?? ''),
+                (int) ($row->number ?? $row->id),
+                max(0, min(10, (int) ($this->options['number_padding_prefixes'] ?? 6))),
+                $this->numberFormat($row->number_format ?? ($this->options["{$kind}_number_format"] ?? null)),
+                CarbonImmutable::parse($issued ?? $this->now),
+            ));
             $this->upsert($table, (int) $row->id, 'sales_documents', [
                 'customer_account_id' => $account,
                 'created_by' => $this->staffId($row->addedfrom ?? null),
@@ -737,7 +799,7 @@ class LegacyImporter
                 'due_date' => $this->day($row->{$dueColumn} ?? null),
                 'subtotal_cents' => $subtotal,
                 'discount_cents' => min($discount, $subtotal),
-                'tax_basis_points' => $base > 0 ? min(5000, (int) round($tax * 10000 / $base)) : 0,
+                'tax_basis_points' => SalesDocument::hasLineTaxes($items) || $base <= 0 ? 0 : min(5000, (int) round($tax * 10000 / $base)),
                 'tax_cents' => $tax,
                 'total_cents' => $this->cents($row->total ?? 0) ?? 0,
                 'revision' => 1,
@@ -749,7 +811,7 @@ class LegacyImporter
         }
     }
 
-    /** @return array{0: list<array{description: string, quantity: int, unit_cents: int}>, 1: int} */
+    /** @return array{0: list<array<string, mixed>>, 1: int} */
     private function items(string $kind, int $id): array
     {
         $items = [];
@@ -759,13 +821,25 @@ class LegacyImporter
             $rate = (float) ($item->rate ?? 0);
             $description = trim(($item->description ?? '').(filled($item->long_description ?? null) ? ' — '.$this->plain($item->long_description) : ''));
             $description = Str::limit($description !== '' ? $description : 'Item', 200, '…');
-            if ($quantity == floor($quantity) && $quantity >= 1 && $quantity <= 100000) {
-                $items[] = ['description' => $description, 'quantity' => (int) $quantity, 'unit_cents' => (int) round($rate * 100)];
-            } else {
-                // Whole quantities only here: keep the exact line amount and show the original quantity.
-                $label = Str::limit($description, 160, '…').' ('.rtrim(rtrim(number_format($quantity, 4, '.', ''), '0'), '.').' × '.number_format($rate, 2).')';
-                $items[] = ['description' => $label, 'quantity' => 1, 'unit_cents' => (int) round($quantity * $rate * 100)];
+            $taxes = [];
+            if ($this->hasTable('item_tax')) {
+                foreach ($this->legacy->table($this->prefix.'item_tax')->where('itemid', $item->id)->where('rel_type', $kind)->get() as $tax) {
+                    $name = $this->clip($tax->taxname ?? null, 60) ?? 'Tax';
+                    $milli = max(0, min(100000, (int) round(((float) ($tax->taxrate ?? 0)) * 1000)));
+                    $taxes[$name.'|'.$milli] = ['name' => $name, 'rate_milli' => $milli];
+                }
             }
+            if (abs($quantity * 100 - round($quantity * 100)) < 0.0001 && $quantity >= 0.01 && $quantity <= 100000) {
+                $line = ['description' => $description, 'quantity' => $quantity == floor($quantity) ? (int) $quantity : round($quantity, 2), 'unit_cents' => (int) round($rate * 100)];
+            } else {
+                // More than two decimals: keep the exact line amount and show the original quantity.
+                $label = Str::limit($description, 160, '…').' ('.rtrim(rtrim(number_format($quantity, 4, '.', ''), '0'), '.').' × '.number_format($rate, 2).')';
+                $line = ['description' => $label, 'quantity' => 1, 'unit_cents' => (int) round($quantity * $rate * 100)];
+            }
+            if ($taxes !== []) {
+                $line['taxes'] = array_values($taxes);
+            }
+            $items[] = $line;
         }
 
         return [array_slice($items, 0, 40), 0];

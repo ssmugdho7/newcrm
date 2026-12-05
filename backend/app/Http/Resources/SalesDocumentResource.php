@@ -28,6 +28,7 @@ class SalesDocumentResource extends JsonResource
             'discount_cents' => $this->discount_cents,
             'tax_basis_points' => $this->tax_basis_points,
             'tax_cents' => $this->tax_cents,
+            'tax_breakdown' => $this->when($detail, fn () => $this->taxBreakdown()),
             'total_cents' => $this->total_cents,
             'paid_cents' => $this->paid_cents,
             'balance_cents' => $this->balanceCents(),

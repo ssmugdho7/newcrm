@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { SalesForm } from "@/components/sales/sales-form";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import type { Page } from "@/lib/crm";
+import type { SalesSettings } from "@/lib/sales";
 
 type Account = { id: number; name: string };
 export default async function NewSalesDocument({ searchParams }: { searchParams: Promise<{ customer?: string; q?: string }> }) {
@@ -11,11 +12,14 @@ export default async function NewSalesDocument({ searchParams }: { searchParams:
   const { customer, q } = await searchParams;
   const search = typeof q === "string" ? q.slice(0, 100) : "";
   if (typeof customer === "string" && /^\d{1,15}$/.test(customer)) {
-    const { data } = await crmApi<{ data: Account }>(`/customers/${customer}`).catch((error) => {
-      if (error instanceof ApiError && error.status === 404) notFound();
-      throw error;
-    });
-    return <><div className="page-heading"><div><h1>New sales document</h1><p>Save a draft before publishing.</p></div></div><SalesForm customer={data} /></>;
+    const [{ data }, settings] = await Promise.all([
+      crmApi<{ data: Account }>(`/customers/${customer}`).catch((error) => {
+        if (error instanceof ApiError && error.status === 404) notFound();
+        throw error;
+      }),
+      crmApi<{ data: SalesSettings }>("/sales/settings"),
+    ]);
+    return <><div className="page-heading"><div><h1>New sales document</h1><p>Save a draft before publishing.</p></div></div><SalesForm customer={data} taxes={settings.data.taxes} /></>;
   }
   const params = new URLSearchParams({ q: search });
   const accounts = await crmApi<Page<Account>>(`/customers?${params}`);

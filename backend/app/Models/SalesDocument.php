@@ -78,6 +78,10 @@ class SalesDocument extends Model
         // Every document gets the secret for its public customer link, like legacy invoice emails.
         static::creating(function (SalesDocument $document): void {
             $document->public_hash ??= Str::random(32);
+            // Numbers follow the kind's numbering settings (prefix, next number, format), like the legacy CRM.
+            if (blank($document->getAttributes()['number'] ?? null)) {
+                $document->number = DocumentNumberSequence::take($document->kind, $document->issue_date);
+            }
         });
     }
 
@@ -163,23 +167,95 @@ class SalesDocument extends Model
         return $query->where('kind', 'invoice')->where('status', 'published')->whereColumn('paid_cents', '<', 'total_cents');
     }
 
+    /** A line's amount: quantity (up to two decimals) times unit price, rounded to the cent. */
+    public static function lineCents(array $item): int
+    {
+        $hundredths = (int) round(((float) $item['quantity']) * 100);
+
+        return intdiv($hundredths * (int) $item['unit_cents'] + 50, 100);
+    }
+
     /**
-     * Server-side totals for a set of lines, a discount and a tax rate in basis points.
+     * Tax per named rate. Each tax applies to the lines that carry it, after the document discount,
+     * which is shared across lines in proportion to their amounts (the legacy "discount before tax").
      *
-     * @param  list<array{quantity: int, unit_cents: int}>  $items
+     * @param  list<array{quantity: int|float, unit_cents: int, taxes?: list<array{name: string, rate_milli: int}>}>  $items
+     * @return list<array{name: string, rate_milli: int, cents: int}>
+     */
+    public static function taxLines(array $items, int $discountCents): array
+    {
+        $subtotal = 0;
+        $groups = [];
+        foreach ($items as $item) {
+            $line = self::lineCents($item);
+            $subtotal += $line;
+            foreach ($item['taxes'] ?? [] as $tax) {
+                $key = $tax['name'].'|'.$tax['rate_milli'];
+                $groups[$key] ??= ['name' => $tax['name'], 'rate_milli' => (int) $tax['rate_milli'], 'base' => 0];
+                $groups[$key]['base'] += $line;
+            }
+        }
+        $share = $subtotal > 0 ? ($subtotal - min($discountCents, $subtotal)) / $subtotal : 0;
+
+        return array_values(array_map(fn (array $group): array => [
+            'name' => $group['name'], 'rate_milli' => $group['rate_milli'],
+            'cents' => (int) round($group['base'] * $share * $group['rate_milli'] / 100000),
+        ], $groups));
+    }
+
+    public static function hasLineTaxes(array $items): bool
+    {
+        foreach ($items as $item) {
+            if (! empty($item['taxes'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Server-side totals. Lines with their own taxes use those; otherwise the single document tax rate
+     * (basis points) applies to the discounted subtotal.
+     *
+     * @param  list<array{quantity: int|float, unit_cents: int, taxes?: list<array{name: string, rate_milli: int}>}>  $items
      * @return array{subtotal_cents: int, discount_cents: int, tax_cents: int, total_cents: int}
      */
     public static function totals(array $items, int $discountCents, int $taxBasisPoints): array
     {
         $subtotal = 0;
         foreach ($items as $item) {
-            $subtotal += $item['quantity'] * $item['unit_cents'];
+            $subtotal += self::lineCents($item);
         }
         $discount = min($discountCents, $subtotal);
         $taxable = $subtotal - $discount;
-        $tax = intdiv($taxable * $taxBasisPoints + 5000, 10000);
+        $tax = self::hasLineTaxes($items)
+            ? array_sum(array_column(self::taxLines($items, $discount), 'cents'))
+            : intdiv($taxable * $taxBasisPoints + 5000, 10000);
 
         return ['subtotal_cents' => $subtotal, 'discount_cents' => $discount, 'tax_cents' => $tax, 'total_cents' => $taxable + $tax];
+    }
+
+    /**
+     * Tax rows to show under the subtotal: one per named rate, or the single document rate.
+     *
+     * @return list<array{name: string, rate_milli: int, cents: int}>
+     */
+    public function taxBreakdown(): array
+    {
+        $items = $this->items ?? [];
+        if (self::hasLineTaxes($items)) {
+            $lines = self::taxLines($items, $this->discount_cents);
+            // Imported documents keep the legacy tax total exactly; put any rounding difference on the last row.
+            $gap = $this->tax_cents - array_sum(array_column($lines, 'cents'));
+            if ($gap !== 0 && $lines !== []) {
+                $lines[count($lines) - 1]['cents'] += $gap;
+            }
+
+            return $lines;
+        }
+
+        return $this->tax_cents > 0 || $this->tax_basis_points > 0 ? [['name' => 'Tax', 'rate_milli' => $this->tax_basis_points * 10, 'cents' => $this->tax_cents]] : [];
     }
 
     public function advanceRecurrence(CarbonImmutable $from): ?CarbonImmutable

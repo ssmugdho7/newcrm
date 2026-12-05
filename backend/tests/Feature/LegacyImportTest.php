@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\EmployeeRecord;
 use App\Models\LeadForm;
+use App\Models\SalesDocument;
 use App\Models\User;
 use App\Support\Auth\Totp;
 use App\Support\Legacy\LegacyImporter;
@@ -285,6 +286,19 @@ class LegacyImportTest extends TestCase
             $t->increments('id');
             $t->string('name');
         });
+        $s->create('tblitem_tax', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('itemid');
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->decimal('taxrate', 15, 2);
+            $t->string('taxname');
+        });
+        $s->create('tbloptions', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->text('value');
+        });
         $s->create('tbltaxes', function (Blueprint $t) {
             $t->increments('id');
             $t->string('name');
@@ -563,6 +577,15 @@ class LegacyImportTest extends TestCase
         $db->table('tblcredits')->insert(['id' => 1, 'invoice_id' => 70, 'credit_id' => 75, 'staff_id' => 1, 'date' => '2024-03-11', 'date_applied' => $when, 'amount' => 150]);
         $db->table('tblexpenses_categories')->insert([['id' => 1, 'name' => 'Building Materials'], ['id' => 2, 'name' => 'Insurance']]);
         $db->table('tbltaxes')->insert(['id' => 1, 'name' => 'Sales tax', 'taxrate' => 7]);
+        $db->table('tblitem_tax')->insert([
+            ['itemid' => 3, 'rel_id' => 70, 'rel_type' => 'invoice', 'taxrate' => 7, 'taxname' => 'Sales tax'],
+            ['itemid' => 4, 'rel_id' => 70, 'rel_type' => 'invoice', 'taxrate' => 7, 'taxname' => 'Sales tax'],
+        ]);
+        $db->table('tbloptions')->insert([
+            ['name' => 'invoice_prefix', 'value' => 'INV-'], ['name' => 'next_invoice_number', 'value' => '13'], ['name' => 'invoice_number_format', 'value' => '1'],
+            ['name' => 'estimate_prefix', 'value' => 'EST-'], ['name' => 'next_estimate_number', 'value' => '8'], ['name' => 'estimate_number_format', 'value' => '2'],
+            ['name' => 'number_padding_prefixes', 'value' => '6'], ['name' => 'unrelated', 'value' => 'x'],
+        ]);
         $db->table('tblexpenses')->insert([
             ['id' => 1, 'category' => 1, 'amount' => 100, 'tax' => 1, 'reference_no' => 'R-9', 'note' => 'Shingles', 'expense_name' => 'Home Depot run', 'clientid' => 10, 'project_id' => 0, 'billable' => 1, 'date' => '2024-03-02', 'addedfrom' => 2, 'dateadded' => $when],
             ['id' => 2, 'category' => 2, 'amount' => 50, 'tax' => null, 'reference_no' => null, 'note' => null, 'expense_name' => null, 'clientid' => 0, 'project_id' => 0, 'billable' => 0, 'date' => '2024-03-03', 'addedfrom' => 1, 'dateadded' => $when],
@@ -698,11 +721,22 @@ class LegacyImportTest extends TestCase
         $this->assertSame('invhash0123456789abcdef', $invoice->public_hash);
         $this->assertSame(107000, (int) $invoice->total_cents);
         $this->assertSame(65000, (int) $invoice->paid_cents, '500.00 paid plus 150.00 of credit');
-        $this->assertSame(700, (int) $invoice->tax_basis_points);
+        // Line taxes come across, so the document-wide rate isn't used; the estimate had none and keeps its rate.
+        $this->assertSame(0, (int) $invoice->tax_basis_points);
+        $this->assertSame(700, (int) $estimate->tax_basis_points);
+        $this->assertSame(7000, (int) $invoice->tax_cents);
         $this->assertSame($estimate->id, $invoice->source_document_id);
         $items = json_decode($invoice->items, true);
         ksort($items[1]); // MySQL JSON columns store keys in their own order.
-        $this->assertSame(['description' => 'Labour (2.5 × 80.00)', 'quantity' => 1, 'unit_cents' => 20000], $items[1]);
+        $this->assertSame(['description' => 'Labour', 'quantity' => 2.5, 'taxes' => [['name' => 'Sales tax', 'rate_milli' => 7000]], 'unit_cents' => 8000], $items[1]);
+        $this->assertSame([['name' => 'Sales tax', 'rate_milli' => 7000, 'cents' => 7000]], SalesDocument::find($invoice->id)->taxBreakdown());
+        // The estimate used the legacy year-based format.
+        $this->assertSame('EST-2024/000007', $estimate->number);
+        $this->assertSame([['Sales tax', 7000]], DB::table('tax_rates')->get(['name', 'rate_milli'])->map(fn ($row) => [$row->name, (int) $row->rate_milli])->all());
+        $sequences = DB::table('document_number_sequences')->pluck('next_number', 'kind')->map(fn ($value) => (int) $value)->all();
+        $this->assertSame(13, $sequences['invoice']);
+        $this->assertSame(8, $sequences['estimate']);
+        $this->assertSame('year_number', DB::table('document_number_sequences')->where('kind', 'estimate')->value('format'));
         $this->assertSame('bank_transfer', DB::table('sales_payments')->value('method'));
 
         $file = DB::table('customer_files')->where('name', 'site-plan.pdf')->first();

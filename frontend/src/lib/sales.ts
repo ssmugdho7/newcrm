@@ -1,4 +1,21 @@
-export type SalesItem = { description: string; quantity: number; unit_cents: number };
+export type LineTax = { name: string; rate_milli: number };
+export type SalesItem = { description: string; quantity: number; unit_cents: number; taxes?: LineTax[] };
+export type TaxRow = LineTax & { cents: number };
+export type TaxRate = LineTax & { id: number; archived: boolean };
+export type NumberingFormat = "number" | "year_number" | "number_yy" | "number_mm_yy";
+export type Numbering = { prefix: string; next_number: number; padding: number; format: NumberingFormat; preview: string };
+export type SalesSettings = { taxes: TaxRate[]; numbering: Record<SalesKind, Numbering> };
+export const numberingFormats: Record<NumberingFormat, string> = { number: "Number (INV-000123)", year_number: "Year and number (INV-2026/000123)", number_yy: "Number and year (INV-000123-26)", number_mm_yy: "Number, month and year (INV-000123-12-26)" };
+/** 8875 → "8.875%". */
+export const formatRate = (milli: number) => `${Number((milli / 1000).toFixed(3))}%`;
+export const taxLabel = (tax: LineTax) => `${tax.name} ${formatRate(tax.rate_milli)}`;
+/** Up to two decimals, without trailing zeros. */
+export const formatQuantity = (quantity: number) => String(Number(quantity.toFixed(2)));
+/** Mirrors the API: quantity (two decimals) × unit price, rounded to the cent. */
+export const lineCents = (quantity: number, unitCents: number) => {
+  const hundredths = Math.round(quantity * 100);
+  return Number.isFinite(hundredths * unitCents) ? Math.floor((hundredths * unitCents + 50) / 100) : 0;
+};
 export type PaymentStatus = "unpaid" | "partial" | "paid" | "overdue";
 export type Recurrence = "monthly" | "quarterly" | "yearly";
 export type SalesPayment = { id: number; amount_cents: number; paid_on: string; method: PaymentMethod | "credit"; reference: string | null; note: string | null; recorded_by: string | null; credit_note_id?: number | null };
@@ -11,7 +28,7 @@ export const schedulePresets: { label: string; steps: { label: string; percent: 
 ];
 export type SalesDocument = {
   id: number; number: string; kind: SalesKind; status: "draft" | "published" | "void";
-  title: string; notes?: string | null; items?: SalesItem[]; schedule?: Installment[];
+  title: string; notes?: string | null; items?: SalesItem[]; schedule?: Installment[]; tax_breakdown?: TaxRow[];
   subtotal_cents: number; discount_cents: number; tax_basis_points: number; tax_cents: number; total_cents: number;
   paid_cents: number; balance_cents: number; payment_status: PaymentStatus | null;
   issue_date: string | null; due_date: string | null;
@@ -57,12 +74,22 @@ export function parseCents(raw: string): number | null {
   return Number(whole) * 100 + Number(decimal.padEnd(2, "0"));
 }
 
-/** Mirrors the API's totals so the editor can preview them. */
-export function previewTotals(lines: { quantity: number; unit_cents: number }[], discountCents: number, taxBasisPoints: number) {
-  const subtotal = lines.reduce((sum, line) => sum + (Number.isFinite(line.quantity * line.unit_cents) ? line.quantity * line.unit_cents : 0), 0);
+/** Mirrors the API's totals so the editor can preview them. Line taxes, when any line has them, replace the document rate. */
+export function previewTotals(lines: { quantity: number; unit_cents: number; taxes?: LineTax[] }[], discountCents: number, taxBasisPoints: number) {
+  const amounts = lines.map((line) => lineCents(line.quantity, line.unit_cents));
+  const subtotal = amounts.reduce((sum, amount) => sum + amount, 0);
   const discount = Math.min(Math.max(discountCents, 0), subtotal);
-  const tax = Math.floor(((subtotal - discount) * taxBasisPoints + 5000) / 10000);
-  return { subtotal, discount, tax, total: subtotal - discount + tax };
+  const groups = new Map<string, TaxRow>();
+  lines.forEach((line, index) => (line.taxes ?? []).forEach((tax) => {
+    const key = `${tax.name}|${tax.rate_milli}`;
+    const group = groups.get(key) ?? { ...tax, cents: 0 };
+    group.cents += amounts[index];
+    groups.set(key, group);
+  }));
+  const share = subtotal > 0 ? (subtotal - discount) / subtotal : 0;
+  const taxes = [...groups.values()].map((group) => ({ ...group, cents: Math.round(group.cents * share * group.rate_milli / 100000) }));
+  const tax = groups.size ? taxes.reduce((sum, row) => sum + row.cents, 0) : Math.floor(((subtotal - discount) * taxBasisPoints + 5000) / 10000);
+  return { subtotal, discount, tax, taxes, total: subtotal - discount + tax };
 }
 
 export function todayInNewYork() {
