@@ -1158,3 +1158,4 @@ main p a:not([class]), main li > p a:not([class]), .notice a:not([class]) { text
 .lead-form-fields .field-hint { grid-column: 1 / -1; margin: 0; }
 .lead-form-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .lead-form-embed { padding: 12px; background: var(--paper); min-height: 100vh; }
+.import-skips { margin: 8px 0 0; padding-left: 18px; max-height: 260px; overflow: auto; overflow-wrap: anywhere; }

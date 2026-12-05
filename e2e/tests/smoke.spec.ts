@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile"];
 
@@ -348,5 +348,25 @@ test("an administrator publishes a web form and a visitor's submission becomes a
   await expect(page.getByRole("link", { name: "E2E Visitor Vega" }).first()).toBeVisible();
   await page.goto("/admin/lead-forms");
   await expect(page.getByRole("row", { name: /E2E roof quote/ })).toContainText("1");
+  await crashes.assertHealthy();
+});
+
+test("an administrator checks a lead spreadsheet, then imports it", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/leads/import");
+  const csv = "Name,Email,Company\nE2E Import Iris,iris@example.test,Iris Decks\n,missing@example.test,\n";
+  await page.locator('input[name="file"]').setInputFiles({ name: "leads.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Check file" }).click();
+  await expect(page.getByText("1 lead is ready to import.")).toBeVisible();
+  await expect(page.getByText(/Row 3: The name field is required/)).toBeVisible();
+  await page.locator('input[name="file"]').setInputFiles({ name: "leads.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Import leads" }).click();
+  await expect(page.getByText("Imported 1 lead.")).toBeVisible();
+  await page.goto("/admin/leads?q=Iris");
+  await expect(page.getByRole("link", { name: "E2E Import Iris" }).first()).toBeVisible();
+  const template = await page.request.get("/lead-import-template.csv");
+  expect(template.status()).toBe(200);
   await crashes.assertHealthy();
 });

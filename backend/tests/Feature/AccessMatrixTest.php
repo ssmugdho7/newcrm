@@ -173,6 +173,7 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/agreements/{agreement}/send',
         'DELETE api/v1/agreements/{agreement}',
         'DELETE api/v1/leads/{lead}',
+        'POST api/v1/leads/import',
         'GET api/v1/lead-forms',
         'POST api/v1/lead-forms',
         'PATCH api/v1/lead-forms/{form}',
