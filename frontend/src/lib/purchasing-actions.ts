@@ -174,3 +174,30 @@ export async function deletePurchasingItem(id: number, _: PurchasingState, data:
   revalidatePath("/admin/purchasing-items");
   return { saved: true };
 }
+
+/** Emails the order to the vendor with its private link. A draft becomes ordered. */
+export async function emailPurchaseOrder(id: number, revision: number, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  const to = text(data, "to");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { message: "Enter the vendor's email address.", fields: { to: ["Enter the vendor's email address."] } };
+  try {
+    await crmApi(`/purchase-orders/${id}/email`, { method: "POST", body: { revision, to, message: text(data, "message") || null } });
+  } catch (error) { return failure(error, "The order could not be emailed. Try again."); }
+  refresh(null, id);
+  return { saved: true, message: `Emailed to ${to}.` };
+}
+
+/** The vendor, signed out, confirms they received the order. */
+export async function confirmPurchaseOrder(id: number, hash: string, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  if (!Number.isSafeInteger(id) || !/^[A-Za-z0-9]{40}$/.test(hash)) return { message: "This link is not valid." };
+  const name = text(data, "name");
+  if (!name) return { message: "Enter your name.", fields: { name: ["Enter your name."] } };
+  try {
+    await crmApi(`/public/purchase-orders/${id}/${hash}/confirm`, { method: "POST", body: { name }, authenticated: false });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) return { message: "This order was already confirmed." };
+    return failure(error, "We couldn't save that. Try again.");
+  }
+  revalidatePath(`/purchase-order/${id}/${hash}`);
+  return { saved: true, message: "Thanks! We let the team know you received the order." };
+}

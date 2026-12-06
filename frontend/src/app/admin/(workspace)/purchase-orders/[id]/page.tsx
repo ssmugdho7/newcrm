@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { OrderControls, OrderForm } from "@/components/purchasing/order-form";
+import { OrderControls, OrderEmail, OrderForm } from "@/components/purchasing/order-form";
 import { DataTable, Panel } from "@/components/ui";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { can } from "@/lib/crm";
@@ -31,6 +31,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
       {data.received_on && <div><dt>Received</dt><dd>{formatDay(data.received_on)}</dd></div>}
     </dl>
     {editable && <OrderControls key={data.revision} order={data} canRecordExpense={can(user, "sales.manage")} />}
+    {editable ? <OrderEmail key={`e${data.revision}`} order={data} /> : data.receipt_confirmed_at && <p className="notice success" role="status">The vendor confirmed they received this order{data.receipt_confirmed_by ? ` (${data.receipt_confirmed_by})` : ""}.</p>}
     {options ? <OrderForm key={data.revision} order={data} options={options} /> : <Panel>
       <DataTable label="Order items"><thead><tr><th>Item</th><th className="numeric">Qty</th><th className="numeric">Unit price</th><th className="numeric">Amount</th></tr></thead>
         <tbody>{(data.items ?? []).map((item, index) => <tr key={index}><th scope="row">{item.description}</th><td className="numeric">{item.quantity}</td>

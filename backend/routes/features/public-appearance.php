@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AppearanceController;
 use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
+use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use App\Http\Controllers\Api\V1\VendorContractController;
 use Illuminate\Support\Facades\Route;
@@ -41,6 +42,12 @@ Route::get('public/vendor-contracts/{contract}/{hash}', [VendorContractControlle
     ->whereNumber('contract')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
 Route::post('public/vendor-contracts/{contract}/{hash}/answer', [VendorContractController::class, 'publicAnswer'])
     ->whereNumber('contract')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:10,1', 'cache.headers:private;no_store']);
+
+// Purchase order links emailed to vendors.
+Route::get('public/purchase-orders/{order}/{hash}', [PurchaseOrderLinkController::class, 'publicShow'])
+    ->whereNumber('order')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
+Route::post('public/purchase-orders/{order}/{hash}/confirm', [PurchaseOrderLinkController::class, 'publicConfirm'])
+    ->whereNumber('order')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:10,1', 'cache.headers:private;no_store']);
 
 // Web-to-lead forms (also the legacy CRM's /forms/wtl/{key} links, when the form was imported).
 Route::get('public/lead-forms/{key}', [LeadFormController::class, 'publicShow'])

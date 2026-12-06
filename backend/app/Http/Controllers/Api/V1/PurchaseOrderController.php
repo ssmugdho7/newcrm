@@ -111,7 +111,7 @@ class PurchaseOrderController extends Controller
             $record->forceFill(match ($input['action']) {
                 'send' => ['status' => 'sent', 'ordered_on' => $record->ordered_on ?? now()->toDateString()],
                 'receive' => ['status' => 'received', 'received_on' => $input['received_on'] ?? now()->toDateString()],
-                'cancel' => ['status' => 'cancelled'],
+                'cancel' => ['status' => 'cancelled', 'public_hash' => null],
             } + ['revision' => $record->revision + 1])->save();
         }, 3);
 
@@ -224,6 +224,13 @@ class PurchaseOrderController extends Controller
             'items' => $order->items, 'notes' => $order->notes,
             'expense' => $order->expense ? ['id' => $order->expense->id, 'title' => $order->expense->title] : null,
             'created_by' => $order->creator?->name,
+            'vendor_message' => $order->vendor_message,
+            'vendor_email' => $order->vendor?->email,
+            'sent_to' => $order->sent_to,
+            'last_emailed_at' => $order->last_emailed_at?->toIso8601String(),
+            'receipt_confirmed_at' => $order->receipt_confirmed_at?->toIso8601String(),
+            'receipt_confirmed_by' => $order->receipt_confirmed_by,
+            'vendor_link' => $order->publicPath(),
         ] : []);
     }
 }

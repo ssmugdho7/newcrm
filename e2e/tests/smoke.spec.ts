@@ -260,6 +260,43 @@ test("staff write a subcontract from a template and the subcontractor signs it f
   await crashes.assertHealthy();
 });
 
+test("staff email a purchase order and the vendor confirms receipt from the link", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/purchase-orders/new");
+  await page.locator('select[name="vendor"]').selectOption({ index: 1 });
+  await page.getByLabel("What is it for?").fill("E2E emailed order");
+  await page.getByLabel("Description").fill("Ridge vent");
+  await page.getByLabel("Unit price").fill("42");
+  await page.getByLabel("Notes for the vendor or your team").fill("Internal only: compare with the other quote");
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/purchase-orders\/\d+$/);
+  await page.locator('input[name="to"]').fill("orders@vendor.test");
+  await page.locator('textarea[name="message"]').fill("Deliver to the back gate.");
+  await page.getByRole("button", { name: "Send by email" }).click();
+  const link = page.getByLabel("Vendor link");
+  await expect(link).toBeVisible();
+  const href = await link.inputValue();
+  expect(href).toMatch(/\/purchase-order\/\d+\/[A-Za-z0-9]{40}$/);
+  await expect(page.getByText("Ordered", { exact: true }).first()).toBeVisible();
+
+  const vendor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  await vendor.goto(href);
+  await expect(vendor.getByRole("heading", { level: 1 })).toHaveText("E2E emailed order");
+  await expect(vendor.getByText("Deliver to the back gate.")).toBeVisible();
+  await expect(vendor.getByText("Internal only")).toHaveCount(0);
+  await assertNoHorizontalScroll(vendor);
+  await vendor.locator('input[name="name"]').fill("Val Vendor");
+  await vendor.getByRole("button", { name: "Confirm receipt" }).click();
+  await expect(vendor.getByRole("status")).toContainText("Received by Val Vendor");
+  await vendor.close();
+
+  await page.reload();
+  await expect(page.getByText(/Received by Val Vendor, confirmed/)).toBeVisible();
+  await crashes.assertHealthy();
+});
+
 test("staff save a purchasing item and add it to a purchase order in one step", async ({ page }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);

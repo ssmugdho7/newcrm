@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\ProjectVendorController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
+use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
 use App\Http\Controllers\Api\V1\PurchasingItemController;
 use App\Http\Controllers\Api\V1\VendorBillController;
 use App\Http\Controllers\Api\V1\VendorContractController;
@@ -24,6 +25,7 @@ Route::prefix('purchase-orders')->controller(PurchaseOrderController::class)->gr
     Route::patch('{order}', 'update')->whereNumber('order');
     Route::post('{order}/transition', 'transition')->whereNumber('order');
     Route::post('{order}/expense', 'recordExpense')->whereNumber('order');
+    Route::post('{order}/email', [PurchaseOrderLinkController::class, 'email'])->whereNumber('order')->middleware('throttle:20,1,purchase-order-email');
     Route::delete('{order}', 'destroy')->whereNumber('order');
 });
 Route::post('vendors/{vendor}/files', [VendorController::class, 'upload'])->whereNumber('vendor');

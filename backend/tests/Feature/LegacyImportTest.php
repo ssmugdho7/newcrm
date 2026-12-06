@@ -1070,6 +1070,8 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
         $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
         $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
+        $this->assertSame('2024-03-08 10:00:00', substr((string) $order->receipt_confirmed_at, 0, 19));
+        $this->assertSame('dee@dump.test', DB::table('purchase_orders')->where('number', 'PO-0003')->value('sent_to'));
         $shingles = DB::table('purchasing_items')->where('code', 'SH-30')->sole();
         $this->assertSame(['Architectural shingles', '30-year, per bundle', 'Roofing / Shingles', 'bundle', 3850, 1], [$shingles->name, $shingles->description, $shingles->category, $shingles->unit, (int) $shingles->cost_cents, (int) $shingles->active]);
         $this->assertSame(0, (int) DB::table('purchasing_items')->where('code', 'FELT-15')->value('active'));

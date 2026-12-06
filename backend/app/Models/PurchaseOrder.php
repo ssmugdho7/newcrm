@@ -13,6 +13,8 @@ class PurchaseOrder extends Model
 
     public const STATUSES = ['draft', 'sent', 'received', 'cancelled'];
 
+    protected $hidden = ['public_hash'];
+
     protected function casts(): array
     {
         return [
@@ -22,6 +24,8 @@ class PurchaseOrder extends Model
             'ordered_on' => 'immutable_date',
             'expected_on' => 'immutable_date',
             'received_on' => 'immutable_date',
+            'last_emailed_at' => 'immutable_datetime',
+            'receipt_confirmed_at' => 'immutable_datetime',
         ];
     }
 
@@ -43,6 +47,12 @@ class PurchaseOrder extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** The private page the vendor opens from the email, while the order is live. */
+    public function publicPath(): ?string
+    {
+        return $this->public_hash !== null && in_array($this->status, ['sent', 'received'], true) ? "/purchase-order/{$this->id}/{$this->public_hash}" : null;
     }
 
     public function number(): string

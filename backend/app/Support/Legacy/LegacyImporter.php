@@ -1174,6 +1174,10 @@ class LegacyImporter
                 'ordered_on' => $this->day($row->order_date ?? null),
                 'expected_on' => $this->day($row->expected_date ?? null),
                 'received_on' => $status === 'received' ? ($this->day($row->receipt_confirmed_at ?? null) ?? $this->day($row->updated_at ?? null)) : null,
+                'sent_to' => $this->email($row->sent_to ?? null),
+                'last_emailed_at' => $this->email($row->sent_to ?? null) !== null ? $this->date($row->sent_at ?? null) : null,
+                'receipt_confirmed_at' => (int) ($row->receipt_confirmed ?? 0) === 1 ? ($this->date($row->receipt_confirmed_at ?? null) ?? $this->date($row->updated_at ?? null) ?? $this->now) : null,
+                'receipt_confirmed_by' => (int) ($row->receipt_confirmed ?? 0) === 1 ? $this->clip($row->receipt_confirmed_by ?? null, 120) : null,
                 'notes' => $notes([
                     $this->plain($row->notes ?? null),
                     filled($row->shipping_address ?? null) ? 'Ship to: '.$this->plain($row->shipping_address) : null,
