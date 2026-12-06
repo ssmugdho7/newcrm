@@ -17,7 +17,7 @@ use Throwable;
     {--connection=legacy : Database connection holding the restored legacy copy}
     {--prefix=tbl : Legacy table prefix}
     {--uploads= : Path to a copy of the legacy "uploads" folder, for customer, project and task files}
-    {--only=* : Limit to steps: staff, catalogs, forms, leads, customers, contacts, projects, tickets, sales, agreements, expenses, tasks, purchasing, signoffs, team, files, knowledge, announcements, replies}
+    {--only=* : Limit to steps: staff, catalogs, forms, leads, customers, contacts, projects, tickets, sales, agreements, expenses, tasks, purchasing, signoffs, team, files, knowledge, announcements, replies, items}
     {--dry-run : Run inside a transaction and roll it back}')]
 #[Description('Import staff, customers, contacts, leads, projects, tickets, invoices, estimates and files from the legacy CRM copy')]
 class ImportLegacyCrm extends Command

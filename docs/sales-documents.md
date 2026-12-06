@@ -103,6 +103,40 @@ Customers can pay a published invoice by card on its sign-in free link (`/invoic
 
 Then run `php artisan config:cache`. Routes: `GET`/`POST /api/v1/public/documents/invoice/{id}/{hash}/payment` (public, 6 payments a minute), `GET`/`POST /api/v1/portal/documents/{id}/payment`, `POST /api/v1/public/webhooks/square`. Run `php artisan test --filter=OnlinePaymentTest` in `backend/` (Square is faked; no network).
 
+## Price list
+
+**Sales → Price list** (`/admin/sales/items`) keeps saved items, the legacy CRM's "Items". Each item has:
+- a name;
+- optional details;
+- a price;
+- an optional unit (Hour, Each, Sqft…);
+- an optional group (Plumbing, Masonry & Concrete Work…).
+
+Retiring an item takes it out of the picker without deleting it.
+
+- In the estimate and invoice editor, **Add from price list** opens a search with a group filter. Each **Add** puts a new line on the document with quantity 1 and the item's price. The line text is the name, followed by the details when both fit in a line's 200 characters. A blank first line is replaced. The dialog stays open so several items can be added, up to the 40-line limit.
+- An item is copied into the document, never linked. Changing or deleting it later never changes an estimate or invoice that already used it.
+- Deleting an item or a group asks for typed `DELETE`. A deleted group's items stay in the price list, with no group.
+
+Access:
+- `sales.view` reads the price list.
+- `sales.manage` adds, changes, retires and deletes items and groups. It's the same grant that writes estimates and invoices, so everyone who can use the picker can also keep the list up to date.
+
+Routes:
+- `GET /api/v1/sales/items` takes `?q=`, `?group=` (`0` for no group), `?status=active|inactive|all` and `per_page` (25 or 50), and returns `can_manage`.
+- `POST /api/v1/sales/items`; `PATCH` and `DELETE /api/v1/sales/items/{id}`.
+- `POST /api/v1/sales/items/groups`; `PATCH` and `DELETE /api/v1/sales/items/groups/{id}`.
+- Tests: run `php artisan test --filter=SalesItemTest` in `backend/`.
+
+**Import.** `php artisan crm:import-legacy --only=items` brings `tblitems_groups` and `tblitems` across:
+- name;
+- details, as plain text;
+- unit, without a trailing dot;
+- rate;
+- group.
+
+Legacy item taxes aren't copied; only 2 of the 255 items had one. Pick taxes on the document as usual. In the dry run against the 2026-12-05 export, all 21 groups and 255 items were imported.
+
 ## Still to port
 
 Refunds through Square (refund in Square, then remove the payment here), saved cards, Apple Pay and Google Pay, and multiple currencies. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).

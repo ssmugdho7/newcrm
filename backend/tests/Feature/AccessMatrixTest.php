@@ -171,6 +171,14 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
+        // Price list: reading needs sales.view, changes need sales.manage.
+        'GET api/v1/sales/items',
+        'POST api/v1/sales/items',
+        'PATCH api/v1/sales/items/{item}',
+        'DELETE api/v1/sales/items/{item}',
+        'POST api/v1/sales/items/groups',
+        'PATCH api/v1/sales/items/groups/{group}',
+        'DELETE api/v1/sales/items/groups/{group}',
         // Saved ticket replies: only administrators add, change or delete them.
         'POST api/v1/support/predefined-replies',
         'PATCH api/v1/support/predefined-replies/{reply}',

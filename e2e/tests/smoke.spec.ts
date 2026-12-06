@@ -10,7 +10,7 @@ const adminPages = [
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
-  "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies",
+  "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -803,6 +803,57 @@ test("staff insert a saved reply into a ticket answer, with the customer's name 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole("button", { name: "Insert saved reply" }).click();
   await expect(page.getByRole("dialog", { name: "Insert a saved reply" }).getByRole("button", { name: /^Insert “/ }).first()).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("staff build an estimate from the price list, and a sales manager adds an item to it", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E gutter guard ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+
+  // Add an item to the price list.
+  await page.goto("/admin/sales");
+  await page.getByRole("link", { name: "Price list" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Price list" })).toBeVisible();
+  await expect(page.getByText("Old exterior paint rate")).toHaveCount(0);
+  await page.getByText("Add an item").click();
+  const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add item" }) });
+  await add.locator('input[name="description"]').fill(name);
+  await add.locator('textarea[name="long_description"]').fill("Mesh guards, front and back");
+  await add.locator('input[name="rate"]').fill("12.50");
+  await add.locator('input[name="unit"]').fill("Linear ft");
+  await add.locator('select[name="sales_item_group_id"]').selectOption({ label: "Plumbing" });
+  await add.getByRole("button", { name: "Add item" }).click();
+  await expect(page.getByText("Item added to the price list.")).toBeVisible();
+
+  // Use it, and another item, on a new estimate.
+  await page.goto("/admin/sales/new");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.locator('input[name="title"]').fill("E2E gutters and plumbing");
+  await page.getByRole("button", { name: "Add from price list" }).click();
+  const picker = page.getByRole("dialog", { name: "Add from price list" });
+  await picker.getByRole("searchbox", { name: "Search the price list" }).fill("gutter guard");
+  await picker.getByRole("button", { name: `Add “${name}”` }).click();
+  await picker.getByRole("searchbox", { name: "Search the price list" }).fill("");
+  await picker.locator("select").selectOption({ label: "Plumbing" });
+  await picker.getByRole("button", { name: "Add “Water heater install”" }).click();
+  await expect(picker.getByText("2 added.")).toBeVisible();
+  await picker.getByRole("button", { name: "Done" }).click();
+  await expect(picker).toHaveCount(0);
+  const lines = page.locator('input[name="description"]');
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(0)).toHaveValue(`${name}: Mesh guards, front and back`);
+  await expect(page.locator('input[name="price"]').nth(1)).toHaveValue("1450.00");
+  await page.locator('input[name="quantity"]').first().fill("40");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await expect(page.getByText(name).first()).toBeVisible();
+  await expect(page.getByText("$1,950.00").first()).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/admin/sales/items");
   await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });

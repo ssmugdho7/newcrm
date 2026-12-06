@@ -127,6 +127,19 @@ class LegacyImportTest extends TestCase
             $t->integer('article_order')->default(0);
             $t->integer('staff_article')->default(0);
         });
+        $s->create('tblitems_groups', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name', 191);
+        });
+        $s->create('tblitems', function (Blueprint $t) {
+            $t->increments('id');
+            $t->text('description');
+            $t->text('long_description')->nullable();
+            $t->decimal('rate', 15, 2);
+            $t->integer('tax')->nullable();
+            $t->string('unit', 40)->nullable();
+            $t->integer('group_id')->default(0);
+        });
         $s->create('tbltickets_predefined_replies', function (Blueprint $t) {
             $t->increments('id');
             $t->string('name', 191);
@@ -646,6 +659,12 @@ class LegacyImportTest extends TestCase
             ['articleid' => 7, 'articlegroup' => 1, 'subject' => 'Company email list', 'description' => '<p>Internal</p>', 'slug' => 'company-email-list', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 1],
             ['articleid' => 8, 'articlegroup' => 9, 'subject' => 'Orphan', 'description' => '<p>No group</p>', 'slug' => 'orphan', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 0],
         ]);
+        $db->table('tblitems_groups')->insert([['id' => 5, 'name' => 'Plumbing'], ['id' => 6, 'name' => 'Masonry  & Concrete ']]);
+        $db->table('tblitems')->insert([
+            ['id' => 1, 'description' => 'Plumbing Repairs ', 'long_description' => "Minor Plumbing Repairs (Leaky Faucet, Toilet Repair)  \n", 'rate' => 95.00, 'tax' => null, 'unit' => 'Hour', 'group_id' => 5],
+            ['id' => 2, 'description' => 'Block install', 'long_description' => '', 'rate' => 4.50, 'tax' => 1, 'unit' => 'Each.', 'group_id' => 0],
+            ['id' => 3, 'description' => '', 'long_description' => 'Site prep', 'rate' => 2000.00, 'tax' => null, 'unit' => null, 'group_id' => 6],
+        ]);
         $db->table('tbltickets_predefined_replies')->insert([
             ['id' => 3, 'name' => 'Kindly  leave a review', 'message' => "<p>Thanks!</p>\n<p>Review us <a href=\"https://g.page/r/x\">here</a>.</p>"],
             ['id' => 4, 'name' => 'Empty', 'message' => '<p>&nbsp;</p>'],
@@ -1075,6 +1094,19 @@ class LegacyImportTest extends TestCase
         Sanctum::actingAs(User::where('email', 'hana@example.test')->sole());
         $this->getJson('/api/v1/announcements?unread=1')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/announcements')->assertOk()->assertJsonPath('data.0.name', 'Holiday hours')->assertJsonPath('data.0.author', null);
+    }
+
+    public function test_it_imports_the_price_list(): void
+    {
+        $this->import();
+        $this->import();
+
+        $this->assertSame(['Masonry & Concrete', 'Plumbing'], DB::table('sales_item_groups')->orderBy('name')->pluck('name')->all());
+        $items = DB::table('sales_items')->orderBy('description')->get()->keyBy('description');
+        $this->assertSame(['Block install', 'Plumbing Repairs', 'Site prep'], $items->keys()->all());
+        $this->assertSame(['Minor Plumbing Repairs (Leaky Faucet, Toilet Repair)', 'Hour', 9500], [$items['Plumbing Repairs']->long_description, $items['Plumbing Repairs']->unit, (int) $items['Plumbing Repairs']->rate_cents]);
+        $this->assertSame([null, 'Each', 450, null], [$items['Block install']->long_description, $items['Block install']->unit, (int) $items['Block install']->rate_cents, $items['Block install']->sales_item_group_id]);
+        $this->assertSame('Masonry & Concrete', DB::table('sales_item_groups')->where('id', $items['Site prep']->sales_item_group_id)->value('name'));
     }
 
     public function test_it_imports_saved_ticket_replies_as_plain_text(): void

@@ -1311,3 +1311,29 @@ fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
 .square-card { min-height: 90px; max-width: 100%; }
 .copy-link { display: grid; gap: 8px; justify-items: start; }
 .copy-link .field { width: 100%; }
+
+/* ---------- Price list ---------- */
+.sales-line-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.price-picker-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px); gap: 8px; }
+.price-picker-filters .field { margin: 0; }
+.price-picker-filters select { min-height: 44px; width: 100%; }
+.price-picker-text { display: grid; flex: 1; gap: 2px; min-width: 0; padding: 4px 6px; }
+.price-picker-text strong { overflow-wrap: anywhere; }
+.price-picker-text span { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.price-picker-text small { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.price-list-table td:nth-child(3), .price-list-table th:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.price-list-row details > summary { cursor: pointer; }
+.price-list-edit { display: grid; gap: 12px; padding: 4px 0 8px; }
+@media (max-width: 560px) { .price-picker-filters { grid-template-columns: 1fr; } }
+.price-list-filters { width: 100%; flex-wrap: wrap; }
+.price-list-filters .search-field { flex: 1 1 260px; }
+.price-list-filters .field { margin: 0; flex: 0 1 190px; }
+.price-list-filters select { min-height: 44px; width: 100%; }
+.price-list-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 16px; align-items: start; }
+.price-list-layout:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 1fr); }
+.price-group-add { padding: 12px 18px 16px; }
+.inline-add { display: flex; align-items: flex-end; gap: 8px; }
+.inline-add .field { flex: 1; margin: 0; }
+@media (max-width: 960px) { .price-list-layout { grid-template-columns: minmax(0, 1fr); } }
+.price-list-filters > * { min-height: 0; }
+@media (max-width: 760px) { .price-list-filters .search-field, .price-list-filters .field { flex: 0 0 auto; width: 100%; } }
