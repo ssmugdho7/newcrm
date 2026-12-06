@@ -13,9 +13,11 @@ class Vendor extends Model
 
     public const TYPES = ['subcontractor', 'supplier'];
 
+    public const APPLICATION_STATUSES = ['pending', 'approved', 'rejected'];
+
     protected function casts(): array
     {
-        return ['insurance_expires_on' => 'immutable_date', 'active' => 'boolean'];
+        return ['insurance_expires_on' => 'immutable_date', 'active' => 'boolean', 'applied_at' => 'immutable_datetime', 'reviewed_at' => 'immutable_datetime'];
     }
 
     public function purchaseOrders(): HasMany

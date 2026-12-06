@@ -201,3 +201,35 @@ export async function confirmPurchaseOrder(id: number, hash: string, _: Purchasi
   revalidatePath(`/purchase-order/${id}/${hash}`);
   return { saved: true, message: "Thanks! We let the team know you received the order." };
 }
+
+/** Approve or reject a subcontractor who applied through the public form. */
+export async function reviewVendorApplication(id: number, decision: "approve" | "reject"): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  try {
+    await crmApi(`/vendors/${id}/application`, { method: "POST", body: { decision } });
+  } catch (error) { return failure(error); }
+  refresh(id);
+  return { saved: true, message: decision === "approve" ? "Approved. They are now an active subcontractor." : "Rejected. They stay inactive." };
+}
+
+/** A subcontractor applies through the public form. No session is used. */
+export async function submitVendorApplication(_: PurchasingState, data: FormData): Promise<PurchasingState> {
+  const body = new FormData();
+  for (const name of ["name", "contact_name", "email", "phone", "trade", "website", "license_number", "insurance_expires_on", "address", "about", "company_fax"]) {
+    const value = text(data, name);
+    if (value) body.set(name, value);
+  }
+  const file = data.get("certificate");
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 5 * 1024 * 1024) return { message: "The certificate must be 5 MB or smaller.", fields: { certificate: ["The certificate must be 5 MB or smaller."] } };
+    body.set("certificate", file);
+  }
+  try {
+    const { data: result } = await crmApi<{ data: { message: string } }>("/public/vendor-application", { method: "POST", body, authenticated: false });
+    return { saved: true, message: result.message };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: "Check the highlighted fields and try again.", fields: error.fields };
+    if (error instanceof ApiError && error.status === 429) return { message: "Too many tries. Wait a minute and try again." };
+    return { message: "Your application could not be sent. Try again." };
+  }
+}

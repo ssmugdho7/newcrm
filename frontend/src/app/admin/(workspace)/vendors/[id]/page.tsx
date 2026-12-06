@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
 import { VendorFiles, VendorForm } from "@/components/purchasing/vendor-form";
+import { ApplicationReview } from "@/components/purchasing/vendor-application";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { insuranceLabels, orderStatusLabels, vendorTypeLabels, type VendorDetail } from "@/lib/purchasing";
@@ -31,6 +32,7 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
         <Link href={`/admin/vendor-bills/new?vendor=${data.id}`} className={buttonClass()}><Plus size={16} aria-hidden="true" />Add bill</Link>
         <Link href={`/admin/vendor-contracts/new?vendor=${data.id}`} className={buttonClass()}><Plus size={16} aria-hidden="true" />New subcontract</Link>
         <Link href={`/admin/purchase-orders/new?vendor=${data.id}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New order</Link></div>}</div>
+    <ApplicationReview key={`${data.application_status}`} vendor={data} editable={editable} />
     <dl className="sales-facts"><div><dt>Received orders</dt><dd>{usd(data.spent_cents)}</dd></div><div><dt>Still owed</dt><dd>{usd(data.owed_cents ?? 0)}</dd></div><div><dt>Orders</dt><dd>{data.orders.length}</dd></div><div><dt>Documents</dt><dd>{data.files.length}</dd></div></dl>
     <VendorFiles vendor={data.id} files={data.files} editable={editable} />
     {data.orders.length > 0 && <Panel><h2>Orders</h2><DataTable label="Orders"><thead><tr><th>Order</th><th>Status</th><th>Date</th><th className="numeric">Total</th></tr></thead>

@@ -7,6 +7,7 @@ export type Vendor = {
   id: number; type: VendorType; name: string; contact_name: string | null; email: string | null; phone: string | null; website: string | null;
   trade: string | null; license_number: string | null; insurance_expires_on: string | null; insurance_warning: InsuranceWarning;
   address: string | null; notes: string | null; active: boolean; open_orders: number | null;
+  application_status?: "pending" | "approved" | "rejected" | null; applied_at?: string | null; reviewed_at?: string | null;
 };
 export type VendorFile = { id: number; name: string; size: number; uploaded_at: string | null };
 export type ProjectVendor = { id: number; trade: string | null; scope: string | null; vendor: { id: number; name: string; type: VendorType; phone: string | null; email: string | null; active: boolean } | null };
@@ -35,3 +36,4 @@ export type PublicPurchaseOrder = {
   id: number; number: string; title: string; status: OrderStatus; items: SalesItem[]; total_cents: number; ordered_on: string | null; expected_on: string | null;
   company: string; vendor: string | null; project: string | null; message: string | null; receipt_confirmed_at: string | null; receipt_confirmed_by: string | null;
 };
+export const applicationLabels = { pending: "Application to review", approved: "Approved application", rejected: "Rejected application" } as const;

@@ -15,6 +15,17 @@ Everything here needs the **Manage purchasing** grant (`purchasing.manage`) or a
 - Documents (insurance certificates, W-9s, licences): PDF, image, Word or text, up to 3 MB from the browser. They are stored privately under `vendor-files/` and download through the signed-in session only. Deleting a document is permanent and asks for `DELETE`.
 - Deleting a vendor moves it to Trash. A vendor with draft or ordered purchase orders can't be deleted until those are received or cancelled.
 
+## Subcontractor applications
+
+Subcontractors can apply at `/forms/subcontractor-application`, without signing in. Like web-to-lead forms, the page can be embedded on the company website (add `?embed=1` to drop the header).
+
+- The form asks for the company name, trade, contact name, email and phone, and optionally the licence number, insurance expiry date, website, address, a note about their work and a certificate of insurance (PDF or image, up to 5 MB).
+- Each application becomes an inactive subcontractor marked **Applied**, with the certificate in its documents. Administrators and staff with **Manage purchasing** get a bell alert. A second application from an email that is still waiting adds a note to the first one instead of a duplicate.
+- The Vendors list shows how many applications are waiting and can filter to them. On the vendor's page, **Approve** makes them an active subcontractor and **Reject** keeps the record, inactive. Staff with **See purchasing** can read applications but not decide them.
+- Spam protection: a hidden honeypot field, 5 tries a minute per visitor and 60 applications an hour in total.
+
+The import marks legacy Smart Source subcontractors whose status reads pending, under review, new or applied as applications waiting for review (inactive), and keeps approved and rejected statuses.
+
 ## Purchase orders
 
 `/admin/purchase-orders` lists orders with search (number, title, vendor) and a status filter. An order has a vendor, an optional project, a title, line items (whole quantities, unit price in cents), order and expected dates and notes. The server computes the total.
@@ -95,7 +106,7 @@ The import reads `smartsource_subcontractor_project_links` and keeps each link's
 
 All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatrixTest`.
 
-- `GET|POST vendors`, `GET|PATCH|DELETE vendors/{vendor}`
+- `GET|POST vendors` (`application=pending|approved|rejected` filter), `GET|PATCH|DELETE vendors/{vendor}`, `POST vendors/{vendor}/application` (`approve`, `reject`)
 - `POST vendors/{vendor}/files`, `GET|DELETE vendors/{vendor}/files/{file}`
 - `GET|POST purchase-orders`, `GET purchase-orders/options`, `GET|PATCH|DELETE purchase-orders/{order}`
 - `POST purchase-orders/{order}/transition` (`send`, `receive`, `cancel`), `POST purchase-orders/{order}/expense`, `POST purchase-orders/{order}/email` (20 a minute)
@@ -105,8 +116,8 @@ All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatr
 - `GET|POST vendor-bills`, `GET vendor-bills/options`, `GET|PATCH|DELETE vendor-bills/{bill}`, `POST vendor-bills/{bill}/transition` (`void`, `reopen`), `POST vendor-bills/{bill}/payments`, `DELETE vendor-bills/{bill}/payments/{payment}`, `POST vendor-bills/{bill}/expense`
 - `GET|POST projects/{project}/vendors`, `PATCH|DELETE projects/{project}/vendors/{link}`
 - `GET|POST vendor-contract-templates`, `PATCH|DELETE vendor-contract-templates/{template}`
-- Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute); `GET public/purchase-orders/{order}/{key}` (60 a minute) and `POST public/purchase-orders/{order}/{key}/confirm` (10 a minute)
+- Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute); `GET|POST public/vendor-application`; `GET public/purchase-orders/{order}/{key}` (60 a minute) and `POST public/purchase-orders/{order}/{key}/confirm` (10 a minute)
 
 ## Not ported yet
 
-Vendor portal logins and application forms. The legacy import counts these so nobody assumes they came across.
+Vendor portal logins. The legacy import counts these so nobody assumes they came across.

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\ProjectVendorController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
 use App\Http\Controllers\Api\V1\PurchasingItemController;
+use App\Http\Controllers\Api\V1\VendorApplicationController;
 use App\Http\Controllers\Api\V1\VendorBillController;
 use App\Http\Controllers\Api\V1\VendorContractController;
 use App\Http\Controllers\Api\V1\VendorContractTemplateController;
@@ -29,6 +30,7 @@ Route::prefix('purchase-orders')->controller(PurchaseOrderController::class)->gr
     Route::delete('{order}', 'destroy')->whereNumber('order');
 });
 Route::post('vendors/{vendor}/files', [VendorController::class, 'upload'])->whereNumber('vendor');
+Route::post('vendors/{vendor}/application', [VendorApplicationController::class, 'review'])->whereNumber('vendor');
 Route::get('vendors/{vendor}/files/{file}', [VendorController::class, 'download'])->whereNumber(['vendor', 'file']);
 Route::delete('vendors/{vendor}/files/{file}', [VendorController::class, 'destroyFile'])->whereNumber(['vendor', 'file']);
 
