@@ -1309,6 +1309,7 @@ main p a:not([class]), main li > p a:not([class]), .notice a:not([class]) { text
 .order-line-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .inline-picker { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; min-width: 0; }
 .inline-picker select { max-width: min(320px, 70vw); }
+.plain-list { margin: 0 0 12px; padding-left: 18px; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .payment-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .tax-rate summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
 .tax-rate[open] summary { margin-bottom: 10px; }

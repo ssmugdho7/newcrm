@@ -200,6 +200,7 @@ class VendorController extends Controller
             'open_orders' => $vendor->open_orders ?? null,
             'application_status' => $vendor->application_status, 'applied_at' => $vendor->applied_at?->toIso8601String(),
             'reviewed_at' => $vendor->reviewed_at?->toIso8601String(),
+            'portal_link' => $vendor->portalPath(), 'portal_emailed_at' => $vendor->portal_emailed_at?->toIso8601String(),
         ];
     }
 }

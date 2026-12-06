@@ -261,6 +261,44 @@ test("staff write a subcontract from a template and the subcontractor signs it f
   await crashes.assertHealthy();
 });
 
+test("staff share a vendor portal link and the vendor sends their insurance certificate", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const name = `E2E Portal Vendor ${Date.now() % 100000}`;
+  await page.goto("/admin/vendors/new");
+  await page.getByLabel("Company name").fill(name);
+  await page.getByRole("button", { name: "Add vendor" }).click();
+  await expect(page).toHaveURL(/\/admin\/vendors\/\d+$/);
+  await page.getByRole("button", { name: "Create link" }).click();
+  const link = page.getByLabel("Portal link");
+  await expect(link).toBeVisible();
+  const href = await link.inputValue();
+  expect(href).toMatch(/\/vendor-portal\/\d+\/[A-Za-z0-9]{40}$/);
+
+  const vendor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  await vendor.goto(href);
+  await expect(vendor.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(vendor.getByText("No insurance on file")).toBeVisible();
+  await vendor.locator('input[name="insurance_expires_on"]').fill("2030-06-30");
+  await vendor.locator('input[name="file"]').setInputFiles({ name: "COI.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+  await assertNoHorizontalScroll(vendor);
+  await vendor.getByRole("button", { name: "Send document" }).click();
+  await expect(vendor.getByText("Portal · Certificate of insurance · COI.pdf")).toBeVisible();
+  await expect(vendor.getByText("No insurance on file")).toHaveCount(0);
+  await vendor.close();
+
+  await page.reload();
+  await expect(page.getByText("Portal · Certificate of insurance · COI.pdf")).toBeVisible();
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByLabel("Portal link")).toHaveCount(0);
+  const gone = await browser.newPage();
+  const response = await gone.goto(href);
+  expect(response?.status()).toBe(404);
+  await gone.close();
+  await crashes.assertHealthy();
+});
+
 test("a subcontractor applies through the public form and purchasing staff approve them", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const company = `E2E Gutters ${Date.now() % 100000}`;

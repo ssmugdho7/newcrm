@@ -8,6 +8,7 @@ export type Vendor = {
   trade: string | null; license_number: string | null; insurance_expires_on: string | null; insurance_warning: InsuranceWarning;
   address: string | null; notes: string | null; active: boolean; open_orders: number | null;
   application_status?: "pending" | "approved" | "rejected" | null; applied_at?: string | null; reviewed_at?: string | null;
+  portal_link?: string | null; portal_emailed_at?: string | null;
 };
 export type VendorFile = { id: number; name: string; size: number; uploaded_at: string | null };
 export type ProjectVendor = { id: number; trade: string | null; scope: string | null; vendor: { id: number; name: string; type: VendorType; phone: string | null; email: string | null; active: boolean } | null };
@@ -37,3 +38,10 @@ export type PublicPurchaseOrder = {
   company: string; vendor: string | null; project: string | null; message: string | null; receipt_confirmed_at: string | null; receipt_confirmed_by: string | null;
 };
 export const applicationLabels = { pending: "Application to review", approved: "Approved application", rejected: "Rejected application" } as const;
+export type VendorPortalView = {
+  id: number; name: string; company: string; insurance_expires_on: string | null; insurance_warning: InsuranceWarning;
+  orders: { number: string; title: string; status: OrderStatus; total_cents: number; ordered_on: string | null; expected_on: string | null; project: string | null; confirmed: boolean; link: string | null }[];
+  contracts: { number: string; title: string; status: string; value_cents: number; link: string | null }[];
+  bills: { number: string | null; title: string; state: "unpaid" | "partly_paid" | "paid" | "void"; amount_cents: number; paid_cents: number; balance_cents: number; billed_on: string; due_on: string | null }[];
+  documents: { name: string; added_on: string | null }[];
+};

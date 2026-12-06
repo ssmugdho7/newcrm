@@ -26,6 +26,16 @@ Subcontractors can apply at `/forms/subcontractor-application`, without signing 
 
 The import marks legacy Smart Source subcontractors whose status reads pending, under review, new or applied as applications waiting for review (inactive), and keeps approved and rejected statuses.
 
+## Vendor portal
+
+Each active vendor can have a private portal link, `/vendor-portal/{id}/{40-character key}`, that works without an account. Staff with **Manage purchasing** use the **Vendor portal** panel on the vendor's page to **Create link**, **Email the portal link** to the vendor's address, copy it, or **Turn off** the portal (the link stops working; turning it on again makes a new one). Making a vendor inactive also stops the link.
+
+- The vendor sees their ordered and received purchase orders (with each order's own link when it was emailed), their sent and signed subcontracts (with the signing link), their bills that aren't void with what is still to be paid, and the names of their documents on file. An insurance warning asks them for a current certificate.
+- **Send a document** uploads a certificate of insurance, W-9, licence or other file (PDF, image or Word, up to 5 MB). With a certificate they can give its expiry date, which updates the vendor's insurance date. Administrators and staff with **Manage purchasing** get a bell alert.
+- The page never shows internal notes, staff names, drafts, cancelled records or other vendors. Uploads are limited to 10 a minute.
+
+The import keeps portal access on for legacy subcontractors whose portal was enabled. The old link can't be kept, so staff email the new link from the vendor's page.
+
 ## Purchase orders
 
 `/admin/purchase-orders` lists orders with search (number, title, vendor) and a status filter. An order has a vendor, an optional project, a title, line items (whole quantities, unit price in cents), order and expected dates and notes. The server computes the total.
@@ -106,7 +116,7 @@ The import reads `smartsource_subcontractor_project_links` and keeps each link's
 
 All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatrixTest`.
 
-- `GET|POST vendors` (`application=pending|approved|rejected` filter), `GET|PATCH|DELETE vendors/{vendor}`, `POST vendors/{vendor}/application` (`approve`, `reject`)
+- `GET|POST vendors` (`application=pending|approved|rejected` filter), `GET|PATCH|DELETE vendors/{vendor}`, `POST vendors/{vendor}/application` (`approve`, `reject`), `POST vendors/{vendor}/portal` (`enable`, `disable`, `email`)
 - `POST vendors/{vendor}/files`, `GET|DELETE vendors/{vendor}/files/{file}`
 - `GET|POST purchase-orders`, `GET purchase-orders/options`, `GET|PATCH|DELETE purchase-orders/{order}`
 - `POST purchase-orders/{order}/transition` (`send`, `receive`, `cancel`), `POST purchase-orders/{order}/expense`, `POST purchase-orders/{order}/email` (20 a minute)
@@ -116,8 +126,8 @@ All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatr
 - `GET|POST vendor-bills`, `GET vendor-bills/options`, `GET|PATCH|DELETE vendor-bills/{bill}`, `POST vendor-bills/{bill}/transition` (`void`, `reopen`), `POST vendor-bills/{bill}/payments`, `DELETE vendor-bills/{bill}/payments/{payment}`, `POST vendor-bills/{bill}/expense`
 - `GET|POST projects/{project}/vendors`, `PATCH|DELETE projects/{project}/vendors/{link}`
 - `GET|POST vendor-contract-templates`, `PATCH|DELETE vendor-contract-templates/{template}`
-- Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute); `GET|POST public/vendor-application`; `GET public/purchase-orders/{order}/{key}` (60 a minute) and `POST public/purchase-orders/{order}/{key}/confirm` (10 a minute)
+- Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute); `GET|POST public/vendor-application`; `GET public/vendor-portal/{vendor}/{key}` (60 a minute) and `POST public/vendor-portal/{vendor}/{key}/files` (10 a minute); `GET public/purchase-orders/{order}/{key}` (60 a minute) and `POST public/purchase-orders/{order}/{key}/confirm` (10 a minute)
 
 ## Not ported yet
 
-Vendor portal logins. The legacy import counts these so nobody assumes they came across.
+Vendor portal accounts with passwords: the portal works by private link instead.

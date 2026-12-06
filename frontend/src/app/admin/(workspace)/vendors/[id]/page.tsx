@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
 import { VendorFiles, VendorForm } from "@/components/purchasing/vendor-form";
 import { ApplicationReview } from "@/components/purchasing/vendor-application";
+import { VendorPortalPanel } from "@/components/purchasing/vendor-portal";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { insuranceLabels, orderStatusLabels, vendorTypeLabels, type VendorDetail } from "@/lib/purchasing";
@@ -35,6 +36,7 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
     <ApplicationReview key={`${data.application_status}`} vendor={data} editable={editable} />
     <dl className="sales-facts"><div><dt>Received orders</dt><dd>{usd(data.spent_cents)}</dd></div><div><dt>Still owed</dt><dd>{usd(data.owed_cents ?? 0)}</dd></div><div><dt>Orders</dt><dd>{data.orders.length}</dd></div><div><dt>Documents</dt><dd>{data.files.length}</dd></div></dl>
     <VendorFiles vendor={data.id} files={data.files} editable={editable} />
+    {editable && <VendorPortalPanel key={`${data.portal_link}-${data.portal_emailed_at}`} vendor={data} />}
     {data.orders.length > 0 && <Panel><h2>Orders</h2><DataTable label="Orders"><thead><tr><th>Order</th><th>Status</th><th>Date</th><th className="numeric">Total</th></tr></thead>
       <tbody>{data.orders.map((order) => <tr key={order.id}>
         <th scope="row"><Link href={`/admin/purchase-orders/${order.id}`}>{order.title}</Link><div><small>{order.number}{order.project ? ` · ${order.project.name}` : ""}</small></div></th>

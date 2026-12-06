@@ -13,11 +13,13 @@ class Vendor extends Model
 
     public const TYPES = ['subcontractor', 'supplier'];
 
+    protected $hidden = ['portal_hash'];
+
     public const APPLICATION_STATUSES = ['pending', 'approved', 'rejected'];
 
     protected function casts(): array
     {
-        return ['insurance_expires_on' => 'immutable_date', 'active' => 'boolean', 'applied_at' => 'immutable_datetime', 'reviewed_at' => 'immutable_datetime'];
+        return ['insurance_expires_on' => 'immutable_date', 'active' => 'boolean', 'applied_at' => 'immutable_datetime', 'reviewed_at' => 'immutable_datetime', 'portal_emailed_at' => 'immutable_datetime'];
     }
 
     public function purchaseOrders(): HasMany
@@ -41,5 +43,10 @@ class Vendor extends Model
         }
 
         return $this->insurance_expires_on->lte(now()->addDays(30)) ? 'expiring' : null;
+    }
+
+    public function portalPath(): ?string
+    {
+        return $this->portal_hash !== null ? "/vendor-portal/{$this->id}/{$this->portal_hash}" : null;
     }
 }

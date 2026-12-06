@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use App\Http\Controllers\Api\V1\VendorApplicationController;
 use App\Http\Controllers\Api\V1\VendorContractController;
+use App\Http\Controllers\Api\V1\VendorPortalController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('public/appearance', [AppearanceController::class, 'published']);
@@ -47,6 +48,12 @@ Route::post('public/vendor-contracts/{contract}/{hash}/answer', [VendorContractC
 // The subcontractor application form (also embeddable on the company website).
 Route::get('public/vendor-application', [VendorApplicationController::class, 'publicShow'])->middleware(['throttle:60,1']);
 Route::post('public/vendor-application', [VendorApplicationController::class, 'publicSubmit'])->middleware(['throttle:crm-vendor-application', 'cache.headers:private;no_store']);
+
+// A vendor's private portal link.
+Route::get('public/vendor-portal/{vendor}/{hash}', [VendorPortalController::class, 'publicShow'])
+    ->whereNumber('vendor')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
+Route::post('public/vendor-portal/{vendor}/{hash}/files', [VendorPortalController::class, 'publicUpload'])
+    ->whereNumber('vendor')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:10,1', 'cache.headers:private;no_store']);
 
 // Purchase order links emailed to vendors.
 Route::get('public/purchase-orders/{order}/{hash}', [PurchaseOrderLinkController::class, 'publicShow'])
