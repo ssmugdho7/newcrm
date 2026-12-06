@@ -19,6 +19,8 @@ export type PurchaseOrder = {
   ordered_on: string | null; expected_on: string | null; received_on: string | null; late: boolean;
   vendor: { id: number; name: string; type: VendorType } | null; project: { id: number; name: string } | null;
   items?: SalesItem[]; notes?: string | null; expense?: { id: number; title: string } | null; created_by?: string | null;
+  vendor_message?: string | null; vendor_email?: string | null; sent_to?: string | null; last_emailed_at?: string | null;
+  receipt_confirmed_at?: string | null; receipt_confirmed_by?: string | null; vendor_link?: string | null;
 };
 export type PurchasingItem = { id: number; code: string | null; name: string; description: string | null; category: string | null; unit: string | null; cost_cents: number; active: boolean; vendor: { id: number; name: string } | null };
 export type OrderItemChoice = { id: number; code: string | null; name: string; unit: string | null; cost_cents: number; vendor_id: number | null };
@@ -29,3 +31,7 @@ export const orderStatusLabels: Record<OrderStatus, string> = { draft: "Draft", 
 export const insuranceLabels: Record<Exclude<InsuranceWarning, null>, string> = { missing: "No insurance on file", expired: "Insurance expired", expiring: "Insurance expires soon" };
 export const recordId = (value: string | number) => /^\d{1,15}$/.test(String(value)) ? Number(value) : null;
 export const orderTone: Record<OrderStatus, string> = { draft: "pill-draft", sent: "pill-open", received: "pill-won", cancelled: "pill-closed" };
+export type PublicPurchaseOrder = {
+  id: number; number: string; title: string; status: OrderStatus; items: SalesItem[]; total_cents: number; ordered_on: string | null; expected_on: string | null;
+  company: string; vendor: string | null; project: string | null; message: string | null; receipt_confirmed_at: string | null; receipt_confirmed_by: string | null;
+};

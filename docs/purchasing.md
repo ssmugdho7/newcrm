@@ -45,6 +45,17 @@ Every change sends the order's revision, so two people editing at once get "This
 
 The import brings `tblsmartsource_subcontractor_templates` and `tblsmartsource_subcontractor_contracts` across, with drawn signatures when they are PNG images. Contracts in the legacy trash, or whose subcontractor wasn't imported, are skipped and reported. Signed, declined and cancelled statuses are kept; others become Draft or Waiting for signature. A legacy public token of 40 letters and digits is kept as the link key; otherwise a new key is made.
 
+## Emailing an order to the vendor
+
+A draft or ordered purchase order has a **Vendor copy** panel for staff with **Manage purchasing**.
+
+- **Send by email** sends the order to the address entered (the vendor's email by default) with an optional message, such as delivery instructions. A draft becomes **Ordered**. Sending again keeps the same link.
+- The email links to a private page, `/purchase-order/{id}/{40-character key}`, that works without signing in. It shows the company, the vendor, the project name, the order lines, total, dates and the message. It never shows internal notes, staff names or other records.
+- The vendor types their name and presses **Confirm receipt**, once. The order shows who confirmed it and when, and whoever created the order hears about it in the bell.
+- Staff can copy the **Vendor link** to share it another way. Cancelling the order ends the link.
+
+The import keeps the legacy order's emailed address and time and whether the vendor confirmed receipt (with when and by whom). Legacy order links are not carried over: email the order again for a new link.
+
 ## Purchasing items
 
 `/admin/purchasing-items` (**Purchasing items** in the menu) lists the materials and services the company buys: name, optional code, usual cost, unit, category, usual vendor and a description. Staff with **See purchasing** can read it, and **Manage purchasing** adds, edits, retires (untick **Offered on new orders**) and deletes items (type `DELETE`). The list can be searched and filtered by category, and shows offered, retired or all items.
@@ -87,15 +98,15 @@ All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatr
 - `GET|POST vendors`, `GET|PATCH|DELETE vendors/{vendor}`
 - `POST vendors/{vendor}/files`, `GET|DELETE vendors/{vendor}/files/{file}`
 - `GET|POST purchase-orders`, `GET purchase-orders/options`, `GET|PATCH|DELETE purchase-orders/{order}`
-- `POST purchase-orders/{order}/transition` (`send`, `receive`, `cancel`), `POST purchase-orders/{order}/expense`
+- `POST purchase-orders/{order}/transition` (`send`, `receive`, `cancel`), `POST purchase-orders/{order}/expense`, `POST purchase-orders/{order}/email` (20 a minute)
 - `GET|POST vendor-contracts`, `GET vendor-contracts/options`, `GET|PATCH|DELETE vendor-contracts/{contract}`, `POST vendor-contracts/{contract}/transition` (`send`, `withdraw`, `cancel`), `POST vendor-contracts/{contract}/countersign`
 - `GET|POST purchasing-items`, `PATCH|DELETE purchasing-items/{item}`
 - `GET|POST vendor-quotes`, `GET|PATCH|DELETE vendor-quotes/{quote}`, `POST vendor-quotes/{quote}/transition` (`accept`, `decline`, `reopen`), `POST vendor-quotes/{quote}/order`
 - `GET|POST vendor-bills`, `GET vendor-bills/options`, `GET|PATCH|DELETE vendor-bills/{bill}`, `POST vendor-bills/{bill}/transition` (`void`, `reopen`), `POST vendor-bills/{bill}/payments`, `DELETE vendor-bills/{bill}/payments/{payment}`, `POST vendor-bills/{bill}/expense`
 - `GET|POST projects/{project}/vendors`, `PATCH|DELETE projects/{project}/vendors/{link}`
 - `GET|POST vendor-contract-templates`, `PATCH|DELETE vendor-contract-templates/{template}`
-- Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute)
+- Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute); `GET public/purchase-orders/{order}/{key}` (60 a minute) and `POST public/purchase-orders/{order}/{key}/confirm` (10 a minute)
 
 ## Not ported yet
 
-Vendor portal logins and application forms, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.
+Vendor portal logins and application forms. The legacy import counts these so nobody assumes they came across.

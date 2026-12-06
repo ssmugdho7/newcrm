@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
-import { PackageCheck, Plus, Receipt, ReceiptText, Send, X } from "lucide-react";
+import { Mail, PackageCheck, Plus, Receipt, ReceiptText, Send, X } from "lucide-react";
 import { Button, IconButton, Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { changePurchaseOrder, savePurchaseOrder } from "@/lib/purchasing-actions";
+import { changePurchaseOrder, emailPurchaseOrder, savePurchaseOrder } from "@/lib/purchasing-actions";
+import { CopyLink } from "@/components/purchasing/vendor-contract-forms";
 import { vendorTypeLabels, type OrderItemChoice, type OrderOptions, type PurchaseOrder } from "@/lib/purchasing";
 import { parseCents, todayInNewYork, usd } from "@/lib/sales";
 
@@ -82,6 +83,29 @@ function Step({ order, operation, label, icon, variant = "secondary", children }
     <Button variant={variant} disabled={pending}>{icon}{pending ? "Saving…" : label}</Button>
     {state.message && !state.saved && <p role="alert" className="field-error">{state.message}</p>}
   </form>;
+}
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+
+/** Email the order to the vendor with its private link, and show what the vendor did with it. */
+export function OrderEmail({ order }: { order: PurchaseOrder }) {
+  const [state, action, pending] = useActionState(emailPurchaseOrder.bind(null, order.id, order.revision), {});
+  const canSend = order.status === "draft" || order.status === "sent";
+  if (!canSend && !order.vendor_link && !order.receipt_confirmed_at) return null;
+  return <Panel><h2><Mail size={18} aria-hidden="true" /> Vendor copy</h2>
+    {order.receipt_confirmed_at ? <p className="notice success" role="status">Received{order.receipt_confirmed_by ? ` by ${order.receipt_confirmed_by}` : ""}, confirmed {when(order.receipt_confirmed_at)}.</p>
+      : order.last_emailed_at ? <p className="muted">Emailed{order.sent_to ? ` to ${order.sent_to}` : ""} {when(order.last_emailed_at)}. Not confirmed yet.</p>
+        : <p className="muted">Email the order to the vendor. They get a private link to read it and confirm they received it.</p>}
+    {order.vendor_link && <CopyLink path={order.vendor_link} label="Vendor link" />}
+    {canSend && <details open={!order.last_emailed_at}><summary>{order.last_emailed_at ? "Email it again" : "Email to the vendor"}</summary>
+      <form action={action} className="form-stack">
+        <label className="field">Send to<input type="email" name="to" required maxLength={254} defaultValue={order.sent_to ?? order.vendor_email ?? ""} />{state.fields?.to && <small className="field-error">{state.fields.to[0]}</small>}</label>
+        <label className="field">Message for the vendor (optional)<textarea name="message" rows={3} maxLength={2000} defaultValue={order.vendor_message ?? ""} placeholder="Delivery instructions, site contact, gate code" /></label>
+        <p className="field-hint">The vendor sees the order lines, total, dates and this message, never your internal notes.{order.status === "draft" ? " Sending marks the order as ordered." : ""}</p>
+        {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
+        <div><Button variant="primary" disabled={pending}><Send size={16} aria-hidden="true" />{pending ? "Sending…" : "Send by email"}</Button></div>
+      </form></details>}
+  </Panel>;
 }
 
 export function OrderControls({ order, canRecordExpense }: { order: PurchaseOrder; canRecordExpense: boolean }) {
