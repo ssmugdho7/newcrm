@@ -30,6 +30,10 @@ class AppServiceProvider extends ServiceProvider
             || $user->hasPermission(Permissions::FILES_MANAGE));
 
         // Public lead forms: a visitor can send a few per minute; one form takes at most 120 an hour.
+        RateLimiter::for('crm-vendor-application', fn (Request $request): array => [
+            Limit::perMinute(5)->by('ip:'.$request->ip()),
+            Limit::perHour(60)->by('vendor-applications'),
+        ]);
         RateLimiter::for('crm-lead-form', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),
             Limit::perHour(120)->by('form:'.$request->route('key')),

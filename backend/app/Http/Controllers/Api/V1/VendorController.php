@@ -33,6 +33,7 @@ class VendorController extends Controller
             'type' => ['nullable', Rule::in(Vendor::TYPES)],
             'q' => ['nullable', 'string', 'max:100'],
             'active' => ['nullable', 'boolean'],
+            'application' => ['nullable', Rule::in(Vendor::APPLICATION_STATUSES)],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = Vendor::query()->withCount(['purchaseOrders as open_orders' => fn (Builder $orders) => $orders->whereIn('status', ['draft', 'sent'])]);
@@ -42,6 +43,9 @@ class VendorController extends Controller
         if (isset($input['active'])) {
             $query->where('active', (bool) $input['active']);
         }
+        if (isset($input['application'])) {
+            $query->where('application_status', $input['application']);
+        }
         if (filled($input['q'] ?? null)) {
             $term = '%'.$input['q'].'%';
             $query->where(fn (Builder $inner) => $inner->where('name', 'like', $term)->orWhere('contact_name', 'like', $term)->orWhere('trade', 'like', $term)->orWhere('email', 'like', $term));
@@ -50,7 +54,8 @@ class VendorController extends Controller
 
         return response()->json([
             'data' => collect($page->items())->map(fn (Vendor $vendor) => $this->present($vendor))->all(),
-            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
+                'pending_applications' => Vendor::query()->where('application_status', 'pending')->count()],
         ]);
     }
 
@@ -193,6 +198,8 @@ class VendorController extends Controller
             'insurance_expires_on' => $vendor->insurance_expires_on?->toDateString(), 'insurance_warning' => $vendor->insuranceWarning(),
             'address' => $vendor->address, 'notes' => $vendor->notes, 'active' => $vendor->active,
             'open_orders' => $vendor->open_orders ?? null,
+            'application_status' => $vendor->application_status, 'applied_at' => $vendor->applied_at?->toIso8601String(),
+            'reviewed_at' => $vendor->reviewed_at?->toIso8601String(),
         ];
     }
 }

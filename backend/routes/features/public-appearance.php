@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
 use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
+use App\Http\Controllers\Api\V1\VendorApplicationController;
 use App\Http\Controllers\Api\V1\VendorContractController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,6 +43,10 @@ Route::get('public/vendor-contracts/{contract}/{hash}', [VendorContractControlle
     ->whereNumber('contract')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
 Route::post('public/vendor-contracts/{contract}/{hash}/answer', [VendorContractController::class, 'publicAnswer'])
     ->whereNumber('contract')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:10,1', 'cache.headers:private;no_store']);
+
+// The subcontractor application form (also embeddable on the company website).
+Route::get('public/vendor-application', [VendorApplicationController::class, 'publicShow'])->middleware(['throttle:60,1']);
+Route::post('public/vendor-application', [VendorApplicationController::class, 'publicSubmit'])->middleware(['throttle:crm-vendor-application', 'cache.headers:private;no_store']);
 
 // Purchase order links emailed to vendors.
 Route::get('public/purchase-orders/{order}/{hash}', [PurchaseOrderLinkController::class, 'publicShow'])

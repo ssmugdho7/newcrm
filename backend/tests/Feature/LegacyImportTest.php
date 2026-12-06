@@ -1086,6 +1086,7 @@ class LegacyImportTest extends TestCase
 
         // Subcontractors, suppliers and purchase orders.
         $ace = DB::table('vendors')->where('name', 'Ace Roofing LLC')->first();
+        $this->assertSame('approved', $ace->application_status);
         $this->assertSame(['subcontractor', 'al@ace.test', 'CCC123', '2030-06-30', "9 Dock Rd\nTampa, FL 33602"], [$ace->type, $ace->email, $ace->license_number, substr((string) $ace->insurance_expires_on, 0, 10), $ace->address]);
         $this->assertStringContainsString('DBPR licence: https://dbpr.example/ccc123', $ace->notes);
         $this->assertFalse((bool) DB::table('vendors')->where('name', 'Bad Paint')->value('active'));

@@ -261,6 +261,33 @@ test("staff write a subcontract from a template and the subcontractor signs it f
   await crashes.assertHealthy();
 });
 
+test("a subcontractor applies through the public form and purchasing staff approve them", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const company = `E2E Gutters ${Date.now() % 100000}`;
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  await visitor.goto("/forms/subcontractor-application");
+  await visitor.locator('input[name="name"]').fill(company);
+  await visitor.locator('input[name="trade"]').fill("Gutters");
+  await visitor.locator('input[name="contact_name"]').fill("Gina Gulf");
+  await visitor.locator('input[name="email"]').fill(`gina${Date.now() % 100000}@gulf.test`);
+  await visitor.locator('input[name="phone"]').fill("555-0199");
+  await visitor.locator('input[name="certificate"]').setInputFiles({ name: "COI.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+  await assertNoHorizontalScroll(visitor);
+  await visitor.getByRole("button", { name: "Send application" }).click();
+  await expect(visitor.getByRole("status")).toContainText("Thanks for applying");
+  await visitor.close();
+
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/vendors?application=pending");
+  await page.getByRole("link", { name: company }).click();
+  await expect(page.getByText("applied and is waiting for review.")).toBeVisible();
+  await expect(page.getByText("Application · COI.pdf")).toBeVisible();
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText("applied and was approved.")).toBeVisible();
+  await crashes.assertHealthy();
+});
+
 test("staff email a purchase order and the vendor confirms receipt from the link", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);

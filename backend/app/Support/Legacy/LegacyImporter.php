@@ -1092,7 +1092,14 @@ class LegacyImporter
                         filled($row->county_license_link ?? null) ? 'County licence: '.$row->county_license_link : null,
                         $status !== '' ? 'Legacy status: '.$row->status : null,
                     ]),
-                    'active' => ! Str::contains($status, ['inactive', 'reject', 'declin', 'archiv', 'blacklist', 'do not']),
+                    'active' => ! Str::contains($status, ['inactive', 'reject', 'declin', 'archiv', 'blacklist', 'do not', 'pend', 'review', 'applic', 'submitted']) && $status !== 'new',
+                    'application_status' => $application = match (true) {
+                        Str::contains($status, ['reject', 'declin']) => 'rejected',
+                        Str::contains($status, 'approv') => 'approved',
+                        Str::contains($status, ['pend', 'review', 'applic', 'submitted']) || $status === 'new' => 'pending',
+                        default => null,
+                    },
+                    'applied_at' => $application !== null ? $this->date($row->datecreated ?? null) : null,
                 ]);
             }
         }
