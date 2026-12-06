@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
@@ -257,6 +257,43 @@ test("staff write a subcontract from a template and the subcontractor signs it f
   await page.reload();
   await expect(page.getByText("Signed", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Countersign for the company" })).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("staff accept a vendor quote as an order, then pay the vendor's bill in two parts", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const title = `E2E gutters ${Date.now() % 100000}`;
+  await page.goto("/admin/vendor-quotes/new");
+  await page.locator('select[name="vendor_id"]').selectOption({ index: 1 });
+  await page.locator('input[name="title"]').fill(title);
+  await page.locator('input[name="amount"]').fill("1800");
+  await page.getByRole("button", { name: "Add quote" }).click();
+  await expect(page).toHaveURL(/\/admin\/vendor-quotes\/\d+$/);
+  await page.getByRole("button", { name: "Accept quote" }).click();
+  await page.getByRole("button", { name: "Turn into an order" }).click();
+  await expect(page).toHaveURL(/\/admin\/purchase-orders\/\d+$/);
+  await expect(page.getByText("$1,800.00").first()).toBeVisible();
+  await page.getByRole("button", { name: "Mark as ordered" }).click();
+
+  await page.getByRole("link", { name: "Add vendor bill" }).click();
+  await expect(page.locator('input[name="title"]')).toHaveValue(title);
+  await expect(page.locator('input[name="amount"]')).toHaveValue("1800.00");
+  await page.locator('input[name="number"]').fill("INV-E2E");
+  await page.getByRole("button", { name: "Add bill" }).click();
+  await expect(page).toHaveURL(/\/admin\/vendor-bills\/\d+$/);
+  await expect(page.locator(".pill", { hasText: /^Unpaid$/ })).toBeVisible();
+  const pay = () => page.locator("form").filter({ has: page.getByRole("button", { name: "Record payment" }) });
+  await pay().locator('input[name="amount"]').fill("800");
+  await pay().locator('input[name="reference"]').fill("Check 1042");
+  await pay().getByRole("button", { name: "Record payment" }).click();
+  await expect(page.locator(".pill", { hasText: /^Partly paid$/ })).toBeVisible();
+  await expect(page.getByText("Check 1042")).toBeVisible();
+  await expect(pay().locator('input[name="amount"]')).toHaveValue("1000.00");
+  await pay().getByRole("button", { name: "Record payment" }).click();
+  await expect(page.locator(".pill", { hasText: /^Paid$/ })).toBeVisible();
+  await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });
 

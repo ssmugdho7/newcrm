@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\Api\V1\ProjectVendorController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
+use App\Http\Controllers\Api\V1\VendorBillController;
 use App\Http\Controllers\Api\V1\VendorContractController;
 use App\Http\Controllers\Api\V1\VendorContractTemplateController;
 use App\Http\Controllers\Api\V1\VendorController;
+use App\Http\Controllers\Api\V1\VendorQuoteController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('vendors', [VendorController::class, 'index']);
@@ -48,3 +50,25 @@ Route::get('projects/{project}/vendors', [ProjectVendorController::class, 'index
 Route::post('projects/{project}/vendors', [ProjectVendorController::class, 'store'])->whereNumber('project');
 Route::patch('projects/{project}/vendors/{link}', [ProjectVendorController::class, 'update'])->whereNumber(['project', 'link']);
 Route::delete('projects/{project}/vendors/{link}', [ProjectVendorController::class, 'destroy'])->whereNumber(['project', 'link']);
+
+Route::prefix('vendor-bills')->controller(VendorBillController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::get('options', 'options');
+    Route::get('{bill}', 'show')->whereNumber('bill');
+    Route::patch('{bill}', 'update')->whereNumber('bill');
+    Route::post('{bill}/transition', 'transition')->whereNumber('bill');
+    Route::post('{bill}/payments', 'pay')->whereNumber('bill');
+    Route::delete('{bill}/payments/{payment}', 'destroyPayment')->whereNumber(['bill', 'payment']);
+    Route::post('{bill}/expense', 'recordExpense')->whereNumber('bill');
+    Route::delete('{bill}', 'destroy')->whereNumber('bill');
+});
+Route::prefix('vendor-quotes')->controller(VendorQuoteController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::get('{quote}', 'show')->whereNumber('quote');
+    Route::patch('{quote}', 'update')->whereNumber('quote');
+    Route::post('{quote}/transition', 'transition')->whereNumber('quote');
+    Route::post('{quote}/order', 'makeOrder')->whereNumber('quote');
+    Route::delete('{quote}', 'destroy')->whereNumber('quote');
+});

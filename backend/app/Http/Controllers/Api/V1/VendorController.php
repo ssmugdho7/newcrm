@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\ProjectVendor;
 use App\Models\Vendor;
+use App\Models\VendorBill;
 use App\Models\VendorFile;
+use App\Models\VendorQuote;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -67,6 +70,11 @@ class VendorController extends Controller
             'spent_cents' => (int) $record->purchaseOrders()->where('status', 'received')->sum('total_cents'),
             'projects' => ProjectVendor::query()->where('vendor_id', $record->id)->whereHas('project')->with('project:id,name,status')->latest('id')->limit(50)->get()
                 ->map(fn (ProjectVendor $link) => ['id' => $link->project->id, 'name' => $link->project->name, 'status' => $link->project->status, 'trade' => $link->trade, 'scope' => $link->scope])->all(),
+            'bills' => VendorBill::query()->where('vendor_id', $record->id)->latest('billed_on')->latest('id')->limit(50)->get()
+                ->map(fn (VendorBill $bill) => VendorBillController::summary($bill))->all(),
+            'owed_cents' => (int) VendorBill::query()->where('vendor_id', $record->id)->whereNull('voided_at')->whereColumn('paid_cents', '<', 'amount_cents')->sum(DB::raw('amount_cents - paid_cents')),
+            'quotes' => VendorQuote::query()->where('vendor_id', $record->id)->latest('id')->limit(50)->get(['id', 'number', 'title', 'status', 'amount_cents', 'quoted_on'])
+                ->map(fn (VendorQuote $quote) => ['id' => $quote->id, 'number' => $quote->number, 'title' => $quote->title, 'status' => $quote->status, 'amount_cents' => $quote->amount_cents, 'quoted_on' => $quote->quoted_on?->toDateString()])->all(),
         ]]);
     }
 
@@ -96,6 +104,7 @@ class VendorController extends Controller
         }
         $record = Vendor::query()->findOrFail($vendor);
         abort_if($record->purchaseOrders()->whereIn('status', ['draft', 'sent'])->exists(), 409, 'Receive or cancel this vendor\'s open orders first.');
+        abort_if(VendorBill::query()->where('vendor_id', $record->id)->whereNull('voided_at')->whereColumn('paid_cents', '<', 'amount_cents')->exists(), 409, 'Pay or void this vendor\'s open bills first.');
         $record->moveToTrash($request->user());
 
         return response()->noContent();

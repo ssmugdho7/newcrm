@@ -1220,6 +1220,106 @@ class LegacyImporter
         }
         $this->subcontracts();
         $this->subcontractorProjects();
+        $this->vendorQuotesAndBills();
+    }
+
+    /** Purchasing Hub quotes and bills, with any line items kept as text in the notes. A paid amount becomes one payment. */
+    private function vendorQuotesAndBills(): void
+    {
+        $lines = [];
+        if ($this->hasTable('purchasing_hub_document_items')) {
+            foreach ($this->legacy->table($this->prefix.'purchasing_hub_document_items')->orderBy('sort_order')->orderBy('id')->get() as $item) {
+                $type = Str::lower((string) $item->document_type);
+                $kind = Str::contains($type, 'quote') ? 'quote' : (Str::contains($type, 'bill') ? 'bill' : null);
+                if ($kind !== null) {
+                    $quantity = rtrim(rtrim(number_format((float) $item->quantity, 4, '.', ''), '0'), '.');
+                    $label = $this->plain($item->description ?? null) ?: ($item->item_code ?? $item->sku ?? 'Item');
+                    $lines[$kind][(int) $item->document_id][] = "- {$quantity} ".($item->unit ? $item->unit.' ' : '× ').$label.' = $'.number_format((float) $item->line_total, 2);
+                }
+            }
+        }
+        $notes = fn (array $parts): ?string => $this->clip(implode("\n\n", array_filter($parts, fn ($part) => filled($part))), 3000);
+        $project = function (mixed $name): ?int {
+            $name = trim((string) $name);
+            $ids = $name === '' ? [] : DB::table('projects')->whereNull('deleted_at')->where('name', $name)->limit(2)->pluck('id')->all();
+
+            return count($ids) === 1 ? (int) $ids[0] : null;
+        };
+
+        foreach ($this->rows('purchasing_hub_quotes', 'id') as $row) {
+            $vendor = $this->target('purchasing_hub_vendors', $row->vendor_id ?? null);
+            if ($vendor === null) {
+                $this->skip('purchasing_hub_quotes', "quote #{$row->id}: its vendor was not imported");
+
+                continue;
+            }
+            $status = Str::lower((string) ($row->status ?? ''));
+            $this->upsert('purchasing_hub_quotes', (int) $row->id, 'vendor_quotes', [
+                'number' => $this->clip($row->quote_number ?? null, 60),
+                'vendor_id' => $vendor,
+                'project_id' => $project($row->project_name ?? null),
+                'title' => $this->clip($row->project_name ?? null, 180) ?? 'Quote '.($row->quote_number ?? '#'.$row->id),
+                'amount_cents' => $this->cents($row->amount ?? 0) ?? 0,
+                'quoted_on' => $this->day($row->quote_date ?? null),
+                'status' => match (true) {
+                    Str::contains($status, ['accept', 'approv', 'award', 'won']) => 'accepted',
+                    Str::contains($status, ['declin', 'reject', 'lost', 'cancel']) => 'declined',
+                    default => 'received',
+                },
+                'notes' => $notes([$this->plain($row->notes ?? null), isset($lines['quote'][(int) $row->id]) ? implode("\n", $lines['quote'][(int) $row->id]) : null,
+                    filled($row->status ?? null) ? 'Legacy status: '.$row->status : null]),
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'revision' => 1,
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+
+        foreach ($this->rows('purchasing_hub_bills', 'id') as $row) {
+            $vendor = $this->target('purchasing_hub_vendors', $row->vendor_id ?? null);
+            if ($vendor === null) {
+                $this->skip('purchasing_hub_bills', "bill #{$row->id}: its vendor was not imported");
+
+                continue;
+            }
+            $amount = $this->cents($row->amount ?? 0) ?? 0;
+            $paid = min($amount, $this->cents($row->amount_paid ?? 0) ?? 0);
+            $status = Str::lower((string) ($row->status ?? '').' '.($row->payment_status ?? ''));
+            if ($paid === 0 && Str::contains($status, 'paid') && ! Str::contains($status, ['unpaid', 'partial'])) {
+                $paid = $amount;
+            }
+            $billed = $this->day($row->bill_date ?? null) ?? $this->day($row->datecreated ?? null) ?? $this->now->toDateString();
+            $due = $this->day($row->due_date ?? null);
+            $bill = $this->upsert('purchasing_hub_bills', (int) $row->id, 'vendor_bills', [
+                'number' => $this->clip($row->bill_number ?? null, 60),
+                'vendor_id' => $vendor,
+                'project_id' => $project($row->project_name ?? null),
+                'title' => $this->clip($row->project_name ?? null, 180) ?? 'Bill '.($row->bill_number ?? '#'.$row->id),
+                'amount_cents' => $amount,
+                'paid_cents' => $paid,
+                'billed_on' => $billed,
+                'due_on' => $due !== null && $due >= $billed ? $due : null,
+                'voided_at' => Str::contains($status, ['void', 'cancel']) && $paid === 0 ? ($this->date($row->updated_at ?? null) ?? $this->now) : null,
+                'notes' => $notes([$this->plain($row->notes ?? null), isset($lines['bill'][(int) $row->id]) ? implode("\n", $lines['bill'][(int) $row->id]) : null,
+                    filled($row->status ?? null) ? 'Legacy status: '.$row->status : null]),
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'revision' => 1,
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+            if ($paid > 0) {
+                $this->upsert('purchasing_hub_bill_paid', (int) $row->id, 'vendor_bill_payments', [
+                    'vendor_bill_id' => $bill,
+                    'amount_cents' => $paid,
+                    'paid_on' => $this->day($row->paid_at ?? null) ?? $billed,
+                    'method' => 'other',
+                    'reference' => 'Paid amount from the old CRM',
+                    'recorded_by' => $this->staffId($row->created_by ?? null),
+                    'created_at' => $this->now,
+                    'updated_at' => $this->now,
+                ]);
+            }
+        }
     }
 
     /** Smart Source contract templates and contracts, with both signatures when they were drawn. */
@@ -1932,8 +2032,6 @@ class LegacyImporter
     private function notImported(): void
     {
         $later = [
-            'purchasing_hub_quotes' => 'vendor quotes',
-            'purchasing_hub_bills' => 'vendor bills',
             'purchasing_hub_items' => 'purchasing catalog items',
             'hrp_payroll_columns' => 'payroll column settings',
             'hrp_payslip_templates' => 'payslip templates',

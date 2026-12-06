@@ -567,6 +567,35 @@ class LegacyImportTest extends TestCase
             $t->integer('receipt_confirmed')->default(0);
             $t->dateTime('receipt_confirmed_at')->nullable();
         });
+        $s->create('tblpurchasing_hub_quotes', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('quote_number')->nullable();
+            $t->integer('vendor_id')->nullable();
+            $t->string('project_name')->nullable();
+            $t->date('quote_date')->nullable();
+            $t->string('status');
+            $t->decimal('amount', 15, 2);
+            $t->text('notes')->nullable();
+            $t->integer('created_by')->nullable();
+            $t->dateTime('datecreated');
+        });
+        $s->create('tblpurchasing_hub_bills', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('bill_number')->nullable();
+            $t->integer('vendor_id')->nullable();
+            $t->string('project_name')->nullable();
+            $t->date('bill_date')->nullable();
+            $t->date('due_date')->nullable();
+            $t->string('status');
+            $t->decimal('amount', 15, 2);
+            $t->decimal('amount_paid', 15, 2);
+            $t->text('notes')->nullable();
+            $t->integer('created_by')->nullable();
+            $t->dateTime('datecreated');
+            $t->dateTime('updated_at')->nullable();
+            $t->string('payment_status');
+            $t->dateTime('paid_at')->nullable();
+        });
         $s->create('tblpurchasing_hub_document_items', function (Blueprint $t) {
             $t->increments('id');
             $t->string('document_type');
@@ -813,6 +842,14 @@ class LegacyImportTest extends TestCase
             ['id' => 2, 'order_number' => null, 'vendor_id' => 99, 'project_name' => null, 'order_date' => null, 'expected_date' => null, 'status' => 'draft', 'subtotal' => 0, 'tax_total' => 0, 'total' => 0, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => null, 'shipping_address' => null, 'sent_to' => null, 'sent_at' => null, 'project_id' => null, 'client_name' => null, 'invoice_number' => null, 'receipt_confirmed' => 0, 'receipt_confirmed_at' => null],
             ['id' => 3, 'order_number' => 'PO-0003', 'vendor_id' => 98, 'project_name' => 'Second haul', 'order_date' => null, 'expected_date' => null, 'status' => 'Sent', 'subtotal' => 100, 'tax_total' => 0, 'total' => 100, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => null, 'shipping_address' => null, 'sent_to' => 'Dee@Dump.test', 'sent_at' => $when, 'project_id' => null, 'client_name' => null, 'invoice_number' => null, 'receipt_confirmed' => 0, 'receipt_confirmed_at' => null],
         ]);
+        $db->table('tblpurchasing_hub_quotes')->insert([
+            ['id' => 1, 'quote_number' => 'Q-100', 'vendor_id' => 3, 'project_name' => 'Harbor Roof', 'quote_date' => '2024-02-20', 'status' => 'Approved', 'amount' => 480, 'notes' => 'Two pulls', 'created_by' => 2, 'datecreated' => $when],
+            ['id' => 2, 'quote_number' => null, 'vendor_id' => 97, 'project_name' => null, 'quote_date' => null, 'status' => 'pending', 'amount' => 1, 'notes' => null, 'created_by' => null, 'datecreated' => $when],
+        ]);
+        $db->table('tblpurchasing_hub_bills')->insert([
+            ['id' => 1, 'bill_number' => 'D-5521', 'vendor_id' => 3, 'project_name' => 'Somewhere else', 'bill_date' => '2024-03-09', 'due_date' => '2024-04-08', 'status' => 'open', 'amount' => 441.38, 'amount_paid' => 200, 'notes' => null, 'created_by' => 2, 'datecreated' => $when, 'updated_at' => null, 'payment_status' => 'partial', 'paid_at' => '2024-03-20 09:00:00'],
+            ['id' => 2, 'bill_number' => 'D-5522', 'vendor_id' => 3, 'project_name' => null, 'bill_date' => '2024-03-10', 'due_date' => null, 'status' => 'Void', 'amount' => 50, 'amount_paid' => 0, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => $when, 'payment_status' => 'unpaid', 'paid_at' => null],
+        ]);
         $db->table('tblpurchasing_hub_document_items')->insert([
             ['document_type' => 'order', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => '20 yd dumpster', 'unit' => 'ea', 'quantity' => 1, 'unit_price' => 350, 'line_total' => 350, 'sort_order' => 1],
             ['document_type' => 'order', 'document_id' => 1, 'item_code' => null, 'sku' => null, 'description' => 'Overweight', 'unit' => 'ton', 'quantity' => 1.25, 'unit_price' => 50, 'line_total' => 62.5, 'sort_order' => 2],
@@ -1014,6 +1051,15 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
         $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
         $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
+        // Purchasing Hub quotes and bills; a paid amount becomes one payment.
+        $quote = DB::table('vendor_quotes')->sole();
+        $this->assertSame(['Q-100', 'accepted', 48000, $dumpsters, $order->project_id], [$quote->number, $quote->status, (int) $quote->amount_cents, $quote->vendor_id, $quote->project_id]);
+        $this->assertStringContainsString('- 1 × Not an order line = $1.00', $quote->notes);
+        $bill = DB::table('vendor_bills')->where('number', 'D-5521')->sole();
+        $this->assertSame([44138, 20000, '2024-04-08', null, null], [(int) $bill->amount_cents, (int) $bill->paid_cents, substr((string) $bill->due_on, 0, 10), $bill->project_id, $bill->voided_at]);
+        $payment = DB::table('vendor_bill_payments')->where('vendor_bill_id', $bill->id)->sole();
+        $this->assertSame([20000, '2024-03-20'], [(int) $payment->amount_cents, substr((string) $payment->paid_on, 0, 10)]);
+        $this->assertNotNull(DB::table('vendor_bills')->where('number', 'D-5522')->value('voided_at'));
 
         // Ticket priority and attachments.
         $ticket = DB::table('support_tickets')->where('subject', 'Leak')->sole();

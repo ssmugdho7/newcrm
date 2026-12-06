@@ -7,6 +7,7 @@ use App\Models\Expense;
 use App\Models\Project;
 use App\Models\PurchaseOrder;
 use App\Models\Vendor;
+use App\Models\VendorBill;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -125,6 +126,7 @@ class PurchaseOrderController extends Controller
             $record = $this->lock($order, (int) $input['revision']);
             abort_unless($record->status === 'received', 409, 'Receive the order before recording it as an expense.');
             abort_if($record->expense_id !== null, 409, 'This order is already recorded as an expense.');
+            abort_if(VendorBill::query()->where('purchase_order_id', $record->id)->whereNotNull('expense_id')->exists(), 409, 'A bill for this order is already recorded as an expense.');
             $vendor = $record->vendor;
             $expense = new Expense;
             $expense->forceFill([
