@@ -8,7 +8,9 @@ export type Vendor = {
   address: string | null; notes: string | null; active: boolean; open_orders: number | null;
 };
 export type VendorFile = { id: number; name: string; size: number; uploaded_at: string | null };
-export type VendorDetail = Vendor & { files: VendorFile[]; spent_cents: number; orders: Pick<PurchaseOrder, "id" | "number" | "title" | "status" | "total_cents" | "ordered_on" | "project">[] };
+export type ProjectVendor = { id: number; trade: string | null; scope: string | null; vendor: { id: number; name: string; type: VendorType; phone: string | null; email: string | null; active: boolean } | null };
+export type VendorProject = { id: number; name: string; status: string; trade: string | null; scope: string | null };
+export type VendorDetail = Vendor & { files: VendorFile[]; spent_cents: number; projects?: VendorProject[]; orders: Pick<PurchaseOrder, "id" | "number" | "title" | "status" | "total_cents" | "ordered_on" | "project">[] };
 
 export type OrderStatus = "draft" | "sent" | "received" | "cancelled";
 export type PurchaseOrder = {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\ProjectVendor;
 use App\Models\Vendor;
 use App\Models\VendorFile;
 use App\Support\Permissions;
@@ -64,6 +65,8 @@ class VendorController extends Controller
             ])->all(),
             'files' => $record->files->map(fn (VendorFile $file) => ['id' => $file->id, 'name' => $file->name, 'size' => $file->size, 'uploaded_at' => $file->created_at?->toIso8601String()])->all(),
             'spent_cents' => (int) $record->purchaseOrders()->where('status', 'received')->sum('total_cents'),
+            'projects' => ProjectVendor::query()->where('vendor_id', $record->id)->whereHas('project')->with('project:id,name,status')->latest('id')->limit(50)->get()
+                ->map(fn (ProjectVendor $link) => ['id' => $link->project->id, 'name' => $link->project->name, 'status' => $link->project->status, 'trade' => $link->trade, 'scope' => $link->scope])->all(),
         ]]);
     }
 

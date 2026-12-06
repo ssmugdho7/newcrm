@@ -124,3 +124,27 @@ export async function changePurchaseOrder(id: number, revision: number, operatio
   if (operation === "delete") redirect("/admin/purchase-orders?saved=deleted");
   return { saved: true };
 }
+
+/** Put a subcontractor or supplier on a project, change their trade and scope, or take them off. */
+export async function saveProjectVendor(project: number, link: number | null, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  const vendor = text(data, "vendor_id");
+  try {
+    await crmApi(link ? `/projects/${project}/vendors/${link}` : `/projects/${project}/vendors`, {
+      method: link ? "PATCH" : "POST",
+      body: { ...(link ? {} : { vendor_id: /^\d{1,15}$/.test(vendor) ? Number(vendor) : null }), trade: text(data, "trade") || null, scope: text(data, "scope") || null },
+    });
+  } catch (error) { return failure(error); }
+  revalidatePath(`/admin/projects/${project}`);
+  return { saved: true, message: link ? "Saved." : "Added to the project." };
+}
+
+export async function removeProjectVendor(project: number, link: number, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/projects/${project}/vendors/${link}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) { return failure(error, "They could not be removed. Try again."); }
+  revalidatePath(`/admin/projects/${project}`);
+  return { saved: true };
+}

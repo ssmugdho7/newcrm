@@ -18,6 +18,8 @@ import { can, type StaffMember } from "@/lib/crm";
 import { FieldPanel } from "@/components/field/field-panel";
 import type { FieldRecords, ProjectFile } from "@/lib/field";
 import { ProjectFiles } from "@/components/field/project-files";
+import { ProjectVendors } from "@/components/purchasing/project-vendors";
+import type { ProjectVendor } from "@/lib/purchasing";
 
 export const metadata = { title: "Project details" };
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ page?: string; milestone_page?: string; activity?: string }> }) {
@@ -40,6 +42,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     crmApi<{ data: FieldRecords }>(`/projects/${id}/field`).then((result) => result.data),
     crmApi<{ data: ProjectFile[] }>(`/projects/${id}/files`).then((result) => result.data),
   ]);
+  const seesVendors = can(user, "purchasing.view");
+  const managesVendors = can(user, "purchasing.manage");
+  const [vendorLinks, vendorOptions] = await Promise.all([
+    seesVendors ? crmApi<{ data: ProjectVendor[] }>(`/projects/${id}/vendors`).then((result) => result.data) : Promise.resolve([]),
+    managesVendors ? crmApi<{ data: { vendors: { id: number; name: string }[] } }>("/vendor-contracts/options").then((result) => result.data.vendors) : Promise.resolve([]),
+  ]);
   const now = requestTime();
   const moreActivity = activity.meta.total > activity.data.length && activityLimit < 100
     ? `${href}?${new URLSearchParams({ page: String(page), milestone_page: String(milestonePage), activity: String(activityLimit + 25) })}` : undefined;
@@ -57,6 +65,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     <ProjectMilestones result={milestones} project={id} canManage={canManage} href={href} query={{ page: String(page) }} />
     <FieldPanel area="staff" project={id} records={field} viewer={{ id: user.id, name: user.name, canManage }} />
     <ProjectFiles project={id} files={files} portalVisible={project.client_visible} />
+    {seesVendors && <ProjectVendors project={id} links={vendorLinks} vendors={vendorOptions} editable={managesVendors} />}
     <div className="project-insights">
       <ActivityTimeline items={activity.data} now={now} moreHref={moreActivity} />
       <div className="insight-side">
