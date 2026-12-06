@@ -567,6 +567,21 @@ class LegacyImportTest extends TestCase
             $t->integer('receipt_confirmed')->default(0);
             $t->dateTime('receipt_confirmed_at')->nullable();
         });
+        $s->create('tblpurchasing_hub_items', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('item_code')->nullable();
+            $t->string('item_name');
+            $t->string('sku')->nullable();
+            $t->text('description')->nullable();
+            $t->string('category')->nullable();
+            $t->string('sub_category')->nullable();
+            $t->string('unit_name')->nullable();
+            $t->decimal('purchase_price', 15, 2);
+            $t->decimal('sales_rate', 15, 2);
+            $t->integer('is_active');
+            $t->integer('created_by')->nullable();
+            $t->dateTime('datecreated');
+        });
         $s->create('tblpurchasing_hub_quotes', function (Blueprint $t) {
             $t->increments('id');
             $t->string('quote_number')->nullable();
@@ -842,6 +857,10 @@ class LegacyImportTest extends TestCase
             ['id' => 2, 'order_number' => null, 'vendor_id' => 99, 'project_name' => null, 'order_date' => null, 'expected_date' => null, 'status' => 'draft', 'subtotal' => 0, 'tax_total' => 0, 'total' => 0, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => null, 'shipping_address' => null, 'sent_to' => null, 'sent_at' => null, 'project_id' => null, 'client_name' => null, 'invoice_number' => null, 'receipt_confirmed' => 0, 'receipt_confirmed_at' => null],
             ['id' => 3, 'order_number' => 'PO-0003', 'vendor_id' => 98, 'project_name' => 'Second haul', 'order_date' => null, 'expected_date' => null, 'status' => 'Sent', 'subtotal' => 100, 'tax_total' => 0, 'total' => 100, 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'updated_at' => null, 'shipping_address' => null, 'sent_to' => 'Dee@Dump.test', 'sent_at' => $when, 'project_id' => null, 'client_name' => null, 'invoice_number' => null, 'receipt_confirmed' => 0, 'receipt_confirmed_at' => null],
         ]);
+        $db->table('tblpurchasing_hub_items')->insert([
+            ['id' => 1, 'item_code' => 'SH-30', 'item_name' => 'Architectural shingles', 'sku' => null, 'description' => '<p>30-year, per bundle</p>', 'category' => 'Roofing', 'sub_category' => 'Shingles', 'unit_name' => 'bundle', 'purchase_price' => 38.5, 'sales_rate' => 55, 'is_active' => 1, 'created_by' => 2, 'datecreated' => $when],
+            ['id' => 2, 'item_code' => null, 'item_name' => 'Old felt', 'sku' => 'FELT-15', 'description' => null, 'category' => null, 'sub_category' => null, 'unit_name' => null, 'purchase_price' => 0, 'sales_rate' => 0, 'is_active' => 0, 'created_by' => null, 'datecreated' => $when],
+        ]);
         $db->table('tblpurchasing_hub_quotes')->insert([
             ['id' => 1, 'quote_number' => 'Q-100', 'vendor_id' => 3, 'project_name' => 'Harbor Roof', 'quote_date' => '2024-02-20', 'status' => 'Approved', 'amount' => 480, 'notes' => 'Two pulls', 'created_by' => 2, 'datecreated' => $when],
             ['id' => 2, 'quote_number' => null, 'vendor_id' => 97, 'project_name' => null, 'quote_date' => null, 'status' => 'pending', 'amount' => 1, 'notes' => null, 'created_by' => null, 'datecreated' => $when],
@@ -1051,6 +1070,9 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
         $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
         $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
+        $shingles = DB::table('purchasing_items')->where('code', 'SH-30')->sole();
+        $this->assertSame(['Architectural shingles', '30-year, per bundle', 'Roofing / Shingles', 'bundle', 3850, 1], [$shingles->name, $shingles->description, $shingles->category, $shingles->unit, (int) $shingles->cost_cents, (int) $shingles->active]);
+        $this->assertSame(0, (int) DB::table('purchasing_items')->where('code', 'FELT-15')->value('active'));
         // Purchasing Hub quotes and bills; a paid amount becomes one payment.
         $quote = DB::table('vendor_quotes')->sole();
         $this->assertSame(['Q-100', 'accepted', 48000, $dumpsters, $order->project_id], [$quote->number, $quote->status, (int) $quote->amount_cents, $quote->vendor_id, $quote->project_id]);

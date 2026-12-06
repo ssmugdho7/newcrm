@@ -1221,6 +1221,33 @@ class LegacyImporter
         $this->subcontracts();
         $this->subcontractorProjects();
         $this->vendorQuotesAndBills();
+        $this->purchasingItems();
+    }
+
+    /** The Purchasing Hub item list. Sales rates and taxes stay with the sales price list; only the purchase price comes here. */
+    private function purchasingItems(): void
+    {
+        foreach ($this->rows('purchasing_hub_items', 'id') as $row) {
+            $name = $this->clip($this->plain($row->item_name ?? null), 180);
+            if ($name === null) {
+                $this->skip('purchasing_hub_items', "item #{$row->id}: it has no name");
+
+                continue;
+            }
+            $category = trim(implode(' / ', array_filter([trim((string) ($row->category ?? '')), trim((string) ($row->sub_category ?? ''))])));
+            $this->upsert('purchasing_hub_items', (int) $row->id, 'purchasing_items', [
+                'code' => $this->clip($row->item_code ?? null, 60) ?? $this->clip($row->sku ?? null, 60),
+                'name' => $name,
+                'description' => $this->clip($this->plain($row->description ?? null), 2000),
+                'category' => $this->clip($category, 80),
+                'unit' => $this->clip($row->unit_name ?? null, 30),
+                'cost_cents' => $this->cents($row->purchase_price ?? 0) ?? 0,
+                'active' => (int) ($row->is_active ?? 1) === 1,
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
     }
 
     /** Purchasing Hub quotes and bills, with any line items kept as text in the notes. A paid amount becomes one payment. */
@@ -2032,7 +2059,6 @@ class LegacyImporter
     private function notImported(): void
     {
         $later = [
-            'purchasing_hub_items' => 'purchasing catalog items',
             'hrp_payroll_columns' => 'payroll column settings',
             'hrp_payslip_templates' => 'payslip templates',
             'payroll_table' => 'payroll runs',

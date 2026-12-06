@@ -45,6 +45,14 @@ Every change sends the order's revision, so two people editing at once get "This
 
 The import brings `tblsmartsource_subcontractor_templates` and `tblsmartsource_subcontractor_contracts` across, with drawn signatures when they are PNG images. Contracts in the legacy trash, or whose subcontractor wasn't imported, are skipped and reported. Signed, declined and cancelled statuses are kept; others become Draft or Waiting for signature. A legacy public token of 40 letters and digits is kept as the link key; otherwise a new key is made.
 
+## Purchasing items
+
+`/admin/purchasing-items` (**Purchasing items** in the menu) lists the materials and services the company buys: name, optional code, usual cost, unit, category, usual vendor and a description. Staff with **See purchasing** can read it, and **Manage purchasing** adds, edits, retires (untick **Offered on new orders**) and deletes items (type `DELETE`). The list can be searched and filtered by category, and shows offered, retired or all items.
+
+On the purchase order form, **Saved item** and **Add saved item** add a line with the item's name and unit and its usual cost. The line is a copy, so it can be changed on the order, and later price changes or deleting the item never alter existing orders. Only offered items appear there.
+
+The import reads `tblpurchasing_hub_items`: code (or SKU), name, description, category and sub-category, unit, purchase price and whether it is active. The sales rate and taxes stay with the sales price list.
+
 ## Vendor quotes
 
 `/admin/vendor-quotes` (**Vendor quotes** in the menu) keeps the prices subcontractors and suppliers give you. Staff with **See purchasing** can read them, and **Manage purchasing** writes them.
@@ -81,6 +89,7 @@ All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatr
 - `GET|POST purchase-orders`, `GET purchase-orders/options`, `GET|PATCH|DELETE purchase-orders/{order}`
 - `POST purchase-orders/{order}/transition` (`send`, `receive`, `cancel`), `POST purchase-orders/{order}/expense`
 - `GET|POST vendor-contracts`, `GET vendor-contracts/options`, `GET|PATCH|DELETE vendor-contracts/{contract}`, `POST vendor-contracts/{contract}/transition` (`send`, `withdraw`, `cancel`), `POST vendor-contracts/{contract}/countersign`
+- `GET|POST purchasing-items`, `PATCH|DELETE purchasing-items/{item}`
 - `GET|POST vendor-quotes`, `GET|PATCH|DELETE vendor-quotes/{quote}`, `POST vendor-quotes/{quote}/transition` (`accept`, `decline`, `reopen`), `POST vendor-quotes/{quote}/order`
 - `GET|POST vendor-bills`, `GET vendor-bills/options`, `GET|PATCH|DELETE vendor-bills/{bill}`, `POST vendor-bills/{bill}/transition` (`void`, `reopen`), `POST vendor-bills/{bill}/payments`, `DELETE vendor-bills/{bill}/payments/{payment}`, `POST vendor-bills/{bill}/expense`
 - `GET|POST projects/{project}/vendors`, `PATCH|DELETE projects/{project}/vendors/{link}`
@@ -89,4 +98,4 @@ All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatr
 
 ## Not ported yet
 
-Vendor portal logins and application forms, the purchasing item catalog, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.
+Vendor portal logins and application forms, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Expense;
 use App\Models\Project;
 use App\Models\PurchaseOrder;
+use App\Models\PurchasingItem;
 use App\Models\Vendor;
 use App\Models\VendorBill;
 use App\Support\Permissions;
@@ -60,6 +61,7 @@ class PurchaseOrderController extends Controller
         return response()->json(['data' => [
             'vendors' => Vendor::query()->where('active', true)->orderBy('name')->limit(1000)->get(['id', 'name', 'type']),
             'projects' => Project::query()->where('status', '!=', 'completed')->orderBy('name')->limit(1000)->get(['id', 'name']),
+            'items' => PurchasingItem::query()->where('active', true)->orderBy('name')->limit(1000)->get(['id', 'code', 'name', 'unit', 'cost_cents', 'vendor_id']),
         ]]);
     }
 

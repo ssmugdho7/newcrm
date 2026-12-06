@@ -5,7 +5,7 @@ import { PackageCheck, Plus, Receipt, ReceiptText, Send, X } from "lucide-react"
 import { Button, IconButton, Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { changePurchaseOrder, savePurchaseOrder } from "@/lib/purchasing-actions";
-import { vendorTypeLabels, type OrderOptions, type PurchaseOrder } from "@/lib/purchasing";
+import { vendorTypeLabels, type OrderItemChoice, type OrderOptions, type PurchaseOrder } from "@/lib/purchasing";
 import { parseCents, todayInNewYork, usd } from "@/lib/sales";
 
 type Line = { id: number; description: string; quantity: string; price: string };
@@ -44,7 +44,14 @@ export function OrderForm({ order, options, vendor }: { order?: PurchaseOrder; o
         <IconButton type="button" aria-label={`Remove item ${index + 1}`} disabled={items.length < 2} onClick={() => setItems(items.filter((entry) => entry.id !== item.id))}><X size={16} /></IconButton>
       </fieldset>)}
     </div>
-    <div><Button type="button" size="compact" disabled={items.length >= 60} onClick={() => setItems([...items, { id: nextId.current++, description: "", quantity: "1", price: "" }])}><Plus size={15} aria-hidden="true" />Add line item</Button></div>
+    <div className="order-line-actions">
+      <Button type="button" size="compact" disabled={items.length >= 60} onClick={() => setItems([...items, { id: nextId.current++, description: "", quantity: "1", price: "" }])}><Plus size={15} aria-hidden="true" />Add line item</Button>
+      {(options.items ?? []).length > 0 && <SavedItemPicker choices={options.items!} disabled={items.length >= 60} onPick={(choice) => {
+        const line = { id: nextId.current++, description: [choice.name, choice.unit && `(per ${choice.unit})`].filter(Boolean).join(" ").slice(0, 200), quantity: "1", price: (choice.cost_cents / 100).toFixed(2) };
+        const blank = items.length === 1 && !items[0].description && !items[0].price;
+        setItems(blank ? [line] : [...items, line]);
+      }} />}
+    </div>
     <p className="order-total">Total <strong>{usd(total)}</strong></p>
     <label className="field">Notes for the vendor or your team<textarea name="notes" rows={3} maxLength={3000} defaultValue={order?.notes ?? ""} /></label>
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
@@ -53,6 +60,19 @@ export function OrderForm({ order, options, vendor }: { order?: PurchaseOrder; o
       <Button variant="primary" disabled={pending}>{pending ? "Saving…" : order ? "Save draft" : "Create draft"}</Button>
     </div>
   </form></Panel>;
+}
+
+/** Adds a line from the purchasing item list. The order keeps its own copy, so later price changes never alter it. */
+function SavedItemPicker({ choices, disabled, onPick }: { choices: OrderItemChoice[]; disabled: boolean; onPick: (choice: OrderItemChoice) => void }) {
+  const [picked, setPicked] = useState("");
+  return <span className="inline-picker">
+    <label className="compact-field">Saved item<select name="saved_item" value={picked} onChange={(event) => setPicked(event.target.value)}>
+      <option value="">Choose…</option>{choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.code ? `${choice.code} · ` : ""}{choice.name} · {usd(choice.cost_cents)}</option>)}</select></label>
+    <Button type="button" size="compact" disabled={disabled || !picked} onClick={() => {
+      const choice = choices.find((entry) => String(entry.id) === picked);
+      if (choice) { onPick(choice); setPicked(""); }
+    }}>Add saved item</Button>
+  </span>;
 }
 
 function Step({ order, operation, label, icon, variant = "secondary", children }: { order: PurchaseOrder; operation: "send" | "receive" | "cancel" | "expense"; label: string; icon?: React.ReactNode; variant?: "primary" | "secondary"; children?: React.ReactNode }) {
