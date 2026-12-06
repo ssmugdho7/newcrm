@@ -55,7 +55,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
         {laterPage && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${laterPage}`}>Newer messages</Link>}
       </nav>}
     </Panel>
-    {ticket.status !== "closed" && <Panel className={styles.block}><h2>Add a reply</h2><ReplyForm area={area} id={ticket.id} /></Panel>}
+    {ticket.status !== "closed" && <Panel className={styles.block}><h2>Add a reply</h2><ReplyForm area={area} id={ticket.id} context={area === "staff" ? { contact: ticket.contact, subject: ticket.subject, ticketId: ticket.id, signature: user.name } : undefined} /></Panel>}
     {ticket.status === "closed" && <p className="notice">This ticket is closed. {area === "staff" ? "Change its status to reopen the conversation." : "Open a new request if you still need help."}</p>}
     {area === "staff" && <Panel className={styles.block}>
       <h2>Manage ticket</h2>

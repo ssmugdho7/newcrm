@@ -107,6 +107,8 @@ class LegacyImporter
             'files' => fn () => $this->files(),
             'knowledge' => fn () => $this->knowledgeBase(),
             'announcements' => fn () => $this->announcements(),
+            'replies' => fn () => $this->predefinedReplies(),
+            'items' => fn () => $this->priceList(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -1916,6 +1918,80 @@ class LegacyImporter
                 'position' => max(0, (int) ($row->article_order ?? 0)),
                 'views' => (int) ($views[$row->articleid] ?? 0),
                 'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    // ----- Price list ---------------------------------------------------------------------
+
+    /**
+     * Saved items (tblitems) and their groups. The name, details, unit and rate come across;
+     * legacy item taxes don't (two items had one), so staff pick taxes on the document as usual.
+     */
+    private function priceList(): void
+    {
+        if (! $this->hasTable('items')) {
+            return;
+        }
+        if ($this->hasTable('items_groups')) {
+            foreach ($this->rows('items_groups', 'id') as $row) {
+                $name = $this->clip(preg_replace('/\s+/u', ' ', trim((string) ($row->name ?? ''))), 120) ?: 'Group '.$row->id;
+                $existing = $this->target('items_groups', $row->id);
+                if (DB::table('sales_item_groups')->where('name', $name)->where('id', '!=', $existing ?? 0)->exists()) {
+                    $name = $this->clip($name, 110).' ('.$row->id.')';
+                }
+                $this->upsert('items_groups', (int) $row->id, 'sales_item_groups', ['name' => $name, 'created_at' => $this->now, 'updated_at' => $this->now]);
+            }
+            $this->loadMap();
+        }
+        foreach ($this->rows('items', 'id') as $row) {
+            $description = $this->clip(preg_replace('/\s+/u', ' ', (string) $this->plain($row->description ?? null)), 200);
+            $details = trim(preg_replace("/[ \t]+/u", ' ', (string) $this->plain($row->long_description ?? null)));
+            if (! $description) {
+                $description = $this->clip(strtok($details, "\n") ?: '', 200);
+            }
+            if (! $description) {
+                $this->skip('items', "price list item #{$row->id} has no name");
+
+                continue;
+            }
+            $this->upsert('items', (int) $row->id, 'sales_items', [
+                'sales_item_group_id' => $this->target('items_groups', $row->group_id ?? null),
+                'description' => $description,
+                'long_description' => $details !== '' && $details !== $description ? $this->clip($details, 2000) : null,
+                'unit' => $this->clip(rtrim(trim((string) ($row->unit ?? '')), '.'), 40) ?: null,
+                'rate_cents' => max(0, $this->cents($row->rate ?? 0) ?? 0),
+                'active' => true,
+                'created_at' => $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    // ----- Saved ticket replies -----------------------------------------------------------
+
+    /** Predefined ticket replies, turned from HTML into the plain text ticket replies use. */
+    private function predefinedReplies(): void
+    {
+        if (! $this->hasTable('tickets_predefined_replies')) {
+            return;
+        }
+        foreach ($this->rows('tickets_predefined_replies', 'id') as $row) {
+            $message = SafeHtml::lines($row->message ?? '');
+            if ($message === '') {
+                $this->skip('tickets_predefined_replies', "saved reply #{$row->id} has no text");
+
+                continue;
+            }
+            if (mb_strlen($message) > 10000) {
+                $this->warnings[] = "Saved reply #{$row->id} was longer than a ticket reply allows and was shortened.";
+                $message = rtrim(mb_substr($message, 0, 9999)).'…';
+            }
+            $this->upsert('tickets_predefined_replies', (int) $row->id, 'support_predefined_replies', [
+                'name' => $this->clip(preg_replace('/\s+/u', ' ', (string) $this->plain($row->name ?? null)), 191) ?: 'Saved reply '.$row->id,
+                'message' => $message,
+                'created_at' => $this->now,
                 'updated_at' => $this->now,
             ]);
         }

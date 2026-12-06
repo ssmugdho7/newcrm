@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
+use App\Http\Controllers\Api\V1\SalesItemController;
 use App\Http\Controllers\Api\V1\SalesSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,4 +33,14 @@ Route::prefix('sales/settings')->controller(SalesSettingsController::class)->gro
     Route::post('company', 'updateCompany');
     Route::post('taxes', 'storeTax');
     Route::patch('taxes/{tax}', 'updateTax')->whereNumber('tax');
+});
+
+Route::prefix('sales/items')->controller(SalesItemController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::patch('{item}', 'update')->whereNumber('item');
+    Route::delete('{item}', 'destroy')->whereNumber('item');
+    Route::post('groups', 'storeGroup');
+    Route::patch('groups/{group}', 'updateGroup')->whereNumber('group');
+    Route::delete('groups/{group}', 'destroyGroup')->whereNumber('group');
 });

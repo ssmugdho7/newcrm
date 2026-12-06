@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\SupportDepartmentController;
+use App\Http\Controllers\Api\V1\SupportPredefinedReplyController;
 use App\Http\Controllers\Api\V1\SupportTicketController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,4 +22,12 @@ Route::prefix('support/departments')->controller(SupportDepartmentController::cl
     Route::patch('{department}', 'update')->whereNumber('department');
     Route::delete('{department}', 'destroy')->whereNumber('department');
     Route::post('{department}/mail-check', 'checkMail')->whereNumber('department')->middleware('throttle:6,1,support-mail-check');
+});
+
+Route::prefix('support/predefined-replies')->controller(SupportPredefinedReplyController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::get('{reply}', 'show')->whereNumber('reply');
+    Route::patch('{reply}', 'update')->whereNumber('reply');
+    Route::delete('{reply}', 'destroy')->whereNumber('reply');
 });

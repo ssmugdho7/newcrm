@@ -17,7 +17,10 @@ use App\Models\ProjectActivity;
 use App\Models\PurchaseOrder;
 use App\Models\Reminder;
 use App\Models\SalesDocument;
+use App\Models\SalesItem;
+use App\Models\SalesItemGroup;
 use App\Models\SalesPayment;
+use App\Models\SupportPredefinedReply;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
 use App\Models\TimeEntry;
@@ -126,7 +129,42 @@ class LocalDemoSeeder extends Seeder
             $this->seedFollowUp($project, $admin, $staff, $coordinator);
             $this->seedKnowledgeBase($admin);
             $this->seedAnnouncements($admin);
+            $this->seedSavedReplies($admin);
+            $this->seedPriceList($admin);
         });
+    }
+
+    /** A small price list in two groups, plus one ungrouped and one retired item. */
+    private function seedPriceList(User $admin): void
+    {
+        $groups = [];
+        foreach (['Plumbing', 'Painting & Finishing'] as $name) {
+            $groups[$name] = SalesItemGroup::query()->firstOrCreate(['name' => $name])->id;
+        }
+        foreach ([
+            ['Plumbing repairs', 'Minor plumbing repairs (leaky faucet, toilet repair)', 'Hour', 9500, 'Plumbing', true],
+            ['Water heater install', '40-gallon gas water heater, haul-away included', 'Each', 145000, 'Plumbing', true],
+            ['Drywall patching & painting', null, 'Hour', 5000, 'Painting & Finishing', true],
+            ['Permit fee', 'City permit, filed by us', 'Each', 90000, null, true],
+            ['Old exterior paint rate', null, 'Sqft', 150, 'Painting & Finishing', false],
+        ] as [$description, $details, $unit, $cents, $group, $active]) {
+            SalesItem::query()->firstOrCreate(['description' => $description], [
+                'long_description' => $details, 'unit' => $unit, 'rate_cents' => $cents, 'active' => $active,
+                'sales_item_group_id' => $group ? $groups[$group] : null, 'created_by' => $admin->id,
+            ]);
+        }
+    }
+
+    /** Saved ticket replies, two of them with the {contact_firstname} merge field legacy replies use. */
+    private function seedSavedReplies(User $admin): void
+    {
+        foreach ([
+            ['Visit moved for weather', "Hi {contact_firstname},\n\nRain is expected on the day of your visit, so we need to move it. We will call you with a new time on [date].\n\nKind regards,\n{email_signature}"],
+            ['Kindly leave us a Google review', "Hi {contact_firstname},\n\nThank you for choosing Smart Choice. If you were happy with our work, a short Google review helps us a lot."],
+            ['HOA approval needed', 'Your homeowners association has to approve the work before we start. Send us their approval letter when you have it.'],
+        ] as [$name, $message]) {
+            SupportPredefinedReply::query()->firstOrCreate(['name' => $name], ['message' => $message, 'created_by' => $admin->id, 'updated_by' => $admin->id]);
+        }
     }
 
     /** One announcement for staff and one for customers. */

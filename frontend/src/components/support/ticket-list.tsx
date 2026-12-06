@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MessageSquare, Plus, Users } from "lucide-react";
+import { MessageSquare, MessageSquareText, Plus, Users } from "lucide-react";
 import { Button, DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, requireUser } from "@/lib/api";
 import { can, formatDate, type Area, type Page } from "@/lib/crm";
@@ -24,7 +24,7 @@ export async function TicketList({ area, query }: { area: Area; query: TicketQue
   const pageHref = (page: number) => `${root}?${filters(page)}`;
   return <>
     <div className="page-heading"><div><h1>Support tickets</h1><p>{staff ? "Review and reply to customer requests." : "Ask the team for help and follow your requests."}</p></div>
-      <div className="heading-actions">{staff && <Link className={buttonClass()} href="/admin/support/departments"><Users size={16} aria-hidden="true" /> Departments</Link>}
+      <div className="heading-actions">{staff && <Link className={buttonClass()} href="/admin/support/departments"><Users size={16} aria-hidden="true" /> Departments</Link>}{staff && <Link className={buttonClass()} href="/admin/support/replies"><MessageSquareText size={16} aria-hidden="true" /> Saved replies</Link>}
         {(!staff || can(user, "support.manage")) && <Link className={buttonClass({ variant: "primary" })} href={root + "/new"}><Plus size={16} /> New ticket</Link>}</div>
     </div>
     <Panel>

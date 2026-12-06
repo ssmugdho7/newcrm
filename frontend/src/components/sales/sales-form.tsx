@@ -4,6 +4,8 @@ import { ArrowRightLeft, CalendarRange, Mail, Plus, Repeat, X } from "lucide-rea
 import { Button, IconButton, Panel } from "@/components/ui";
 import { changeSalesDocument, convertEstimate, emailSalesDocument, saveSalesDocument, stopRecurring, type SalesState } from "@/lib/sales-actions";
 import { DeleteDialog } from "@/components/delete-dialog";
+import { lineDescription } from "@/lib/price-list";
+import { PriceListPicker } from "./price-list-picker";
 import { formatDay, formatQuantity, formatRate, lineCents, parseCents, previewTotals, recurrenceLabels, salesLabels, schedulePresets, taxLabel, todayInNewYork, usd, type LineTax, type SalesDocument, type SalesKind, type TaxRate } from "@/lib/sales";
 
 type Line = { id: number; description: string; quantity: string; price: string; taxes: LineTax[] };
@@ -102,7 +104,13 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
         </fieldset>}
       </fieldset>)}
     </div>
-    <div><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, { id: nextId.current++, description: "", quantity: "1", price: "", taxes: [] }])}><Plus size={15} aria-hidden="true" />Add line item</Button></div>
+    <div className="sales-line-actions"><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, { id: nextId.current++, description: "", quantity: "1", price: "", taxes: [] }])}><Plus size={15} aria-hidden="true" />Add line item</Button>
+      <PriceListPicker room={40 - items.filter((item) => item.description.trim() || item.price.trim()).length} onAdd={(entry) => setItems((current) => {
+        const line = { id: nextId.current++, description: lineDescription(entry), quantity: "1", price: (entry.rate_cents / 100).toFixed(2), taxes: [] };
+        // A blank first line is replaced rather than left empty above the new one.
+        const kept = current.filter((item) => item.description.trim() || item.price.trim());
+        return [...kept, line].slice(0, 40);
+      })} /></div>
     <div className="sales-summary-grid">
       <div className="form-stack">
         <div className="form-grid">
