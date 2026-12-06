@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { createTicket, sendTicketReply, updateTicket } from "@/lib/support-actions";
 import { fileAccept } from "@/lib/customer-files";
 import { attachmentLimits, ticketPriorities, ticketStatuses, type DepartmentOption, type SupportContact, type Ticket, type TicketActionState } from "@/lib/support";
 import type { Area, StaffMember } from "@/lib/crm";
+import { fillMergeFields, type ReplyContext } from "@/lib/saved-replies";
+import { SavedReplyPicker } from "./saved-reply-picker";
 import styles from "./support.module.css";
 
 function Result({ state, saved }: { state: TicketActionState; saved?: string }) {
@@ -70,8 +72,21 @@ export function NewTicketForm({ area = "customer", contacts, staff, contactId, d
   </form>;
 }
 
-export function ReplyForm({ area, id }: { area: Area; id: number }) {
+export function ReplyForm({ area, id, context }: { area: Area; id: number; context?: ReplyContext }) {
   const [message, setMessage] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  /** Puts a saved reply where the cursor is (or at the end), with the merge fields filled in. */
+  const insert = (text: string) => {
+    const filled = context ? fillMergeFields(text, context) : text;
+    const field = box.current;
+    const start = field && document.activeElement === field ? field.selectionStart : message.length;
+    const end = field && document.activeElement === field ? field.selectionEnd : message.length;
+    const before = message.slice(0, start);
+    const glue = before && !before.endsWith("\n") ? "\n\n" : "";
+    const next = (before + glue + filled + message.slice(end)).slice(0, 10000);
+    setMessage(next);
+    requestAnimationFrame(() => { field?.focus(); const caret = Math.min(next.length, (before + glue + filled).length); field?.setSelectionRange(caret, caret); });
+  };
   const [round, setRound] = useState(0);
   const [state, action, pending] = useActionState(async (previous: TicketActionState, data: FormData) => {
     const result = await sendTicketReply(area, id, previous, data);
@@ -82,8 +97,10 @@ export function ReplyForm({ area, id }: { area: Area; id: number }) {
     return result;
   }, {});
   return <form action={action} className={styles.fieldForm}>
-    <label className="field">Reply<textarea name="message" required rows={5} maxLength={10000}
+    <label className="field">Reply<textarea ref={box} name="message" required rows={context ? 8 : 5} maxLength={10000}
       value={message} onChange={(event) => setMessage(event.target.value)} disabled={pending} /></label>
+    {context && <div className={styles.replyTools}><SavedReplyPicker onInsert={insert} disabled={pending} />
+      {/\[[^\]\n]{1,40}\]|\{[a-z_]+\}/.test(message) && <small className="field-hint" role="status">Fill in the [brackets] and {"{fields}"} before sending.</small>}</div>}
     <AttachmentsField key={round} id={`reply-files-${id}`} disabled={pending} />
     <Result state={state} saved="Reply sent." />
     <div><Button variant="primary" disabled={pending}>{pending ? "Sending…" : "Send reply"}</Button></div>

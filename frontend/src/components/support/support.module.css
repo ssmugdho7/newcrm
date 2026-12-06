@@ -16,3 +16,4 @@
 .attachments span { color: var(--muted); font-size: 12px; }
 .earlier { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .earlier h3 { font-size: 14px; }
+.replyTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

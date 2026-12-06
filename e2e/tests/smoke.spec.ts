@@ -10,7 +10,7 @@ const adminPages = [
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
-  "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new",
+  "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -678,5 +678,54 @@ test("an administrator announces something to customers, who see it on the porta
   await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
   await expect(page).toHaveURL(/\/admin\/announcements$/);
   await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("staff insert a saved reply into a ticket answer, with the customer's name filled in", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E roof leak follow-up ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+
+  // An administrator adds a saved reply.
+  await page.goto("/admin/support");
+  await page.getByRole("link", { name: "Saved replies" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Saved replies" })).toBeVisible();
+  await page.getByText("Add a saved reply").click();
+  const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add reply" }) });
+  await add.locator('input[name="name"]').fill(name);
+  await add.locator('textarea[name="message"]').fill("Hi {contact_firstname},\nThe crew checked the flashing on [date].");
+  await add.getByRole("button", { name: "Add reply" }).click();
+  await expect(page.getByText("Saved reply added.")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search saved replies" }).fill(name);
+  await page.getByRole("searchbox", { name: "Search saved replies" }).press("Enter");
+  await expect(page.getByText("1 saved reply match")).toBeVisible();
+
+  // On a ticket, the picker finds it and fills in the contact's first name.
+  await page.goto("/admin/support/new?q=customer%40smartchoice.test");
+  await page.locator('select[name="contact_id"]').selectOption({ index: 1 });
+  await page.locator('input[name="subject"]').fill("E2E saved reply ticket");
+  await page.locator('textarea[name="message"]').fill("Logged from a phone call.");
+  await page.getByRole("button", { name: "Submit ticket" }).click();
+  await expect(page.getByRole("heading", { name: "E2E saved reply ticket" })).toBeVisible();
+  await page.getByRole("button", { name: "Insert saved reply" }).click();
+  const picker = page.getByRole("dialog", { name: "Insert a saved reply" });
+  await picker.getByRole("searchbox", { name: "Search saved replies" }).fill("flashing");
+  await picker.getByRole("searchbox", { name: "Search saved replies" }).press("Enter");
+  await picker.getByRole("button", { name: `Insert “${name}”` }).click();
+  await expect(picker).toHaveCount(0);
+  const reply = page.locator('textarea[name="message"]');
+  await expect(reply).toHaveValue("Hi Jamie,\nThe crew checked the flashing on [date].");
+  await expect(page.getByText("Fill in the [brackets]")).toBeVisible();
+  await reply.fill("Hi Jamie,\nThe crew checked the flashing on Monday.");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("Reply sent.")).toBeVisible();
+  await expect(page.getByText("The crew checked the flashing on Monday.")).toBeVisible();
+
+  // The picker works at phone width too.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("button", { name: "Insert saved reply" }).click();
+  await expect(page.getByRole("dialog", { name: "Insert a saved reply" }).getByRole("button", { name: /^Insert “/ }).first()).toBeVisible();
+  await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });

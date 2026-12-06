@@ -127,6 +127,11 @@ class LegacyImportTest extends TestCase
             $t->integer('article_order')->default(0);
             $t->integer('staff_article')->default(0);
         });
+        $s->create('tbltickets_predefined_replies', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name', 191);
+            $t->mediumText('message');
+        });
         $s->create('tblannouncements', function (Blueprint $t) {
             $t->increments('announcementid');
             $t->string('name', 191);
@@ -611,6 +616,10 @@ class LegacyImportTest extends TestCase
             ['articleid' => 7, 'articlegroup' => 1, 'subject' => 'Company email list', 'description' => '<p>Internal</p>', 'slug' => 'company-email-list', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 1],
             ['articleid' => 8, 'articlegroup' => 9, 'subject' => 'Orphan', 'description' => '<p>No group</p>', 'slug' => 'orphan', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 0],
         ]);
+        $db->table('tbltickets_predefined_replies')->insert([
+            ['id' => 3, 'name' => 'Kindly  leave a review', 'message' => "<p>Thanks!</p>\n<p>Review us <a href=\"https://g.page/r/x\">here</a>.</p>"],
+            ['id' => 4, 'name' => 'Empty', 'message' => '<p>&nbsp;</p>'],
+        ]);
         $db->table('tblannouncements')->insert([
             ['announcementid' => 1, 'name' => 'All team members', 'message' => '<p>Meeting at 9.</p><p><a href="https://meet.example.test/x" onclick="steal()">Join</a></p><script>x()</script>', 'showtousers' => 0, 'showtostaff' => 1, 'dateadded' => $when, 'userid' => 'Olive  Owner', 'showname' => 1],
             ['announcementid' => 2, 'name' => 'Holiday hours', 'message' => '<p>Closed Monday.</p>', 'showtousers' => 1, 'showtostaff' => 0, 'dateadded' => $when, 'userid' => 'Olive Owner', 'showname' => 0],
@@ -1013,6 +1022,15 @@ class LegacyImportTest extends TestCase
         Sanctum::actingAs(User::where('email', 'hana@example.test')->sole());
         $this->getJson('/api/v1/announcements?unread=1')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/announcements')->assertOk()->assertJsonPath('data.0.name', 'Holiday hours')->assertJsonPath('data.0.author', null);
+    }
+
+    public function test_it_imports_saved_ticket_replies_as_plain_text(): void
+    {
+        $this->import();
+        $this->import();
+
+        $reply = DB::table('support_predefined_replies')->sole();
+        $this->assertSame(['Kindly leave a review', "Thanks!\n\nReview us here (https://g.page/r/x)."], [$reply->name, $reply->message]);
     }
 
     public function test_staff_and_contacts_sign_in_with_their_legacy_passwords_once_then_use_a_new_hash(): void

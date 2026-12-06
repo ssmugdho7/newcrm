@@ -47,6 +47,27 @@ Import brings each legacy department's mailbox host, user name, folder and secur
 
 Routes: `PATCH /api/v1/support/departments/{id}` takes `mail_enabled`, `imap_host`, `imap_port`, `imap_encryption`, `imap_username`, `imap_password`, `imap_password_clear`, `imap_folder` and `imap_delete_after_import`; `POST /api/v1/support/departments/{id}/mail-check` reads the mailbox now. Run `php artisan test --filter=SupportMailIntakeTest` in `backend/`.
 
+## Saved replies
+
+**Support tickets > Saved replies** (`/admin/support/replies`) holds ready-made answers. In the legacy CRM these were "predefined replies", and staff there had 1,148 of them. Every staff member can search and read them. Only administrators add, change and delete them, as with departments and in the legacy CRM. Deleting one needs typed `DELETE`. Tickets that already used a reply keep their text.
+
+- On a ticket, staff choose **Insert saved reply**. That opens a search: matches on the reply's name come first, and every word must match. Staff can open a reply to preview it, then choose **Insert**. The text goes in at the cursor, or at the end, and staff can still edit it before sending. Customers never see the picker.
+- On insert, `{contact_firstname}`, `{contact_lastname}`, `{ticket_subject}`, `{ticket_id}` and `{email_signature}` (the staff member's name) are filled in. About 230 legacy replies use `{contact_firstname}`. Any other `{field}`, and `[brackets]` such as `[date]`, stay as they are. A hint under the reply box asks staff to fill them in before sending.
+- Saved replies are plain text with a 10,000-character limit, the same as a ticket reply, so an inserted reply can always be sent.
+
+Routes:
+- `GET /api/v1/support/predefined-replies` (`?q=`, 25 per page; it also returns `can_manage`) and `GET /api/v1/support/predefined-replies/{id}`: staff.
+- `POST`, `PATCH` and `DELETE /api/v1/support/predefined-replies/{id}`: administrators.
+- Tests: run `php artisan test --filter=SupportPredefinedReplyTest` in `backend/`.
+
+**Import.** `php artisan crm:import-legacy --only=replies` brings `tbltickets_predefined_replies` across. It turns the legacy HTML into plain text:
+- paragraphs and line breaks are kept;
+- list items become `•` bullets;
+- a link becomes `text (address)`;
+- styles and scripts are dropped.
+
+In the dry run against the 2026-12-05 export, all 1,148 replies were imported. The longest is 2,242 characters, and no HTML was left.
+
 ## Automatic closure
 
 `php artisan crm:close-stale-tickets` runs daily. It closes tickets that have waited on the customer for longer than `CRM_TICKET_AUTO_CLOSE_DAYS` days. The default, `0`, turns it off. The customer can open a new request, and staff can reopen the ticket.

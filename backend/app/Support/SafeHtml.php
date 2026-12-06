@@ -68,6 +68,30 @@ final class SafeHtml
         return $limit > 0 && mb_strlen($text) > $limit ? rtrim(mb_substr($text, 0, $limit - 1)).'…' : $text;
     }
 
+    /**
+     * Readable plain text that keeps paragraphs, line breaks and list bullets, for places that
+     * only take text (ticket replies, emails). Links keep their address in brackets.
+     */
+    public static function lines(?string $html): string
+    {
+        $text = preg_replace('/[\r\n\t]+/', ' ', (string) $html) ?? '';
+        $text = preg_replace('/<(script|style|head|title)\b.*?<\/\1\s*>/is', '', $text) ?? '';
+        $text = preg_replace_callback('/<a\b[^>]*\bhref\s*=\s*(["\'])(.*?)\1[^>]*>(.*?)<\/a>/is', function (array $match): string {
+            $label = trim(strip_tags($match[3]));
+            $url = html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5);
+
+            return $label === '' || $label === $url || ! preg_match('/^(https?:|mailto:|tel:)/i', $url) ? ($label !== '' ? $label : $url) : "{$label} ({$url})";
+        }, $text) ?? '';
+        $text = preg_replace('/<br\b[^>]*>/i', "\n", $text) ?? '';
+        $text = preg_replace('/<li\b[^>]*>/i', "\n• ", $text) ?? '';
+        $text = preg_replace('/<\/(p|div|h[1-6]|blockquote|tr|ul|ol|table|pre)>/i', "\n\n", $text) ?? '';
+        $text = preg_replace('/<\/t[dh]>/i', ' ', $text) ?? '';
+        $text = str_replace("\u{00A0}", ' ', html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5));
+        $lines = array_map(fn (string $line): string => trim(preg_replace('/[ \t]+/u', ' ', $line) ?? ''), explode("\n", $text));
+
+        return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '');
+    }
+
     private static function cleanChildren(DOMNode $parent): void
     {
         foreach (iterator_to_array($parent->childNodes) as $node) {

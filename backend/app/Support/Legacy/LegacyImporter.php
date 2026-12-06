@@ -105,6 +105,7 @@ class LegacyImporter
             'files' => fn () => $this->files(),
             'knowledge' => fn () => $this->knowledgeBase(),
             'announcements' => fn () => $this->announcements(),
+            'replies' => fn () => $this->predefinedReplies(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -1676,6 +1677,34 @@ class LegacyImporter
                 'position' => max(0, (int) ($row->article_order ?? 0)),
                 'views' => (int) ($views[$row->articleid] ?? 0),
                 'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    // ----- Saved ticket replies -----------------------------------------------------------
+
+    /** Predefined ticket replies, turned from HTML into the plain text ticket replies use. */
+    private function predefinedReplies(): void
+    {
+        if (! $this->hasTable('tickets_predefined_replies')) {
+            return;
+        }
+        foreach ($this->rows('tickets_predefined_replies', 'id') as $row) {
+            $message = SafeHtml::lines($row->message ?? '');
+            if ($message === '') {
+                $this->skip('tickets_predefined_replies', "saved reply #{$row->id} has no text");
+
+                continue;
+            }
+            if (mb_strlen($message) > 10000) {
+                $this->warnings[] = "Saved reply #{$row->id} was longer than a ticket reply allows and was shortened.";
+                $message = rtrim(mb_substr($message, 0, 9999)).'…';
+            }
+            $this->upsert('tickets_predefined_replies', (int) $row->id, 'support_predefined_replies', [
+                'name' => $this->clip(preg_replace('/\s+/u', ' ', (string) $this->plain($row->name ?? null)), 191) ?: 'Saved reply '.$row->id,
+                'message' => $message,
+                'created_at' => $this->now,
                 'updated_at' => $this->now,
             ]);
         }

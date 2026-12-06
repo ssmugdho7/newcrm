@@ -527,6 +527,37 @@ dialog::backdrop { background: rgb(8 14 24 / .5); backdrop-filter: blur(3px); }
 .kb-result-count { margin: 0 0 12px; color: var(--muted); }
 .kb-section-title { margin: 28px 0 12px; font-size: 18px; }
 
+/* ---------- Saved ticket replies ---------- */
+.saved-reply-dialog { width: min(640px, calc(100% - 24px)); max-height: min(720px, calc(100dvh - 32px)); padding: 20px; color: var(--ink); border-color: var(--line); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 10px; }
+.saved-reply-dialog:not([open]) { display: none; }
+.saved-reply-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.saved-reply-head h2 { margin: 0; font-size: 18px; }
+.saved-reply-dialog .search-field input { min-height: 44px; }
+.saved-reply-count { margin: 0; font-size: 13px; }
+.saved-reply-results { flex: 1; min-height: 120px; overflow-y: auto; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.saved-reply-results[aria-busy] { opacity: .6; transition: opacity var(--dur-2) var(--ease); }
+.saved-reply-results > li { border-bottom: 1px solid var(--line); }
+.saved-reply-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; }
+.saved-reply-name { display: grid; flex: 1; gap: 2px; min-width: 0; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.saved-reply-name:hover { background: var(--control-hover); }
+.saved-reply-name strong { overflow-wrap: anywhere; }
+.saved-reply-name span { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.saved-reply-preview { margin: 0 6px 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.saved-reply-list { display: grid; gap: 0; margin: 0; padding: 4px 18px; list-style: none; }
+.saved-reply-add { margin-bottom: 14px; }
+.saved-reply-add > summary { width: fit-content; list-style: none; }
+.saved-reply-add > summary::-webkit-details-marker { display: none; }
+.saved-reply-add > .panel { margin-top: 12px; padding: 18px; }
+@media (max-width: 560px) { .saved-reply-list { padding: 2px 12px; } }
+.saved-reply-list > li { border-bottom: 1px solid var(--line); }
+.saved-reply-list > li:last-child { border-bottom: 0; }
+.saved-reply-list details > summary { display: grid; gap: 2px; padding: 12px 4px; cursor: pointer; }
+.saved-reply-list details > summary span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-reply-list details[open] > summary span { display: none; }
+.saved-reply-list .saved-reply-preview { margin: 0 4px 12px; }
+.saved-reply-list form { padding: 0 4px 14px; }
+.saved-reply-list textarea, .saved-reply-add textarea { width: 100%; min-height: 180px; resize: vertical; }
+
 /* ---------- Announcements ---------- */
 .announcement-feed { display: grid; gap: 10px; margin-bottom: 18px; }
 .announcement-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 14px 14px 14px 16px; border: 1px solid var(--accent-line); border-radius: var(--radius-sm); background: var(--accent-soft); box-shadow: var(--shadow-sm); animation: pop var(--dur-2) var(--ease) both; }

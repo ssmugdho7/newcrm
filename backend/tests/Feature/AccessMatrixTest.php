@@ -84,6 +84,9 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes a non-administrator staff member may reach. */
     private const STAFF = [
+        // Saved replies: every staff member searches and inserts them.
+        'GET api/v1/support/predefined-replies',
+        'GET api/v1/support/predefined-replies/{reply}',
         'GET api/v1/auth/me',
         'GET api/v1/announcements',
         'GET api/v1/announcements/{announcement}',
@@ -166,6 +169,10 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
+        // Saved ticket replies: only administrators add, change or delete them.
+        'POST api/v1/support/predefined-replies',
+        'PATCH api/v1/support/predefined-replies/{reply}',
+        'DELETE api/v1/support/predefined-replies/{reply}',
         // Announcements: only administrators write, change or delete them.
         'GET api/v1/announcements/manage',
         'POST api/v1/announcements',

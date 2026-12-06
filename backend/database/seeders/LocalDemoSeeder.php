@@ -18,6 +18,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Reminder;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
+use App\Models\SupportPredefinedReply;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
 use App\Models\TimeEntry;
@@ -126,7 +127,20 @@ class LocalDemoSeeder extends Seeder
             $this->seedFollowUp($project, $admin, $staff, $coordinator);
             $this->seedKnowledgeBase($admin);
             $this->seedAnnouncements($admin);
+            $this->seedSavedReplies($admin);
         });
+    }
+
+    /** Saved ticket replies, two of them with the {contact_firstname} merge field legacy replies use. */
+    private function seedSavedReplies(User $admin): void
+    {
+        foreach ([
+            ['Visit moved for weather', "Hi {contact_firstname},\n\nRain is expected on the day of your visit, so we need to move it. We will call you with a new time on [date].\n\nKind regards,\n{email_signature}"],
+            ['Kindly leave us a Google review', "Hi {contact_firstname},\n\nThank you for choosing Smart Choice. If you were happy with our work, a short Google review helps us a lot."],
+            ['HOA approval needed', 'Your homeowners association has to approve the work before we start. Send us their approval letter when you have it.'],
+        ] as [$name, $message]) {
+            SupportPredefinedReply::query()->firstOrCreate(['name' => $name], ['message' => $message, 'created_by' => $admin->id, 'updated_by' => $admin->id]);
+        }
     }
 
     /** One announcement for staff and one for customers. */
