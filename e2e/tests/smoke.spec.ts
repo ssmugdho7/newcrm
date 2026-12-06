@@ -260,6 +260,31 @@ test("staff write a subcontract from a template and the subcontractor signs it f
   await crashes.assertHealthy();
 });
 
+test("staff put a subcontractor on a project with their scope, then take them off", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/projects");
+  await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  await expect(page.getByRole("heading", { name: "Subcontractors" })).toBeVisible();
+  await page.getByText("Add a subcontractor or supplier").click();
+  const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add to project" }) });
+  const choice = add.locator('select[name="vendor_id"] option').nth(1);
+  const name = (await choice.textContent())!.trim();
+  await add.locator('select[name="vendor_id"]').selectOption({ index: 1 });
+  await add.locator('textarea[name="scope"]').fill("E2E cabinet install");
+  await add.getByRole("button", { name: "Add to project" }).click();
+  await expect(page.getByText("Added to the project.")).toBeVisible();
+  const card = page.locator("details").filter({ has: page.locator("summary strong", { hasText: name }) });
+  await card.locator("summary").click();
+  await expect(card.locator('textarea[name="scope"]')).toHaveValue("E2E cabinet install");
+  await card.getByRole("button", { name: "Remove from project" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: /remove|delete/i }).click();
+  await expect(card).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
 test("staff share a site photo and the customer signs off the project", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);

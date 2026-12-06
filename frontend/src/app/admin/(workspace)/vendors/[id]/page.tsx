@@ -35,6 +35,10 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
         <th scope="row"><Link href={`/admin/purchase-orders/${order.id}`}>{order.title}</Link><div><small>{order.number}{order.project ? ` · ${order.project.name}` : ""}</small></div></th>
         <td>{orderStatusLabels[order.status]}</td><td>{order.ordered_on ? formatDay(order.ordered_on) : <span className="muted">—</span>}</td>
         <td className="numeric">{usd(order.total_cents)}</td></tr>)}</tbody></DataTable></Panel>}
+    {(data.projects ?? []).length > 0 && <Panel><h2>Projects</h2><DataTable label="Projects"><thead><tr><th>Project</th><th>Trade</th><th>Scope</th></tr></thead>
+      <tbody>{data.projects!.map((project) => <tr key={project.id}>
+        <th scope="row"><Link href={`/admin/projects/${project.id}`}>{project.name}</Link></th>
+        <td>{project.trade ?? <span className="muted">—</span>}</td><td>{project.scope ?? <span className="muted">—</span>}</td></tr>)}</tbody></DataTable></Panel>}
     {contracts.length > 0 && <Panel><h2>Subcontracts</h2><DataTable label="Subcontracts"><thead><tr><th>Contract</th><th>Status</th><th className="numeric">Value</th></tr></thead>
       <tbody>{contracts.map((contract) => <tr key={contract.id}>
         <th scope="row"><Link href={`/admin/vendor-contracts/${contract.id}`}>{contract.title}</Link><div><small>{contract.number}</small></div></th>

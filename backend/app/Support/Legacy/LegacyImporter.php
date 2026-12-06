@@ -1218,6 +1218,7 @@ class LegacyImporter
             }
         }
         $this->subcontracts();
+        $this->subcontractorProjects();
     }
 
     /** Smart Source contract templates and contracts, with both signatures when they were drawn. */
@@ -1276,6 +1277,36 @@ class LegacyImporter
                 'company_signature' => $this->drawnSignature($row->company_signature ?? null),
                 'company_signed_at' => $this->date($row->company_signed_at ?? null),
                 'revision' => 1,
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** Which subcontractor worked on which project, with their trade and scope. */
+    private function subcontractorProjects(): void
+    {
+        foreach ($this->rows('smartsource_subcontractor_project_links', 'id') as $row) {
+            $vendor = $this->target('smartsource_subcontractors', $row->subcontractor_id ?? null);
+            $project = $this->target('projects', $row->project_id ?? null);
+            if ($vendor === null || $project === null) {
+                $this->skip('smartsource_subcontractor_project_links', "link #{$row->id}: its subcontractor or project was not imported");
+
+                continue;
+            }
+            $taken = DB::table('project_vendors')->where('project_id', $project)->where('vendor_id', $vendor)
+                ->where('id', '!=', $this->target('smartsource_subcontractor_project_links', $row->id) ?? 0)->exists();
+            if ($taken) {
+                $this->skip('smartsource_subcontractor_project_links', "link #{$row->id}: the subcontractor is already on that project");
+
+                continue;
+            }
+            $this->upsert('smartsource_subcontractor_project_links', (int) $row->id, 'project_vendors', [
+                'project_id' => $project,
+                'vendor_id' => $vendor,
+                'trade' => $this->clip($row->trade ?? null, 80),
+                'scope' => $this->clip($this->plain($row->scope ?? null), 5000),
                 'created_by' => $this->staffId($row->created_by ?? null),
                 'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
                 'updated_at' => $this->now,
@@ -1854,7 +1885,6 @@ class LegacyImporter
     private function notImported(): void
     {
         $later = [
-            'smartsource_subcontractor_project_links' => 'subcontractor project links',
             'purchasing_hub_quotes' => 'vendor quotes',
             'purchasing_hub_bills' => 'vendor bills',
             'purchasing_hub_items' => 'purchasing catalog items',

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\ProjectVendorController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use App\Http\Controllers\Api\V1\VendorContractController;
 use App\Http\Controllers\Api\V1\VendorContractTemplateController;
@@ -42,3 +43,8 @@ Route::prefix('vendor-contract-templates')->controller(VendorContractTemplateCon
     Route::patch('{template}', 'update')->whereNumber('template');
     Route::delete('{template}', 'destroy')->whereNumber('template');
 });
+
+Route::get('projects/{project}/vendors', [ProjectVendorController::class, 'index'])->whereNumber('project');
+Route::post('projects/{project}/vendors', [ProjectVendorController::class, 'store'])->whereNumber('project');
+Route::patch('projects/{project}/vendors/{link}', [ProjectVendorController::class, 'update'])->whereNumber(['project', 'link']);
+Route::delete('projects/{project}/vendors/{link}', [ProjectVendorController::class, 'destroy'])->whereNumber(['project', 'link']);
