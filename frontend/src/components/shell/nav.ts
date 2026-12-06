@@ -25,6 +25,7 @@ const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/expenses", label: "Expenses", icon: Receipt, access: "sales.view" },
   { href: "/admin/vendors", label: "Vendors", icon: HardHat, access: "purchasing.view" },
   { href: "/admin/purchase-orders", label: "Purchase orders", icon: PackageOpen, access: "purchasing.view" },
+  { href: "/admin/vendor-contracts", label: "Subcontracts", icon: FileSignature, access: "purchasing.view" },
   { href: "/admin/team", label: "Team and payroll", icon: BadgeDollarSign, access: "hr.manage" },
   { href: "/admin/reports", label: "Reports", icon: ChartColumn, access: "sales.view" },
   { href: "/admin/files", label: "Files", icon: Files, access: "files.manage" },

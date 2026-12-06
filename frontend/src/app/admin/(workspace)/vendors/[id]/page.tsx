@@ -7,6 +7,7 @@ import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { insuranceLabels, orderStatusLabels, vendorTypeLabels, type VendorDetail } from "@/lib/purchasing";
 import { formatDay, usd } from "@/lib/sales";
+import { vendorContractStatuses, type VendorContractSummary } from "@/lib/vendor-contracts";
 
 export const metadata = { title: "Vendor" };
 
@@ -19,11 +20,14 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
+  const contracts = (await crmApi<{ data: VendorContractSummary[] }>(`/vendor-contracts?vendor_id=${data.id}`)).data;
   return <>
     <Link href="/admin/vendors" className="back-link">Back to subcontractors and suppliers</Link>
     <div className="page-heading"><div><p className="eyebrow">{vendorTypeLabels[data.type]}{data.trade ? ` · ${data.trade}` : ""}</p><h1>{data.name}</h1>
       {data.insurance_warning && <p className="notice error" role="status">{insuranceLabels[data.insurance_warning]}{data.insurance_expires_on ? ` (${formatDay(data.insurance_expires_on)})` : ""}.</p>}</div>
-      {editable && data.active && <Link href={`/admin/purchase-orders/new?vendor=${data.id}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New order</Link>}</div>
+      {editable && data.active && <div className="form-actions">
+        <Link href={`/admin/vendor-contracts/new?vendor=${data.id}`} className={buttonClass()}><Plus size={16} aria-hidden="true" />New subcontract</Link>
+        <Link href={`/admin/purchase-orders/new?vendor=${data.id}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New order</Link></div>}</div>
     <dl className="sales-facts"><div><dt>Received orders</dt><dd>{usd(data.spent_cents)}</dd></div><div><dt>Orders</dt><dd>{data.orders.length}</dd></div><div><dt>Documents</dt><dd>{data.files.length}</dd></div></dl>
     <VendorFiles vendor={data.id} files={data.files} editable={editable} />
     {data.orders.length > 0 && <Panel><h2>Orders</h2><DataTable label="Orders"><thead><tr><th>Order</th><th>Status</th><th>Date</th><th className="numeric">Total</th></tr></thead>
@@ -31,6 +35,10 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
         <th scope="row"><Link href={`/admin/purchase-orders/${order.id}`}>{order.title}</Link><div><small>{order.number}{order.project ? ` · ${order.project.name}` : ""}</small></div></th>
         <td>{orderStatusLabels[order.status]}</td><td>{order.ordered_on ? formatDay(order.ordered_on) : <span className="muted">—</span>}</td>
         <td className="numeric">{usd(order.total_cents)}</td></tr>)}</tbody></DataTable></Panel>}
+    {contracts.length > 0 && <Panel><h2>Subcontracts</h2><DataTable label="Subcontracts"><thead><tr><th>Contract</th><th>Status</th><th className="numeric">Value</th></tr></thead>
+      <tbody>{contracts.map((contract) => <tr key={contract.id}>
+        <th scope="row"><Link href={`/admin/vendor-contracts/${contract.id}`}>{contract.title}</Link><div><small>{contract.number}</small></div></th>
+        <td>{vendorContractStatuses[contract.status]}</td><td className="numeric">{contract.value_cents ? usd(contract.value_cents) : <span className="muted">—</span>}</td></tr>)}</tbody></DataTable></Panel>}
     <h2>Details</h2>
     {editable ? <VendorForm vendor={data} /> : <fieldset disabled className="read-only"><legend className="visually-hidden">Vendor details (read-only)</legend><VendorForm vendor={data} /></fieldset>}
   </>;

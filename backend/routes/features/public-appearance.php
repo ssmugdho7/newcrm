@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
+use App\Http\Controllers\Api\V1\VendorContractController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('public/appearance', [AppearanceController::class, 'published']);
@@ -34,6 +35,12 @@ Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::
 Route::post('public/agreements/{kind}/{agreement}/{hash}/answer', [AgreementController::class, 'publicAnswer'])
     ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:10,1', 'cache.headers:private;no_store'])->name('public.agreements.answer');
+
+// Subcontract links sent to subcontractors.
+Route::get('public/vendor-contracts/{contract}/{hash}', [VendorContractController::class, 'publicShow'])
+    ->whereNumber('contract')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
+Route::post('public/vendor-contracts/{contract}/{hash}/answer', [VendorContractController::class, 'publicAnswer'])
+    ->whereNumber('contract')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:10,1', 'cache.headers:private;no_store']);
 
 // Web-to-lead forms (also the legacy CRM's /forms/wtl/{key} links, when the form was imported).
 Route::get('public/lead-forms/{key}', [LeadFormController::class, 'publicShow'])

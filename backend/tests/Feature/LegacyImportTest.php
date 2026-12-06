@@ -466,6 +466,27 @@ class LegacyImportTest extends TestCase
         });
         $s->create('tblsmartsource_subcontractor_contracts', function (Blueprint $t) {
             $t->increments('id');
+            $t->string('subject')->default('');
+            $t->integer('subcontractor_id')->default(0);
+            $t->integer('project_id')->nullable();
+            $t->decimal('contract_value', 15, 2)->default(0);
+            $t->date('start_date')->nullable();
+            $t->string('status')->default('draft');
+            $t->string('public_token')->nullable();
+            $t->longText('content')->nullable();
+            $t->integer('template_id')->nullable();
+            $t->integer('is_trash')->default(0);
+            $t->longText('subcontractor_signature')->nullable();
+            $t->dateTime('subcontractor_signed_at')->nullable();
+            $t->string('acceptance_firstname')->nullable();
+            $t->string('acceptance_lastname')->nullable();
+            $t->dateTime('datecreated')->nullable();
+        });
+        $s->create('tblsmartsource_subcontractor_templates', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->longText('content')->nullable();
+            $t->dateTime('datecreated');
         });
         $s->create('tblsuppliers', function (Blueprint $t) {
             $t->increments('id');
@@ -732,7 +753,18 @@ class LegacyImportTest extends TestCase
         ]);
         File::ensureDirectoryExists($this->uploads.'/smartsource_subcontractors/4');
         File::put($this->uploads.'/smartsource_subcontractors/4/coi_1.pdf', '%PDF-1.4 coi');
-        $db->table('tblsmartsource_subcontractor_contracts')->insert(['id' => 1]);
+        $image = imagecreatetruecolor(300, 100);
+        imagefill($image, 0, 0, imagecolorallocate($image, 255, 255, 255));
+        imageline($image, 10, 80, 290, 20, imagecolorallocate($image, 0, 0, 0));
+        ob_start();
+        imagepng($image);
+        $drawn = 'data:image/png;base64,'.base64_encode((string) ob_get_clean());
+        $db->table('tblsmartsource_subcontractor_templates')->insert(['id' => 2, 'name' => 'Roofing subcontract', 'content' => '<p>{vendor_name} will do the roof.</p>', 'datecreated' => $when]);
+        $db->table('tblsmartsource_subcontractor_contracts')->insert([
+            ['id' => 1, 'subject' => 'Ghost', 'subcontractor_id' => 0, 'project_id' => null, 'contract_value' => 0, 'start_date' => null, 'status' => 'draft', 'public_token' => null, 'content' => null, 'template_id' => null, 'is_trash' => 0, 'subcontractor_signature' => null, 'subcontractor_signed_at' => null, 'acceptance_firstname' => null, 'acceptance_lastname' => null, 'datecreated' => $when],
+            ['id' => 2, 'subject' => 'Harbor roof labor', 'subcontractor_id' => 4, 'project_id' => 30, 'contract_value' => 12500.5, 'start_date' => '2026-11-01', 'status' => 'Signed', 'public_token' => 'abcdefghijABCDEFGHIJ0123456789abcdefghij', 'content' => '<p>Tear off and replace.</p>', 'template_id' => 2, 'is_trash' => 0, 'subcontractor_signature' => $drawn, 'subcontractor_signed_at' => '2026-11-02 10:00:00', 'acceptance_firstname' => 'Al', 'acceptance_lastname' => 'Ace', 'datecreated' => $when],
+            ['id' => 3, 'subject' => 'Old trashed one', 'subcontractor_id' => 4, 'project_id' => null, 'contract_value' => 0, 'start_date' => null, 'status' => 'sent', 'public_token' => null, 'content' => 'x', 'template_id' => null, 'is_trash' => 1, 'subcontractor_signature' => null, 'subcontractor_signed_at' => null, 'acceptance_firstname' => null, 'acceptance_lastname' => null, 'datecreated' => $when],
+        ]);
         $db->table('tblsuppliers')->insert(['id' => 7, 'supplier_name' => 'ABC Supply', 'website' => 'https://abc.example', 'phone' => '555-0400', 'email' => null, 'trade' => 'Roofing materials', 'supplier_type' => 'Distributor', 'short_description' => 'Shingles and underlayment', 'notes' => null, 'staff_id' => 1, 'created_date' => $when]);
         $db->table('tblpurchasing_hub_vendors')->insert(['id' => 3, 'vendor_name' => 'Dumpsters R Us', 'contact_name' => 'Dee', 'email' => 'dee@dump.test', 'phone' => null, 'trade' => 'Waste', 'status' => 'active', 'insurance_status' => 'On file', 'address' => null, 'notes' => null, 'is_active' => 1, 'created_by' => 1, 'datecreated' => $when]);
         $db->table('tblpurchasing_hub_orders')->insert([
@@ -919,6 +951,12 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['supplier', 'https://abc.example'], [$supplier->type, $supplier->website]);
         $this->assertStringContainsString('Shingles and underlayment', $supplier->notes);
         $this->assertSame(5, DB::table('vendors')->count(), 'four legacy vendors plus one stand-in, once across both runs');
+        $this->assertSame('Roofing subcontract', DB::table('vendor_contract_templates')->sole()->name);
+        $subcontract = DB::table('vendor_contracts')->sole();
+        $this->assertSame([(int) $ace->id, 'signed', 1250050, 'Al Ace', 'Tear off and replace.'], [(int) $subcontract->vendor_id, $subcontract->status, (int) $subcontract->value_cents, $subcontract->vendor_signer_name, $subcontract->body]);
+        $this->assertStringStartsWith('data:image/png;base64,', $subcontract->vendor_signature);
+        $this->getJson("/api/v1/public/vendor-contracts/{$subcontract->id}/abcdefghijABCDEFGHIJ0123456789abcdefghij")->assertOk()
+            ->assertJsonPath('data.status', 'signed')->assertJsonPath('data.can_answer', false);
         $file = DB::table('vendor_files')->where('vendor_id', $ace->id)->sole();
         $this->assertSame('Ace COI 2030.pdf', $file->name);
         Storage::disk('local')->assertExists('vendor-files/'.$file->blob_id);
