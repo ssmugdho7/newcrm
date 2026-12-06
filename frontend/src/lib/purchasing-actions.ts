@@ -148,3 +148,29 @@ export async function removeProjectVendor(project: number, link: number, _: Purc
   revalidatePath(`/admin/projects/${project}`);
   return { saved: true };
 }
+
+/** Add or change an entry in the purchasing item list. */
+export async function savePurchasingItem(id: number | null, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  const cost = parseCents(text(data, "cost"));
+  if (cost === null) return { message: "Enter the usual cost, like 38.50.", fields: { cost_cents: ["Enter the usual cost."] } };
+  const body = {
+    code: text(data, "code") || null, name: text(data, "name"), description: text(data, "description") || null, category: text(data, "category") || null,
+    unit: text(data, "unit") || null, cost_cents: cost, vendor_id: recordId(text(data, "vendor_id")), active: id ? data.get("active") === "on" : true,
+  };
+  try {
+    await crmApi(id ? `/purchasing-items/${id}` : "/purchasing-items", { method: id ? "PATCH" : "POST", body });
+  } catch (error) { return failure(error); }
+  revalidatePath("/admin/purchasing-items");
+  return { saved: true, message: id ? "Saved." : "Item added." };
+}
+
+export async function deletePurchasingItem(id: number, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/purchasing-items/${id}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) { return failure(error, "The item could not be deleted. Try again."); }
+  revalidatePath("/admin/purchasing-items");
+  return { saved: true };
+}

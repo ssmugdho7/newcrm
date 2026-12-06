@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\ProjectVendorController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
+use App\Http\Controllers\Api\V1\PurchasingItemController;
 use App\Http\Controllers\Api\V1\VendorBillController;
 use App\Http\Controllers\Api\V1\VendorContractController;
 use App\Http\Controllers\Api\V1\VendorContractTemplateController;
@@ -72,3 +73,8 @@ Route::prefix('vendor-quotes')->controller(VendorQuoteController::class)->group(
     Route::post('{quote}/order', 'makeOrder')->whereNumber('quote');
     Route::delete('{quote}', 'destroy')->whereNumber('quote');
 });
+
+Route::get('purchasing-items', [PurchasingItemController::class, 'index']);
+Route::post('purchasing-items', [PurchasingItemController::class, 'store']);
+Route::patch('purchasing-items/{item}', [PurchasingItemController::class, 'update'])->whereNumber('item');
+Route::delete('purchasing-items/{item}', [PurchasingItemController::class, 'destroy'])->whereNumber('item');
