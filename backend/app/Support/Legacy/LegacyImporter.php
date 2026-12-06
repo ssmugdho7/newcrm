@@ -13,6 +13,7 @@ use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use App\Support\SafeHtml;
+use App\Support\SignatureImage;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\Crypt;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Copies the legacy (Perfex-based) CRM into this schema from a restored copy of its database.
@@ -1214,6 +1216,86 @@ class LegacyImporter
                 ]);
             }
         }
+        $this->subcontracts();
+    }
+
+    /** Smart Source contract templates and contracts, with both signatures when they were drawn. */
+    private function subcontracts(): void
+    {
+        foreach ($this->rows('smartsource_subcontractor_templates', 'id') as $row) {
+            $this->upsert('smartsource_subcontractor_templates', (int) $row->id, 'vendor_contract_templates', [
+                'name' => $this->clip($row->name ?? null, 120) ?? 'Template '.$row->id,
+                'body' => $this->clip($this->plain($row->content ?? null), 60000) ?? '',
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+        foreach ($this->rows('smartsource_subcontractor_contracts', 'id') as $row) {
+            $vendor = $this->target('smartsource_subcontractors', $row->subcontractor_id ?? null);
+            if ($vendor === null || (int) ($row->is_trash ?? 0) === 1) {
+                $this->skip('smartsource_subcontractor_contracts', "contract #{$row->id}: ".($vendor === null ? 'its subcontractor was not imported' : 'it was in the legacy trash'));
+
+                continue;
+            }
+            $legacy = Str::lower((string) ($row->status ?? ''));
+            $vendorSigned = $this->date($row->subcontractor_signed_at ?? $row->acceptance_date ?? null);
+            $status = match (true) {
+                $vendorSigned !== null || Str::contains($legacy, ['signed', 'accept', 'active', 'complete']) => 'signed',
+                Str::contains($legacy, ['declin', 'reject']) => 'declined',
+                Str::contains($legacy, 'cancel') => 'cancelled',
+                $legacy === 'draft' || $legacy === '' => 'draft',
+                default => 'sent',
+            };
+            $existing = $this->target('smartsource_subcontractor_contracts', $row->id);
+            $hash = $existing ? DB::table('vendor_contracts')->where('id', $existing)->value('public_hash') : null;
+            $token = (string) ($row->public_token ?? '');
+            $hash ??= preg_match('/\A[A-Za-z0-9]{40}\z/', $token) ? $token : Str::random(40);
+            $signer = trim(($row->acceptance_firstname ?? '').' '.($row->acceptance_lastname ?? ''));
+            $body = $this->plain($row->content ?? null) ?: $this->plain($row->description ?? null);
+            $this->upsert('smartsource_subcontractor_contracts', (int) $row->id, 'vendor_contracts', [
+                'vendor_id' => $vendor,
+                'project_id' => $this->target('projects', $row->project_id ?? null),
+                'template_id' => $this->target('smartsource_subcontractor_templates', $row->template_id ?? null),
+                'title' => $this->clip($row->subject ?? null, 180) ?? 'Subcontract '.$row->id,
+                'body' => $this->clip($body, 60000) ?? '(No contract text in the old CRM.)',
+                'value_cents' => (int) round(max(0, (float) ($row->contract_value ?? 0)) * 100),
+                'starts_on' => $this->day($row->start_date ?? null),
+                'ends_on' => $this->day($row->end_date ?? null),
+                'status' => $status,
+                'public_hash' => in_array($status, ['sent', 'signed', 'declined'], true) ? $hash : null,
+                'sent_at' => $status === 'draft' ? null : ($this->date($row->email_last_sent_at ?? null) ?? $this->date($row->datecreated ?? null)),
+                'last_emailed_at' => $this->date($row->email_last_sent_at ?? null),
+                'vendor_signer_name' => $status === 'signed' ? $this->clip($signer !== '' ? $signer : ($row->subcontractor_initials ?? null), 120) : null,
+                'vendor_signer_email' => $this->email($row->acceptance_email ?? null),
+                'vendor_signer_ip' => $this->clip($row->subcontractor_signed_ip ?? $row->last_ip ?? null, 45),
+                'vendor_signature' => $this->drawnSignature($row->subcontractor_signature ?? null),
+                'vendor_signed_at' => $status === 'signed' ? ($vendorSigned ?? $this->date($row->signed_date ?? null)) : null,
+                'company_signer_name' => filled($row->company_signed_at ?? null) ? $this->clip($row->company_initials ?? null, 120) : null,
+                'company_signature' => $this->drawnSignature($row->company_signature ?? null),
+                'company_signed_at' => $this->date($row->company_signed_at ?? null),
+                'revision' => 1,
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** A legacy signature kept only when it is a drawn PNG the new pages can show. */
+    private function drawnSignature(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+        try {
+            SignatureImage::check($value);
+
+            return $value;
+        } catch (ValidationException) {
+            return null;
+        }
     }
 
     // ----- Project and task signatures, and their photos -----------------------------------
@@ -1743,8 +1825,6 @@ class LegacyImporter
     private function notImported(): void
     {
         $later = [
-            'smartsource_subcontractor_contracts' => 'subcontractor contracts',
-            'smartsource_subcontractor_templates' => 'subcontractor contract templates',
             'smartsource_subcontractor_project_links' => 'subcontractor project links',
             'purchasing_hub_quotes' => 'vendor quotes',
             'purchasing_hub_bills' => 'vendor bills',

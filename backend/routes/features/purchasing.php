@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
+use App\Http\Controllers\Api\V1\VendorContractController;
+use App\Http\Controllers\Api\V1\VendorContractTemplateController;
 use App\Http\Controllers\Api\V1\VendorController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,3 +25,20 @@ Route::prefix('purchase-orders')->controller(PurchaseOrderController::class)->gr
 Route::post('vendors/{vendor}/files', [VendorController::class, 'upload'])->whereNumber('vendor');
 Route::get('vendors/{vendor}/files/{file}', [VendorController::class, 'download'])->whereNumber(['vendor', 'file']);
 Route::delete('vendors/{vendor}/files/{file}', [VendorController::class, 'destroyFile'])->whereNumber(['vendor', 'file']);
+
+Route::prefix('vendor-contracts')->controller(VendorContractController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::get('options', 'options');
+    Route::get('{contract}', 'show')->whereNumber('contract');
+    Route::patch('{contract}', 'update')->whereNumber('contract');
+    Route::post('{contract}/transition', 'transition')->whereNumber('contract')->middleware('throttle:20,1,vendor-contract-send');
+    Route::post('{contract}/countersign', 'countersign')->whereNumber('contract');
+    Route::delete('{contract}', 'destroy')->whereNumber('contract');
+});
+Route::prefix('vendor-contract-templates')->controller(VendorContractTemplateController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::patch('{template}', 'update')->whereNumber('template');
+    Route::delete('{template}', 'destroy')->whereNumber('template');
+});

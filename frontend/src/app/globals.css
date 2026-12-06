@@ -1278,3 +1278,5 @@ fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
 .pay-choices legend { font-weight: 600; margin-bottom: 4px; }
 .pay-choices strong { margin-left: auto; padding-left: 8px; }
 .square-card { min-height: 90px; max-width: 100%; }
+.copy-link { display: grid; gap: 8px; justify-items: start; }
+.copy-link .field { width: 100%; }
