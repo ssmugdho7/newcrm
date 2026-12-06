@@ -482,6 +482,15 @@ class LegacyImportTest extends TestCase
             $t->string('acceptance_lastname')->nullable();
             $t->dateTime('datecreated')->nullable();
         });
+        $s->create('tblsmartsource_subcontractor_project_links', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('subcontractor_id');
+            $t->integer('project_id');
+            $t->string('trade')->nullable();
+            $t->mediumText('scope')->nullable();
+            $t->integer('created_by')->nullable();
+            $t->dateTime('datecreated');
+        });
         $s->create('tblsmartsource_subcontractor_templates', function (Blueprint $t) {
             $t->increments('id');
             $t->string('name');
@@ -759,6 +768,10 @@ class LegacyImportTest extends TestCase
         ob_start();
         imagepng($image);
         $drawn = 'data:image/png;base64,'.base64_encode((string) ob_get_clean());
+        $db->table('tblsmartsource_subcontractor_project_links')->insert([
+            ['id' => 1, 'subcontractor_id' => 4, 'project_id' => 30, 'trade' => 'Roofing', 'scope' => '<p>Tear-off and <b>new shingles</b></p>', 'created_by' => 2, 'datecreated' => $when],
+            ['id' => 2, 'subcontractor_id' => 4, 'project_id' => 999, 'trade' => null, 'scope' => null, 'created_by' => null, 'datecreated' => $when],
+        ]);
         $db->table('tblsmartsource_subcontractor_templates')->insert(['id' => 2, 'name' => 'Roofing subcontract', 'content' => '<p>{vendor_name} will do the roof.</p>', 'datecreated' => $when]);
         $db->table('tblsmartsource_subcontractor_contracts')->insert([
             ['id' => 1, 'subject' => 'Ghost', 'subcontractor_id' => 0, 'project_id' => null, 'contract_value' => 0, 'start_date' => null, 'status' => 'draft', 'public_token' => null, 'content' => null, 'template_id' => null, 'is_trash' => 0, 'subcontractor_signature' => null, 'subcontractor_signed_at' => null, 'acceptance_firstname' => null, 'acceptance_lastname' => null, 'datecreated' => $when],
@@ -952,6 +965,8 @@ class LegacyImportTest extends TestCase
         $this->assertStringContainsString('Shingles and underlayment', $supplier->notes);
         $this->assertSame(5, DB::table('vendors')->count(), 'four legacy vendors plus one stand-in, once across both runs');
         $this->assertSame('Roofing subcontract', DB::table('vendor_contract_templates')->sole()->name);
+        $onProject = DB::table('project_vendors')->sole();
+        $this->assertSame([(int) $ace->id, 'Roofing', 'Tear-off and new shingles'], [(int) $onProject->vendor_id, $onProject->trade, $onProject->scope]);
         $subcontract = DB::table('vendor_contracts')->sole();
         $this->assertSame([(int) $ace->id, 'signed', 1250050, 'Al Ace', 'Tear off and replace.'], [(int) $subcontract->vendor_id, $subcontract->status, (int) $subcontract->value_cents, $subcontract->vendor_signer_name, $subcontract->body]);
         $this->assertStringStartsWith('data:image/png;base64,', $subcontract->vendor_signature);

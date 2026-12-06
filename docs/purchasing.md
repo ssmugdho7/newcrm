@@ -45,6 +45,12 @@ Every change sends the order's revision, so two people editing at once get "This
 
 The import brings `tblsmartsource_subcontractor_templates` and `tblsmartsource_subcontractor_contracts` across, with drawn signatures when they are PNG images. Contracts in the legacy trash, or whose subcontractor wasn't imported, are skipped and reported. Signed, declined and cancelled statuses are kept; others become Draft or Waiting for signature. A legacy public token of 40 letters and digits is kept as the link key; otherwise a new key is made.
 
+## Subcontractors on projects
+
+A project page shows a **Subcontractors** panel to staff with **See purchasing** who can see that project. It lists each subcontractor or supplier on the job with their trade and scope, and links to the vendor. Staff with **Manage purchasing** add an active vendor (once per project), change the trade and scope, or remove the vendor (type `DELETE`); removing the link keeps the vendor's orders and contracts. Adding and removing are written to the project's activity. The vendor's page lists its projects.
+
+The import reads `smartsource_subcontractor_project_links` and keeps each link's trade and scope. Links whose project or subcontractor wasn't imported are skipped.
+
 ## API
 
 All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatrixTest`.
@@ -54,9 +60,10 @@ All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatr
 - `GET|POST purchase-orders`, `GET purchase-orders/options`, `GET|PATCH|DELETE purchase-orders/{order}`
 - `POST purchase-orders/{order}/transition` (`send`, `receive`, `cancel`), `POST purchase-orders/{order}/expense`
 - `GET|POST vendor-contracts`, `GET vendor-contracts/options`, `GET|PATCH|DELETE vendor-contracts/{contract}`, `POST vendor-contracts/{contract}/transition` (`send`, `withdraw`, `cancel`), `POST vendor-contracts/{contract}/countersign`
+- `GET|POST projects/{project}/vendors`, `PATCH|DELETE projects/{project}/vendors/{link}`
 - `GET|POST vendor-contract-templates`, `PATCH|DELETE vendor-contract-templates/{template}`
 - Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute)
 
 ## Not ported yet
 
-Vendor portal logins and application forms, subcontractor project links, vendor quotes and bills, the purchasing item catalog, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.
+Vendor portal logins and application forms, vendor quotes and bills, the purchasing item catalog, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.
