@@ -20,7 +20,9 @@ export type PurchaseOrder = {
   vendor: { id: number; name: string; type: VendorType } | null; project: { id: number; name: string } | null;
   items?: SalesItem[]; notes?: string | null; expense?: { id: number; title: string } | null; created_by?: string | null;
 };
-export type OrderOptions = { vendors: { id: number; name: string; type: VendorType }[]; projects: { id: number; name: string }[] };
+export type PurchasingItem = { id: number; code: string | null; name: string; description: string | null; category: string | null; unit: string | null; cost_cents: number; active: boolean; vendor: { id: number; name: string } | null };
+export type OrderItemChoice = { id: number; code: string | null; name: string; unit: string | null; cost_cents: number; vendor_id: number | null };
+export type OrderOptions = { vendors: { id: number; name: string; type: VendorType }[]; projects: { id: number; name: string }[]; items?: OrderItemChoice[] };
 
 export const vendorTypeLabels: Record<VendorType, string> = { subcontractor: "Subcontractor", supplier: "Supplier" };
 export const orderStatusLabels: Record<OrderStatus, string> = { draft: "Draft", sent: "Ordered", received: "Received", cancelled: "Cancelled" };

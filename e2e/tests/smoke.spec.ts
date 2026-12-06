@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
@@ -257,6 +257,30 @@ test("staff write a subcontract from a template and the subcontractor signs it f
   await page.reload();
   await expect(page.getByText("Signed", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Countersign for the company" })).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("staff save a purchasing item and add it to a purchase order in one step", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const name = `E2E drip edge ${Date.now() % 100000}`;
+  await page.goto("/admin/purchasing-items");
+  await page.getByText("Add an item").click();
+  const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add item" }) });
+  await add.locator('input[name="name"]').fill(name);
+  await add.locator('input[name="cost"]').fill("12.75");
+  await add.locator('input[name="unit"]').fill("piece");
+  await add.getByRole("button", { name: "Add item" }).click();
+  await expect(page.getByText("Item added.")).toBeVisible();
+  await expect(page.locator("summary strong", { hasText: name })).toBeVisible();
+
+  await page.goto("/admin/purchase-orders/new");
+  await page.locator('select[name="saved_item"]').selectOption({ label: `${name} · $12.75` });
+  await page.getByRole("button", { name: "Add saved item" }).click();
+  await expect(page.locator('input[name="description"]')).toHaveValue(`${name} (per piece)`);
+  await expect(page.locator('input[name="price"]')).toHaveValue("12.75");
+  await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });
 
