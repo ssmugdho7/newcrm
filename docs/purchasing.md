@@ -45,6 +45,27 @@ Every change sends the order's revision, so two people editing at once get "This
 
 The import brings `tblsmartsource_subcontractor_templates` and `tblsmartsource_subcontractor_contracts` across, with drawn signatures when they are PNG images. Contracts in the legacy trash, or whose subcontractor wasn't imported, are skipped and reported. Signed, declined and cancelled statuses are kept; others become Draft or Waiting for signature. A legacy public token of 40 letters and digits is kept as the link key; otherwise a new key is made.
 
+## Vendor quotes
+
+`/admin/vendor-quotes` (**Vendor quotes** in the menu) keeps the prices subcontractors and suppliers give you. Staff with **See purchasing** can read them, and **Manage purchasing** writes them.
+
+- A quote has a vendor, an optional project, their quote number, what it is for, the amount, the quote date and an optional "good until" date. A received quote past that date shows **Expired**.
+- A received quote can be edited, **accepted** or **declined**. **Reopen** takes an accepted or declined quote back to received, until it becomes an order.
+- **Turn into an order** makes one draft purchase order from an accepted quote (one line at the quoted amount) and opens it. It works once, and only while the vendor is active.
+- **Delete** (type `DELETE`) moves a quote to Trash. An order made from it stays.
+
+## Vendor bills
+
+`/admin/vendor-bills` (**Vendor bills** in the menu) shows what the company owes. The top of the page shows the total still owed and the overdue part; the list can show bills still owed, overdue, unpaid, partly paid, paid or void.
+
+- A bill has a vendor, their bill number, what it is for, the amount, the bill date and an optional due date (not before the bill date). It can point at one of that vendor's ordered or received purchase orders, which fills in the project, title and total. **Add vendor bill** on an order opens the form that way.
+- **Record a payment** adds an amount (up to the balance), the date paid (not in the future), how it was paid and a reference such as a check number. The bill becomes partly paid, then paid. A payment can be removed (type `DELETE`), which puts the balance back.
+- A bill with no payments and no expense can be edited, **voided** (and reopened), or deleted (type `DELETE`, moves to Trash).
+- **Record as expense** books the bill amount as one job cost on its project, once, for staff who also have **Manage sales and finance**. If its purchase order was already booked, the bill can't be, and an order can't be booked once a bill for it is, so a cost is never counted twice.
+- A vendor's page shows what is still owed to them, with their bills and quotes. A vendor with bills still owed can't be removed.
+
+The import brings `tblpurchasing_hub_quotes` and `tblpurchasing_hub_bills` across. Line items from `tblpurchasing_hub_document_items` are kept as text in the notes. A legacy paid amount becomes one payment dated when it was paid, and a void or cancelled bill with nothing paid stays void. The project is linked when the legacy project name matches exactly one project. Rows whose vendor wasn't imported are skipped and reported.
+
 ## Subcontractors on projects
 
 A project page shows a **Subcontractors** panel to staff with **See purchasing** who can see that project. It lists each subcontractor or supplier on the job with their trade and scope, and links to the vendor. Staff with **Manage purchasing** add an active vendor (once per project), change the trade and scope, or remove the vendor (type `DELETE`); removing the link keeps the vendor's orders and contracts. Adding and removing are written to the project's activity. The vendor's page lists its projects.
@@ -60,10 +81,12 @@ All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatr
 - `GET|POST purchase-orders`, `GET purchase-orders/options`, `GET|PATCH|DELETE purchase-orders/{order}`
 - `POST purchase-orders/{order}/transition` (`send`, `receive`, `cancel`), `POST purchase-orders/{order}/expense`
 - `GET|POST vendor-contracts`, `GET vendor-contracts/options`, `GET|PATCH|DELETE vendor-contracts/{contract}`, `POST vendor-contracts/{contract}/transition` (`send`, `withdraw`, `cancel`), `POST vendor-contracts/{contract}/countersign`
+- `GET|POST vendor-quotes`, `GET|PATCH|DELETE vendor-quotes/{quote}`, `POST vendor-quotes/{quote}/transition` (`accept`, `decline`, `reopen`), `POST vendor-quotes/{quote}/order`
+- `GET|POST vendor-bills`, `GET vendor-bills/options`, `GET|PATCH|DELETE vendor-bills/{bill}`, `POST vendor-bills/{bill}/transition` (`void`, `reopen`), `POST vendor-bills/{bill}/payments`, `DELETE vendor-bills/{bill}/payments/{payment}`, `POST vendor-bills/{bill}/expense`
 - `GET|POST projects/{project}/vendors`, `PATCH|DELETE projects/{project}/vendors/{link}`
 - `GET|POST vendor-contract-templates`, `PATCH|DELETE vendor-contract-templates/{template}`
 - Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute)
 
 ## Not ported yet
 
-Vendor portal logins and application forms, vendor quotes and bills, the purchasing item catalog, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.
+Vendor portal logins and application forms, the purchasing item catalog, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
-import { PackageCheck, Plus, Receipt, Send, X } from "lucide-react";
+import { PackageCheck, Plus, Receipt, ReceiptText, Send, X } from "lucide-react";
 import { Button, IconButton, Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { changePurchaseOrder, savePurchaseOrder } from "@/lib/purchasing-actions";
@@ -74,6 +74,7 @@ export function OrderControls({ order, canRecordExpense }: { order: PurchaseOrde
       <label className="checkbox-row"><input type="checkbox" name="billable" /> Billable to the customer</label>
     </Step>}
     {order.expense && <Link className={buttonClass()} href={`/admin/expenses/${order.expense.id}`}><Receipt size={16} aria-hidden="true" />View expense</Link>}
+    {(order.status === "sent" || order.status === "received") && <Link className={buttonClass()} href={`/admin/vendor-bills/new?order=${order.id}`}><ReceiptText size={16} aria-hidden="true" />Add vendor bill</Link>}
     {(order.status === "draft" || order.status === "sent") && <Step order={order} operation="cancel" label="Cancel order" />}
     {(order.status === "draft" || order.status === "cancelled") && <DeleteDialog quiet label="Delete" title="Delete this order?" description="It moves to Trash. An administrator can restore it."
       action={changePurchaseOrder.bind(null, order.id, order.revision, "delete")} />}

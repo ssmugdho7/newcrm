@@ -1,4 +1,4 @@
-import { BadgeDollarSign, BellRing, BookOpen, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, FileSignature, FileText, Files, FolderOpen, Headphones, LayoutDashboard, Link2, Megaphone, Palette, Puzzle, Receipt, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { BadgeDollarSign, BellRing, BookOpen, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, FileQuestion, FileSignature, FileText, Files, FolderOpen, Headphones, LayoutDashboard, Link2, Megaphone, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -25,6 +25,8 @@ const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/expenses", label: "Expenses", icon: Receipt, access: "sales.view" },
   { href: "/admin/vendors", label: "Vendors", icon: HardHat, access: "purchasing.view" },
   { href: "/admin/purchase-orders", label: "Purchase orders", icon: PackageOpen, access: "purchasing.view" },
+  { href: "/admin/vendor-quotes", label: "Vendor quotes", icon: FileQuestion, access: "purchasing.view" },
+  { href: "/admin/vendor-bills", label: "Vendor bills", icon: ReceiptText, access: "purchasing.view" },
   { href: "/admin/vendor-contracts", label: "Subcontracts", icon: FileSignature, access: "purchasing.view" },
   { href: "/admin/team", label: "Team and payroll", icon: BadgeDollarSign, access: "hr.manage" },
   { href: "/admin/reports", label: "Reports", icon: ChartColumn, access: "sales.view" },
