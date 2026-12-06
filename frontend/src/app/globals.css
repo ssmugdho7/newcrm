@@ -338,6 +338,9 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--danger
 .field textarea { width: 100%; font: inherit; font-weight: 500; }
 .staff-picker { margin: 20px 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; }
 .staff-picker legend { font-weight: 750; padding: 0 5px; }
+.repeat-fields { margin: 4px 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; display: grid; gap: 8px; }
+.repeat-fields legend { font-weight: 750; padding: 0 5px; }
+.repeat-fields > p { margin: 0; }
 .staff-picker p { color: var(--muted); font-size: 13px; }
 .staff-options { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
 .staff-option { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); padding: 7px 10px; border-radius: 999px; cursor: pointer; transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }

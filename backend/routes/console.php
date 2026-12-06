@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::command('crm:recurring-invoices')->dailyAt('06:00')->withoutOverlapping();
+Schedule::command('crm:recurring-tasks')->dailyAt('05:30')->withoutOverlapping();
 Schedule::command('crm:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:invoice-reminders')->dailyAt('09:00')->withoutOverlapping();
 Schedule::command('crm:close-stale-tickets')->dailyAt('03:00')->withoutOverlapping();

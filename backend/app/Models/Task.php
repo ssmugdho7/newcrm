@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\HasCrmTrash;
 use App\Support\Permissions;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +22,49 @@ class Task extends Model
 
     protected function casts(): array
     {
-        return ['due_on' => 'date', 'client_visible' => 'boolean'];
+        return ['due_on' => 'date', 'client_visible' => 'boolean', 'next_repeat_on' => 'immutable_date',
+            'repeat_every' => 'integer', 'repeat_cycles' => 'integer', 'repeat_count' => 'integer'];
+    }
+
+    public const REPEAT_UNITS = ['day', 'week', 'month', 'year'];
+
+    public function repeats(): bool
+    {
+        return $this->repeat_every !== null && $this->repeat_unit !== null;
+    }
+
+    /** The date one cycle after $from; months and years never overflow (31 Jan + 1 month = 28/29 Feb). */
+    public function repeatAfter(CarbonImmutable $from): CarbonImmutable
+    {
+        $every = max(1, (int) $this->repeat_every);
+
+        return match ($this->repeat_unit) {
+            'day' => $from->addDays($every),
+            'week' => $from->addWeeks($every),
+            'year' => $from->addYearsNoOverflow($every),
+            default => $from->addMonthsNoOverflow($every),
+        };
+    }
+
+    /**
+     * Creates this cycle's copy: same details, people and checklist (unticked), due on $on,
+     * not repeating itself. The original keeps the schedule.
+     */
+    public function createRepeat(CarbonImmutable $on): self
+    {
+        $copy = new self;
+        $copy->forceFill([
+            'name' => $this->name, 'description' => $this->description, 'status' => 'not_started', 'due_on' => $on->toDateString(),
+            'client_visible' => $this->client_visible, 'project_id' => $this->project_id, 'customer_account_id' => $this->customer_account_id,
+            'lead_id' => $this->lead_id, 'created_by' => $this->created_by, 'recurring_parent_id' => $this->id,
+        ])->save();
+        $copy->assignees()->sync($this->assignees()->pluck('users.id')->all());
+        $copy->followers()->sync($this->followers()->pluck('users.id')->mapWithKeys(fn ($id): array => [$id => ['created_at' => now()]])->all());
+        foreach ($this->checklistItems()->get() as $item) {
+            (new TaskChecklistItem)->forceFill(['task_id' => $copy->id, 'body' => $item->body, 'position' => $item->position, 'created_by' => $item->created_by])->save();
+        }
+
+        return $copy;
     }
 
     public function project(): BelongsTo
@@ -37,6 +80,11 @@ class Task extends Model
     public function lead(): BelongsTo
     {
         return $this->belongsTo(Lead::class);
+    }
+
+    public function recurringParent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'recurring_parent_id');
     }
 
     public function creator(): BelongsTo

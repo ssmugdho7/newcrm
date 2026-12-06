@@ -13,6 +13,7 @@ use App\Models\TaskComment;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Support\Permissions;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -82,7 +83,8 @@ class TaskController extends Controller
             $project = $projectId === null ? null : Project::query()->lockForUpdate()->findOrFail($projectId);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
-            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id']));
+            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id', ...self::REPEAT_FIELDS]));
+            self::applyRepeat($task, $input);
             $task->forceFill([
                 'project_id' => $project?->id,
                 'created_by' => $request->user()->id,
@@ -117,7 +119,10 @@ class TaskController extends Controller
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
             $before = $record->status;
-            $values = Arr::except($input, ['assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id']);
+            $values = Arr::except($input, ['assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id', ...self::REPEAT_FIELDS]);
+            if (array_key_exists('repeat_every', $input)) {
+                self::applyRepeat($record, $input + ['due_on' => $values['due_on'] ?? null]);
+            }
             if ($project === null) {
                 $values['client_visible'] = false;
                 foreach (['customer_account_id', 'lead_id'] as $link) {
@@ -223,6 +228,33 @@ class TaskController extends Controller
         return ['not_started' => 'Not started', 'in_progress' => 'In progress', 'review' => 'Review', 'completed' => 'Completed'][$status] ?? $status;
     }
 
+    private const REPEAT_FIELDS = ['repeat_every', 'repeat_unit', 'repeat_cycles'];
+
+    /**
+     * Sets or clears the schedule. The first copy is due one cycle after the task's due date
+     * (or after today when it has none). Changing the rule restarts the count.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function applyRepeat(Task $task, array $input): void
+    {
+        $every = $input['repeat_every'] ?? null;
+        if ($every === null) {
+            $task->forceFill(['repeat_every' => null, 'repeat_unit' => null, 'repeat_cycles' => null, 'next_repeat_on' => null]);
+
+            return;
+        }
+        $changed = (int) $task->repeat_every !== (int) $every || $task->repeat_unit !== $input['repeat_unit']
+            || ($input['due_on'] ?? null) !== $task->due_on?->toDateString() || $task->next_repeat_on === null;
+        $task->forceFill(['repeat_every' => (int) $every, 'repeat_unit' => $input['repeat_unit'], 'repeat_cycles' => $input['repeat_cycles'] ?? null]);
+        if ($changed) {
+            $from = isset($input['due_on']) ? CarbonImmutable::parse($input['due_on']) : CarbonImmutable::today();
+            $task->forceFill(['repeat_count' => 0, 'next_repeat_on' => $task->repeatAfter($from)->toDateString()]);
+        } elseif ($task->repeat_cycles !== null && $task->repeat_count >= $task->repeat_cycles) {
+            $task->forceFill(['next_repeat_on' => null]);
+        }
+    }
+
     private const RELATIONS = ['assignees:id,name', 'followers:id,name', 'project:id,name', 'customerAccount:id,name', 'lead:id,name', 'creator:id,name'];
 
     private function forStaff(User $user): Builder
@@ -248,6 +280,10 @@ class TaskController extends Controller
             'client_visible' => ['required', 'boolean'],
             'assignee_ids' => ['sometimes', 'array', 'list', 'max:50'],
             'assignee_ids.*' => ['integer', 'min:1', 'distinct'],
+            // Repeat every N days, weeks, months or years; leave repeat_every empty for a one-off task.
+            'repeat_every' => ['nullable', 'integer', 'between:1,365'],
+            'repeat_unit' => ['nullable', 'required_with:repeat_every', Rule::in(Task::REPEAT_UNITS)],
+            'repeat_cycles' => ['nullable', 'integer', 'between:1,500'],
             'follower_ids' => ['sometimes', 'array', 'list', 'max:50'],
             'follower_ids.*' => ['integer', 'min:1', 'distinct'],
         ]);

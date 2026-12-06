@@ -8,6 +8,7 @@ use App\Models\LeadForm;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\SalesDocument;
+use App\Models\Task;
 use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
@@ -473,6 +474,7 @@ class LegacyImporter
     private function tasks(): void
     {
         $taskStatuses = [1 => 'not_started', 2 => 'review', 3 => 'review', 4 => 'in_progress', 5 => 'completed'];
+        $copies = [];
         foreach ($this->rows('tasks', 'id') as $row) {
             $type = (string) ($row->rel_type ?? '');
             $project = $type === 'project' ? $this->target('projects', $row->rel_id ?? null) : null;
@@ -499,11 +501,15 @@ class LegacyImporter
                 'client_visible' => $project !== null && (int) ($row->visible_to_client ?? 0) === 1,
                 'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
                 'updated_at' => $this->now,
+                ...$this->taskRepeat($row),
             ]);
             foreach ($this->rowsWhere('task_assigned', 'taskid', $row->id) as $assigned) {
                 if ($userId = $this->target('staff', $assigned->staffid ?? null)) {
                     DB::table('task_assignments')->insertOrIgnore(['task_id' => $taskId, 'user_id' => $userId]);
                 }
+            }
+            if ((int) ($row->is_recurring_from ?? 0) > 0) {
+                $copies[$taskId] = (int) $row->is_recurring_from;
             }
             if ($this->hasTable('task_followers')) {
                 foreach ($this->rowsWhere('task_followers', 'taskid', $row->id) as $follower) {
@@ -513,6 +519,32 @@ class LegacyImporter
                 }
             }
         }
+        // Copies made by a repeating task point back to it once both are here.
+        foreach ($copies as $taskId => $legacyParent) {
+            DB::table('tasks')->where('id', $taskId)->update(['recurring_parent_id' => $this->target('tasks', $legacyParent)]);
+        }
+    }
+
+    /**
+     * The legacy repeat rule (recurring, repeat_every, recurring_type, cycles, total_cycles,
+     * last_recurring_date). The next copy is one cycle after the last one made, or after the start date.
+     *
+     * @return array<string, mixed>
+     */
+    private function taskRepeat(object $row): array
+    {
+        $every = (int) ($row->repeat_every ?? 0);
+        $unit = strtolower(trim((string) ($row->recurring_type ?? '')));
+        if ((int) ($row->recurring ?? 0) !== 1 || $every < 1 || $every > 365 || ! in_array($unit, Task::REPEAT_UNITS, true)) {
+            return ['repeat_every' => null, 'repeat_unit' => null, 'repeat_cycles' => null, 'repeat_count' => 0, 'next_repeat_on' => null];
+        }
+        $cycles = (int) ($row->cycles ?? 0) > 0 ? min(500, (int) $row->cycles) : null;
+        $count = min(65535, max(0, (int) ($row->total_cycles ?? 0)));
+        $from = $this->day($row->last_recurring_date ?? null) ?? $this->day($row->startdate ?? null) ?? $this->day($row->duedate ?? null);
+        $task = (new Task)->forceFill(['repeat_every' => $every, 'repeat_unit' => $unit]);
+        $next = $from === null || ($cycles !== null && $count >= $cycles) ? null : $task->repeatAfter(CarbonImmutable::parse($from))->toDateString();
+
+        return ['repeat_every' => $every, 'repeat_unit' => $unit, 'repeat_cycles' => $cycles, 'repeat_count' => $count, 'next_repeat_on' => $next];
     }
 
     /**

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, CalendarDays, FolderOpen, UsersRound } from "lucide-react";
+import { Bell, CalendarDays, FolderOpen, Repeat, UsersRound } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { TaskForm, TaskStatusForm } from "@/components/delivery/forms";
 import { FollowTask } from "@/components/delivery/follow-task";
@@ -11,7 +11,7 @@ import type { Reminder } from "@/lib/follow-up";
 import { can, initials, type StaffMember } from "@/lib/crm";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
 import { deleteDeliveryRecord } from "@/lib/delivery-actions";
-import type { Project, Task } from "@/lib/delivery";
+import { repeatSummary, type Project, type Task } from "@/lib/delivery";
 import { formatDay } from "@/lib/sales";
 import { requestTime, type TaskWork, type TimeEntry } from "@/lib/work";
 
@@ -59,6 +59,9 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             <div><dt><UsersRound size={15} aria-hidden="true" />Assigned</dt><dd>{task.assignees.length ? <span className="avatar-stack">{task.assignees.map((person) =>
               <span key={person.id} className={`avatar tone-${person.id % 5}`} title={person.name}>{initials(person.name)}</span>)}</span> : "Unassigned"}
               {task.assignees.length > 0 && <small>{task.assignees.map(({ name }) => name).join(", ")}</small>}</dd></div>
+            {repeatSummary(task) && <div><dt><Repeat size={15} aria-hidden="true" />Repeats</dt><dd>{repeatSummary(task)}
+              <small>{task.next_repeat_on ? `Next copy on ${formatDay(task.next_repeat_on.slice(0, 10))}` : "No more copies"}</small></dd></div>}
+            {task.recurring_parent_id && <div><dt><Repeat size={15} aria-hidden="true" />Repeat of</dt><dd><Link href={`/admin/tasks/${task.recurring_parent_id}`}>The original task</Link></dd></div>}
             <div><dt><Bell size={15} aria-hidden="true" />Followers</dt><dd>{followers.length ? followers.map(({ name }) => name).join(", ") : "None"}</dd></div>
           </dl>
           <FollowTask taskId={id} following={following} />

@@ -47,6 +47,14 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
   return { saved: true, message: "Project updated." };
 }
 
+/** "Repeat every N unit" from the task form; an empty number means the task doesn't repeat. */
+function repeatRule(form: FormData) {
+  const every = Number(text(form, "repeat_every"));
+  const cycles = Number(text(form, "repeat_cycles"));
+  if (!Number.isInteger(every) || every < 1) return { repeat_every: null, repeat_unit: null, repeat_cycles: null };
+  return { repeat_every: every, repeat_unit: text(form, "repeat_unit") || "week", repeat_cycles: Number.isInteger(cycles) && cycles > 0 ? cycles : null };
+}
+
 /** Project tasks need projects.manage (the API checks); any staff member can keep standalone to-dos. */
 export async function saveTask(projectId: number | null, id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
   if (projectId === null) await requireUser("staff");
@@ -64,6 +72,7 @@ export async function saveTask(projectId: number | null, id: number | null, _: D
         client_visible: form.has("client_visible"),
         assignee_ids: form.getAll("assignee_ids").map(Number),
         follower_ids: form.getAll("follower_ids").map(Number),
+        ...repeatRule(form),
       },
     });
   } catch (error) {
