@@ -233,3 +233,37 @@ export async function submitVendorApplication(_: PurchasingState, data: FormData
     return { message: "Your application could not be sent. Try again." };
   }
 }
+
+/** Turn a vendor's private portal link on or off, or email it to them. */
+export async function updateVendorPortal(id: number, action: "enable" | "disable" | "email"): Promise<PurchasingState> {
+  await requirePermission("purchasing.manage");
+  try {
+    await crmApi(`/vendors/${id}/portal`, { method: "POST", body: { action } });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: "Add an email address for this vendor first." };
+    return failure(error);
+  }
+  refresh(id);
+  return { saved: true, message: { enable: "Portal link created.", disable: "Portal turned off. The old link no longer works.", email: "Portal link emailed." }[action] };
+}
+
+/** A vendor sends a document from their portal. No session is used. */
+export async function uploadPortalDocument(id: number, hash: string, _: PurchasingState, data: FormData): Promise<PurchasingState> {
+  if (!Number.isSafeInteger(id) || !/^[A-Za-z0-9]{40}$/.test(hash)) return { message: "This link is not valid." };
+  const file = data.get("file");
+  if (!(file instanceof File) || !file.name || file.size === 0) return { message: "Choose a file to send.", fields: { file: ["Choose a file to send."] } };
+  if (file.size > 5 * 1024 * 1024) return { message: "Files must be 5 MB or smaller.", fields: { file: ["Files must be 5 MB or smaller."] } };
+  const body = new FormData();
+  body.set("file", file);
+  body.set("kind", text(data, "kind") || "other");
+  const expires = day(data, "insurance_expires_on");
+  if (expires && text(data, "kind") === "insurance") body.set("insurance_expires_on", expires);
+  try {
+    await crmApi(`/public/vendor-portal/${id}/${hash}/files`, { method: "POST", body, authenticated: false });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 429) return { message: "Too many uploads. Wait a minute and try again." };
+    return failure(error, "The file could not be sent. Try again.");
+  }
+  revalidatePath(`/vendor-portal/${id}/${hash}`);
+  return { saved: true, message: "Thanks! We received your document." };
+}

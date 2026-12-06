@@ -501,6 +501,8 @@ class LegacyImportTest extends TestCase
             $t->integer('created_by')->nullable();
             $t->dateTime('datecreated');
             $t->text('dbpr_link')->nullable();
+            $t->integer('portal_enabled')->default(0);
+            $t->string('portal_token')->nullable();
             $t->string('category')->nullable();
         });
         $s->create('tblsmartsource_subcontractor_files', function (Blueprint $t) {
@@ -870,8 +872,8 @@ class LegacyImportTest extends TestCase
         $db->table('tblproposals')->insert(['id' => 3, 'subject' => 'Gutter proposal', 'content' => '<p>Offer</p>{proposal_items}', 'addedfrom' => 2, 'datecreated' => $when, 'total' => 450, 'open_till' => '2030-01-01', 'rel_id' => 5, 'rel_type' => 'lead', 'hash' => 'prohash0123456789abcdef', 'status' => 4]);
         $db->table('tblitemable')->insert(['rel_id' => 3, 'rel_type' => 'proposal', 'description' => 'Gutters', 'qty' => 3, 'rate' => 150]);
         $db->table('tblsmartsource_subcontractors')->insert([
-            ['id' => 4, 'company' => 'Ace Roofing LLC', 'contact_name' => 'Al Ace', 'email' => 'AL@ACE.TEST', 'phone' => '555-0300', 'trade' => 'Roofing', 'license_number' => 'CCC123', 'insurance_expiration' => '2030-06-30', 'address' => '9 Dock Rd', 'city' => 'Tampa', 'state' => 'FL', 'zip' => '33602', 'status' => 'approved', 'notes' => '<p>Good crew</p>', 'created_by' => 2, 'datecreated' => $when, 'dbpr_link' => 'https://dbpr.example/ccc123', 'category' => null],
-            ['id' => 5, 'company' => 'Bad Paint', 'contact_name' => null, 'email' => null, 'phone' => null, 'trade' => 'Painting', 'license_number' => null, 'insurance_expiration' => null, 'address' => null, 'city' => null, 'state' => null, 'zip' => null, 'status' => 'rejected', 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'dbpr_link' => null, 'category' => null],
+            ['id' => 4, 'company' => 'Ace Roofing LLC', 'contact_name' => 'Al Ace', 'email' => 'AL@ACE.TEST', 'phone' => '555-0300', 'trade' => 'Roofing', 'license_number' => 'CCC123', 'insurance_expiration' => '2030-06-30', 'address' => '9 Dock Rd', 'city' => 'Tampa', 'state' => 'FL', 'zip' => '33602', 'status' => 'approved', 'notes' => '<p>Good crew</p>', 'created_by' => 2, 'datecreated' => $when, 'dbpr_link' => 'https://dbpr.example/ccc123', 'category' => null, 'portal_enabled' => 1],
+            ['id' => 5, 'company' => 'Bad Paint', 'contact_name' => null, 'email' => null, 'phone' => null, 'trade' => 'Painting', 'license_number' => null, 'insurance_expiration' => null, 'address' => null, 'city' => null, 'state' => null, 'zip' => null, 'status' => 'rejected', 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'dbpr_link' => null, 'category' => null, 'portal_enabled' => 0],
         ]);
         $db->table('tblsmartsource_subcontractor_files')->insert([
             ['id' => 1, 'rel_id' => 4, 'rel_type' => 'subcontractor', 'file_name' => 'coi_1.pdf', 'staffid' => 1, 'dateadded' => $when, 'original_file_name' => 'Ace COI 2030.pdf'],
@@ -1087,6 +1089,7 @@ class LegacyImportTest extends TestCase
         // Subcontractors, suppliers and purchase orders.
         $ace = DB::table('vendors')->where('name', 'Ace Roofing LLC')->first();
         $this->assertSame('approved', $ace->application_status);
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{40}$/', (string) $ace->portal_hash);
         $this->assertSame(['subcontractor', 'al@ace.test', 'CCC123', '2030-06-30', "9 Dock Rd\nTampa, FL 33602"], [$ace->type, $ace->email, $ace->license_number, substr((string) $ace->insurance_expires_on, 0, 10), $ace->address]);
         $this->assertStringContainsString('DBPR licence: https://dbpr.example/ccc123', $ace->notes);
         $this->assertFalse((bool) DB::table('vendors')->where('name', 'Bad Paint')->value('active'));

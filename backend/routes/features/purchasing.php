@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\VendorBillController;
 use App\Http\Controllers\Api\V1\VendorContractController;
 use App\Http\Controllers\Api\V1\VendorContractTemplateController;
 use App\Http\Controllers\Api\V1\VendorController;
+use App\Http\Controllers\Api\V1\VendorPortalController;
 use App\Http\Controllers\Api\V1\VendorQuoteController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,6 +32,7 @@ Route::prefix('purchase-orders')->controller(PurchaseOrderController::class)->gr
 });
 Route::post('vendors/{vendor}/files', [VendorController::class, 'upload'])->whereNumber('vendor');
 Route::post('vendors/{vendor}/application', [VendorApplicationController::class, 'review'])->whereNumber('vendor');
+Route::post('vendors/{vendor}/portal', [VendorPortalController::class, 'update'])->whereNumber('vendor')->middleware('throttle:20,1,vendor-portal');
 Route::get('vendors/{vendor}/files/{file}', [VendorController::class, 'download'])->whereNumber(['vendor', 'file']);
 Route::delete('vendors/{vendor}/files/{file}', [VendorController::class, 'destroyFile'])->whereNumber(['vendor', 'file']);
 

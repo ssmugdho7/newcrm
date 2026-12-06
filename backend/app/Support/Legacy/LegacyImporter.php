@@ -1100,6 +1100,11 @@ class LegacyImporter
                         default => null,
                     },
                     'applied_at' => $application !== null ? $this->date($row->datecreated ?? null) : null,
+                    // Legacy portal access stays on. The old link format can't be kept, so the key is the legacy token when it fits,
+                    // otherwise a stable secret derived from the app key (re-running the import keeps the same link).
+                    'portal_hash' => (int) ($row->portal_enabled ?? 0) === 1
+                        ? (preg_match('/^[A-Za-z0-9]{40}$/', (string) ($row->portal_token ?? '')) === 1 ? (string) $row->portal_token : substr(hash_hmac('sha256', "vendor-portal:{$table}:{$row->id}", (string) config('app.key')), 0, 40))
+                        : null,
                 ]);
             }
         }
