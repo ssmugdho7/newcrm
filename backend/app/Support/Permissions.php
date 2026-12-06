@@ -40,6 +40,8 @@ final class Permissions
 
     public const HR_MANAGE = 'hr.manage';
 
+    public const TRAINING_MANAGE = 'training.manage';
+
     /** @return array<string, array{label: string, description: string}> */
     public static function catalog(): array
     {
@@ -56,6 +58,7 @@ final class Permissions
             self::PURCHASING_MANAGE => ['label' => 'Manage purchasing', 'description' => 'Subcontractors, suppliers and purchase orders, and turning received orders into expenses. Includes seeing them.'],
             self::KNOWLEDGE_BASE_VIEW => ['label' => 'Read the knowledge base', 'description' => 'Read every article in the staff knowledge base, including staff-only ones. Customer articles are public anyway.'],
             self::KNOWLEDGE_BASE_MANAGE => ['label' => 'Manage the knowledge base', 'description' => 'Write, edit, hide and delete articles and their groups. Includes reading them.'],
+            self::TRAINING_MANAGE => ['label' => 'Manage training manuals', 'description' => 'See every training book and draft, write and change books and articles, choose who reads each book, and delete them.'],
             self::HR_MANAGE => ['label' => 'Manage team and payroll', 'description' => 'Employment and pay details, payroll hours and the private tax and bank details of every staff member.'],
             self::APPOINTMENTS_MANAGE => ['label' => 'Manage every appointment', 'description' => 'See and change everyone\'s appointments, not only the ones they booked or attend.'],
         ];
