@@ -11,6 +11,7 @@ const adminPages = [
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
+  "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -916,5 +917,92 @@ test("staff build an estimate from the price list, and a sales manager adds an i
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/admin/sales/items");
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("an administrator shares a training book with one staff member, and customers read only the guides meant for them", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const stamp = Date.now() % 100000;
+  const bookName = `E2E roofing crew book ${stamp}`;
+  const title = `E2E ladder safety ${stamp}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("link", { name: "Training" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Training" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Office procedures", exact: true })).toBeVisible();
+
+  // A book only Jordan Ellis may read.
+  await page.getByRole("link", { name: "New book" }).click();
+  await page.locator('input[name="name"]').fill(bookName);
+  await page.getByLabel("Only the people I choose (and whoever created the book)").check();
+  await page.getByRole("searchbox", { name: "Find a staff member" }).fill("jordan");
+  await page.getByLabel("Jordan Ellis").check();
+  await page.getByRole("button", { name: "Add book" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: bookName })).toBeVisible();
+  await expect(page.getByText("Readers: Jordan Ellis")).toBeVisible();
+
+  // An article in it.
+  await page.getByRole("link", { name: "New article" }).click();
+  await page.locator('input[name="title"]').fill(title);
+  const editor = page.getByRole("textbox", { name: "Article" });
+  await editor.click();
+  await editor.pressSequentially("Tie off the ladder before climbing.");
+  await page.getByRole("button", { name: "Add article" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await expect(page.locator(".kb-body p").first()).toHaveText("Tie off the ladder before climbing.");
+
+  // Jordan finds it by searching; the administrators-only book stays hidden from them.
+  const staff = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  const staffCrashes = watchForCrashes(staff);
+  await signIn(staff, "staff", accounts.staff);
+  await expect(staff).toHaveURL(/\/admin$/);
+  await staff.goto("/admin/training");
+  await expect(staff.getByRole("link", { name: bookName, exact: true })).toBeVisible();
+  await expect(staff.getByRole("link", { name: "Office procedures", exact: true })).toHaveCount(0);
+  await expect(staff.getByRole("link", { name: "New book" })).toHaveCount(0);
+  await assertNoHorizontalScroll(staff);
+  await staff.getByRole("searchbox", { name: "Search training articles" }).fill(`ladder safety ${stamp}`);
+  await staff.getByRole("searchbox", { name: "Search training articles" }).press("Enter");
+  await staff.getByRole("link", { name: title }).click();
+  await expect(staff.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await assertNoHorizontalScroll(staff);
+  await staffCrashes.assertHealthy();
+  await staff.close();
+
+  // Another staff member doesn't see the book at all.
+  const other = await browser.newPage();
+  await signIn(other, "staff", accounts.bookkeeper);
+  await expect(other).toHaveURL(/\/admin$/);
+  await other.goto("/admin/training");
+  await expect(other.getByRole("link", { name: "Getting started", exact: true })).toBeVisible();
+  await expect(other.getByRole("link", { name: bookName, exact: true })).toHaveCount(0);
+  await other.close();
+
+  // Customers see the customer guide book on the Help page, without the internal article.
+  const customer = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  const customerCrashes = watchForCrashes(customer);
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto("/portal/help");
+  await customer.getByRole("link", { name: "Your project with us", exact: true }).click();
+  await expect(customer.getByRole("link", { name: "Estimator checklist" })).toHaveCount(0);
+  await customer.getByRole("link", { name: "Preparing your home" }).click();
+  await expect(customer.getByRole("heading", { level: 1, name: "Preparing your home" })).toBeVisible();
+  await assertNoHorizontalScroll(customer);
+  await customerCrashes.assertHealthy();
+  await customer.close();
+
+  // The administrator deletes the article, then the empty book, with typed confirmation.
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Delete article" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: bookName })).toBeVisible();
+  await page.getByRole("link", { name: "Edit book" }).click();
+  await page.getByRole("button", { name: "Delete book" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
+  await expect(page).toHaveURL(/\/admin\/training$/);
+  await expect(page.getByRole("link", { name: bookName, exact: true })).toHaveCount(0);
   await crashes.assertHealthy();
 });

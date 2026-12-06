@@ -68,6 +68,8 @@ class LegacyImporter
         'file_sharing' => Permissions::FILES_MANAGE,
         'appointly' => Permissions::APPOINTMENTS_MANAGE,
         'knowledge_base' => Permissions::KNOWLEDGE_BASE_MANAGE,
+        'training_manual_books' => Permissions::TRAINING_MANAGE,
+        'training_manual_articles' => Permissions::TRAINING_MANAGE,
     ];
 
     /** contact_permissions.permission_id in the legacy CRM. */
@@ -109,6 +111,7 @@ class LegacyImporter
             'announcements' => fn () => $this->announcements(),
             'replies' => fn () => $this->predefinedReplies(),
             'items' => fn () => $this->priceList(),
+            'training' => fn () => $this->training(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -2040,6 +2043,105 @@ class LegacyImporter
         }
         if ($orphans > 0) {
             $this->warnings[] = "{$orphans} announcement dismissals belong to an announcement or person that wasn't imported; skipped.";
+        }
+    }
+
+    // ----- Training manuals ---------------------------------------------------------------
+
+    /**
+     * The training_manual module: books (tblwiki_books) and articles (tblwiki_articles). A book
+     * assigned to all staff stays open to everyone; one assigned to roles gets the staff who
+     * held those roles as readers, and one assigned to specific staff gets those people. Books
+     * in the customer area are shown to customers, who read their customer-portal articles.
+     * Videos become links (the cleaner drops video players other than YouTube and Vimeo), and
+     * mind maps, which have no text, are skipped. Staff who could create, edit or delete
+     * training books or articles get training.manage. Readers are only ever added.
+     */
+    private function training(): void
+    {
+        if (! $this->hasTable('wiki_books') || ! $this->hasTable('wiki_articles')) {
+            return;
+        }
+        $roles = $this->legacy->table($this->prefix.'staff')->get(['staffid', 'role'])
+            ->groupBy(fn ($row) => (int) ($row->role ?? 0))->map(fn ($rows) => $rows->pluck('staffid')->map(fn ($id) => (int) $id)->all());
+
+        foreach ($this->rows('wiki_books', 'id') as $row) {
+            $assign = (string) ($row->assign_type ?? '');
+            $book = $this->upsert('wiki_books', (int) $row->id, 'training_books', [
+                'name' => $this->clip($this->plain($row->name ?? null), 191) ?: 'Book '.$row->id,
+                'description' => $this->clip($this->plain($row->short_description ?? null), 2000),
+                'everyone' => $assign === 'all_staff',
+                'customer_visible' => (bool) ($row->customer_visible ?? false) || ($row->area_type ?? '') === 'customer',
+                'position' => 0,
+                'created_by' => $this->target('staff', $row->author_id ?? null) ?? $this->target('staff', $row->created_by ?? null),
+                'updated_by' => $this->target('staff', $row->updated_by ?? null),
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now,
+                'updated_at' => $this->date($row->updated_at ?? null) ?? $this->now,
+            ]);
+            $legacyStaff = [];
+            foreach (array_filter(array_map('trim', explode(',', (string) ($row->assign_ids ?? '')))) as $entry) {
+                if ($assign === 'roles' && preg_match('/^role_(\d+)$/', $entry, $match)) {
+                    array_push($legacyStaff, ...($roles[(int) $match[1]] ?? []));
+                } elseif ($assign === 'specific_staff' && preg_match('/(\d+)$/', $entry, $match)) {
+                    $legacyStaff[] = (int) $match[1];
+                }
+            }
+            $members = array_values(array_unique(array_filter(array_map(fn (int $id) => $this->target('staff', $id), $legacyStaff))));
+            if ($members !== []) {
+                DB::table('training_book_members')->insertOrIgnore(array_map(fn (int $user) => ['training_book_id' => $book, 'user_id' => $user], $members));
+            }
+        }
+        $this->loadMap();
+
+        foreach ($this->rows('wiki_articles', 'id') as $row) {
+            $book = $this->target('wiki_books', $row->book_id ?? null);
+            if ($book === null) {
+                $this->skip('wiki_articles', "Training article #{$row->id} has no imported book; skipped.");
+
+                continue;
+            }
+            $html = preg_replace_callback('/<video\b[^>]*>(.*?)<\/video>/is', function (array $match): string {
+                return preg_match('/<source\b[^>]*\bsrc\s*=\s*(["\'])(https:[^"\']+)\1/i', $match[1], $source)
+                    ? '<p><a href="'.$source[2].'">Watch the video</a></p>' : '';
+            }, (string) ($row->content ?? '')) ?? '';
+            $body = SafeHtml::clean($html);
+            if (SafeHtml::text($body) === '' && ! str_contains($body, '<img') && ! str_contains($body, '<iframe')) {
+                $this->skip('wiki_articles', "Training article #{$row->id} has no text (a mind map or empty article); skipped.");
+
+                continue;
+            }
+            $this->upsert('wiki_articles', (int) $row->id, 'training_articles', [
+                'training_book_id' => $book,
+                'title' => $this->clip($this->plain($row->title ?? null), 191) ?: 'Article '.$row->id,
+                'summary' => $this->clip($this->plain($row->description ?? null), 500),
+                'body' => $body,
+                'for_customers' => ($row->audience ?? '') === 'customer_portal',
+                'published' => (bool) ($row->is_publish ?? false),
+                'views' => max(0, (int) ($row->view_counter ?? 0)),
+                'position' => (int) $row->id,
+                'created_by' => $this->target('staff', $row->author_id ?? null) ?? $this->target('staff', $row->created_by ?? null),
+                'updated_by' => $this->target('staff', $row->updated_by ?? null),
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now,
+                'updated_at' => $this->date($row->updated_at ?? null) ?? $this->now,
+            ]);
+        }
+
+        if ($this->hasTable('staff_permissions')) {
+            $managers = $this->legacy->table($this->prefix.'staff_permissions')
+                ->whereIn('feature', ['training_manual_books', 'training_manual_articles'])->whereIn('capability', ['create', 'edit', 'delete'])
+                ->distinct()->pluck('staff_id');
+            foreach ($managers as $legacyId) {
+                $staff = DB::table('users')->where('id', $this->target('staff', $legacyId) ?? 0)->where('role', 'staff')->first(['id', 'permissions']);
+                if ($staff === null) {
+                    continue;
+                }
+                $user = (int) $staff->id;
+                $grants = json_decode((string) $staff->permissions, true) ?: [];
+                if (! in_array(Permissions::TRAINING_MANAGE, $grants, true)) {
+                    $grants[] = Permissions::TRAINING_MANAGE;
+                    DB::table('users')->where('id', $user)->update(['permissions' => json_encode(array_values($grants))]);
+                }
+            }
         }
     }
 
