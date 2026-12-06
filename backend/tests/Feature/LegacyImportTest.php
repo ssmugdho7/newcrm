@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Auth\Totp;
 use App\Support\Legacy\LegacyImporter;
 use App\Support\Legacy\LegacyPassword;
+use App\Support\Permissions;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,7 @@ class LegacyImportTest extends TestCase
             $t->integer('active')->default(1);
             $t->integer('two_factor_auth_enabled')->default(0);
             $t->string('google_auth_secret')->nullable();
+            $t->integer('role')->default(0);
         });
         $s->create('tblstaff_permissions', function (Blueprint $t) {
             $t->integer('staff_id');
@@ -154,6 +156,34 @@ class LegacyImportTest extends TestCase
             $t->dateTime('dateadded');
             $t->string('userid', 100);
             $t->integer('showname')->default(0);
+        });
+        $s->create('tblwiki_books', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name', 191)->nullable();
+            $t->text('short_description')->nullable();
+            $t->integer('customer_visible')->default(0);
+            $t->string('area_type', 30)->default('crm');
+            $t->string('assign_type', 20)->nullable();
+            $t->text('assign_ids')->nullable();
+            $t->integer('author_id')->default(0);
+            $t->integer('created_by')->nullable();
+            $t->integer('updated_by')->nullable();
+            $t->timestamps();
+        });
+        $s->create('tblwiki_articles', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('title', 191)->nullable();
+            $t->text('description')->nullable();
+            $t->longText('content')->nullable();
+            $t->integer('view_counter')->default(0);
+            $t->integer('author_id')->nullable();
+            $t->integer('created_by')->nullable();
+            $t->integer('updated_by')->nullable();
+            $t->integer('book_id')->nullable();
+            $t->integer('is_publish')->default(0);
+            $t->string('audience', 30)->default('internal');
+            $t->string('type')->nullable();
+            $t->timestamps();
         });
         $s->create('tbldismissed_announcements', function (Blueprint $t) {
             $t->increments('dismissedannouncementid');
@@ -692,6 +722,21 @@ class LegacyImportTest extends TestCase
             ['staff_id' => 3, 'feature' => 'invoices', 'capability' => 'view'],
             ['staff_id' => 3, 'feature' => 'estimates', 'capability' => 'view'],
             ['staff_id' => 3, 'feature' => 'knowledge_base', 'capability' => 'view'],
+            ['staff_id' => 2, 'feature' => 'training_manual_articles', 'capability' => 'view'],
+            ['staff_id' => 4, 'feature' => 'training_manual_articles', 'capability' => 'edit'],
+        ]);
+        $db->table('tblstaff')->where('staffid', 2)->update(['role' => 6]);
+        $db->table('tblwiki_books')->insert([
+            ['id' => 1, 'name' => 'Sales academy', 'short_description' => '<p>Door to door</p>', 'customer_visible' => 0, 'area_type' => 'crm', 'assign_type' => 'roles', 'assign_ids' => 'role_6,role_7', 'author_id' => 1, 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 2, 'name' => 'IT notes', 'short_description' => null, 'customer_visible' => 0, 'area_type' => 'crm', 'assign_type' => 'specific_staff', 'assign_ids' => '', 'author_id' => 1, 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 3, 'name' => 'Your project', 'short_description' => 'Guides', 'customer_visible' => 1, 'area_type' => 'customer', 'assign_type' => 'all_staff', 'assign_ids' => '', 'author_id' => 1, 'created_at' => $when, 'updated_at' => $when],
+        ]);
+        $db->table('tblwiki_articles')->insert([
+            ['id' => 1, 'title' => 'Canvassing', 'description' => 'Knock', 'content' => '<p>Knock twice</p><video controls><source src="https://media.example.test/knock.mp4" type="video/mp4"></video>', 'view_counter' => 4, 'author_id' => 1, 'book_id' => 1, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'document', 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 2, 'title' => 'Server', 'description' => null, 'content' => '<p>Passwords policy</p>', 'view_counter' => 0, 'author_id' => 1, 'book_id' => 2, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'document', 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 3, 'title' => 'Preparing your home', 'description' => 'Checklist', 'content' => '<p>Clear the driveway</p>', 'view_counter' => 1, 'author_id' => 1, 'book_id' => 3, 'is_publish' => 1, 'audience' => 'customer_portal', 'type' => 'article', 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 4, 'title' => 'Mind map', 'description' => null, 'content' => null, 'view_counter' => 0, 'author_id' => 1, 'book_id' => 1, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'mindmap', 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 5, 'title' => 'Orphan', 'description' => null, 'content' => '<p>x</p>', 'view_counter' => 0, 'author_id' => 1, 'book_id' => 9, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'document', 'created_at' => $when, 'updated_at' => $when],
         ]);
         $db->table('tblknowledge_base_groups')->insert([
             ['groupid' => 2, 'name' => 'Frequently Asked Questions', 'group_slug' => 'faq-s', 'description' => '<p>Common <b>questions</b></p>', 'active' => 1, 'color' => '#EF4444', 'group_order' => 2],
@@ -1164,6 +1209,28 @@ class LegacyImportTest extends TestCase
         Sanctum::actingAs(User::where('email', 'hana@example.test')->sole());
         $this->getJson('/api/v1/announcements?unread=1')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/announcements')->assertOk()->assertJsonPath('data.0.name', 'Holiday hours')->assertJsonPath('data.0.author', null);
+    }
+
+    public function test_it_imports_training_manuals_with_their_readers(): void
+    {
+        $this->import();
+        $this->import();
+
+        $this->assertSame(3, DB::table('training_books')->count());
+        $this->assertSame(['Canvassing', 'Preparing your home', 'Server'], DB::table('training_articles')->orderBy('title')->pluck('title')->all(), 'mind maps and orphans are skipped');
+        $canvassing = DB::table('training_articles')->where('title', 'Canvassing')->sole();
+        $this->assertSame(['<p>Knock twice</p><p><a href="https://media.example.test/knock.mp4" rel="noopener noreferrer nofollow" target="_blank">Watch the video</a></p>', 4], [$canvassing->body, (int) $canvassing->views]);
+        $crew = User::where('email', 'crew@example.test')->sole();
+        $this->assertNotContains(Permissions::TRAINING_MANAGE, $crew->permissions, 'view rights give no manage grant');
+        $this->assertSame(1, DB::table('training_book_members')->count(), 'repeat imports add no duplicates');
+
+        Sanctum::actingAs($crew);
+        $this->getJson('/api/v1/training')->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.name', 'Sales academy');
+        $server = DB::table('training_articles')->where('title', 'Server')->value('id');
+        $this->getJson("/api/v1/training/articles/{$server}")->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs(User::where('email', 'hana@example.test')->sole());
+        $this->getJson('/api/v1/training')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'Your project')->assertJsonPath('data.0.articles_count', 1);
     }
 
     public function test_it_imports_the_price_list(): void

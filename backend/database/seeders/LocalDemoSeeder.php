@@ -24,6 +24,8 @@ use App\Models\SupportPredefinedReply;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
 use App\Models\TimeEntry;
+use App\Models\TrainingArticle;
+use App\Models\TrainingBook;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Support\Permissions;
@@ -131,7 +133,35 @@ class LocalDemoSeeder extends Seeder
             $this->seedAnnouncements($admin);
             $this->seedSavedReplies($admin);
             $this->seedPriceList($admin);
+            $this->seedTraining($admin);
         });
+    }
+
+    /** An open staff book, an administrators-only book with a draft, and a customer guide book. */
+    private function seedTraining(User $admin): void
+    {
+        $books = [];
+        foreach ([
+            ['Getting started', 'How we work in the CRM.', true, false],
+            ['Office procedures', 'Server, passwords and vendor accounts.', false, false],
+            ['Your project with us', 'Guides for homeowners.', true, true],
+        ] as $position => [$name, $description, $everyone, $customers]) {
+            $books[$name] = TrainingBook::query()->firstOrCreate(['name' => $name], [
+                'description' => $description, 'everyone' => $everyone, 'customer_visible' => $customers, 'position' => $position, 'created_by' => $admin->id,
+            ]);
+        }
+        foreach ([
+            ['Getting started', 'Logging a new lead', 'Where leads come from and what to fill in.', '<h2>Before you start</h2><p>Search for the phone number first so the same homeowner is not entered twice.</p><ul><li>Pick the source</li><li>Assign a salesperson</li></ul>', false, true],
+            ['Getting started', 'Closing out a project', null, '<p>Collect the sign-off, upload final photos and send the last invoice.</p>', false, true],
+            ['Office procedures', 'Server folder organization', null, '<p>Every project gets one folder named after the customer.</p>', false, true],
+            ['Office procedures', 'Vendor account checklist', null, '<p>Draft: still collecting the account numbers.</p>', false, false],
+            ['Your project with us', 'Preparing your home', 'A checklist for the week before work starts.', '<p>Clear the driveway, move fragile items and keep pets inside on work days.</p>', true, true],
+            ['Your project with us', 'Estimator checklist', null, '<p>Internal: measure twice and photograph every wall.</p>', false, true],
+        ] as $position => [$book, $title, $summary, $body, $customers, $published]) {
+            TrainingArticle::query()->firstOrCreate(['training_book_id' => $books[$book]->id, 'title' => $title], [
+                'summary' => $summary, 'body' => $body, 'for_customers' => $customers, 'published' => $published, 'position' => $position, 'created_by' => $admin->id,
+            ]);
+        }
     }
 
     /** A small price list in two groups, plus one ungrouped and one retired item. */

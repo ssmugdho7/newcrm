@@ -18,6 +18,7 @@ There are two staff roles. **Administrators** can use every feature, plus the wo
 | `purchasing.manage` | Subcontractors, suppliers and purchase orders. Includes `purchasing.view` |
 | `knowledge_base.view` | Read every [knowledge base](knowledge-base.md) article, including staff-only ones and drafts |
 | `knowledge_base.manage` | Write, edit, hide and delete articles and groups. Includes `knowledge_base.view` |
+| `training.manage` | See every [training](training-manuals.md) book and draft; write, edit and delete books and articles, and choose who reads each book. Other staff read the books shared with them without a grant |
 | `appointments.manage` | See and change everyone's appointments, not only the ones they booked or attend |
 
 The catalog lives in `backend/app/Support/Permissions.php`. Each key is a Laravel Gate, so controllers call `Gate::authorize(Permissions::SALES_MANAGE)` and the frontend guards pages with `requirePermission("sales.manage")` and hides links with `can(user, ...)`. The API is always the real check; the frontend only hides what would be refused.

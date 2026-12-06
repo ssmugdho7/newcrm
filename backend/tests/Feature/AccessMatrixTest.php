@@ -78,6 +78,10 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/announcements',
         'GET api/v1/announcements/{announcement}',
         'POST api/v1/announcements/{announcement}/dismiss',
+        // Training manuals: customers read the guides in books shown to customers.
+        'GET api/v1/training',
+        'GET api/v1/training/books/{book}',
+        'GET api/v1/training/articles/{article}',
         'GET api/v1/files',
         'POST api/v1/files',
         'GET api/v1/files/trash',
@@ -95,6 +99,10 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/announcements',
         'GET api/v1/announcements/{announcement}',
         'POST api/v1/announcements/{announcement}/dismiss',
+        // Training manuals: staff read the books open to them.
+        'GET api/v1/training',
+        'GET api/v1/training/books/{book}',
+        'GET api/v1/training/articles/{article}',
         'POST api/v1/auth/logout',
         'GET api/v1/dashboard',
         'GET api/v1/staff',
@@ -190,6 +198,13 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/announcements',
         'PATCH api/v1/announcements/{announcement}',
         'DELETE api/v1/announcements/{announcement}',
+        // Training manuals: writing books and articles needs training.manage.
+        'POST api/v1/training/books',
+        'PATCH api/v1/training/books/{book}',
+        'DELETE api/v1/training/books/{book}',
+        'POST api/v1/training/articles',
+        'PATCH api/v1/training/articles/{article}',
+        'DELETE api/v1/training/articles/{article}',
         // Knowledge base: reading needs knowledge_base.view, changes need knowledge_base.manage.
         'GET api/v1/knowledge-base',
         'GET api/v1/knowledge-base/articles/{article}',
