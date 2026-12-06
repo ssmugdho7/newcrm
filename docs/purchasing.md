@@ -30,6 +30,21 @@ Every change sends the order's revision, so two people editing at once get "This
 
 "Record as expense" creates one expense for the order total: category Subcontractor for a subcontractor, Materials for a supplier, linked to the vendor, the project and the project's customer, optionally billable. The order then links to that expense, and it can't be recorded twice.
 
+## Subcontracts
+
+`/admin/vendor-contracts` (**Subcontracts** in the menu) replaces the legacy Smart Source contracts. Staff with **See purchasing** can read them, and **Manage purchasing** writes them.
+
+- **Templates** (`/admin/vendor-contracts/templates`) hold reusable wording. When a contract is written from one, `{company_name}`, `{vendor_name}`, `{vendor_contact}`, `{vendor_trade}`, `{project_name}`, `{contract_value}`, `{start_date}`, `{end_date}` and `{today}` are filled in. The contract keeps its own copy, so editing or deleting a template never changes a contract.
+- A contract has a vendor, an optional project, a title, the terms (plain text), a value and an optional term. It stays a **Draft** and can be edited until it's sent.
+- **Send for signature** makes a private link, `/subcontract/{id}/{40-character key}`, and can email it to the vendor's address. **Withdraw to edit** takes it back to draft, and the old link stops working; sending again makes a new link.
+- The subcontractor opens the link without signing in, reads the contract and signs it with a typed name and a drawn signature, or declines it, once. Whoever wrote the contract hears about it in the bell. The page never shows staff names or internal links.
+- Staff **countersign** for the company with their own drawn signature, once, while the contract is waiting or after it is signed.
+- **Cancel contract** (type `DELETE`) stops the link and keeps the contract as Cancelled. Drafts, declined and cancelled contracts that were never signed can be deleted (type `DELETE`). Signed contracts stay as a record.
+- Every change sends the contract's revision, so two people editing at once get "This changed" instead of overwriting each other.
+- The vendor's page lists its subcontracts and has a **New subcontract** button.
+
+The import brings `tblsmartsource_subcontractor_templates` and `tblsmartsource_subcontractor_contracts` across, with drawn signatures when they are PNG images. Contracts in the legacy trash, or whose subcontractor wasn't imported, are skipped and reported. Signed, declined and cancelled statuses are kept; others become Draft or Waiting for signature. A legacy public token of 40 letters and digits is kept as the link key; otherwise a new key is made.
+
 ## API
 
 All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatrixTest`.
@@ -38,7 +53,10 @@ All routes are under `/api/v1`, behind `auth:sanctum`, and listed in `AccessMatr
 - `POST vendors/{vendor}/files`, `GET|DELETE vendors/{vendor}/files/{file}`
 - `GET|POST purchase-orders`, `GET purchase-orders/options`, `GET|PATCH|DELETE purchase-orders/{order}`
 - `POST purchase-orders/{order}/transition` (`send`, `receive`, `cancel`), `POST purchase-orders/{order}/expense`
+- `GET|POST vendor-contracts`, `GET vendor-contracts/options`, `GET|PATCH|DELETE vendor-contracts/{contract}`, `POST vendor-contracts/{contract}/transition` (`send`, `withdraw`, `cancel`), `POST vendor-contracts/{contract}/countersign`
+- `GET|POST vendor-contract-templates`, `PATCH|DELETE vendor-contract-templates/{template}`
+- Public, no sign-in: `GET public/vendor-contracts/{contract}/{key}` (60 a minute) and `POST public/vendor-contracts/{contract}/{key}/answer` (10 a minute)
 
 ## Not ported yet
 
-Vendor portal logins and application forms, subcontractor contracts and their templates, vendor quotes and bills, the purchasing item catalog, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.
+Vendor portal logins and application forms, subcontractor project links, vendor quotes and bills, the purchasing item catalog, and emailing an order to the vendor. The legacy import counts these so nobody assumes they came across.

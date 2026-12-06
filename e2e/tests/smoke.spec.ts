@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
@@ -205,6 +205,58 @@ test("staff order from a subcontractor, receive it and book it as a job cost", a
   await expect(page).toHaveURL(/\/admin\/expenses\/\d+$/);
   await expect(page.getByLabel("Vendor")).toHaveValue("Tampa Tile Pros");
   await expect(page.getByLabel("Category")).toHaveValue("subcontractor");
+  await crashes.assertHealthy();
+});
+
+test("staff write a subcontract from a template and the subcontractor signs it from the link", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const template = `E2E roofing terms ${Date.now() % 100000}`;
+  await page.goto("/admin/vendor-contracts/templates");
+  const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add template" }) });
+  await add.locator('input[name="name"]').fill(template);
+  await add.locator('textarea[name="body"]').fill("{vendor_name} will replace the roof for {contract_value}.");
+  await add.getByRole("button", { name: "Add template" }).click();
+  await expect(page.getByText("Template added.")).toBeVisible();
+
+  await page.goto("/admin/vendor-contracts/new");
+  await page.locator('select[name="vendor_id"]').selectOption({ index: 1 });
+  await page.locator('select[name="template_id"]').selectOption({ label: template });
+  await page.locator('input[name="title"]').fill("E2E roof labor");
+  await page.locator('input[name="value"]').fill("12500");
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/vendor-contracts\/\d+$/);
+  await expect(page.locator('textarea[name="body"]')).toHaveValue(/will replace the roof for \$12,500\.00\./);
+  const email = page.locator('input[name="email"]');
+  if (await email.isEnabled()) await email.uncheck();
+  await page.getByRole("button", { name: "Send for signature" }).click();
+  const link = page.getByLabel("Signing link");
+  await expect(link).toBeVisible();
+  const href = await link.inputValue();
+  expect(href).toMatch(/\/subcontract\/\d+\/[A-Za-z0-9]{40}$/);
+
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  await visitor.goto(href);
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("E2E roof labor");
+  await assertNoHorizontalScroll(visitor);
+  await visitor.locator('input[name="name"]').fill("Sam Sub");
+  const pad = visitor.locator(".signature-pad canvas");
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await visitor.mouse.move(box.x + 20, box.y + box.height - 30);
+  await visitor.mouse.down();
+  await visitor.mouse.move(box.x + box.width / 2, box.y + 30, { steps: 8 });
+  await visitor.mouse.move(box.x + box.width - 20, box.y + box.height - 40, { steps: 8 });
+  await visitor.mouse.up();
+  await visitor.locator('input[name="agree"]').check();
+  await visitor.getByRole("button", { name: "Sign contract" }).click();
+  await expect(visitor.getByText("By Sam Sub")).toBeVisible();
+  await visitor.close();
+
+  await page.reload();
+  await expect(page.getByText("Signed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Countersign for the company" })).toBeVisible();
   await crashes.assertHealthy();
 });
 
