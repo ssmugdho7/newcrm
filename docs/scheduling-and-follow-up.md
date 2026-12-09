@@ -14,6 +14,22 @@ This group replaces the legacy `appointly`, `reminder`, `smartchoice_daily_remin
 
 Lead, customer and project pages have a **Book appointment** button that pre-fills the link.
 
+## Crew jobs
+
+This replaces the legacy Employee Tracker's job assignments. An appointment can have a **type of work** (install, inspection, repair and so on) and an **Email the customer when the crew is on the way** switch, which needs a customer.
+
+**My jobs** (`/admin/my-jobs`) lists the visits you attend from today through the next 7 days, grouped by day. Each card has the address to drive to (the visit's location, or else the customer's service address), a Directions link, the customer's phone, the project, who else is going and the team notes. It's built for a phone.
+
+- **On my way** asks roughly how long until you arrive (10 minutes to 1½ hours) and takes an optional note. **Arrived** needs no input. **Job done** takes an optional note and marks the visit completed.
+- Attendees, the person who booked the visit and appointment managers can post updates. Updates can only be posted on a scheduled visit. The same update can't be sent twice within two minutes, and each person can send at most 20 updates a minute.
+- Every update notifies the other attendees and the booker in the bell, and appears in the project's activity and on the calendar card.
+- When the switch is on, **On my way** and **Arrived** email the customer's contacts who have the Projects portal right and email turned on. **Job done** never emails. The update records how many contacts were emailed.
+- A visit shown in the portal also shows today's latest update, for example "Your crew is on the way, about 15 minutes out as of 9:40 AM".
+
+Not ported: live GPS location, automatic ETA from maps, and text messages. The crew member picks the ETA.
+
+API: `GET /api/v1/my-jobs?days=7` (staff, own visits only) and `POST /api/v1/appointments/{id}/updates` with `kind` (`on_the_way` with `eta_minutes` 1–480, `arrived` or `finished`) and an optional `note`.
+
 ## Reminders
 
 Reminders can be set on any lead, customer, project or task the user can see, for themselves or for a teammate who can also see the record. **Reminders** (`/admin/reminders`) lists open reminders grouped into due now, later today and coming up, plus a Done view.
@@ -41,4 +57,4 @@ Lead and customer pages have a **Calls** panel: direction, outcome (answered, vo
 
 ## Deploying
 
-Run `php artisan migrate` (adds `appointments`, `appointment_attendees`, `reminders`, `call_logs` and `crm_notifications`). Reminders need the Laravel scheduler, so the server needs the cron entry `* * * * * php /path/to/artisan schedule:run`, which also runs the daily recurring-invoice job.
+Run `php artisan migrate` (adds `appointments`, `appointment_attendees`, `reminders`, `call_logs` and `crm_notifications`; crew jobs add `appointment_updates` and two appointment columns). Reminders need the Laravel scheduler, so the server needs the cron entry `* * * * * php /path/to/artisan schedule:run`, which also runs the daily recurring-invoice job.

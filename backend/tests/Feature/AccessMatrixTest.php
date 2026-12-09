@@ -172,6 +172,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/appointments/{appointment}',
         'PUT api/v1/appointments/{appointment}',
         'DELETE api/v1/appointments/{appointment}',
+        'POST api/v1/appointments/{appointment}/updates',
+        'GET api/v1/my-jobs',
         'GET api/v1/reminders',
         'POST api/v1/reminders',
         'PATCH api/v1/reminders/{reminder}',

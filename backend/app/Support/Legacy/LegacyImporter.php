@@ -1656,10 +1656,20 @@ class LegacyImporter
                 'status' => (int) ($row->enabled ?? 1) === 0 ? 'cancelled' : ($start->isPast() ? 'completed' : 'scheduled'),
                 'customer_account_id' => $this->projectAccount($project), 'project_id' => $project,
                 'client_visible' => (int) ($row->notify_client ?? 0) === 1,
+                'service_type' => $this->clip($row->service_type ?? null, 100),
+                'notify_client' => (int) ($row->notify_client ?? 0) === 1,
                 'created_by' => $staff,
                 'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
             ]);
             DB::table('appointment_attendees')->insertOrIgnore(['appointment_id' => $id, 'user_id' => $staff]);
+            // The last "on my way" the legacy tracker sent becomes the visit's crew update.
+            if ($sent = $this->date($row->last_notified_at ?? null)) {
+                DB::table('appointment_updates')->updateOrInsert(
+                    ['appointment_id' => $id, 'kind' => 'on_the_way', 'created_at' => $sent],
+                    ['user_id' => $staff, 'eta_minutes' => isset($row->last_eta_minutes) ? max(1, min(480, (int) $row->last_eta_minutes)) : null,
+                        'note' => $this->clip($row->last_eta_text ?? null, 500)],
+                );
+            }
         }
     }
 

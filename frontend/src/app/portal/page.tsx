@@ -53,7 +53,8 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
         <ol className="visit-list">{upcoming.map((visit) => <li key={visit.id}>
           <span className="visit-date" aria-hidden="true"><small>{monthShort(visit.starts_at)}</small><strong>{dayNumber(visit.starts_at)}</strong></span>
           <div><strong>{visit.title}</strong><p>{dayLabel(visit.starts_at)} · {timeRange(visit.starts_at, visit.ends_at)}{visit.location && <> · {visit.location}</>}</p>
-            {visit.staff.length > 0 && <small>With {visit.staff.join(", ")}</small>}</div>
+            {visit.staff.length > 0 && <small>With {visit.staff.join(", ")}</small>}
+            {visit.crew_update && dayKey(visit.crew_update.created_at) === today && <p className="visit-crew" role="status">{crewLine(visit.crew_update)}</p>}</div>
         </li>)}</ol>
         {may("support") && <p className="portal-visit-hint">Need to change a time? <Link href="/portal/support/new">Send us a message</Link>.</p>}
       </Panel>}
@@ -72,4 +73,13 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
       </nav>}
       </> : <Panel className="empty-state"><FolderOpen size={28} /><h3>Projects aren’t shared with you</h3><p>Use the menu to open the parts of the portal your account gives you. Ask the main contact on your account if you need project updates.</p></Panel>}
   </>;
+}
+
+function crewLine(update: NonNullable<PortalAppointment["crew_update"]>) {
+  if (update.kind === "on_the_way") return `Your crew is on the way${update.eta_minutes ? `, about ${update.eta_minutes} minutes out as of ${timeOf(update.created_at)}` : ""}.`;
+  return update.kind === "arrived" ? `Your crew arrived at ${timeOf(update.created_at)}.` : "Your crew finished this visit.";
+}
+
+function timeOf(iso: string) {
+  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: businessZone }).format(new Date(iso));
 }

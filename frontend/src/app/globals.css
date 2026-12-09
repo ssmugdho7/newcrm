@@ -1355,3 +1355,27 @@ fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
 @media (max-width: 960px) { .price-list-layout { grid-template-columns: minmax(0, 1fr); } }
 .price-list-filters > * { min-height: 0; }
 @media (max-width: 760px) { .price-list-filters .search-field, .price-list-filters .field { flex: 0 0 auto; width: 100%; } }
+
+/* My jobs (crew visits) */
+.crew-day { display: grid; gap: 12px; margin-bottom: 26px; }
+.crew-day h2 { font-size: 16px; margin: 0; }
+.crew-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.crew-job { display: grid; gap: 12px; align-content: start; }
+.crew-job.status-completed { opacity: .8; }
+.crew-job-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.crew-job-head > div { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.crew-job-head h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.crew-job-head h3 a { color: inherit; text-decoration: none; }
+.crew-job-head h3 a:hover, .crew-job-head h3 a:focus-visible { text-decoration: underline; }
+.crew-job .appointment-facts small { display: block; }
+.crew-updates { list-style: none; margin: 0; padding: 10px 12px; display: grid; gap: 6px; border-radius: 10px; background: var(--accent-soft); font-size: 13.5px; }
+.crew-updates li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.crew-updates time { color: var(--muted); font-size: 12px; }
+.crew-actions { display: grid; gap: 10px; }
+.crew-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.crew-buttons form { display: contents; }
+.crew-buttons button { justify-content: center; min-height: 44px; padding-inline: 8px; }
+.crew-form { display: grid; gap: 10px; }
+.appointment-updates { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.appointment-updates small { display: block; color: var(--muted); }
+.visit-crew { margin: 6px 0 0; font-weight: 600; color: var(--accent); }

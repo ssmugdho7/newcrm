@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\CallLogController;
+use App\Http\Controllers\Api\V1\CrewJobController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\ReminderController;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,8 @@ Route::put('appointments/{appointment}', [AppointmentController::class, 'update'
 Route::delete('appointments/{appointment}', [AppointmentController::class, 'destroy'])->whereNumber('appointment');
 Route::get('appointment-options', [AppointmentController::class, 'options']);
 Route::get('portal/appointments', [AppointmentController::class, 'portal']);
+Route::get('my-jobs', [CrewJobController::class, 'index']);
+Route::post('appointments/{appointment}/updates', [CrewJobController::class, 'store'])->whereNumber('appointment')->middleware('throttle:20,1,crew-updates');
 
 Route::get('reminders', [ReminderController::class, 'index']);
 Route::post('reminders', [ReminderController::class, 'store']);

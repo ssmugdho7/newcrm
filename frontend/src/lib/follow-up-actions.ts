@@ -37,6 +37,8 @@ export async function saveAppointment(id: number | null, _: FollowUpState, data:
     location: text(data, "location") || null, notes: text(data, "notes") || null,
     customer_account_id: number("customer"), lead_id: number("lead"), project_id: number("project"),
     client_visible: data.get("client_visible") === "on",
+    service_type: text(data, "service_type") || null,
+    notify_client: data.get("notify_client") === "on",
     attendee_ids: data.getAll("attendees").map(Number).filter(Boolean),
     ...(id ? { status: text(data, "status") || "scheduled" } : {}),
   };
@@ -148,4 +150,22 @@ export async function fetchNotifications(): Promise<{ data: import("./follow-up"
   } catch {
     return null;
   }
+}
+
+/** A crew member's "on my way", "arrived" or "done" update from the My jobs page. */
+export async function postCrewUpdate(id: number, _: FollowUpState, data: FormData): Promise<FollowUpState> {
+  await requireUser("staff");
+  const kind = text(data, "kind");
+  const eta = text(data, "eta_minutes");
+  try {
+    await crmApi(`/appointments/${id}/updates`, { method: "POST", body: {
+      kind, eta_minutes: kind === "on_the_way" && eta ? Number(eta) : null, note: text(data, "note") || null,
+    } });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 429) return { message: "Too many updates at once. Wait a minute and try again." };
+    return failure(error, "This visit is no longer on your list.");
+  }
+  revalidatePath("/admin/my-jobs");
+  revalidatePath("/admin/calendar");
+  return { saved: true };
 }
