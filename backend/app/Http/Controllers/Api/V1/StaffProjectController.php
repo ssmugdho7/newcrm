@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerAccount;
 use App\Models\Project;
+use App\Models\ProjectPermit;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,6 +49,10 @@ class StaffProjectController extends Controller
     {
         Gate::authorize(Permissions::PROJECTS_MANAGE);
         $input = $this->validateProject($request, creating: true);
+        if ($input['status'] === 'completed' && ($input['permit_required'] ?? false)) {
+            // A new project has no permits yet, so it can't start out finished.
+            throw ValidationException::withMessages(['status' => ProjectPermit::FINISH_BLOCKED]);
+        }
         $project = DB::transaction(function () use ($input): Project {
             $project = new Project(Arr::except($input, ['member_ids', 'customer_account_id']));
             $project->customer_account_id = $input['customer_account_id'];
@@ -71,6 +76,12 @@ class StaffProjectController extends Controller
                 ->whereHas('assignees', fn ($query) => $query->whereNotIn('users.id', $members))
                 ->exists()) {
                 throw ValidationException::withMessages(['member_ids' => 'Reassign affected tasks before removing their staff from this project.']);
+            }
+            // The final inspection gate: the saved and the submitted "permit needed" both count, so
+            // switching it off in the same save that finishes the project doesn't get around it.
+            $required = $record->permit_required || ($input['permit_required'] ?? false);
+            if ($input['status'] === 'completed' && $record->status !== 'completed' && $required && ! ProjectPermit::allowFinish($record)) {
+                throw ValidationException::withMessages(['status' => ProjectPermit::FINISH_BLOCKED]);
             }
             $record->update(Arr::except($input, ['member_ids']));
             $record->members()->sync($members);
@@ -105,6 +116,7 @@ class StaffProjectController extends Controller
             'summary' => ['required', 'string', 'max:5000'],
             'status' => ['required', Rule::in(Project::STATUSES)],
             'client_visible' => ['required', 'boolean'],
+            'permit_required' => ['sometimes', 'boolean'],
             'member_ids' => ['sometimes', 'array', 'list', 'max:100'],
             'member_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);

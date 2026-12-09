@@ -251,6 +251,32 @@ class LegacyImportTest extends TestCase
             $t->integer('clientid');
             $t->date('project_created');
         });
+        $s->create('tblcustomfields', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('fieldto');
+            $t->string('name');
+        });
+        $s->create('tblcustomfieldsvalues', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('relid');
+            $t->integer('fieldid');
+            $t->string('fieldto');
+            $t->text('value');
+        });
+        $s->create('tblsce_permits', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('project_id');
+            $t->string('permit_type', 100);
+            $t->string('permit_number', 100)->nullable();
+            $t->string('jurisdiction', 191)->nullable();
+            $t->string('status', 40)->default('planned');
+            $t->date('applied_date')->nullable();
+            $t->date('issued_date')->nullable();
+            $t->date('expiration_date')->nullable();
+            $t->string('inspection_status', 80)->nullable();
+            $t->text('notes')->nullable();
+            $t->dateTime('created_at');
+        });
         $s->create('tblproject_members', function (Blueprint $t) {
             $t->increments('id');
             $t->integer('project_id');
@@ -796,6 +822,13 @@ class LegacyImportTest extends TestCase
             ['permission_id' => 6, 'userid' => 21],
         ]);
         $db->table('tblprojects')->insert(['id' => 30, 'name' => 'Harbor Roof', 'description' => 'Full tear-off', 'status' => 2, 'clientid' => 10, 'project_created' => '2024-03-02']);
+        $db->table('tblcustomfields')->insert(['id' => 1, 'fieldto' => 'projects', 'name' => 'Permit needed?']);
+        $db->table('tblcustomfieldsvalues')->insert(['relid' => 30, 'fieldid' => 1, 'fieldto' => 'projects', 'value' => 'Yes']);
+        $db->table('tblsce_permits')->insert([
+            ['id' => 1, 'project_id' => 30, 'permit_type' => 'Roofing', 'permit_number' => 'R-77', 'jurisdiction' => 'Tampa', 'status' => 'issued', 'applied_date' => '2024-03-01', 'issued_date' => '2024-03-05', 'expiration_date' => null, 'inspection_status' => null, 'notes' => 'Card on site', 'created_at' => $when],
+            ['id' => 2, 'project_id' => 30, 'permit_type' => 'Electrical', 'permit_number' => null, 'jurisdiction' => null, 'status' => 'final_passed', 'applied_date' => null, 'issued_date' => null, 'expiration_date' => null, 'inspection_status' => 'final_passed', 'notes' => null, 'created_at' => $when],
+            ['id' => 3, 'project_id' => 999, 'permit_type' => 'Orphan', 'permit_number' => null, 'jurisdiction' => null, 'status' => 'planned', 'applied_date' => null, 'issued_date' => null, 'expiration_date' => null, 'inspection_status' => null, 'notes' => null, 'created_at' => $when],
+        ]);
         $db->table('tblproject_members')->insert(['project_id' => 30, 'staff_id' => 2]);
         $db->table('tbltasks')->insert([
             ['id' => 40, 'name' => 'Order shingles', 'status' => 4, 'duedate' => '2024-03-10', 'rel_id' => 30, 'rel_type' => 'project', 'visible_to_client' => 1, 'addedfrom' => 0, 'dateadded' => $when],
@@ -995,6 +1028,9 @@ class LegacyImportTest extends TestCase
         $this->assertNotNull($form->assigned_to);
 
         $project = DB::table('projects')->where('name', 'Harbor Roof')->first();
+        $this->assertSame(1, (int) $project->permit_required);
+        $this->assertSame([['Roofing', 'R-77', 'issued', '2024-03-05'], ['Electrical', null, 'final_passed', null]],
+            DB::table('project_permits')->where('project_id', $project->id)->orderBy('id')->get()->map(fn ($p) => [$p->permit_type, $p->permit_number, $p->stage, $p->issued_on])->all());
         $this->assertSame('in_progress', $project->status);
         // Project tasks and standalone to-dos; the task on a missing project is skipped.
         $this->assertSame(4, DB::table('tasks')->count());

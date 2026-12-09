@@ -8,6 +8,7 @@ use App\Models\CrmNotification;
 use App\Models\Lead;
 use App\Models\LeadForm;
 use App\Models\User;
+use App\Support\Leads\FacebookLeads;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,11 @@ class LeadFormController extends Controller
 
         return response()->json([
             'data' => LeadForm::query()->with('assignee:id,name')->orderBy('name')->get()->map(fn (LeadForm $form) => $this->summary($form)),
-            'meta' => ['fields' => collect(LeadForm::FIELDS)->map(fn (array $field, string $name) => ['name' => $name, 'label' => $field[0]])->values()],
+            'meta' => [
+                'fields' => collect(LeadForm::FIELDS)->map(fn (array $field, string $name) => ['name' => $name, 'label' => $field[0]])->values(),
+                // Where to point the Facebook app's leadgen webhook, and whether the server has its keys.
+                'facebook' => ['configured' => FacebookLeads::enabled(), 'webhook_url' => url('/api/v1/public/webhooks/facebook-leads')],
+            ],
         ]);
     }
 
@@ -113,7 +118,7 @@ class LeadFormController extends Controller
 
     private function activeForm(string $key): LeadForm
     {
-        return LeadForm::query()->where('form_key', $key)->where('is_active', true)->firstOrFail();
+        return LeadForm::query()->where('form_key', $key)->where('channel', 'web')->where('is_active', true)->firstOrFail();
     }
 
     /** @return list<int> */
@@ -147,6 +152,8 @@ class LeadFormController extends Controller
             'notify' => ['sometimes', 'boolean'],
             'allow_duplicates' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
+            'channel' => [$partial ? 'prohibited' : 'sometimes', Rule::in(LeadForm::CHANNELS)],
+            'facebook_form_id' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,40}$/'],
         ]);
         if (isset($input['fields'])) {
             $input['fields'] = array_map(fn (array $field) => ['name' => $field['name'], 'required' => (bool) ($field['required'] ?? false)], array_values($input['fields']));
@@ -172,6 +179,8 @@ class LeadFormController extends Controller
             'allow_duplicates' => $form->allow_duplicates,
             'is_active' => $form->is_active,
             'submissions' => (int) $form->submissions,
+            'channel' => $form->channel ?? 'web',
+            'facebook_form_id' => $form->facebook_form_id,
             'updated_at' => $form->updated_at?->toIso8601String(),
         ];
     }

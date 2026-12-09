@@ -44,4 +44,20 @@ Staff track time with a timer or by logging minutes manually against a date. Eac
 
 Project pages show an activity timeline (task changes, status moves, checklist ticks, comments, time logged, milestone edits) and a time summary by person and task. The activity log is append-only.
 
-The workflow still omits configurable contact capabilities and the legacy inspection completion gates. Reconcile those behaviors and old project-team membership before importing live project data.
+## Permits and inspections
+
+This ports the legacy permit controls (`sc_admin_fixes` with `smart_choice_enterprise_core`) and their final inspection gate.
+
+- **Permit needed** is a checkbox on the project form. The legacy CRM drove it from a project custom field named like "Permit needed?" or "Permit required" set to yes, 1 or required, and the import reads that field.
+- The **Permits and inspections** panel on a project lists each permit: type, number, city or county, applied, issued and expiry dates, notes, and a stage. The stages are Notice of commencement, Plan review, Permit issued, Rough inspections and Final inspection passed. A passed permit keeps its pass date, which is today unless one is entered.
+- **The gate:** a project marked **Permit needed** can't be moved to Completed until it has at least one permit and every permit is at Final inspection passed. The API answers 422 with the legacy wording, "Record a passed final inspection for each required permit before finishing this project."
+  - Unticking **Permit needed** in the same save doesn't get around it, because the saved setting still counts. Untick it, save, then finish.
+  - A new project marked **Permit needed** can't be created as Completed.
+  - There is no override, for administrators either, the same as the legacy CRM.
+- Staff who can see the project can read its permits. Project managers (`projects.manage`) add, change and remove them. Changes use an optimistic revision, and removal needs typed DELETE. Adding, changing a stage and removing are recorded in the project activity.
+
+Legacy change orders and the closeout PDF on the same page are not ported yet.
+
+API: `GET|POST /api/v1/projects/{id}/permits` and `PUT|DELETE /api/v1/projects/{id}/permits/{permit}`. The list's `meta` carries `permit_required` and `can_finish`.
+
+The workflow still omits configurable contact capabilities. Reconcile those and old project-team membership before importing live project data.

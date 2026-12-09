@@ -22,7 +22,7 @@ function text(data: FormData, name: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function formBody(data: FormData) {
+function formBody(data: FormData, creating: boolean) {
   // Each optional field is "off", "optional" or "required".
   const fields = optionalFields.flatMap((name) => {
     const mode = data.get(`field_${name}`);
@@ -39,6 +39,9 @@ function formBody(data: FormData) {
     notify: data.get("notify") === "on",
     allow_duplicates: data.get("allow_duplicates") === "on",
     is_active: data.get("is_active") === "on",
+    // The channel is chosen once, when the route is created.
+    ...(creating ? { channel: text(data, "channel") === "facebook" ? "facebook" : "web" } : {}),
+    facebook_form_id: text(data, "facebook_form_id") || null,
   };
 }
 
@@ -47,7 +50,7 @@ export async function saveLeadForm(id: number | null, _: LeadFormState, data: Fo
   if (id !== null && (!Number.isSafeInteger(id) || id < 1)) return { message: "This form is no longer available." };
   let saved: LeadFormRecord;
   try {
-    saved = (await crmApi<{ data: LeadFormRecord }>(id ? `/lead-forms/${id}` : "/lead-forms", { method: id ? "PATCH" : "POST", body: formBody(data) })).data;
+    saved = (await crmApi<{ data: LeadFormRecord }>(id ? `/lead-forms/${id}` : "/lead-forms", { method: id ? "PATCH" : "POST", body: formBody(data, id === null) })).data;
   } catch (error) {
     return failure(error);
   }

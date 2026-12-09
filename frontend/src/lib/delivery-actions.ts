@@ -36,10 +36,13 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
         summary: text(form, "summary"),
         status: text(form, "status"),
         client_visible: form.has("client_visible"),
+        permit_required: form.has("permit_required"),
         member_ids: form.getAll("member_ids").map(Number),
       },
     });
   } catch (error) {
+    // The final inspection gate explains itself; show its message rather than a generic one.
+    if (error instanceof ApiError && error.status === 422 && error.fields.status?.[0]) return { message: error.fields.status[0], fields: error.fields };
     return errorState(error);
   }
   refresh();
@@ -124,4 +127,38 @@ export async function deleteDeliveryRecord(type: "projects" | "tasks", id: numbe
   }
   refresh();
   redirect(`/admin/${type}`);
+}
+
+/** Adds or changes a permit on a project. */
+export async function savePermit(project: number, id: number | null, revision: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requirePermission("projects.manage");
+  const date = (key: string) => text(form, key) || null;
+  try {
+    await crmApi(id ? `/projects/${project}/permits/${id}` : `/projects/${project}/permits`, {
+      method: id ? "PUT" : "POST",
+      body: {
+        permit_type: text(form, "permit_type").trim(), permit_number: text(form, "permit_number").trim() || null,
+        jurisdiction: text(form, "jurisdiction").trim() || null, stage: text(form, "stage") || "planned",
+        applied_on: date("applied_on"), issued_on: date("issued_on"), expires_on: date("expires_on"), final_passed_on: date("final_passed_on"),
+        notes: text(form, "notes").trim() || null, ...(id ? { revision } : {}),
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the permit details.", fields: error.fields };
+    return errorState(error);
+  }
+  revalidatePath(`/admin/projects/${project}`);
+  return { saved: true, message: id ? "Permit saved." : "Permit added." };
+}
+
+export async function deletePermit(project: number, id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requirePermission("projects.manage");
+  if (form.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/projects/${project}/permits/${id}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath(`/admin/projects/${project}`);
+  return { saved: true };
 }
