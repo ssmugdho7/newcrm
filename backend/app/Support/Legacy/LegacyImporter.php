@@ -7,6 +7,7 @@ use App\Models\DocumentNumberSequence;
 use App\Models\LeadForm;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
+use App\Models\ProjectPermit;
 use App\Models\SalesDocument;
 use App\Models\Task;
 use App\Support\Auth\Totp;
@@ -431,6 +432,7 @@ class LegacyImporter
     private function projects(): void
     {
         $statuses = [1 => 'planning', 2 => 'in_progress', 3 => 'in_progress', 4 => 'completed', 5 => 'completed'];
+        $fields = $this->customFields('projects');
         foreach ($this->rows('projects', 'id') as $row) {
             $account = $this->target('clients', $row->clientid ?? null);
             if ($account === null) {
@@ -444,6 +446,7 @@ class LegacyImporter
                 'status' => $statuses[(int) ($row->status ?? 1)] ?? 'planning',
                 'summary' => $this->clip($this->plain($row->description ?? ''), 60000) ?? '',
                 'client_visible' => true,
+                'permit_required' => $this->permitRequired($fields[(int) $row->id] ?? []),
                 'created_at' => $this->date($row->project_created ?? null) ?? $this->now,
                 'updated_at' => $this->now,
             ]);
@@ -452,6 +455,31 @@ class LegacyImporter
                     DB::table('project_members')->insertOrIgnore(['project_id' => $projectId, 'user_id' => $userId]);
                 }
             }
+        }
+
+        // Permits and inspections (smart_choice_enterprise_core / sc_admin_fixes permit controls).
+        foreach ($this->hasTable('sce_permits') ? $this->rows('sce_permits', 'id') : [] as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            if ($project === null) {
+                $this->skip('sce_permits', "permit #{$row->id} has no imported project");
+
+                continue;
+            }
+            $stage = ($row->inspection_status ?? null) === 'final_passed' ? 'final_passed' : (string) ($row->status ?? 'planned');
+            $stage = array_key_exists($stage, ProjectPermit::STAGES) ? $stage : 'planned';
+            $this->upsert('sce_permits', (int) $row->id, 'project_permits', [
+                'project_id' => $project,
+                'permit_type' => $this->clip($row->permit_type ?? null, 100) ?: 'Permit',
+                'permit_number' => $this->clip($row->permit_number ?? null, 100),
+                'jurisdiction' => $this->clip($row->jurisdiction ?? null, 191),
+                'stage' => $stage,
+                'applied_on' => $this->day($row->applied_date ?? null),
+                'issued_on' => $this->day($row->issued_date ?? null),
+                'expires_on' => $this->day($row->expiration_date ?? null),
+                'notes' => $this->plain($row->notes ?? null) ?: null,
+                'revision' => 1,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
         }
 
         foreach ($this->rows('milestones', 'id') as $row) {
@@ -2280,6 +2308,27 @@ class LegacyImporter
     private function hasTable(string $table): bool
     {
         return $this->tables[$table] ??= $this->legacy->getSchemaBuilder()->hasTable($this->prefix.$table);
+    }
+
+    /**
+     * The legacy final inspection gate is on when a project field named like "Permit needed?" or
+     * "Permit required" holds yes, 1 or required (sc_admin_fixes permit_controls.php).
+     *
+     * @param  array<string, string>  $values
+     */
+    private function permitRequired(array $values): bool
+    {
+        foreach ($values as $label => $value) {
+            if (preg_match('/^permit\s+(needed|required)[:?]?$/i', trim($label)) === 1) {
+                foreach (explode(',', strtolower($value)) as $part) {
+                    if (in_array(trim($part), ['yes', '1', 'required'], true)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /** @return array<int, array<string, string>> record id => label => value */

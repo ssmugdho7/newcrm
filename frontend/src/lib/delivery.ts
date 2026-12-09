@@ -15,7 +15,7 @@ export const taskStatuses = {
 export type ProjectStatus = keyof typeof projectStatuses;
 export type TaskStatus = keyof typeof taskStatuses;
 export type Project = {
-  id: number; name: string; status: ProjectStatus; summary: string; client_visible: boolean;
+  id: number; name: string; status: ProjectStatus; summary: string; client_visible: boolean; permit_required?: boolean;
   customer_account: StaffMember; members?: StaffMember[]; tasks_count: number;
 };
 export type PortalProject = Pick<Project, "id" | "name" | "status" | "summary"> & {
@@ -47,3 +47,10 @@ export type DeliveryPage<T> = { data: T[]; current_page: number; last_page: numb
 export function pageNumber(value: string | undefined) {
   return value && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : 1;
 }
+
+export type PermitStage = "planned" | "plan_review" | "issued" | "rough" | "final_passed";
+export type ProjectPermit = {
+  id: number; permit_type: string; permit_number: string | null; jurisdiction: string | null; stage: PermitStage; stage_label: string;
+  applied_on: string | null; issued_on: string | null; expires_on: string | null; final_passed_on: string | null; notes: string | null; revision: number;
+};
+export type ProjectPermits = { data: ProjectPermit[]; meta: { permit_required: boolean; can_finish: boolean; stages: Record<PermitStage, string> } };

@@ -42,6 +42,7 @@ export function ProjectForm({ project, staff, accounts = [] }: { project?: Proje
       <select id={`${id}-status`} name="status" defaultValue={project?.status ?? "planning"}><Options options={projectStatuses} /></select>
     </div>
     <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={project?.client_visible ?? false} /> Show project and summary in customer portal</label>
+    <label className="staff-option"><input type="checkbox" name="permit_required" defaultChecked={project?.permit_required ?? false} /> Permit needed: the project can&apos;t be finished until every permit passes final inspection</label>
     <StaffCheckboxes name="member_ids" legend="Project team" options={staff} selected={project?.members?.map(({ id }) => id) ?? []} />
     <Feedback state={state} />
     <div><Button variant="primary" type="submit" disabled={busy || (!project && !accounts.length)}>{busy ? "Saving…" : project ? "Update project" : "Create project"}</Button></div>

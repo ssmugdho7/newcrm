@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'status', 'summary', 'client_visible'])]
+#[Fillable(['name', 'status', 'summary', 'client_visible', 'permit_required'])]
 class Project extends Model
 {
     use HasCrmTrash;
@@ -27,7 +27,7 @@ class Project extends Model
 
     protected function casts(): array
     {
-        return ['client_visible' => 'boolean'];
+        return ['client_visible' => 'boolean', 'permit_required' => 'boolean'];
     }
 
     public function customerAccount(): BelongsTo

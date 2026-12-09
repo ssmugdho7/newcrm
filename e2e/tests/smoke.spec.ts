@@ -1159,3 +1159,45 @@ test("an administrator shares a training book with one staff member, and custome
   await expect(page.getByRole("link", { name: bookName, exact: true })).toHaveCount(0);
   await crashes.assertHealthy();
 });
+
+test("a project that needs a permit can't be finished until its final inspection passes", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/projects/new");
+  await page.locator('select[name="customer_account_id"]').selectOption({ index: 1 });
+  await page.locator('input[name="name"]').fill("E2E permit reroof");
+  await page.locator('textarea[name="summary"]').fill("Tear-off and new shingles");
+  await page.locator('input[name="permit_required"]').check();
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name: "E2E permit reroof" })).toBeVisible();
+
+  const permits = page.locator("section").filter({ has: page.getByRole("heading", { name: "Permits and inspections" }) });
+  await expect(permits.getByText(/can't be finished until each permit/)).toBeVisible();
+  await permits.getByText("Add a permit").click();
+  await permits.locator('input[name="permit_type"]').fill("Roofing");
+  await permits.locator('select[name="stage"]').selectOption("issued");
+  await permits.locator('input[name="permit_number"]').fill("R-2041");
+  await permits.getByRole("button", { name: "Add permit" }).click();
+  await expect(permits.locator(".pill").filter({ hasText: "Permit issued" })).toBeVisible();
+
+  const edit = page.locator("details").filter({ has: page.getByText("Edit project", { exact: true }) });
+  await edit.getByText("Edit project", { exact: true }).click();
+  await edit.locator('select[name="status"]').selectOption("completed");
+  await edit.getByRole("button", { name: "Update project" }).click();
+  await expect(edit.getByText("Record a passed final inspection for each required permit before finishing this project.")).toBeVisible();
+
+  await permits.getByText("Roofing").click();
+  const card = permits.locator("li").filter({ hasText: "Roofing" });
+  await card.locator('select[name="stage"]').selectOption("final_passed");
+  await card.getByRole("button", { name: "Save permit" }).click();
+  await expect(permits.getByText("Every permit has passed final inspection.")).toBeVisible();
+
+  await page.reload();
+  await page.getByText("Edit project", { exact: true }).click();
+  const form = page.locator("details").filter({ has: page.getByText("Edit project", { exact: true }) });
+  await form.locator('select[name="status"]').selectOption("completed");
+  await form.getByRole("button", { name: "Update project" }).click();
+  await expect(form.getByText("Project updated.")).toBeVisible();
+  await crashes.assertHealthy();
+});
