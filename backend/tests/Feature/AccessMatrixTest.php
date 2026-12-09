@@ -30,6 +30,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/documents/invoice/{document}/{hash}/payment',
         'POST api/v1/public/documents/invoice/{document}/{hash}/payment',
         'POST api/v1/public/webhooks/square',
+        'GET api/v1/public/webhooks/facebook-leads',
+        'POST api/v1/public/webhooks/facebook-leads',
         'GET api/v1/public/documents/{kind}/{document}/{hash}/pdf',
         'GET api/v1/public/agreements/{kind}/{agreement}/{hash}',
         'POST api/v1/public/agreements/{kind}/{agreement}/{hash}/answer',

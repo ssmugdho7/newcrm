@@ -45,6 +45,14 @@ return [
         'version' => env('SQUARE_VERSION', '2026-11-18'),
     ],
 
+    // Facebook lead ads (Graph API leadgen webhook). Off until the app secret, verify token and page token are set.
+    'facebook_leads' => [
+        'app_secret' => env('FACEBOOK_APP_SECRET', ''),
+        'verify_token' => env('FACEBOOK_VERIFY_TOKEN', ''),
+        'page_access_token' => env('FACEBOOK_PAGE_ACCESS_TOKEN', ''),
+        'graph_version' => env('FACEBOOK_GRAPH_VERSION', 'v25.0'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\AppearanceController;
+use App\Http\Controllers\Api\V1\FacebookLeadWebhookController;
 use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
@@ -30,6 +31,8 @@ Route::get('public/documents/invoice/{document}/{hash}/payment', [OnlinePaymentC
 Route::post('public/documents/invoice/{document}/{hash}/payment', [OnlinePaymentController::class, 'publicPay'])
     ->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')->middleware(['throttle:6,1', 'cache.headers:private;no_store']);
 Route::post('public/webhooks/square', [OnlinePaymentController::class, 'webhook'])->middleware('throttle:120,1');
+Route::get('public/webhooks/facebook-leads', [FacebookLeadWebhookController::class, 'verify'])->middleware('throttle:30,1,facebook-verify');
+Route::post('public/webhooks/facebook-leads', [FacebookLeadWebhookController::class, 'receive'])->middleware('throttle:240,1,facebook-leads');
 
 // Contract and proposal links (also the legacy CRM's /contract/{id}/{hash} and /proposal/{id}/{hash}).
 Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::class, 'publicShow'])

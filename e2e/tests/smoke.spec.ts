@@ -1201,3 +1201,22 @@ test("a project that needs a permit can't be finished until its final inspection
   await expect(form.getByText("Project updated.")).toBeVisible();
   await crashes.assertHealthy();
 });
+
+test("an administrator sets up a Facebook lead ads route and gets the webhook address", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/lead-forms/new");
+  await page.locator('input[name="channel"][value="facebook"]').check();
+  await expect(page.locator('select[name="field_email"]')).toHaveCount(0);
+  await page.locator('input[name="name"]').fill("E2E Facebook roofing ads");
+  await page.locator('input[name="facebook_form_id"]').fill("123456789");
+  await page.locator('select[name="source"]').selectOption("other");
+  await page.getByRole("button", { name: "Create route" }).click();
+  await expect(page.getByRole("heading", { name: "Connect Facebook" })).toBeVisible();
+  await expect(page.getByText(/Facebook intake is off until/)).toBeVisible();
+  await expect(page.locator("input[readonly]").first()).toHaveValue(/\/api\/v1\/public\/webhooks\/facebook-leads$/);
+  await page.goto("/admin/lead-forms");
+  await expect(page.getByRole("row").filter({ hasText: "E2E Facebook roofing ads" })).toContainText("Facebook lead ads (form 123456789)");
+  await crashes.assertHealthy();
+});

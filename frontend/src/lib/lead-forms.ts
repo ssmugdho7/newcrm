@@ -16,7 +16,11 @@ export type LeadFormRecord = {
   is_active: boolean;
   submissions: number;
   updated_at: string | null;
+  channel: LeadChannel;
+  facebook_form_id: string | null;
 };
+export type LeadChannel = "web" | "facebook";
+export type LeadFormsMeta = { fields: FieldOption[]; facebook: { configured: boolean; webhook_url: string } };
 export type PublicLeadForm = { name: string; submit_label: string; fields: (LeadFormField & { label: string })[] };
 export type LeadFormState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
 

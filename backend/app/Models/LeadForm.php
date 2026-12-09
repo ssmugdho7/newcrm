@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /** A public web-to-lead form: anyone with its link can submit a lead. */
-#[Fillable(['name', 'source', 'status', 'assigned_to', 'fields', 'submit_label', 'success_message', 'notify', 'allow_duplicates', 'is_active'])]
+#[Fillable(['name', 'source', 'status', 'assigned_to', 'fields', 'submit_label', 'success_message', 'notify', 'allow_duplicates', 'is_active', 'channel', 'facebook_form_id'])]
 class LeadForm extends Model
 {
     /** Optional lead fields a form can ask for. The name field is always asked and required. */
@@ -25,6 +25,8 @@ class LeadForm extends Model
         'country' => ['Country', ['string', 'max:100']],
         'description' => ['Message', ['string', 'max:5000']],
     ];
+
+    public const CHANNELS = ['web', 'facebook'];
 
     /** @return array<string, string> */
     protected function casts(): array
