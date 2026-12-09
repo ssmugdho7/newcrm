@@ -8,7 +8,7 @@ const adminPages = [
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
-  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/reminders", "/admin/lead-settings",
+  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
@@ -495,6 +495,57 @@ test("staff share a site photo and the customer signs off the project", async ({
   await page.reload();
   await expect(page.getByRole("img", { name: /^Signature of / }).first()).toBeVisible();
   await crashes.assertHealthy();
+});
+
+test.describe("crew on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("a crew member says they're on the way and the customer sees it in the portal", async ({ page, browser }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    // Book a visit starting shortly, in New York time like the form expects.
+    const local = (offsetMinutes: number) => {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+        .formatToParts(new Date(Date.now() + offsetMinutes * 60_000)).map((part) => [part.type, part.value]));
+      return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+    };
+    await page.goto("/admin/calendar/new");
+    await page.locator('input[name="title"]').fill("E2E gutter install");
+    await page.locator('input[name="service_type"]').fill("Install");
+    await page.locator('input[name="starts_at"]').fill(local(10));
+    await page.locator('input[name="ends_at"]').fill(local(130));
+    await page.locator('select[name="project"]').selectOption({ label: "Morgan Kitchen Renovation" });
+    await page.locator('input[name="client_visible"]').check();
+    await page.locator('input[name="notify_client"]').check();
+    await page.getByRole("button", { name: "Book appointment" }).click();
+    await expect(page.getByRole("heading", { name: "E2E gutter install" })).toBeVisible();
+
+    await page.goto("/admin/my-jobs");
+    const job = page.locator(".crew-job").filter({ hasText: "E2E gutter install" });
+    await expect(job.getByText("Install", { exact: true })).toBeVisible();
+    await job.getByRole("button", { name: "On my way" }).click();
+    await job.locator('select[name="eta_minutes"]').selectOption("15");
+    await job.getByRole("button", { name: "Send" }).click();
+    await expect(job.getByText(/is on the way, about 15 minutes out/)).toBeVisible();
+    await expect(job.getByText("customer emailed")).toBeVisible();
+    await assertNoHorizontalScroll(page);
+
+    const customer = await browser.newPage();
+    await signIn(customer, "customer", accounts.customer);
+    await expect(customer).toHaveURL(/\/portal$/);
+    await expect(customer.getByText(/Your crew is on the way, about 15 minutes out/)).toBeVisible();
+    await customer.close();
+
+    await job.getByRole("button", { name: "Arrived" }).click();
+    await expect(job.getByText("On site")).toBeVisible();
+    await job.getByRole("button", { name: "Job done" }).click();
+    await job.locator('textarea[name="note"]').fill("Downspouts cleared");
+    await job.getByRole("button", { name: "Mark done" }).click();
+    await expect(job.locator(".pill").filter({ hasText: /^Completed$/ })).toBeVisible();
+    await expect(job.getByText(/finished the job: Downspouts cleared/)).toBeVisible();
+    await crashes.assertHealthy();
+  });
 });
 
 test("payroll details stay masked until shown, and the view is recorded", async ({ page }) => {

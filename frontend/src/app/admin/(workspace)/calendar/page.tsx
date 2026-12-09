@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Eye, MapPin, Pencil, Plus, UsersRound } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Eye, Mail, MapPin, Pencil, Plus, UsersRound, Wrench } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
-import { appointmentStatuses, dayKey, longDay, monthGrid, shiftMonth, shortTime, timeRange, type Appointment } from "@/lib/follow-up";
+import { appointmentStatuses, dateTime, dayKey, longDay, monthGrid, shiftMonth, shortTime, timeRange, type Appointment } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
 
 export const metadata = { title: "Calendar" };
@@ -116,7 +116,9 @@ function AppointmentCard({ appointment: a, back }: { appointment: Appointment; b
       <div><dt><Clock3 size={15} aria-label="When" /></dt><dd>{longDay(dayKey(a.starts_at))}<small>{timeRange(a.starts_at, a.ends_at)}</small></dd></div>
       {a.location && <div><dt><MapPin size={15} aria-label="Where" /></dt><dd>{a.location}</dd></div>}
       <div><dt><UsersRound size={15} aria-label="Who" /></dt><dd>{a.attendees.map((p) => p.name).join(", ") || "No one yet"}</dd></div>
+      {a.service_type && <div><dt><Wrench size={15} aria-label="Type of work" /></dt><dd>{a.service_type}</dd></div>}
       {a.client_visible && <div><dt><Eye size={15} aria-label="Portal" /></dt><dd>Visible in the customer portal</dd></div>}
+      {a.notify_client && <div><dt><Mail size={15} aria-label="Crew emails" /></dt><dd>The customer is emailed when the crew is on the way</dd></div>}
     </dl>
     {(a.project || a.lead || a.customer) && <ul className="appointment-links">
       {a.project && <li><span>Project</span><Link href={`/admin/projects/${a.project.id}`}>{a.project.name}</Link></li>}
@@ -124,6 +126,8 @@ function AppointmentCard({ appointment: a, back }: { appointment: Appointment; b
       {a.customer && <li><span>Customer</span>{a.customer.name}</li>}
     </ul>}
     {a.notes && <p className="appointment-notes">{a.notes}</p>}
+    {a.updates.length > 0 && <ol className="appointment-updates" aria-label="Crew updates">{a.updates.map((u) => <li key={u.id}>
+      {u.text}{u.note && <>: {u.note}</>}<small>{dateTime(u.created_at)}{u.emailed > 0 && ` · emailed ${u.emailed} contact${u.emailed > 1 ? "s" : ""}`}</small></li>)}</ol>}
     {a.can_edit && <Link className={buttonClass({ size: "compact" })} href={`/admin/calendar/${a.id}`}><Pencil size={14} aria-hidden="true" />Edit or reschedule</Link>}
   </Panel>;
 }

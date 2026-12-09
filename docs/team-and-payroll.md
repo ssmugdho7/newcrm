@@ -26,11 +26,11 @@ Private details are encrypted at rest with the app key (`APP_KEY`): home address
 
 ## Legacy import
 
-The `team` step imports `tblhrp_employees_value`, which holds one row per staff member per month; the latest month wins. Job title, home address, SSN (or the income tax number when there's no SSN), bank name and account number come across encrypted. Contract and probation dates and the income tax rate go into notes. A staff member who already has details entered in the new CRM is skipped. Employee Tracker assignments (`tblemployees_tracker_assignments`) become two-hour calendar visits on the project with the crew member attending, shared with the customer when the legacy "notify client" flag was on. Payroll column settings, payslip templates, payroll runs and the payment notification log are counted but not imported.
+The `team` step imports `tblhrp_employees_value`, which holds one row per staff member per month; the latest month wins. Job title, home address, SSN (or the income tax number when there's no SSN), bank name and account number come across encrypted. Contract and probation dates and the income tax rate go into notes. A staff member who already has details entered in the new CRM is skipped. Employee Tracker assignments (`tblemployees_tracker_assignments`) become two-hour calendar visits on the project with the crew member attending, shared with the customer and set to email them crew updates when the legacy "notify client" flag was on. The service type becomes the visit's type of work, and the last "on my way" the tracker sent becomes a crew update (see [crew jobs](scheduling-and-follow-up.md#crew-jobs)). Payroll column settings, payslip templates, payroll runs and the payment notification log are counted but not imported.
 
 ## Not ported yet
 
-Payslips and their PDF templates, tax tables, deductions, insurance and commissions from HR Payroll, live GPS location and ETA texts from Employee Tracker, and staff viewing their own pay details.
+Payslips and their PDF templates, tax tables, deductions, insurance and commissions from HR Payroll, live GPS location, automatic ETAs and text messages from Employee Tracker (crew members send "on my way" with their own ETA by email instead), and staff viewing their own pay details.
 
 ## API
 

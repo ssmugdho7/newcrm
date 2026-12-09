@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Appointment extends Model
 {
@@ -18,12 +19,18 @@ class Appointment extends Model
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'client_visible' => 'boolean'];
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'client_visible' => 'boolean', 'notify_client' => 'boolean'];
     }
 
     public function attendees(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'appointment_attendees');
+    }
+
+    /** Crew updates, newest first. */
+    public function updates(): HasMany
+    {
+        return $this->hasMany(AppointmentUpdate::class)->latest('created_at')->latest('id');
     }
 
     public function customer(): BelongsTo

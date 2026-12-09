@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\AppointmentUpdate;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Lead;
@@ -68,7 +69,8 @@ class AppointmentController extends Controller
     {
         abort_unless($request->user()->isStaff(), 403);
         $record = Appointment::query()->visibleTo($request->user())
-            ->with('attendees:id,name', 'customer:id,name', 'lead:id,name', 'project:id,name', 'creator:id,name')->findOrFail($appointment);
+            ->with(['attendees:id,name', 'customer:id,name', 'lead:id,name', 'project:id,name', 'creator:id,name',
+                'updates' => fn ($updates) => $updates->with('user:id,name')->limit(20)])->findOrFail($appointment);
 
         return response()->json(['data' => $this->present($record, $request->user())]);
     }
@@ -140,7 +142,7 @@ class AppointmentController extends Controller
         $rows = Appointment::query()
             ->where('customer_account_id', $user->customer_account_id)->where('client_visible', true)
             ->where('ends_at', '>=', now()->subDays(30))
-            ->with('attendees:id,name')->orderBy('starts_at')->limit(20)->get();
+            ->with(['attendees:id,name', 'updates' => fn ($updates) => $updates->with('user:id,name')])->orderBy('starts_at')->limit(20)->get();
 
         return response()->json(['data' => $rows->map(fn (Appointment $a): array => [
             'id' => $a->id,
@@ -149,7 +151,11 @@ class AppointmentController extends Controller
             'ends_at' => $a->ends_at->toISOString(),
             'location' => $a->location,
             'status' => $a->status,
+            'service_type' => $a->service_type,
             'staff' => $a->attendees->pluck('name')->values(),
+            // The latest crew update, for today's visit: "on the way, about 20 minutes", "arrived" or "finished".
+            'crew_update' => ($latest = $a->updates->first()) ? ['kind' => $latest->kind, 'eta_minutes' => $latest->eta_minutes,
+                'text' => $latest->sentence(), 'created_at' => $latest->created_at->toISOString()] : null,
         ])]);
     }
 
@@ -166,6 +172,8 @@ class AppointmentController extends Controller
             'lead_id' => ['nullable', 'integer'],
             'project_id' => ['nullable', 'integer'],
             'client_visible' => ['sometimes', 'boolean'],
+            'service_type' => ['nullable', 'string', 'max:100'],
+            'notify_client' => ['sometimes', 'boolean'],
             'status' => [$updating ? 'required' : 'prohibited', Rule::in(Appointment::STATUSES)],
             'attendee_ids' => ['sometimes', 'array', 'list', 'max:20'],
             'attendee_ids.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('users', 'id')
@@ -194,6 +202,9 @@ class AppointmentController extends Controller
         if (($input['client_visible'] ?? false) && empty($input['customer_account_id'])) {
             throw ValidationException::withMessages(['client_visible' => 'Choose a customer before sharing it in their portal.']);
         }
+        if (($input['notify_client'] ?? false) && empty($input['customer_account_id'])) {
+            throw ValidationException::withMessages(['notify_client' => 'Choose a customer before turning on crew emails.']);
+        }
         $input['attendee_ids'] = array_values(array_map('intval', $input['attendee_ids'] ?? [])) ?: [$user->id];
 
         return $input;
@@ -212,6 +223,8 @@ class AppointmentController extends Controller
             'lead_id' => $input['lead_id'] ?? null,
             'project_id' => $input['project_id'] ?? null,
             'client_visible' => (bool) ($input['client_visible'] ?? false),
+            'service_type' => isset($input['service_type']) ? trim($input['service_type']) ?: null : null,
+            'notify_client' => (bool) ($input['notify_client'] ?? false),
         ]);
     }
 
@@ -232,6 +245,9 @@ class AppointmentController extends Controller
             'notes' => $a->notes,
             'status' => $a->status,
             'client_visible' => $a->client_visible,
+            'service_type' => $a->service_type,
+            'notify_client' => $a->notify_client,
+            'updates' => $a->relationLoaded('updates') ? $a->updates->map(fn (AppointmentUpdate $u): array => CrewJobController::presentUpdate($u))->values() : [],
             'customer' => $a->customer ? ['id' => $a->customer->id, 'name' => $a->customer->name] : null,
             'lead' => $a->lead ? ['id' => $a->lead->id, 'name' => $a->lead->name] : null,
             'project' => $a->project ? ['id' => $a->project->id, 'name' => $a->project->name] : null,

@@ -702,6 +702,9 @@ class LegacyImportTest extends TestCase
             $t->dateTime('scheduled_start')->nullable();
             $t->integer('enabled');
             $t->integer('notify_client');
+            $t->integer('last_eta_minutes')->nullable();
+            $t->string('last_eta_text', 100)->nullable();
+            $t->dateTime('last_notified_at')->nullable();
             $t->dateTime('created_at');
         });
     }
@@ -936,7 +939,7 @@ class LegacyImportTest extends TestCase
             ['staff_id' => 2, 'month' => '2024-03-01', 'job_title' => 'Crew lead', 'income_tax_number' => 'TIN-1', 'residential_address' => '5 Bay St', 'income_tax_rate' => '10%', 'probationary_effective' => null, 'probationary_expiration' => null, 'primary_effective' => '2023-06-01', 'primary_expiration' => null, 'bank_name' => 'Harbor Bank', 'account_number' => '000987654321', 'social_security_no' => '987-65-4321'],
             ['staff_id' => 99, 'month' => '2024-03-01', 'job_title' => 'Ghost', 'income_tax_number' => null, 'residential_address' => null, 'income_tax_rate' => null, 'probationary_effective' => null, 'probationary_expiration' => null, 'primary_effective' => null, 'primary_expiration' => null, 'bank_name' => null, 'account_number' => null, 'social_security_no' => null],
         ]);
-        $db->table('tblemployees_tracker_assignments')->insert(['id' => 1, 'project_id' => 30, 'staff_id' => 2, 'service_type' => 'Roof inspection', 'job_notes' => 'Bring ladder', 'scheduled_start' => '2030-05-01 09:00:00', 'enabled' => 1, 'notify_client' => 1, 'created_at' => $when]);
+        $db->table('tblemployees_tracker_assignments')->insert(['id' => 1, 'project_id' => 30, 'staff_id' => 2, 'service_type' => 'Roof inspection', 'job_notes' => 'Bring ladder', 'scheduled_start' => '2030-05-01 09:00:00', 'enabled' => 1, 'notify_client' => 1, 'last_eta_minutes' => 25, 'last_eta_text' => '25 mins', 'last_notified_at' => '2030-05-01 08:30:00', 'created_at' => $when]);
         $image = imagecreatetruecolor(60, 20);
         ob_start();
         imagepng($image);
@@ -1154,7 +1157,9 @@ class LegacyImportTest extends TestCase
         $this->assertStringNotContainsString('987-65-4321', (string) DB::table('employee_records')->value('tax_id'));
         $this->assertStringContainsString('Income tax rate: 10%', $record->notes);
         $visit = DB::table('appointments')->where('title', 'Roof inspection')->sole();
-        $this->assertSame(['scheduled', 1, 'Bring ladder'], [$visit->status, (int) $visit->client_visible, $visit->notes]);
+        $this->assertSame(['scheduled', 1, 'Bring ladder', 'Roof inspection', 1], [$visit->status, (int) $visit->client_visible, $visit->notes, $visit->service_type, (int) $visit->notify_client]);
+        $eta = DB::table('appointment_updates')->where('appointment_id', $visit->id)->sole();
+        $this->assertSame(['on_the_way', 25, $crew->id], [$eta->kind, (int) $eta->eta_minutes, (int) $eta->user_id]);
         $this->assertTrue(DB::table('appointment_attendees')->where(['appointment_id' => $visit->id, 'user_id' => $crew->id])->exists());
 
         // Attachments on an estimate, an expense with no customer, and a contract.

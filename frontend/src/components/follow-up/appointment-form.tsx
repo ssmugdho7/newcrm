@@ -19,6 +19,7 @@ export function AppointmentForm({ appointment, options, viewerId, defaults = {} 
     lead: appointment?.lead ? String(appointment.lead.id) : defaults.lead ?? "",
     customer: appointment?.customer ? String(appointment.customer.id) : defaults.customer ?? "",
     status: appointment?.status ?? "scheduled", client_visible: appointment?.client_visible ?? false,
+    service_type: appointment?.service_type ?? "", notify_client: appointment?.notify_client ?? false,
   });
   const [attendees, setAttendees] = useState<number[]>(appointment ? appointment.attendees.map((a) => a.id) : [viewerId]);
   const set = (name: keyof typeof values) => (event: { target: { value: string } }) => setValues({ ...values, [name]: event.target.value });
@@ -39,6 +40,8 @@ export function AppointmentForm({ appointment, options, viewerId, defaults = {} 
       <label className="field span-2">Title<input name="title" required maxLength={150} value={values.title} onChange={set("title")} placeholder="Countertop measurement" />{error("title")}</label>
       <label className="field">Starts<input type="datetime-local" name="starts_at" required value={values.starts_at} onChange={(e) => changeStart(e.target.value)} />{error("starts_at")}</label>
       <label className="field">Ends<input type="datetime-local" name="ends_at" required value={values.ends_at} min={values.starts_at || undefined} onChange={set("ends_at")} />{error("ends_at")}</label>
+      <label className="field span-2">Type of work (optional)<input name="service_type" maxLength={100} list="service-types" value={values.service_type} onChange={set("service_type")} placeholder="Install, inspection, repair…" />{error("service_type")}</label>
+      <datalist id="service-types">{["Measurement", "Install", "Inspection", "Repair", "Delivery", "Estimate visit"].map((type) => <option key={type} value={type} />)}</datalist>
       <label className="field span-2">Where<input name="location" maxLength={255} value={values.location} onChange={set("location")} placeholder="Address, phone or video link" />{error("location")}</label>
       {appointment && <label className="field">Status<select name="status" value={values.status} onChange={set("status")}>
         {Object.entries(appointmentStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>{error("status")}</label>}
@@ -68,6 +71,9 @@ export function AppointmentForm({ appointment, options, viewerId, defaults = {} 
       <label className={hasCustomer ? "checkbox-row" : "checkbox-row disabled"}><input type="checkbox" name="client_visible" disabled={!hasCustomer} checked={hasCustomer && values.client_visible}
         onChange={(e) => setValues({ ...values, client_visible: e.target.checked })} /> Show it in the customer&apos;s portal</label>
       {error("client_visible")}
+      <label className={hasCustomer ? "checkbox-row" : "checkbox-row disabled"}><input type="checkbox" name="notify_client" disabled={!hasCustomer} checked={hasCustomer && values.notify_client}
+        onChange={(e) => setValues({ ...values, notify_client: e.target.checked })} /> Email the customer when the crew is on the way and when they arrive</label>
+      {error("notify_client")}
     </fieldset>
     <label className="field">Notes for the team<textarea name="notes" rows={3} maxLength={5000} value={values.notes} onChange={set("notes")} placeholder="Gate code, what to bring…" /></label>
     {state.message && <p className="notice error" role="alert">{state.message}</p>}

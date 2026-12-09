@@ -3,8 +3,21 @@ export type Appointment = {
   id: number; title: string; starts_at: string; ends_at: string; location: string | null; notes: string | null;
   status: AppointmentStatus; client_visible: boolean; customer: Ref | null; lead: Ref | null; project: Ref | null;
   attendees: Ref[]; created_by: number; can_edit: boolean;
+  service_type: string | null; notify_client: boolean; updates: CrewUpdate[];
 };
-export type PortalAppointment = { id: number; title: string; starts_at: string; ends_at: string; location: string | null; status: AppointmentStatus; staff: string[] };
+export type PortalAppointment = {
+  id: number; title: string; starts_at: string; ends_at: string; location: string | null; status: AppointmentStatus; staff: string[];
+  service_type: string | null; crew_update: { kind: CrewUpdateKind; eta_minutes: number | null; text: string; created_at: string } | null;
+};
+
+export type CrewUpdateKind = "on_the_way" | "arrived" | "finished";
+export type CrewUpdate = { id: number; kind: CrewUpdateKind; eta_minutes: number | null; note: string | null; emailed: number; by: string | null; text: string; created_at: string };
+export type CrewJob = {
+  id: number; title: string; service_type: string | null; starts_at: string; ends_at: string; location: string | null; address: string | null;
+  notes: string | null; status: AppointmentStatus; notify_client: boolean;
+  customer: (Ref & { phone: string | null }) | null; lead: (Ref & { phone: string | null }) | null; project: Ref | null;
+  crew: Ref[]; updates: CrewUpdate[]; can_update: boolean;
+};
 export type AppointmentStatus = "scheduled" | "completed" | "cancelled";
 export const appointmentStatuses: Record<AppointmentStatus, string> = { scheduled: "Scheduled", completed: "Completed", cancelled: "Cancelled" };
 
