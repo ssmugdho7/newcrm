@@ -17,6 +17,8 @@ class CustomerAccountResource extends JsonResource
             'service_address' => $this->service_address,
             'source_lead_id' => $this->source_lead_id,
             'contacts_count' => $this->whenHas('contacts_count'),
+            'groups' => $this->whenLoaded('groups', fn () => $this->groups->map(fn ($group) => ['id' => $group->id, 'name' => $group->name])->values()),
+            'managers' => $this->whenLoaded('managers', fn () => $this->managers->map(fn ($user) => ['id' => $user->id, 'name' => $user->name])->values()),
         ];
     }
 }

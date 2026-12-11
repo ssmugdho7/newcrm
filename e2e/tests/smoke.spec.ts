@@ -1353,6 +1353,38 @@ test("a project manager plans days in the scope of work and turns them into task
   await crashes.assertHealthy();
 });
 
+test("an administrator groups a customer, becomes its account manager and filters the list", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const group = `E2E repeat ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/customers/groups");
+  await page.locator('input[name="name"]').fill(group);
+  await page.getByRole("button", { name: "Add group" }).click();
+  await expect(page.getByText(`Group "${group}" added.`)).toBeVisible();
+
+  await page.goto("/admin/customers");
+  await page.getByRole("link", { name: "Parker Household (Demo)" }).click();
+  const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Account managers and groups" }) });
+  await panel.getByText("Change account managers and groups").click();
+  await panel.getByLabel("Avery Bennett").check();
+  await panel.getByLabel(group).check();
+  await panel.getByRole("button", { name: "Save account managers and groups" }).click();
+  await expect(panel.getByText("Account managers and groups saved.")).toBeVisible();
+  await expect(panel.getByText(/Managed by Avery Bennett\./)).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/admin/customers?manager=me");
+  await expect(page.getByRole("link", { name: "Parker Household (Demo)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Morgan Household (Demo)" })).toHaveCount(0);
+  await page.locator('select[name="group"]').selectOption({ label: group });
+  await page.locator("form.filter-bar").getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page).toHaveURL(/group=\d+/);
+  await expect(page.getByRole("link", { name: "Parker Household (Demo)" })).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
 test("staff pin a shared note on a project, keep a private one, and delete it", async ({ page }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);

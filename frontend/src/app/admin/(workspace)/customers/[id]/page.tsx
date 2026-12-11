@@ -9,6 +9,7 @@ import { portalPermissions, type Page, type StaffMember } from "@/lib/crm";
 import type { CallLog, RecordNote, Reminder } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
 import { AccountForm } from "../_components/forms";
+import { CustomerAssignments, type CustomerGroup } from "@/components/customers/assignments";
 import { fetchAccount, pageNumber, validId } from "../_components/server";
 import type { Contact } from "../_components/types";
 import styles from "../_components/workspace.module.css";
@@ -30,13 +31,14 @@ export default async function CustomerPage({ params, searchParams }: {
     <AccountForm account={account} />
   </>;
 
-  const [{ data: contacts, meta }, calls, reminders, notes, staff, viewer] = await Promise.all([
+  const [{ data: contacts, meta }, calls, reminders, notes, staff, viewer, allGroups] = await Promise.all([
     crmApi<Page<Contact>>(`/customers/${id}/contacts?page=${pageNumber(query.page)}`),
     crmApi<{ data: CallLog[] }>(`/call-logs?subject_type=customer&subject_id=${id}`).then((r) => r.data),
     crmApi<{ data: Reminder[] }>(`/reminders?subject_type=customer&subject_id=${id}`).then((r) => r.data),
     crmApi<{ data: RecordNote[] }>(`/record-notes?subject_type=customer&subject_id=${id}`).then((r) => r.data),
     crmApi<{ data: StaffMember[] }>("/staff").then((r) => r.data).catch(() => []),
     requireUser("staff"),
+    crmApi<{ data: CustomerGroup[] }>("/customer-groups").then((r) => r.data),
   ]);
   const now = requestTime();
   const notice = query.saved === "contact" ? "Contact saved." : query.saved === "conversion" ? "Lead converted to customer." : query.saved === "account" ? "Customer saved." : null;
@@ -58,6 +60,7 @@ export default async function CustomerPage({ params, searchParams }: {
           {account.source_lead_id && <div><dt>Source lead</dt><dd>#{account.source_lead_id}</dd></div>}
         </dl>
       </Panel>
+      <CustomerAssignments customer={id} managers={account.managers ?? []} groups={account.groups ?? []} staff={staff} allGroups={allGroups} />
       <Panel>
         <div className="panel-heading"><div><h2>Contacts</h2><p>People linked to this customer account.</p></div>
           <Link href={`${base}/contacts/new`} className={buttonClass({ variant: "primary" })}><Plus size={16} /> Add contact</Link></div>

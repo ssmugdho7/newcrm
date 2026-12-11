@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CustomerAccount;
 use App\Models\EmployeeRecord;
 use App\Models\LeadForm;
 use App\Models\SalesDocument;
@@ -86,6 +87,20 @@ class LegacyImportTest extends TestCase
             $t->string('shipping_zip')->nullable();
             $t->integer('leadid')->nullable();
             $t->dateTime('datecreated');
+        });
+        $s->create('tblcustomers_groups', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+        });
+        $s->create('tblcustomer_groups', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('groupid');
+            $t->integer('customer_id');
+        });
+        $s->create('tblcustomer_admins', function (Blueprint $t) {
+            $t->integer('staff_id');
+            $t->integer('customer_id');
+            $t->dateTime('date_assigned')->nullable();
         });
         $s->create('tblcontacts', function (Blueprint $t) {
             $t->increments('id');
@@ -856,6 +871,9 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblnotes')->insert(['rel_id' => 5, 'rel_type' => 'lead', 'description' => 'Called back', 'addedfrom' => 2, 'dateadded' => $when]);
         $db->table('tblclients')->insert(['userid' => 10, 'company' => 'Harbor Homes', 'phonenumber' => '555-0100', 'billing_street' => '1 Main St', 'billing_city' => 'Tampa', 'billing_state' => 'FL', 'billing_zip' => '33601', 'leadid' => 5, 'datecreated' => $when]);
+        $db->table('tblcustomers_groups')->insert([['id' => 1, 'name' => 'VIP'], ['id' => 2, 'name' => 'VIP'], ['id' => 3, 'name' => 'Roofing']]);
+        $db->table('tblcustomer_groups')->insert([['id' => 1, 'groupid' => 1, 'customer_id' => 10], ['id' => 2, 'groupid' => 3, 'customer_id' => 10], ['id' => 3, 'groupid' => 2, 'customer_id' => 10], ['id' => 4, 'groupid' => 3, 'customer_id' => 999]]);
+        $db->table('tblcustomer_admins')->insert([['staff_id' => 2, 'customer_id' => 10, 'date_assigned' => '2024-02-01 09:00:00'], ['staff_id' => 77, 'customer_id' => 10, 'date_assigned' => null]]);
         $db->table('tblcontacts')->insert([
             ['id' => 20, 'userid' => 10, 'is_primary' => 1, 'firstname' => 'Hana', 'lastname' => 'Harbor', 'email' => 'hana@example.test', 'password' => crypt('hana-secret-123', '$2y$08$zyxwvutsrqponmlkjihgfe'), 'active' => 1, 'datecreated' => $when],
             ['id' => 21, 'userid' => 10, 'is_primary' => 0, 'firstname' => 'Sid', 'lastname' => 'Site', 'email' => 'sid@example.test', 'password' => null, 'active' => 1, 'datecreated' => $when],
@@ -1078,6 +1096,11 @@ class LegacyImportTest extends TestCase
         $this->assertSame([['name' => 'phone', 'required' => true], ['name' => 'description', 'required' => false]], $form->fields);
         $this->assertNotNull($form->assigned_to);
 
+        $harbor = CustomerAccount::where('name', 'Harbor Homes')->firstOrFail();
+        // Same-named legacy groups merge; memberships of missing customers and managers who aren't imported are skipped.
+        $this->assertSame(['Roofing', 'VIP'], $harbor->groups()->pluck('name')->all());
+        $this->assertSame(2, DB::table('customer_groups')->count());
+        $this->assertSame(['crew@example.test'], $harbor->managers()->pluck('email')->all());
         $project = DB::table('projects')->where('name', 'Harbor Roof')->first();
         $this->assertSame(1, (int) $project->permit_required);
         $this->assertSame('2024-03-04', substr((string) $project->starts_on, 0, 10));
