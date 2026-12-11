@@ -1484,3 +1484,9 @@ fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
 .scope-days > li { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; min-width: 0; }
 .scope-days p { margin: 0; overflow-wrap: anywhere; }
 .scope-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+/* Time off */
+.time-off-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.time-off-list > li { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; min-width: 0; }
+.time-off-list p { margin: 0; overflow-wrap: anywhere; }
+.time-off-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }

@@ -71,7 +71,7 @@ The legacy CRM stored dates in its own time zone (America/New_York). The importe
 
 ## Not imported yet
 
-The report ends with a count of legacy records that have no place in the new CRM: notes on staff, personal notes, personal calendar events, customer account managers and groups, the history lists of leads and sales documents, comments on contracts and proposals, and call logs.
+The report ends with a count of legacy records that have no place in the new CRM: notes on staff, personal notes, personal calendar events, the history lists of leads and sales documents, comments on contracts and proposals, and call logs.
 
 ## Passwords
 

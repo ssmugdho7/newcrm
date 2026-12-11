@@ -35,3 +35,17 @@ Payslips and their PDF templates, tax tables, deductions, insurance and commissi
 ## API
 
 Under `/api/v1`, behind `auth:sanctum`, listed in `AccessMatrixTest`: `GET team`, `GET team/export`, `GET|PUT team/{member}`, `POST team/{member}/reveal`.
+
+## Time off
+
+This replaces the legacy `smartchoice_time_off` add-on. **Time off** (`/admin/time-off`) is open to every staff member.
+
+- **Asking.** Staff choose a type (vacation, sick, personal, medical appointment, education or training, family, bereavement, other), a short description, a start and end in Eastern time, and optional details. Requests cover hours or days, like the legacy ones, up to a year. They can also name people to tell. Those people can see the request but don't decide it.
+- **Deciding.** Administrators and staff with the new **Approve time off** grant (`time_off.approve`) see every request and approve or decline pending ones. Declining needs a note. An approver can't decide their own request; an administrator can, as in the legacy data.
+- **Cancelling.** The requester can cancel a pending request, or an approved one that hasn't started.
+- **Notifications.** A new request notifies approvers and the people named. A decision notifies the requester and the people named. Cancelling an approved request notifies approvers. These are bell notifications. The legacy email option isn't carried over.
+- **Who is out** lists approved time off that hasn't ended.
+- There are no balances or allowances, and time off doesn't feed payroll or the calendar. The legacy module had none either.
+- **Import.** Requests import with their status (legacy "rejected" becomes declined), reviewer, note and the people told. A legacy type not on the list becomes Other, with the old type kept in the details. Comments are added to the details. The legacy attachments are counted in the report but not imported.
+
+API: `GET /api/v1/time-off?view=mine|review|upcoming|past`, `POST /api/v1/time-off`, `POST /api/v1/time-off/{id}/decision` (`approve` or `decline` with `note`), `POST /api/v1/time-off/{id}/cancel`.

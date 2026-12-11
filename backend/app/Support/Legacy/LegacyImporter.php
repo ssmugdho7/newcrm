@@ -14,6 +14,7 @@ use App\Models\ProjectPhoto;
 use App\Models\SalesDocument;
 use App\Models\Task;
 use App\Models\TimeEntry;
+use App\Models\TimeOffRequest;
 use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
@@ -130,6 +131,7 @@ class LegacyImporter
             'items' => fn () => $this->priceList(),
             'training' => fn () => $this->training(),
             'chat' => fn () => $this->chat(),
+            'timeoff' => fn () => $this->timeOff(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -2317,8 +2319,6 @@ class LegacyImporter
             'payroll_table' => 'payroll runs',
             'sc_payment_notification_ledger' => 'payment notification log entries',
             'events' => 'personal calendar events',
-            'customer_admins' => 'customer account managers',
-            'customer_groups' => 'customer group memberships',
             'sales_activity' => 'sales document history entries',
             'lead_activity_log' => 'lead history entries',
             'contract_comments' => 'contract comments',
@@ -2334,6 +2334,60 @@ class LegacyImporter
         // Notes on leads, customers and projects come across; notes on staff and personal notes have no home yet.
         if ($this->hasTable('notes') && ($count = $this->legacy->table($this->prefix.'notes')->whereNotIn('rel_type', ['lead', 'customer', 'project'])->count()) > 0) {
             $this->notImported[] = "{$count} legacy staff and personal notes are not imported yet (no matching feature in the new CRM).";
+        }
+    }
+
+    // ----- Time off -----------------------------------------------------------------------
+
+    /** Time off requests (smartchoice_time_off: tblscto_requests, recipients and comments). */
+    private function timeOff(): void
+    {
+        if (! $this->hasTable('scto_requests')) {
+            return;
+        }
+        $statuses = ['approved' => 'approved', 'pending' => 'pending', 'rejected' => 'declined', 'declined' => 'declined', 'denied' => 'declined', 'cancelled' => 'cancelled', 'canceled' => 'cancelled'];
+        foreach ($this->rows('scto_requests', 'id') as $row) {
+            $user = $this->target('staff', $row->staff_id ?? null);
+            $starts = $this->date($row->starts_at ?? null);
+            $ends = $this->date($row->ends_at ?? null);
+            if ($user === null || $starts === null || $ends === null || $ends->lessThanOrEqualTo($starts)) {
+                $this->skip('scto_requests', "time off request #{$row->id} has no ".($user === null ? 'imported staff member' : 'usable dates'));
+
+                continue;
+            }
+            $type = strtolower(trim((string) ($row->leave_type ?? '')));
+            $reason = $this->plain($row->reason ?? null) ?: null;
+            if (! array_key_exists($type, TimeOffRequest::TYPES)) {
+                $reason = trim('Type in the old CRM: '.($type ?: 'none')."\n\n".($reason ?? '')) ?: null;
+                $type = 'other';
+            }
+            // The one comment table has no home of its own; comments are kept under the reason.
+            foreach ($this->hasTable('scto_comments') ? $this->legacy->table($this->prefix.'scto_comments')->where('request_id', $row->id)->orderBy('id')->get() : [] as $comment) {
+                $by = DB::table('users')->where('id', $this->target('staff', $comment->staff_id ?? null))->value('name') ?? 'a former staff member';
+                $reason = trim(($reason ?? '')."\n\nComment from {$by}: ".$this->plain($comment->body ?? ''));
+            }
+            $status = $statuses[strtolower(trim((string) ($row->status ?? 'pending')))] ?? 'pending';
+            $id = $this->upsert('scto_requests', (int) $row->id, 'time_off_requests', [
+                'user_id' => $user,
+                'leave_type' => $type,
+                'subject' => $this->clip($this->plain($row->subject ?? null), 190) ?: TimeOffRequest::TYPES[$type],
+                'starts_at' => $starts, 'ends_at' => $ends,
+                'reason' => $reason === null ? null : Str::limit($reason, 5000, ''),
+                'status' => $status,
+                'reviewed_by' => in_array($status, ['approved', 'declined'], true) ? $this->target('staff', $row->reviewed_by ?? null) : null,
+                'reviewed_at' => in_array($status, ['approved', 'declined'], true) ? $this->date($row->reviewed_at ?? null) : null,
+                'review_note' => $this->plain($row->review_note ?? null) ?: null,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            foreach ($this->hasTable('scto_recipients') ? $this->legacy->table($this->prefix.'scto_recipients')->where('request_id', $row->id)->get() : [] as $recipient) {
+                $person = $this->target('staff', $recipient->staff_id ?? null);
+                if ($person !== null && $person !== $user) {
+                    DB::table('time_off_recipients')->insertOrIgnore(['time_off_request_id' => $id, 'user_id' => $person]);
+                }
+            }
+        }
+        if ($this->hasTable('scto_attachments') && ($count = $this->legacy->table($this->prefix.'scto_attachments')->count()) > 0) {
+            $this->notImported[] = "{$count} legacy time off attachments are not imported (time off requests have no files in the new CRM).";
         }
     }
 
