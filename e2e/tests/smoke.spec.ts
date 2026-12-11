@@ -1325,3 +1325,30 @@ test("a staff member starts a group, renames it and deletes it", async ({ page }
   await expect(page).toHaveURL(/\/admin\/chat$/);
   await expect(page.getByRole("link", { name: new RegExp(`${name} team`) })).toHaveCount(0);
 });
+
+test("a project manager plans days in the scope of work and turns them into tasks on a phone", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/projects");
+  await page.getByRole("link", { name: "Covered Patio Planning" }).first().click();
+  const edit = page.locator("details").filter({ has: page.getByText("Edit project", { exact: true }) });
+  await edit.getByText("Edit project", { exact: true }).click();
+  await edit.locator('input[name="starts_on"]').fill("2027-03-01");
+  await edit.locator('textarea[name="scope_of_work"]').fill("Patio for the Morgans.\nDay 1: Layout and footings\nMark posts with the customer\nDay 3 - Set posts\nDay 8: Roof panels");
+  await edit.getByRole("button", { name: "Update project" }).click();
+  await expect(edit.getByText("Project updated.")).toBeVisible();
+
+  const schedule = page.locator("section").filter({ has: page.getByRole("heading", { name: "Execution schedule" }) });
+  await expect(schedule.getByText("Day 1 is Mon, Mar 1, 2027.")).toBeVisible();
+  await expect(schedule.getByText("Not scheduled")).toHaveCount(3);
+  await assertNoHorizontalScroll(page);
+  await schedule.getByRole("button", { name: "Create 3 tasks from scope" }).click();
+  await expect(schedule.getByText("Created 3 tasks.")).toBeVisible();
+  await expect(schedule.getByRole("button", { name: "All days have tasks" })).toBeDisabled();
+  await expect(schedule.getByRole("link", { name: "Set posts" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Day 8: Roof panels" }).first()).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});

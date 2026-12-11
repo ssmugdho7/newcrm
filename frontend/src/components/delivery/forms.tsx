@@ -38,6 +38,10 @@ export function ProjectForm({ project, staff, accounts = [] }: { project?: Proje
     </div>}
     <label className="field">Project name<input name="name" required maxLength={180} defaultValue={project?.name} /></label>
     <label className="field">Project summary<textarea name="summary" rows={4} required maxLength={5000} defaultValue={project?.summary} /></label>
+    <label className="field">Start date (optional)<input type="date" name="starts_on" defaultValue={project?.starts_on ?? ""} /></label>
+    <label className="field">Scope of work (optional, staff only)
+      <span className="field-hint">Start a line with &ldquo;Day 1:&rdquo; or &ldquo;Step 2 -&rdquo; to plan that day. The lines under it are its details.</span>
+      <textarea name="scope_of_work" rows={6} maxLength={60000} defaultValue={project?.scope_of_work ?? ""} /></label>
     <div className="field"><label htmlFor={`${id}-status`}>Project status</label>
       <select id={`${id}-status`} name="status" defaultValue={project?.status ?? "planning"}><Options options={projectStatuses} /></select>
     </div>

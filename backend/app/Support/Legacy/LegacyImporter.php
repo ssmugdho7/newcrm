@@ -15,6 +15,7 @@ use App\Models\Task;
 use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
+use App\Support\ProjectScope;
 use App\Support\SafeHtml;
 use App\Support\SignatureImage;
 use Carbon\CarbonImmutable;
@@ -436,6 +437,7 @@ class LegacyImporter
     {
         $statuses = [1 => 'planning', 2 => 'in_progress', 3 => 'in_progress', 4 => 'completed', 5 => 'completed'];
         $fields = $this->customFields('projects');
+        $scopes = $this->scopesOfWork();
         foreach ($this->rows('projects', 'id') as $row) {
             $account = $this->target('clients', $row->clientid ?? null);
             if ($account === null) {
@@ -450,6 +452,8 @@ class LegacyImporter
                 'summary' => $this->clip($this->plain($row->description ?? ''), 60000) ?? '',
                 'client_visible' => true,
                 'permit_required' => $this->permitRequired($fields[(int) $row->id] ?? []),
+                'starts_on' => $this->day($row->start_date ?? null),
+                'scope_of_work' => $scopes[(int) $row->id] ?? null,
                 'created_at' => $this->date($row->project_created ?? null) ?? $this->now,
                 'updated_at' => $this->now,
             ]);
@@ -2513,6 +2517,30 @@ class LegacyImporter
      *
      * @param  array<string, string>  $values
      */
+    /**
+     * The project "Scope of Work" custom field, kept whole (customFields() clips values) as plain text
+     * with its line breaks, because the execution schedule reads its "Day N:" lines.
+     *
+     * @return array<int, string>
+     */
+    private function scopesOfWork(): array
+    {
+        if (! $this->hasTable('customfields') || ! $this->hasTable('customfieldsvalues')) {
+            return [];
+        }
+        $ids = $this->legacy->table($this->prefix.'customfields')->where('fieldto', 'projects')->get(['id', 'name'])
+            ->filter(fn ($field) => preg_match('/^\s*scope\s+of\s+work\s*:?\s*$/i', (string) $field->name) === 1)->pluck('id')->all();
+        $scopes = [];
+        foreach ($ids === [] ? [] : $this->legacy->table($this->prefix.'customfieldsvalues')->where('fieldto', 'projects')->whereIn('fieldid', $ids)->get() as $row) {
+            $text = Str::limit(ProjectScope::text((string) $row->value), 60000, '');
+            if ($text !== '') {
+                $scopes[(int) $row->relid] ??= $text;
+            }
+        }
+
+        return $scopes;
+    }
+
     private function permitRequired(array $values): bool
     {
         foreach ($values as $label => $value) {

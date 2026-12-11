@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\ProjectChangeOrderController;
 use App\Http\Controllers\Api\V1\ProjectPermitController;
+use App\Http\Controllers\Api\V1\ProjectScopeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('projects/{project}/permits', [ProjectPermitController::class, 'index'])->whereNumber('project');
@@ -15,3 +16,6 @@ Route::put('projects/{project}/change-orders/{order}', [ProjectChangeOrderContro
 Route::post('projects/{project}/change-orders/{order}/transition', [ProjectChangeOrderController::class, 'transition'])->whereNumber(['project', 'order']);
 Route::delete('projects/{project}/change-orders/{order}', [ProjectChangeOrderController::class, 'destroy'])->whereNumber(['project', 'order']);
 Route::get('projects/{project}/closeout-pdf', [ProjectChangeOrderController::class, 'closeout'])->whereNumber('project')->middleware('throttle:20,1,closeout-pdf');
+
+Route::get('projects/{project}/scope', [ProjectScopeController::class, 'show'])->whereNumber('project');
+Route::post('projects/{project}/scope-tasks', [ProjectScopeController::class, 'convert'])->whereNumber('project')->middleware('throttle:20,1');

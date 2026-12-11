@@ -12,9 +12,10 @@ import type { Reminder } from "@/lib/follow-up";
 import { CalendarPlus } from "lucide-react";
 import { crmApi, requireUser } from "@/lib/api";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
-import { pageNumber, type DeliveryPage, type Project, type ChangeOrders, type ProjectPermits as Permits, type Task } from "@/lib/delivery";
+import { pageNumber, type DeliveryPage, type Project, type ChangeOrders, type ProjectPermits as Permits, type ProjectSchedule, type Task } from "@/lib/delivery";
 import { ProjectChangeOrders } from "@/components/delivery/change-orders";
 import { ProjectPermits } from "@/components/delivery/project-permits";
+import { ProjectScheduleCard } from "@/components/delivery/project-scope";
 import { deleteDeliveryRecord } from "@/lib/delivery-actions";
 import { can, type StaffMember } from "@/lib/crm";
 import { FieldPanel } from "@/components/field/field-panel";
@@ -34,7 +35,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const href = `/admin/projects/${id}`;
   const project = await deliveryRecord<Project>(`/projects/${id}`);
   const activityLimit = Math.min(100, Math.max(15, Number(/^\d{1,3}$/.test(query.activity ?? "") ? query.activity : 15)));
-  const [tasks, milestones, staff, activity, time, reminders, field, files, permits, changeOrders] = await Promise.all([
+  const [tasks, milestones, staff, activity, time, reminders, field, files, permits, changeOrders, schedule] = await Promise.all([
     crmApi<DeliveryPage<Task>>(`/tasks?project_id=${id}&page=${page}`),
     crmApi<DeliveryPage<Milestone>>(`/projects/${id}/milestones?milestone_page=${milestonePage}`),
     canManage ? deliveryRecord<StaffMember[]>("/staff") : Promise.resolve([]),
@@ -45,6 +46,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     crmApi<{ data: ProjectFile[] }>(`/projects/${id}/files`).then((result) => result.data),
     crmApi<Permits>(`/projects/${id}/permits`),
     crmApi<ChangeOrders>(`/projects/${id}/change-orders`),
+    crmApi<{ data: ProjectSchedule }>(`/projects/${id}/scope`).then((result) => result.data),
   ]);
   const seesVendors = can(user, "purchasing.view");
   const managesVendors = can(user, "purchasing.manage");
@@ -63,7 +65,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         action={deleteDeliveryRecord.bind(null, "projects", id)} />}</div></div>
     <DeliveryPanel><h2>Summary</h2><p className="delivery-text">{project.summary}</p>
       <p>Project team: {project.members?.map(({ name }) => name).join(", ") || "Unassigned"}</p>
-      <p>{project.client_visible ? "Visible in customer portal" : "Staff only"}</p></DeliveryPanel>
+      <p>{project.client_visible ? "Visible in customer portal" : "Staff only"}</p>
+      {project.starts_on && <p>Starts {new Date(`${project.starts_on}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>}
+      {project.scope_of_work && <details><summary>Scope of work</summary><p className="delivery-text">{project.scope_of_work}</p></details>}</DeliveryPanel>
+    {(schedule.entries.length > 0 || canManage) && <ProjectScheduleCard project={id} schedule={schedule} editable={canManage} />}
     <Panel><div className="panel-heading"><h2>Project tasks</h2></div>
       <TaskTable tasks={tasks.data} /><DeliveryPagination result={tasks} href={href} query={{ milestone_page: String(milestonePage) }} /></Panel>
     <ProjectMilestones result={milestones} project={id} canManage={canManage} href={href} query={{ page: String(page) }} />
