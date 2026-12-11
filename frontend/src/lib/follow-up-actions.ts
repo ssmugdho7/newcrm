@@ -133,6 +133,42 @@ export async function removeCall(subject: Subject, id: number): Promise<FollowUp
   return { saved: true };
 }
 
+export async function saveNote(subject: Subject, id: number | null, _: FollowUpState, data: FormData): Promise<FollowUpState> {
+  await requireUser("staff");
+  const body = text(data, "body");
+  if (!body) return { message: "Write something first.", fields: { body: ["Write something first."] } };
+  const note = { title: text(data, "title") || null, body, private: data.get("private") === "on" };
+  try {
+    await crmApi(id ? `/record-notes/${id}` : "/record-notes", { method: id ? "PATCH" : "POST", body: id ? note : { ...note, subject_type: subject.type, subject_id: subject.id } });
+  } catch (error) {
+    return failure(error, "This note is no longer available to you.");
+  }
+  revalidatePath(subjectPath(subject));
+  return { saved: true };
+}
+
+export async function pinNote(subject: Subject, id: number, pinned: boolean): Promise<FollowUpState> {
+  await requireUser("staff");
+  try {
+    await crmApi(`/record-notes/${id}`, { method: "PATCH", body: { pinned } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath(subjectPath(subject));
+  return { saved: true };
+}
+
+export async function deleteNote(subject: Subject, id: number, _: FollowUpState, data: FormData): Promise<FollowUpState> {
+  await requireUser("staff");
+  try {
+    await crmApi(`/record-notes/${id}`, { method: "DELETE", body: { confirmation: text(data, "confirmation") } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath(subjectPath(subject));
+  return { saved: true };
+}
+
 export async function markNotificationsRead(ids?: number[]): Promise<number | null> {
   await requireUser("staff");
   try {

@@ -36,6 +36,11 @@ export type CallLog = {
 export type CallOutcome = "answered" | "voicemail" | "no_answer" | "busy" | "wrong_number";
 export const callOutcomes: Record<CallOutcome, string> = { answered: "Answered", voicemail: "Left voicemail", no_answer: "No answer", busy: "Busy", wrong_number: "Wrong number" };
 
+export type RecordNote = {
+  id: number; title: string | null; body: string; private: boolean; pinned: boolean; created_at: string; edited_at: string | null;
+  by: string | null; can_edit: boolean; can_delete: boolean;
+};
+
 export type CrmNotice = { id: number; kind: string; title: string; body: string | null; url: string | null; read: boolean; created_at: string };
 
 /** The business runs on New York time; every calendar view and form uses it so server and browser agree. */
