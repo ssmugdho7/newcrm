@@ -143,7 +143,7 @@ export async function markNotificationsRead(ids?: number[]): Promise<number | nu
   }
 }
 
-export async function fetchNotifications(): Promise<{ data: import("./follow-up").CrmNotice[]; unread: number } | null> {
+export async function fetchNotifications(): Promise<{ data: import("./follow-up").CrmNotice[]; unread: number; chat_unread?: number } | null> {
   await requireUser("staff");
   try {
     return await crmApi("/notifications");

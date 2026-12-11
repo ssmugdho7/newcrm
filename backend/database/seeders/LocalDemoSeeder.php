@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Announcement;
 use App\Models\Appointment;
 use App\Models\CallLog;
+use App\Models\ChatRoom;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Expense;
@@ -134,6 +135,7 @@ class LocalDemoSeeder extends Seeder
             $this->seedSavedReplies($admin);
             $this->seedPriceList($admin);
             $this->seedTraining($admin);
+            $this->seedChat($admin, $staff, $coordinator);
         });
     }
 
@@ -161,6 +163,28 @@ class LocalDemoSeeder extends Seeder
             TrainingArticle::query()->firstOrCreate(['training_book_id' => $books[$book]->id, 'title' => $title], [
                 'summary' => $summary, 'body' => $body, 'for_customers' => $customers, 'published' => $published, 'position' => $position, 'created_by' => $admin->id,
             ]);
+        }
+    }
+
+    /** A conversation between two people and a group, with messages waiting for the administrator. */
+    private function seedChat(User $admin, User $staff, User $coordinator): void
+    {
+        $direct = ChatRoom::query()->firstOrCreate(['direct_key' => ChatRoom::directKey($admin->id, $staff->id)], ['created_by' => $staff->id]);
+        $group = ChatRoom::query()->firstOrCreate(['name' => 'Marketing team'], ['created_by' => $admin->id]);
+        foreach ([
+            [$direct, [$admin, $staff], [[$staff, 'Good morning! The tile delivery for the Morgan kitchen is confirmed for Thursday.'], [$admin, "Great, thank you.\nCan you send the customer a note about parking?"], [$staff, 'Will do before noon.']]],
+            [$group, [$admin, $staff, $coordinator], [[$coordinator, 'New before and after photos are in: https://example.com/photos'], [$admin, 'These look wonderful.']]],
+        ] as [$room, $people, $messages]) {
+            $room->members()->syncWithoutDetaching(array_map(fn (User $person) => $person->id, $people));
+            if ($room->messages()->exists()) {
+                continue;
+            }
+            foreach ($messages as $index => [$author, $body]) {
+                $message = $room->messages()->make(['user_id' => $author->id, 'body' => $body]);
+                $message->created_at = now()->subMinutes(90 - $index * 20);
+                $message->save();
+                $room->update(['last_message_at' => $message->created_at]);
+            }
         }
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\ChatRoom;
 use App\Models\CrmNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class NotificationController extends Controller
                 'created_at' => $n->created_at->toISOString(),
             ]),
             'unread' => CrmNotification::query()->where('user_id', $user->id)->whereNull('read_at')->count(),
+            'chat_unread' => array_sum(ChatRoom::unreadFor($user)),
         ]);
     }
 
