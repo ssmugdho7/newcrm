@@ -59,7 +59,7 @@ class TaskController extends Controller
 
         return response()->json(['data' => $record->load(self::RELATIONS)->toArray() + [
             'checklist' => $record->checklistItems()->with('completer:id,name')->get()->map(fn (TaskChecklistItem $item): array => TaskWorkController::presentItem($item)),
-            'comments' => $record->comments()->with('author:id,name')->latest('id')->limit(200)->get()->reverse()->values()->map(fn (TaskComment $comment): array => TaskWorkController::presentComment($comment, $viewer)),
+            'comments' => $record->comments()->with('author:id,name')->latest()->latest('id')->limit(200)->get()->reverse()->values()->map(fn (TaskComment $comment): array => TaskWorkController::presentComment($comment, $viewer)),
             'time' => [
                 'total_minutes' => (int) $time->sum(fn (TimeEntry $entry): int => $timer->present($entry, $viewer)['minutes']),
                 'entries' => $time->take(30)->map(fn (TimeEntry $entry): array => $timer->present($entry, $viewer) + ['user' => $entry->user?->name])->values(),

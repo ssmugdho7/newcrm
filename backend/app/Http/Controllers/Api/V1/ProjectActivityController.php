@@ -15,7 +15,7 @@ class ProjectActivityController extends Controller
         abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate(['page' => ['sometimes', 'integer', 'min:1'], 'limit' => ['sometimes', 'integer', 'between:5,100']]);
         $record = Project::query()->forStaff($request->user())->findOrFail($project);
-        $page = ProjectActivity::query()->where('project_id', $record->id)->with(['user:id,name', 'task:id,name'])->orderByDesc('id')->paginate((int) ($input['limit'] ?? 25));
+        $page = ProjectActivity::query()->where('project_id', $record->id)->with(['user:id,name', 'task:id,name'])->latest('created_at')->latest('id')->paginate((int) ($input['limit'] ?? 25));
 
         return response()->json([
             'data' => collect($page->items())->map(fn (ProjectActivity $activity): array => [

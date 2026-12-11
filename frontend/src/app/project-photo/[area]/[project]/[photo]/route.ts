@@ -6,7 +6,7 @@ const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const id = (value: string) => /^\d{1,15}$/.test(value) ? value : null;
 
 /** Streams a job-site photo through the signed-in session; the API decides who may see it. */
-export async function GET(_: Request, { params }: { params: Promise<{ area: string; project: string; photo: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ area: string; project: string; photo: string }> }) {
   const route = await params;
   const project = id(route.project), photo = id(route.photo);
   if ((route.area !== "staff" && route.area !== "portal") || project === null || photo === null) return new Response("Photo unavailable.", { status: 404, headers: privateImage });
@@ -17,7 +17,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ area: stri
   try {
     const headers = new Headers({ Authorization: `Bearer ${token}`, Accept: "image/*" });
     await forwardClientIp(headers);
-    const path = route.area === "portal" ? `/api/v1/portal/projects/${project}/photos/${photo}` : `/api/v1/projects/${project}/photos/${photo}`;
+    const size = new URL(request.url).searchParams.get("size") === "thumb" ? "?size=thumb" : "";
+    const path = route.area === "portal" ? `/api/v1/portal/projects/${project}/photos/${photo}${size}` : `/api/v1/projects/${project}/photos/${photo}${size}`;
     const response = await fetch(new URL(path, origin), { headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12_000) });
     const type = response.headers.get("Content-Type")?.split(";")[0].trim() ?? "";
     if (!response.ok || response.body === null || !imageTypes.includes(type)) {

@@ -1215,7 +1215,8 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['PO-0001', 'received', '2024-03-08', 44138], [$order->number, $order->status, substr((string) $order->received_on, 0, 10), (int) $order->total_cents]);
         $this->assertSame(DB::table('projects')->where('name', 'Harbor Roof')->value('id'), $order->project_id);
         $this->assertSame(['20 yd dumpster', '1.25 ton Overweight', 'Tax'], array_column(json_decode($order->items, true), 'description'));
-        $this->assertSame('2024-03-08 10:00:00', substr((string) $order->receipt_confirmed_at, 0, 19));
+        // The legacy CRM stored Eastern time; 10:00 there is 15:00 UTC in winter.
+        $this->assertSame('2024-03-08 15:00:00', substr((string) $order->receipt_confirmed_at, 0, 19));
         $this->assertSame('dee@dump.test', DB::table('purchase_orders')->where('number', 'PO-0003')->value('sent_to'));
         $shingles = DB::table('purchasing_items')->where('code', 'SH-30')->sole();
         $this->assertSame(['Architectural shingles', '30-year, per bundle', 'Roofing / Shingles', 'bundle', 3850, 1], [$shingles->name, $shingles->description, $shingles->category, $shingles->unit, (int) $shingles->cost_cents, (int) $shingles->active]);
@@ -1283,7 +1284,7 @@ class LegacyImportTest extends TestCase
         $this->assertSame(3, DB::table('knowledge_base_articles')->count(), 'the article without a group is skipped');
         $payment = DB::table('knowledge_base_articles')->where('slug', 'payment-methods')->sole();
         $this->assertSame('<p>We take <strong>cards</strong>.</p>', $payment->body);
-        $this->assertSame([2, 3, '2024-03-01 10:00:00'], [(int) $payment->views, (int) $payment->position, (string) $payment->created_at]);
+        $this->assertSame([2, 3, '2024-03-01 15:00:00'], [(int) $payment->views, (int) $payment->position, (string) $payment->created_at]);
         $this->assertSame(1, (int) DB::table('knowledge_base_articles')->where('slug', 'contract-review')->value('views'));
         $this->assertTrue((bool) DB::table('knowledge_base_articles')->where('slug', 'company-email-list')->value('staff_only'));
 
@@ -1300,7 +1301,7 @@ class LegacyImportTest extends TestCase
 
         $team = DB::table('announcements')->where('name', 'All team members')->sole();
         $this->assertSame('<p>Meeting at 9.</p><p><a href="https://meet.example.test/x" rel="noopener noreferrer nofollow" target="_blank">Join</a></p>', $team->message);
-        $this->assertSame([1, 0, 1, 'Olive Owner', '2024-03-01 10:00:00'], [(int) $team->show_to_staff, (int) $team->show_to_customers, (int) $team->show_author, $team->author_name, (string) $team->created_at]);
+        $this->assertSame([1, 0, 1, 'Olive Owner', '2024-03-01 15:00:00'], [(int) $team->show_to_staff, (int) $team->show_to_customers, (int) $team->show_author, $team->author_name, (string) $team->created_at]);
         $this->assertSame(2, DB::table('announcements')->count());
         $this->assertSame(2, DB::table('announcement_dismissals')->count(), 'duplicates and unknown announcements are dropped');
 
@@ -1373,6 +1374,146 @@ class LegacyImportTest extends TestCase
         $rooms = collect($this->getJson('/api/v1/chat/rooms')->assertOk()->json('data'))->keyBy('kind');
         $this->assertSame(['Marketing', 0], [$rooms['group']['name'], $rooms['group']['unread']]);
         $this->assertSame(1, $rooms['direct']['unread'], 'the message the owner never opened stays unread');
+    }
+
+    /** Tables only this test needs, so the others show that a copy without them still imports. */
+    private function legacyWorkHistory(): void
+    {
+        $s = Schema::connection('legacy');
+        $db = DB::connection('legacy');
+        $make = function (string $table, array $columns, array $rows) use ($s, $db): void {
+            $s->create('tbl'.$table, function (Blueprint $t) use ($columns): void {
+                $t->increments('id');
+                foreach ($columns as $column) {
+                    $t->text($column)->nullable();
+                }
+            });
+            foreach ($rows as $row) {
+                $db->table('tbl'.$table)->insert($row);
+            }
+        };
+        $summer = '2024-07-01 22:30:00';
+        $make('project_files', ['project_id', 'file_name', 'original_file_name', 'subject', 'description', 'dateadded', 'visible_to_customer', 'staffid', 'contact_id', 'external'], [
+            ['id' => 1, 'project_id' => 30, 'file_name' => 'aa11.png', 'original_file_name' => 'Kitchen before.png', 'subject' => 'Kitchen before.png', 'dateadded' => $summer, 'visible_to_customer' => 1, 'staffid' => 2, 'contact_id' => 0],
+            ['id' => 2, 'project_id' => 30, 'file_name' => 'bb22.pdf', 'original_file_name' => 'Roof plan.pdf', 'dateadded' => $summer, 'visible_to_customer' => 0, 'staffid' => 2, 'contact_id' => 0],
+            ['id' => 3, 'project_id' => 30, 'file_name' => 'lost.pdf', 'dateadded' => $summer, 'visible_to_customer' => 0, 'staffid' => 2, 'contact_id' => 0],
+            ['id' => 4, 'project_id' => 999, 'file_name' => 'aa11.png', 'dateadded' => $summer, 'visible_to_customer' => 1, 'staffid' => 2, 'contact_id' => 0],
+            ['id' => 5, 'project_id' => 30, 'file_name' => 'IMG_2041.png', 'original_file_name' => 'IMG_2041.png', 'dateadded' => $summer, 'visible_to_customer' => 0, 'staffid' => 2, 'contact_id' => 0],
+        ]);
+        File::ensureDirectoryExists($this->uploads.'/projects/30');
+        File::copy($this->uploads.'/company/logo.png', $this->uploads.'/projects/30/aa11.png');
+        File::copy($this->uploads.'/company/logo.png', $this->uploads.'/projects/30/IMG_2041.png');
+        File::put($this->uploads.'/projects/30/bb22.pdf', '%PDF-1.4 plan');
+        $s->table('tblfiles', fn (Blueprint $t) => $t->integer('task_comment_id')->default(0));
+        $db->table('tblfiles')->insert(['id' => 99, 'rel_id' => 40, 'rel_type' => 'task', 'file_name' => 'shingle.jpg', 'visible_to_customer' => 0, 'staffid' => 2, 'contact_id' => 0, 'dateadded' => $summer, 'task_comment_id' => 2]);
+        $make('task_comments', ['content', 'taskid', 'staffid', 'contact_id', 'file_id', 'dateadded'], [
+            ['id' => 1, 'content' => '<p>Ready &amp; <b>waiting</b></p>', 'taskid' => 40, 'staffid' => 2, 'contact_id' => 0, 'file_id' => 0, 'dateadded' => $summer],
+            ['id' => 2, 'content' => '[task_attachment]', 'taskid' => 40, 'staffid' => 0, 'contact_id' => 20, 'file_id' => 99, 'dateadded' => $summer],
+            ['id' => 3, 'content' => 'Lost task', 'taskid' => 44, 'staffid' => 2, 'contact_id' => 0, 'file_id' => 0, 'dateadded' => $summer],
+        ]);
+        $make('task_checklist_items', ['taskid', 'description', 'finished', 'dateadded', 'addedfrom', 'finished_from', 'list_order'], [
+            ['id' => 1, 'taskid' => 40, 'description' => str_repeat('Long step. ', 60), 'finished' => 1, 'dateadded' => $summer, 'addedfrom' => 1, 'finished_from' => 2, 'list_order' => 1],
+            ['id' => 2, 'taskid' => 40, 'description' => 'Sweep up', 'finished' => 0, 'dateadded' => $summer, 'addedfrom' => 1, 'finished_from' => 0, 'list_order' => 2],
+        ]);
+        $make('taskstimers', ['task_id', 'start_time', 'end_time', 'staff_id', 'note'], [
+            ['id' => 1, 'task_id' => 40, 'start_time' => '1719860400', 'end_time' => '1719867600', 'staff_id' => 2, 'note' => 'Tear-off'],
+            ['id' => 2, 'task_id' => 40, 'start_time' => '1719860400', 'end_time' => '1729867600', 'staff_id' => 2, 'note' => null],
+            ['id' => 3, 'task_id' => 40, 'start_time' => '1719860400', 'end_time' => null, 'staff_id' => 2, 'note' => null],
+        ]);
+        $make('appointly_appointments', ['subject', 'description', 'name', 'email', 'phone', 'address', 'notes', 'contact_id', 'status', 'finished', 'cancelled', 'source', 'date', 'start_hour', 'duration', 'created_by', 'provider_id', 'date_created'], [
+            ['id' => 1, 'subject' => 'Estimate visit', 'description' => 'Look at the roof', 'email' => 'HANA@example.test', 'status' => 'in-progress', 'source' => 'external', 'date' => '2090-07-01', 'start_hour' => '09:30', 'duration' => '90', 'created_by' => 1, 'provider_id' => 2],
+            ['id' => 2, 'subject' => 'Lead call', 'contact_id' => 5, 'status' => 'no-show', 'source' => 'lead_related', 'date' => '2024-07-01', 'start_hour' => '14:00', 'created_by' => 2],
+        ]);
+        $make('appointly_attendees', ['staff_id', 'appointment_id'], [['staff_id' => 1, 'appointment_id' => 1], ['staff_id' => 99, 'appointment_id' => 1]]);
+        $make('reminders', ['description', 'date', 'isnotified', 'rel_id', 'staff', 'rel_type', 'creator', 'is_complete', 'customer'], [
+            ['id' => 1, 'description' => 'Chase shingles', 'date' => '2090-07-01 09:00:00', 'isnotified' => 0, 'rel_id' => 40, 'staff' => 2, 'rel_type' => 'task', 'creator' => 1, 'is_complete' => 0],
+            ['id' => 2, 'description' => 'Old one', 'date' => '2024-07-01 09:00:00', 'isnotified' => 0, 'rel_id' => 0, 'staff' => 2, 'rel_type' => '', 'creator' => 1, 'is_complete' => 0, 'customer' => '10'],
+            ['id' => 3, 'description' => 'No date', 'date' => '1969-12-31 19:00:00', 'rel_id' => 40, 'staff' => 2, 'rel_type' => 'task', 'creator' => 1, 'is_complete' => 1],
+        ]);
+        $make('si_custom_status', ['name', 'relto'], [['id' => 18, 'name' => 'Cancelled', 'relto' => 'projects'], ['id' => 21, 'name' => 'Not Started Yet', 'relto' => 'projects'], ['id' => 9, 'name' => 'Construction Started', 'relto' => 'projects']]);
+        foreach ([31 => 18, 32 => 21, 33 => 9] as $id => $status) {
+            $db->table('tblprojects')->insert(['id' => $id, 'name' => "Status {$status}", 'description' => '', 'status' => $status, 'clientid' => 10, 'project_created' => '2024-03-02']);
+        }
+        $make('project_activity', ['project_id', 'staff_id', 'contact_id', 'description_key', 'additional_data', 'dateadded'], [
+            ['id' => 1, 'project_id' => 30, 'staff_id' => 2, 'contact_id' => 0, 'description_key' => 'project_status_updated', 'additional_data' => '<b><lang>project_status_18</lang></b>', 'dateadded' => $summer],
+            ['id' => 2, 'project_id' => 30, 'staff_id' => 0, 'contact_id' => 20, 'description_key' => 'project_activity_new_task_comment', 'additional_data' => ' Order shingles ', 'dateadded' => $summer],
+            ['id' => 3, 'project_id' => 30, 'staff_id' => 2, 'contact_id' => 0, 'description_key' => 'project_activity_uploaded_file', 'additional_data' => 'bb22.pdf', 'dateadded' => $summer],
+            ['id' => 4, 'project_id' => 30, 'staff_id' => 2, 'contact_id' => 0, 'description_key' => 'project_activity_recorded_timesheet', 'additional_data' => '<seconds>5400</seconds><br /><lang>project_activity_task_name</lang> Order shingles', 'dateadded' => $summer],
+            ['id' => 5, 'project_id' => 30, 'staff_id' => 2, 'contact_id' => 0, 'description_key' => 'project_activity_something_new', 'additional_data' => '', 'dateadded' => $summer],
+        ]);
+        $make('events', ['title'], [['title' => 'Dentist']]);
+    }
+
+    public function test_it_imports_project_files_task_history_visits_reminders_and_the_timeline(): void
+    {
+        Storage::fake('local');
+        $this->legacyWorkHistory();
+        $this->import();
+        $this->import();
+
+        $crew = User::where('email', 'crew@example.test')->sole();
+        $owner = User::where('email', 'owner@example.test')->sole();
+        $hana = User::where('email', 'hana@example.test')->sole();
+        $project = DB::table('projects')->where('name', 'Harbor Roof')->value('id');
+        $task = DB::table('tasks')->where('name', 'Order shingles')->value('id');
+        $utc = '2024-07-02 02:30:00'; // 22:30 in New York, in summer
+        $at = fn (mixed $value): string => substr((string) $value, 0, 19);
+
+        // Pictures become site photos, other files project files; each keeps who may see it.
+        $photos = DB::table('project_photos')->where('project_id', $project)->whereIn('id', DB::table('legacy_records')->where('source', 'project_files')->where('target', 'project_photos')->select('target_id'))->orderBy('id')->get();
+        $this->assertSame([['Kitchen before', 1], [null, 0]], $photos->map(fn ($p) => [$p->caption, (int) $p->customer_visible])->all());
+        $this->assertSame([$crew->id, $utc], [(int) $photos[0]->uploaded_by, $at($photos[0]->created_at)]);
+        Storage::disk('local')->assertExists('project-photos/'.$photos[0]->blob_id);
+        $plan = DB::table('customer_files')->where('name', 'Roof plan.pdf')->sole();
+        $this->assertSame([(int) $project, 0], [(int) $plan->project_id, (int) $plan->customer_visible]);
+        Storage::disk('local')->assertExists('customer-files/'.$plan->blob_id);
+
+        $this->assertSame([['Ready & waiting', $crew->id], ['Attached: shingle.jpg', $hana->id]],
+            DB::table('task_comments')->orderBy('id')->get()->map(fn ($c) => [$c->body, (int) $c->user_id])->all());
+        $steps = DB::table('task_checklist_items')->where('task_id', $task)->orderBy('position')->get();
+        $this->assertSame(trim(str_repeat('Long step. ', 60)), $steps[0]->body, 'long items are not cut');
+        $this->assertSame([$crew->id, true, true], [(int) $steps[0]->done_by, $steps[0]->done_at !== null, $steps[1]->done_at === null]);
+        $time = DB::table('time_entries')->orderBy('id')->get();
+        $this->assertSame([[120, 'Tear-off'], [960, 'Timer left running for 2779.8 hours in the old CRM; counted as 16.']], $time->map(fn ($t) => [(int) $t->minutes, $t->note])->all());
+        $this->assertSame(['2024-07-01 19:00:00', $project], [$at($time[0]->started_at), $time[0]->project_id]);
+
+        $visit = DB::table('appointments')->where('title', 'Estimate visit')->sole();
+        $this->assertSame(['2090-07-01 13:30:00', '2090-07-01 15:00:00', 'scheduled', $hana->customer_account_id, 0], [$at($visit->starts_at), $at($visit->ends_at), $visit->status, (int) $visit->customer_account_id, (int) $visit->client_visible]);
+        $this->assertEqualsCanonicalizing([$owner->id, $crew->id], DB::table('appointment_attendees')->where('appointment_id', $visit->id)->pluck('user_id')->map(fn ($id) => (int) $id)->all());
+        $missed = DB::table('appointments')->where('title', 'Lead call')->sole();
+        $this->assertSame(['cancelled', DB::table('leads')->where('name', 'Lena Lead')->value('id')], [$missed->status, $missed->lead_id]);
+
+        $reminders = DB::table('reminders')->orderBy('id')->get();
+        $this->assertSame([['task', '2090-07-01 13:00:00', null], ['customer', '2024-07-01 13:00:00', '2024-07-01 13:00:00']],
+            $reminders->map(fn ($r) => [$r->subject_type, $at($r->remind_at), $r->notified_at === null ? null : $at($r->notified_at)])->all(), 'a past reminder is never sent again');
+
+        // Statuses staff added to the legacy CRM.
+        $this->assertSame(['Status 18' => 'completed', 'Status 21' => 'planning', 'Status 9' => 'in_progress'], DB::table('projects')->where('name', 'like', 'Status %')->orderBy('name')->pluck('status', 'name')->all());
+
+        Sanctum::actingAs($owner);
+        $feed = collect($this->getJson("/api/v1/projects/{$project}/activity")->assertOk()->json('data'))->reverse()->values();
+        $this->assertSame(['changed the project status to Cancelled', 'commented on Order shingles', 'attached Roof plan.pdf', 'logged 1.5 hours on Order shingles', 'something new'], $feed->pluck('summary')->all());
+        $this->assertSame([$hana->name, (int) $task], [$feed[1]['user'], $feed[1]['task']['id']]);
+        Sanctum::actingAs($hana);
+        $this->getJson("/api/v1/portal/projects/{$project}/field")->assertOk()->assertJsonCount(1, 'data.photos')->assertJsonPath('data.photos.0.caption', 'Kitchen before');
+
+        $importer = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads, true);
+        $importer->run(['reminders']);
+        $this->assertStringContainsString('1 legacy personal calendar events', implode(' ', $importer->notImported));
+    }
+
+    public function test_a_repeat_import_corrects_times_saved_before_the_time_zone_fix(): void
+    {
+        $this->import();
+        $task = DB::table('tasks')->where('name', 'Order shingles')->value('id');
+        $project = DB::table('projects')->where('name', 'Harbor Roof')->value('id');
+        $this->assertSame('2024-03-01 15:00:00', substr((string) DB::table('tasks')->where('id', $task)->value('created_at'), 0, 19));
+        DB::table('tasks')->where('id', $task)->update(['created_at' => '2024-03-01 10:00:00']);
+        $this->import();
+        $this->assertSame('2024-03-01 15:00:00', substr((string) DB::table('tasks')->where('id', $task)->value('created_at'), 0, 19));
+        // Calendar days don't move.
+        $this->assertSame('2024-03-10', substr((string) DB::table('tasks')->where('id', $task)->value('due_on'), 0, 10));
+        $this->assertSame('2024-03-02 05:00:00', substr((string) DB::table('projects')->where('id', $project)->value('created_at'), 0, 19));
     }
 
     public function test_it_imports_the_price_list(): void

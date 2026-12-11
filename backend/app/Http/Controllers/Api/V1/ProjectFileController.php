@@ -25,7 +25,7 @@ class ProjectFileController extends Controller
     {
         $record = Project::query()->forStaff($request->user())->findOrFail($project);
         $files = CustomerFile::query()->where('customer_account_id', $record->customer_account_id)
-            ->orderByRaw('CASE WHEN project_id = ? THEN 0 ELSE 1 END', [$record->id])->orderByDesc('id')->limit(200)->get();
+            ->orderByRaw('CASE WHEN project_id = ? THEN 0 ELSE 1 END', [$record->id])->latest()->latest('id')->limit(200)->get();
 
         return response()->json(['data' => $files->map(fn (CustomerFile $file) => [
             'id' => $file->id, 'name' => $file->name, 'size' => $file->size, 'uploaded_at' => $file->created_at?->toIso8601String(),

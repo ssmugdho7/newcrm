@@ -7,7 +7,7 @@ Replaces the legacy project signature, task signature and signature photo add-on
 - Staff who can see the project (project members, or anyone with **Manage projects**) see every photo, upload photos, share or unshare them with the customer, and add a staff sign-off.
 - A photo is deleted by the person who uploaded it or by someone with **Manage projects**. Deleting is permanent and asks for `DELETE`.
 - Customer contacts with the Projects portal right see a project only when it's visible in the portal, see only the photos staff shared, and can sign off the project or one of its portal-visible tasks.
-- Photos stream through the signed-in session (`/project-photo/staff|portal/{project}/{photo}`); the API checks the same rules for every image. There are no public photo links.
+- Photos stream through the signed-in session (`/project-photo/staff|portal/{project}/{photo}`); the API checks the same rules for every image. There are no public photo links. The gallery loads small copies (`?size=thumb`, 640 px wide, made on first view and kept next to the original); opening a photo loads the original. The newest 12 show first and the rest, up to 500, open on request.
 
 ## Photos
 
@@ -19,7 +19,7 @@ A sign-off records the typed full name, a drawn signature (PNG, checked on the s
 
 ## Legacy import
 
-The `signoffs` import step brings over `tblproject_signatures` (signature from the stored PNG or its file), signed rows of `tbltask_signature_signers` (the data URL in the row, or the task's image in `tblsignature_images`), and `tblproject_signature_images` as shared project photos. Rows without an imported project or task, or without a readable PNG, are listed as skipped.
+The `signoffs` import step brings over `tblproject_signatures` (signature from the stored PNG or its file), signed rows of `tbltask_signature_signers` (the data URL in the row, or the task's image in `tblsignature_images`), and `tblproject_signature_images` as shared project photos. Rows without an imported project or task, or without a readable PNG, are listed as skipped. The `files` step adds the pictures from each legacy project's Files tab (see [importing](legacy-import.md)).
 
 ## API
 
