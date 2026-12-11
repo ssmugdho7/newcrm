@@ -144,6 +144,7 @@ class LegacyImporter
             'booking' => fn () => $this->bookingPage(),
             'visits' => fn () => $this->visits(),
             'reminders' => fn () => $this->reminders(),
+            'events' => fn () => $this->calendarEvents(),
             'timeline' => fn () => $this->timeline(),
             'notes' => fn () => $this->recordNotes(),
             'knowledge' => fn () => $this->knowledgeBase(),
@@ -2385,7 +2386,6 @@ class LegacyImporter
             'hrp_payslip_templates' => 'payslip templates',
             'payroll_table' => 'payroll runs',
             'sc_payment_notification_ledger' => 'payment notification log entries',
-            'events' => 'personal calendar events',
             'sales_activity' => 'sales document history entries',
             'lead_activity_log' => 'lead history entries',
             'call_logs' => 'call log entries',
@@ -3002,6 +3002,36 @@ class LegacyImporter
     }
 
     /** Reminders on a lead, customer, project or task. Past ones arrive as already sent, so nobody is notified again. */
+    /** Personal calendar events. Events of staff who were not imported have no calendar to go on. */
+    private function calendarEvents(): void
+    {
+        if (! $this->hasTable('events')) {
+            return;
+        }
+        foreach ($this->rows('events', 'eventid') as $row) {
+            $owner = $this->target('staff', $row->userid ?? null);
+            $starts = $this->date($row->start ?? null);
+            if ($owner === null || $starts === null) {
+                $this->skip('events', "calendar event #{$row->eventid} has no start date or belongs to staff who were not imported");
+
+                continue;
+            }
+            $ends = $this->date($row->end ?? null);
+            $color = is_string($row->color ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', trim($row->color)) ? strtolower(trim($row->color)) : null;
+            $this->upsert('events', (int) $row->eventid, 'calendar_events', [
+                'user_id' => $owner,
+                'title' => $this->clip($this->plain($row->title ?? null) ?: 'Event', 150),
+                'description' => $this->plain($row->description ?? null) ?: null,
+                'starts_at' => $starts,
+                'ends_at' => $ends !== null && $ends->greaterThanOrEqualTo($starts) ? $ends : null,
+                'is_public' => (int) ($row->public ?? 0) === 1,
+                'color' => $color,
+                'created_at' => $starts,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
     private function reminders(): void
     {
         $sources = ['lead' => 'leads', 'customer' => 'clients', 'project' => 'projects', 'task' => 'tasks'];

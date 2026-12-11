@@ -8,7 +8,7 @@ const adminPages = [
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
-  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
+  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
@@ -1618,5 +1618,50 @@ test("an administrator opens the booking page, a visitor books a time on a phone
   await expect(visitor.getByRole("link", { name: "Book another time" })).toBeVisible();
   await visitorCrashes.assertHealthy();
   await visitor.close();
+  await crashes.assertHealthy();
+});
+
+test("staff add a shared calendar event that colleagues see, then edit and delete it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const next = new Date();
+  next.setUTCMonth(next.getUTCMonth() + 1, 15);
+  const day = next.toISOString().slice(0, 10);
+  const title = `Office closed ${Date.now() % 100000}`;
+  await page.goto(`/admin/calendar/events/new?date=${day}`);
+  await page.locator('input[name="title"]').fill(title);
+  await page.locator('input[name="starts_at"]').fill(`${day}T08:00`);
+  await page.locator('input[name="ends_at"]').fill(`${day}T17:00`);
+  await page.getByText("Green", { exact: true }).click();
+  await page.locator('input[name="is_public"]').check();
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Add event" }).click();
+  await expect(page.getByText("Event added.")).toBeVisible();
+  const card = page.locator(".event-card");
+  await expect(card.getByRole("heading", { name: title })).toBeVisible();
+  await expect(card.getByText("Everyone on the team sees it")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  const colleague = await browser.newPage();
+  await signIn(colleague, "staff", accounts.staff);
+  await expect(colleague).toHaveURL(/\/admin$/);
+  await colleague.goto(`/admin/calendar?day=${day}`);
+  await colleague.getByRole("list", { name: "Events" }).getByRole("link", { name: new RegExp(title) }).click();
+  await expect(colleague.locator(".event-card").getByRole("link", { name: "Edit event" })).toHaveCount(0);
+  await colleague.close();
+
+  await card.getByRole("link", { name: "Edit event" }).click();
+  await page.locator('input[name="title"]').fill(`${title} (storm)`);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Event saved.")).toBeVisible();
+  await page.locator(".event-card").getByRole("link", { name: "Edit event" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete this event?" });
+  await dialog.locator('input[name="confirmation"]').fill("DELETE");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Event deleted.")).toBeVisible();
+  await expect(page.getByText(`${title} (storm)`)).toHaveCount(0);
   await crashes.assertHealthy();
 });

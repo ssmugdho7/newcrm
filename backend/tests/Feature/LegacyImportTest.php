@@ -1600,7 +1600,21 @@ class LegacyImportTest extends TestCase
         ] as $note) {
             $db->table('tblnotes')->insert($note);
         }
-        $make('events', ['title'], [['title' => 'Dentist']]);
+        $s->create('tblevents', function (Blueprint $t): void {
+            $t->increments('eventid');
+            $t->text('title');
+            $t->mediumText('description')->nullable();
+            $t->integer('userid');
+            $t->dateTime('start');
+            $t->dateTime('end')->nullable();
+            $t->integer('public')->default(0);
+            $t->string('color', 10)->nullable();
+        });
+        $db->table('tblevents')->insert([
+            ['eventid' => 1, 'title' => 'Dentist', 'description' => '<p>Bring <b>card</b></p>', 'userid' => 1, 'start' => $summer, 'end' => '2024-07-01 23:30:00', 'public' => 0, 'color' => '#28B8DA'],
+            ['eventid' => 2, 'title' => 'Office closed', 'description' => null, 'userid' => 2, 'start' => '2024-07-04 00:00:00', 'end' => null, 'public' => 1, 'color' => 'blue'],
+            ['eventid' => 3, 'title' => 'Gone', 'description' => null, 'userid' => 99, 'start' => $summer, 'end' => null, 'public' => 1, 'color' => null],
+        ]);
     }
 
     public function test_it_imports_project_files_task_history_visits_reminders_and_the_timeline(): void
@@ -1679,7 +1693,14 @@ class LegacyImportTest extends TestCase
         $importer = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads, true);
         $importer->run(['reminders']);
         $this->assertStringContainsString('1 legacy staff and personal notes', implode(' ', $importer->notImported));
-        $this->assertStringContainsString('1 legacy personal calendar events', implode(' ', $importer->notImported));
+        $this->assertStringNotContainsString('calendar events', implode(' ', $importer->notImported));
+
+        $events = DB::table('calendar_events')->orderBy('id')->get();
+        $this->assertSame(['Dentist', 'Office closed'], $events->pluck('title')->all(), 'events of staff who were not imported are skipped');
+        $this->assertSame('Bring card', $events[0]->description);
+        $this->assertSame('2024-07-02 02:30:00', (string) $events[0]->starts_at, 'legacy times are New York time');
+        $this->assertSame(['#28b8da', null], $events->pluck('color')->all());
+        $this->assertSame([false, true], $events->map(fn ($e): bool => (bool) $e->is_public)->all());
     }
 
     public function test_a_repeat_import_corrects_times_saved_before_the_time_zone_fix(): void
