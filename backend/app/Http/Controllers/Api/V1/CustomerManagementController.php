@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CustomerAccountResource;
 use App\Http\Resources\CustomerContactResource;
+use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Lead;
 use App\Models\User;
@@ -26,11 +27,14 @@ use Illuminate\Validation\ValidationException;
 
 class CustomerManagementController extends Controller
 {
+    private const LABELS = ['groups:id,name', 'managers:id,name'];
+
     public function index(Request $request): AnonymousResourceCollection
     {
         Gate::authorize('pick-customers');
-        $input = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['sometimes', 'integer', 'min:1']]);
-        $accounts = CustomerAccount::query()->addSelect([
+        $input = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['sometimes', 'integer', 'min:1'],
+            'group' => ['sometimes', 'nullable', 'integer'], 'manager' => ['sometimes', 'nullable', 'integer']]);
+        $accounts = CustomerAccount::query()->with(self::LABELS)->addSelect([
             'contacts_count' => User::query()->selectRaw('count(*)')
                 ->whereColumn('users.customer_account_id', 'customer_accounts.id')->where('role', UserRole::Customer),
         ]);
@@ -38,6 +42,12 @@ class CustomerManagementController extends Controller
         if (($input['q'] ?? '') !== '') {
             $match = '%'.$input['q'].'%';
             $accounts->where(fn (Builder $query) => $query->whereLike('name', $match)->orWhereLike('phone', $match));
+        }
+        if (filled($input['group'] ?? null)) {
+            $accounts->whereHas('groups', fn (Builder $query) => $query->whereKey($input['group']));
+        }
+        if (filled($input['manager'] ?? null)) {
+            $accounts->whereHas('managers', fn (Builder $query) => $query->whereKey($input['manager']));
         }
 
         return CustomerAccountResource::collection($accounts->orderBy('name')->orderBy('id')->paginate(20)->withQueryString());
@@ -55,9 +65,36 @@ class CustomerManagementController extends Controller
     public function show(int $customer): CustomerAccountResource
     {
         Gate::authorize('pick-customers');
-        $customer = CustomerAccount::findOrFail($customer);
+        $customer = CustomerAccount::with(self::LABELS)->findOrFail($customer);
 
         return new CustomerAccountResource($customer);
+    }
+
+    /** Sets the customer's groups and account managers; newly added managers get a notification. */
+    public function assignments(Request $request, int $customer): CustomerAccountResource
+    {
+        Gate::authorize(Permissions::CUSTOMERS_MANAGE);
+        $input = $request->validate([
+            'group_ids' => ['present', 'array', 'list', 'max:50'],
+            'group_ids.*' => ['integer', 'distinct', 'exists:customer_groups,id'],
+            'manager_ids' => ['present', 'array', 'list', 'max:20'],
+            'manager_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
+        ]);
+        $account = DB::transaction(function () use ($input, $customer, $request): CustomerAccount {
+            $account = CustomerAccount::query()->lockForUpdate()->findOrFail($customer);
+            $account->groups()->sync($input['group_ids']);
+            // Managers who stay keep the date they were first assigned.
+            $current = $account->managers()->pluck('users.id')->all();
+            $added = array_values(array_diff($input['manager_ids'], $current));
+            $account->managers()->detach(array_diff($current, $input['manager_ids']));
+            $account->managers()->attach(collect($added)->mapWithKeys(fn (int $id): array => [$id => ['assigned_at' => now()]])->all());
+            CrmNotification::send($added, $request->user(), 'customer.manager',
+                "You're an account manager for {$account->name}", null, "/admin/customers/{$account->id}");
+
+            return $account;
+        });
+
+        return new CustomerAccountResource($account->load(self::LABELS));
     }
 
     public function update(Request $request, int $customer): CustomerAccountResource

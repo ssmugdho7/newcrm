@@ -8,6 +8,8 @@ export type Account = {
   service_address: string | null;
   source_lead_id: number | null;
   contacts_count?: number;
+  groups?: { id: number; name: string }[];
+  managers?: { id: number; name: string }[];
 };
 
 export type Contact = {

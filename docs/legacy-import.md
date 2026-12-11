@@ -36,6 +36,7 @@ It is safe to run again. Each imported record is listed in `legacy_records` (leg
 | --- | --- | --- |
 | `tblstaff`, `tblstaff_permissions` | staff users and grants | `admin = 1` becomes an administrator. Inactive staff are imported disabled. Legacy create, edit and delete rights map to the matching grant; a global "view" right on invoices, estimates, payments, expenses or credit notes becomes `sales.view` (see-only), dropped when they also have `sales.manage`; "view own" rights need no grant. |
 | `tblclients` | customer accounts | Company (or the primary contact's name), phone, billing and shipping addresses, link to the converted lead. |
+| `tblcustomers_groups`, `tblcustomer_groups`, `tblcustomer_admins` | customer groups and account managers | Same-named groups merge. Memberships and managers whose customer or staff member wasn't imported are skipped. See [account managers and groups](customer-accounts.md#account-managers-and-groups). |
 | `tblcontacts`, `tblcontact_permissions` | customer contacts | Each contact keeps its own portal rights (invoices, estimates, contracts, proposals, support, projects). Inactive contacts can't sign in. |
 | `tblleads_status`, `tblleads_sources` | lead statuses and sources | Matched by name, otherwise added. |
 | `tblweb_to_lead` | [lead forms](lead-forms.md) | Name, status, source, assignee, button text, thank-you message, duplicate rule and the standard fields. The form key is kept, so a link of the form `/forms/wtl/{key}` works on the new site. Custom fields in a form are dropped. |

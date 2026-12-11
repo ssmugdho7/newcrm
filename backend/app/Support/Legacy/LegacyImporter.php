@@ -441,6 +441,46 @@ class LegacyImporter
                 'updated_at' => $this->now,
             ]);
         }
+
+        $this->customerGroupsAndManagers();
+    }
+
+    /** Customer groups (tblcustomers_groups + tblcustomer_groups) and account managers (tblcustomer_admins). */
+    private function customerGroupsAndManagers(): void
+    {
+        foreach ($this->hasTable('customers_groups') ? $this->rows('customers_groups', 'id') : [] as $row) {
+            $name = $this->clip($this->plain($row->name ?? null), 100) ?: 'Group '.$row->id;
+            $existing = $this->target('customers_groups', $row->id);
+            // Two legacy groups with the same name share one group here.
+            $same = DB::table('customer_groups')->where('name', $name)->when($existing, fn ($query) => $query->where('id', '!=', $existing))->value('id');
+            if ($same !== null) {
+                $this->remember('customers_groups', (int) $row->id, 'customer_groups', (int) $same);
+
+                continue;
+            }
+            $this->upsert('customers_groups', (int) $row->id, 'customer_groups', ['name' => $name, 'created_at' => $this->now, 'updated_at' => $this->now]);
+        }
+        foreach ($this->hasTable('customer_groups') ? $this->rows('customer_groups', 'id') : [] as $row) {
+            $group = $this->target('customers_groups', $row->groupid ?? null);
+            $account = $this->target('clients', $row->customer_id ?? null);
+            if ($group === null || $account === null) {
+                $this->skip('customer_groups', "group membership #{$row->id} has no imported ".($group === null ? 'group' : 'customer'));
+
+                continue;
+            }
+            DB::table('customer_group_members')->insertOrIgnore(['customer_group_id' => $group, 'customer_account_id' => $account]);
+        }
+        foreach ($this->hasTable('customer_admins') ? $this->legacy->table($this->prefix.'customer_admins')->orderBy('customer_id')->orderBy('staff_id')->get() : [] as $row) {
+            $account = $this->target('clients', $row->customer_id ?? null);
+            $user = $this->target('staff', $row->staff_id ?? null);
+            if ($account === null || $user === null) {
+                $this->skip('customer_admins', "account manager for customer #{$row->customer_id} has no imported ".($account === null ? 'customer' : 'staff member'));
+
+                continue;
+            }
+            DB::table('customer_managers')->updateOrInsert(['customer_account_id' => $account, 'user_id' => $user],
+                ['assigned_at' => $this->date($row->date_assigned ?? null)]);
+        }
     }
 
     // ----- Projects, milestones and tasks -------------------------------------------------
