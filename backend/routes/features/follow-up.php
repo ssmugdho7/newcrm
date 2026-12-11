@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\CallLogController;
 use App\Http\Controllers\Api\V1\CrewJobController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\RecordNoteController;
 use App\Http\Controllers\Api\V1\ReminderController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +26,11 @@ Route::delete('reminders/{reminder}', [ReminderController::class, 'destroy'])->w
 Route::get('call-logs', [CallLogController::class, 'index']);
 Route::post('call-logs', [CallLogController::class, 'store']);
 Route::delete('call-logs/{call}', [CallLogController::class, 'destroy'])->whereNumber('call');
+
+Route::get('record-notes', [RecordNoteController::class, 'index']);
+Route::post('record-notes', [RecordNoteController::class, 'store']);
+Route::patch('record-notes/{note}', [RecordNoteController::class, 'update'])->whereNumber('note');
+Route::delete('record-notes/{note}', [RecordNoteController::class, 'destroy'])->whereNumber('note');
 
 Route::get('notifications', [NotificationController::class, 'index']);
 Route::post('notifications/read', [NotificationController::class, 'read']);

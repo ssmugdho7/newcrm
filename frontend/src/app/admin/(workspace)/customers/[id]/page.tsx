@@ -2,10 +2,11 @@ import Link from "next/link";
 import { ArrowLeft, CalendarPlus, Pencil, Plus, UsersRound } from "lucide-react";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
 import { CallLogPanel } from "@/components/follow-up/call-log-panel";
+import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { crmApi, requirePermission, requireUser } from "@/lib/api";
 import { portalPermissions, type Page, type StaffMember } from "@/lib/crm";
-import type { CallLog, Reminder } from "@/lib/follow-up";
+import type { CallLog, RecordNote, Reminder } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
 import { AccountForm } from "../_components/forms";
 import { fetchAccount, pageNumber, validId } from "../_components/server";
@@ -29,10 +30,11 @@ export default async function CustomerPage({ params, searchParams }: {
     <AccountForm account={account} />
   </>;
 
-  const [{ data: contacts, meta }, calls, reminders, staff, viewer] = await Promise.all([
+  const [{ data: contacts, meta }, calls, reminders, notes, staff, viewer] = await Promise.all([
     crmApi<Page<Contact>>(`/customers/${id}/contacts?page=${pageNumber(query.page)}`),
     crmApi<{ data: CallLog[] }>(`/call-logs?subject_type=customer&subject_id=${id}`).then((r) => r.data),
     crmApi<{ data: Reminder[] }>(`/reminders?subject_type=customer&subject_id=${id}`).then((r) => r.data),
+    crmApi<{ data: RecordNote[] }>(`/record-notes?subject_type=customer&subject_id=${id}`).then((r) => r.data),
     crmApi<{ data: StaffMember[] }>("/staff").then((r) => r.data).catch(() => []),
     requireUser("staff"),
   ]);
@@ -73,6 +75,7 @@ export default async function CustomerPage({ params, searchParams }: {
           {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${base}?page=${meta.current_page + 1}`}>Next</Link>}
         </nav></div>}
       </Panel>
+      <NotesPanel subject={{ type: "customer", id }} notes={notes} now={now} />
       <div className="follow-up-pair">
         <CallLogPanel subject={{ type: "customer", id }} calls={calls} phone={account.phone} now={now} />
         <RemindersPanel subject={{ type: "customer", id }} reminders={reminders} staff={staff} viewerId={viewer.id} now={now} />

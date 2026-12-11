@@ -55,6 +55,18 @@ The person who caused an event is never notified about it.
 
 Lead and customer pages have a **Calls** panel: direction, outcome (answered, voicemail, no answer, busy, wrong number), number, minutes, time and notes. Anyone who can see the record can log and read calls. The caller or an administrator can delete one; it moves to Trash.
 
+## Notes
+
+Customer and project pages have a **Notes** panel: an optional title, the text, the author and the date. Leads keep their own notes.
+
+- **Access:** anyone on staff who can see the customer or project can read and add notes. Customers never see them, and the portal has no notes route. Someone who loses access to the record loses its notes too.
+- **Private notes:** "Only I can see this note" hides it from everyone else, including administrators. The Trash list shows it as "Private note".
+- **Changes:** only the author edits a note, which marks it "Edited". Anyone who can read it can pin it to the top. The author or an administrator can delete it after typing `DELETE`; it moves to Trash.
+- **Side effects:** a shared note on a project adds "added a note" to the project's activity. A private one doesn't.
+- **Limits:** title 150 characters, text 10,000. The page shows the 200 newest, pinned first.
+
+API: `GET` and `POST /api/v1/record-notes`, `PATCH` and `DELETE /api/v1/record-notes/{note}`.
+
 ## Deploying
 
-Run `php artisan migrate` (adds `appointments`, `appointment_attendees`, `reminders`, `call_logs` and `crm_notifications`; crew jobs add `appointment_updates` and two appointment columns). Reminders need the Laravel scheduler, so the server needs the cron entry `* * * * * php /path/to/artisan schedule:run`, which also runs the daily recurring-invoice job.
+Run `php artisan migrate` (adds `appointments`, `appointment_attendees`, `reminders`, `call_logs`, `record_notes` and `crm_notifications`; crew jobs add `appointment_updates` and two appointment columns). Reminders need the Laravel scheduler, so the server needs the cron entry `* * * * * php /path/to/artisan schedule:run`, which also runs the daily recurring-invoice job.

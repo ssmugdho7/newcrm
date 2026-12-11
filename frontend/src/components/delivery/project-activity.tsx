@@ -5,7 +5,7 @@ import { formatMinutes, timeAgo, type Activity, type ProjectTime } from "@/lib/w
 
 const icons: Record<string, [LucideIcon, string]> = {
   "task.created": [Plus, "blue"], "task.status": [CheckCircle2, "green"], "task.updated": [PencilLine, "violet"], "task.trashed": [Trash2, "red"],
-  "checklist.done": [CheckCircle2, "green"], "comment.added": [MessageSquare, "blue"], "time.logged": [Clock3, "gold"],
+  "checklist.done": [CheckCircle2, "green"], "comment.added": [MessageSquare, "blue"], "note.added": [MessageSquare, "blue"], "time.logged": [Clock3, "gold"],
   "milestone.created": [Flag, "violet"], "milestone.updated": [Flag, "violet"],
 };
 
