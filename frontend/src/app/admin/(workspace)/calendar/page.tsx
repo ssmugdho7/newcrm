@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Eye, Mail, MapPin, Pencil, Plus, UsersRound, Wrench } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Eye, Globe, Mail, MapPin, Pencil, Plus, UsersRound, Wrench } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
 import { appointmentStatuses, dateTime, dayKey, longDay, monthGrid, shiftMonth, shortTime, timeRange, type Appointment } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
+import { can } from "@/lib/crm";
+import { BookingContact, BookingDecision } from "@/components/booking/booking-decision";
 
 export const metadata = { title: "Calendar" };
 
@@ -11,7 +13,7 @@ const notices: Record<string, string> = { booked: "Appointment booked. Everyone 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default async function Calendar({ searchParams }: { searchParams: Promise<{ month?: string; day?: string; appointment?: string; mine?: string; saved?: string }> }) {
-  await requireUser("staff");
+  const user = await requireUser("staff");
   const query = await searchParams;
   const today = dayKey(new Date(requestTime()));
   const selectedId = query.appointment && /^\d{1,15}$/.test(query.appointment) ? Number(query.appointment) : null;
@@ -38,6 +40,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
   const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T12:00:00Z`));
   const agenda = byDay.get(day) ?? [];
   const upcoming = appointments.filter((a) => dayKey(a.starts_at) >= today && a.status === "scheduled").length;
+  const requested = appointments.filter((a) => a.status === "requested" && dayKey(a.starts_at) >= today);
 
   return <>
     <div className="page-heading"><div><h1>Calendar</h1><p>{upcoming ? `${upcoming} upcoming in ${monthLabel}.` : `Nothing else booked in ${monthLabel}.`}</p></div>
@@ -46,10 +49,13 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
           <Link href={href({ mine: undefined, day: query.day })} aria-current={!mine ? "page" : undefined}>Everyone</Link>
           <Link href={href({ mine: "1", day: query.day })} aria-current={mine ? "page" : undefined}>Just mine</Link>
         </nav>
+        {can(user, "appointments.manage") && <Link className={buttonClass()} href="/admin/calendar/booking"><Globe size={16} aria-hidden="true" />Booking page</Link>}
         <Link className={buttonClass({ variant: "primary" })} href={`/admin/calendar/new?date=${day}`}><Plus size={16} aria-hidden="true" />Book appointment</Link>
       </div>
     </div>
     {query.saved && notices[query.saved] && <p className="notice success" role="status">{notices[query.saved]}</p>}
+    {requested.length > 0 && <p className="notice" role="status">{requested.length === 1 ? "1 online booking is" : `${requested.length} online bookings are`} waiting for confirmation:{" "}
+      {requested.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link href={href({ day: dayKey(a.starts_at), appointment: String(a.id) })}>{a.title}</Link></span>)}.</p>}
     {selectedId && !selected && <p className="notice error" role="alert">That appointment is no longer on your calendar.</p>}
     <div className="calendar-layout">
       <Panel className="month-panel" aria-label={monthLabel}>
@@ -89,7 +95,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
               <span className="agenda-time"><strong>{shortTime(a.starts_at)}</strong><small>{shortTime(a.ends_at)}</small></span>
               <span className="agenda-body"><strong>{a.title}</strong>
                 <small>{[a.location, a.attendees.map((p) => p.name.split(" ")[0]).join(", ")].filter(Boolean).join(" · ")}</small>
-                {a.status !== "scheduled" && <span className={`pill pill-${a.status === "completed" ? "completed" : "lost"}`}>{appointmentStatuses[a.status]}</span>}</span>
+                {a.status !== "scheduled" && <span className={`pill pill-${a.status === "completed" ? "completed" : a.status === "requested" ? "review" : "lost"}`}>{appointmentStatuses[a.status]}</span>}</span>
             </Link></li>)}</ol>
             : <div className="agenda-empty"><CalendarDays size={22} aria-hidden="true" /><p>Nothing booked{mine ? " for you" : ""}.</p></div>}
           <Link className={buttonClass({ size: "compact", className: "agenda-add" })} href={`/admin/calendar/new?date=${day}`}><Plus size={14} aria-hidden="true" />Book on this day</Link>
@@ -110,7 +116,7 @@ function AppointmentCard({ appointment: a, back }: { appointment: Appointment; b
     <Link className="back-link" href={back}><ChevronLeft size={15} aria-hidden="true" />Back to the day</Link>
     <div className="appointment-title">
       <h2 id="appointment-heading">{a.title}</h2>
-      <span className={`pill ${a.status === "scheduled" ? "pill-published" : a.status === "completed" ? "pill-completed" : "pill-lost"}`}>{appointmentStatuses[a.status]}</span>
+      <span className={`pill ${a.status === "scheduled" ? "pill-published" : a.status === "completed" ? "pill-completed" : a.status === "requested" ? "pill-review" : "pill-lost"}`}>{appointmentStatuses[a.status]}</span>
     </div>
     <dl className="appointment-facts">
       <div><dt><Clock3 size={15} aria-label="When" /></dt><dd>{longDay(dayKey(a.starts_at))}<small>{timeRange(a.starts_at, a.ends_at)}</small></dd></div>
@@ -125,7 +131,9 @@ function AppointmentCard({ appointment: a, back }: { appointment: Appointment; b
       {a.lead && <li><span>Lead</span><Link href={`/admin/leads/${a.lead.id}`}>{a.lead.name}</Link></li>}
       {a.customer && <li><span>Customer</span>{a.customer.name}</li>}
     </ul>}
+    {a.booked_online && a.contact && <BookingContact contact={a.contact} />}
     {a.notes && <p className="appointment-notes">{a.notes}</p>}
+    {a.status === "requested" && a.can_edit && <BookingDecision id={a.id} />}
     {a.updates.length > 0 && <ol className="appointment-updates" aria-label="Crew updates">{a.updates.map((u) => <li key={u.id}>
       {u.text}{u.note && <>: {u.note}</>}<small>{dateTime(u.created_at)}{u.emailed > 0 && ` · emailed ${u.emailed} contact${u.emailed > 1 ? "s" : ""}`}</small></li>)}</ol>}
     {a.can_edit && <Link className={buttonClass({ size: "compact" })} href={`/admin/calendar/${a.id}`}><Pencil size={14} aria-hidden="true" />Edit or reschedule</Link>}

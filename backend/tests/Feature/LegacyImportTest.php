@@ -1506,8 +1506,25 @@ class LegacyImportTest extends TestCase
             ['id' => 2, 'task_id' => 40, 'start_time' => '1719860400', 'end_time' => '1729867600', 'staff_id' => 2, 'note' => null],
             ['id' => 3, 'task_id' => 40, 'start_time' => '1719860400', 'end_time' => null, 'staff_id' => 2, 'note' => null],
         ]);
-        $make('appointly_appointments', ['subject', 'description', 'name', 'email', 'phone', 'address', 'notes', 'contact_id', 'status', 'finished', 'cancelled', 'source', 'date', 'start_hour', 'duration', 'created_by', 'provider_id', 'date_created'], [
+        $make('appointly_services', ['name', 'description', 'duration', 'buffer_before', 'buffer_after', 'price', 'active', 'sort_order'], [
+            ['id' => 2, 'name' => 'Free In home Consultation', 'description' => '<p>No-obligation visit</p>', 'duration' => '60', 'buffer_before' => '60', 'buffer_after' => '30', 'price' => '0.00', 'active' => 1, 'sort_order' => 0],
+            ['id' => 3, 'name' => 'Insurance Claim Report', 'duration' => '90', 'buffer_before' => '0', 'buffer_after' => '0', 'price' => '495.00', 'active' => 0, 'sort_order' => 1],
+        ]);
+        $make('appointly_service_staff', ['service_id', 'staff_id', 'is_provider', 'is_primary'], [
+            ['service_id' => 2, 'staff_id' => 2, 'is_provider' => 1, 'is_primary' => 1], ['service_id' => 2, 'staff_id' => 99, 'is_provider' => 1, 'is_primary' => 0],
+        ]);
+        $make('appointly_company_schedule', ['weekday', 'start_time', 'end_time', 'is_enabled'], [
+            ['weekday' => 'Monday', 'start_time' => '08:00:00', 'end_time' => '20:00:00', 'is_enabled' => 1],
+            ['weekday' => 'Sunday', 'start_time' => '09:00:00', 'end_time' => '17:00:00', 'is_enabled' => 0],
+        ]);
+        $make('appointly_staff_working_hours', ['staff_id', 'weekday', 'start_time', 'end_time', 'is_available', 'use_company_schedule'], [
+            ['staff_id' => 2, 'weekday' => 'Monday', 'start_time' => '09:00:00', 'end_time' => '17:00:00', 'is_available' => 1, 'use_company_schedule' => 0],
+            ['staff_id' => 2, 'weekday' => 'Tuesday', 'start_time' => '09:00:00', 'end_time' => '17:00:00', 'is_available' => 1, 'use_company_schedule' => 1],
+        ]);
+        $db->table('tbloptions')->insert(['name' => 'appointly_blocked_days', 'value' => '["2036-12-25","not a day"]']);
+        $make('appointly_appointments', ['subject', 'description', 'name', 'email', 'phone', 'address', 'notes', 'contact_id', 'status', 'finished', 'cancelled', 'source', 'date', 'start_hour', 'duration', 'created_by', 'provider_id', 'date_created', 'service_id', 'hash'], [
             ['id' => 1, 'subject' => 'Estimate visit', 'description' => 'Look at the roof', 'email' => 'HANA@example.test', 'status' => 'in-progress', 'source' => 'external', 'date' => '2036-07-01', 'start_hour' => '09:30', 'duration' => '90', 'created_by' => 1, 'provider_id' => 2],
+            ['id' => 3, 'subject' => 'Booked online', 'name' => 'Vera Visitor', 'email' => 'vera@example.test', 'phone' => '555-0199', 'status' => '', 'source' => 'external', 'date' => '2036-08-03', 'start_hour' => '10:00', 'duration' => '60', 'provider_id' => 2, 'service_id' => 2, 'hash' => str_repeat('ab12', 8)],
             ['id' => 2, 'subject' => 'Lead call', 'contact_id' => 5, 'status' => 'no-show', 'source' => 'lead_related', 'date' => '2024-07-01', 'start_hour' => '14:00', 'created_by' => 2],
         ]);
         $make('appointly_attendees', ['staff_id', 'appointment_id'], [['staff_id' => 1, 'appointment_id' => 1], ['staff_id' => 99, 'appointment_id' => 1]]);
@@ -1593,6 +1610,18 @@ class LegacyImportTest extends TestCase
         $visit = DB::table('appointments')->where('title', 'Estimate visit')->sole();
         $this->assertSame(['2036-07-01 13:30:00', '2036-07-01 15:00:00', 'scheduled', $hana->customer_account_id, 0], [$at($visit->starts_at), $at($visit->ends_at), $visit->status, (int) $visit->customer_account_id, (int) $visit->client_visible]);
         $this->assertEqualsCanonicalizing([$owner->id, $crew->id], DB::table('appointment_attendees')->where('appointment_id', $visit->id)->pluck('user_id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame([0, null], [(int) $visit->booked_online, $visit->public_key], 'a visitor typed in by staff is not a page booking');
+        $online = DB::table('appointments')->where('title', 'Booked online')->sole();
+        $consultation = DB::table('booking_services')->where('name', 'Free In home Consultation')->sole();
+        $this->assertSame(['requested', 1, 'Vera Visitor', 'vera@example.test', '555-0199', str_repeat('ab12', 8), $consultation->id],
+            [$online->status, (int) $online->booked_online, $online->contact_name, $online->contact_email, $online->contact_phone, $online->public_key, (int) $online->booking_service_id]);
+        $this->assertSame(['No-obligation visit', 60, 60, 30, null, 1], [$consultation->description, (int) $consultation->duration_minutes, (int) $consultation->buffer_before, (int) $consultation->buffer_after, $consultation->price_cents, (int) $consultation->is_active]);
+        $this->assertSame([49500, 0], [(int) DB::table('booking_services')->where('name', 'Insurance Claim Report')->value('price_cents'), (int) DB::table('booking_services')->where('name', 'Insurance Claim Report')->value('is_active')]);
+        $this->assertSame([$crew->id], DB::table('booking_service_staff')->where('booking_service_id', $consultation->id)->pluck('user_id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame([[null, 1, 1, '08:00', '20:00'], [null, 7, 0, '09:00', '17:00'], [$crew->id, 1, 1, '09:00', '17:00']],
+            DB::table('booking_hours')->orderBy('id')->get()->map(fn ($h) => [$h->user_id === null ? null : (int) $h->user_id, (int) $h->weekday, (int) $h->is_open, $h->opens_at, $h->closes_at])->all());
+        $page = DB::table('booking_page_settings')->sole();
+        $this->assertSame([0, '["2036-12-25"]'], [(int) $page->is_enabled, $page->blocked_days], 'the page stays off until an admin turns it on');
         $missed = DB::table('appointments')->where('title', 'Lead call')->sole();
         $this->assertSame(['cancelled', DB::table('leads')->where('name', 'Lena Lead')->value('id')], [$missed->status, $missed->lead_id]);
 

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\AppearanceController;
+use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\ContentImageController;
 use App\Http\Controllers\Api\V1\FacebookLeadWebhookController;
 use App\Http\Controllers\Api\V1\LeadFormController;
@@ -77,3 +78,12 @@ Route::get('public/knowledge-base/articles/{slug}', [PublicKnowledgeBaseControll
     ->where('slug', '[A-Za-z0-9-]{1,191}')->middleware('throttle:120,1');
 
 Route::get('public/content-images/{hash}', [ContentImageController::class, 'show'])->where('hash', '[A-Za-z0-9]{40}')->middleware('throttle:600,1,content-images');
+
+// The public booking page (legacy Appointly) and each booking's private link.
+Route::get('public/booking', [BookingController::class, 'publicShow'])->middleware(['throttle:60,1']);
+Route::get('public/booking/availability', [BookingController::class, 'publicAvailability'])->middleware(['throttle:60,1']);
+Route::post('public/booking', [BookingController::class, 'publicBook'])->middleware(['throttle:crm-booking', 'cache.headers:private;no_store']);
+Route::get('public/bookings/{key}', [BookingController::class, 'publicBooking'])
+    ->where('key', '[A-Za-z0-9]{32,64}')->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
+Route::post('public/bookings/{key}/cancel', [BookingController::class, 'publicCancel'])
+    ->where('key', '[A-Za-z0-9]{32,64}')->middleware(['throttle:10,1', 'cache.headers:private;no_store']);

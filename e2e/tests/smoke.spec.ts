@@ -8,7 +8,7 @@ const adminPages = [
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
-  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
+  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
@@ -1487,5 +1487,74 @@ test("a staff member keeps a daily work log on a phone and the administrator rea
   await admin.goto("/admin/work-log?person=all");
   await expect(admin.locator("li").filter({ hasText: title }).getByText(/Jordan Ellis/)).toBeVisible();
   await admin.close();
+  await crashes.assertHealthy();
+});
+
+test("an administrator opens the booking page, a visitor books a time on a phone and staff confirm it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const service = `E2E consultation ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/calendar");
+  await page.getByRole("link", { name: "Booking page" }).click();
+  await expect(page).toHaveURL(/\/admin\/calendar\/booking$/);
+  const settings = page.locator("section").filter({ has: page.getByRole("heading", { name: "Page", exact: true }) });
+  await settings.locator('input[name="is_enabled"]').check();
+  await settings.locator('textarea[name="intro"]').fill("Pick a time that suits you.");
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await expect(settings.getByText("Booking page settings saved.")).toBeVisible();
+
+  const hours = page.locator("section").filter({ has: page.getByRole("heading", { name: "Company hours" }) });
+  for (const day of [1, 2, 3, 4, 5, 6, 7]) {
+    await hours.locator(`input[name="open_${day}"]`).check();
+    await hours.locator(`input[name="opens_${day}"]`).fill("06:00");
+    await hours.locator(`input[name="closes_${day}"]`).fill("22:00");
+  }
+  await hours.getByRole("button", { name: "Save hours" }).click();
+  await expect(hours.getByText("Hours saved.")).toBeVisible();
+
+  const services = page.locator("section").filter({ has: page.getByRole("heading", { name: "Services" }) });
+  await services.getByText("Add a service").click();
+  const add = services.locator("details").filter({ hasText: "Add a service" });
+  await add.locator('input[name="name"]').fill(service);
+  await add.locator('input[name="price"]').fill("150");
+  await add.locator('input[name="staff_ids"]').first().check();
+  await add.getByRole("button", { name: "Add service" }).click();
+  await expect(services.locator("summary").filter({ hasText: service })).toBeVisible();
+
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const visitorCrashes = watchForCrashes(visitor);
+  await visitor.goto("/book-appointment");
+  await expect(visitor).toHaveURL(/\/forms\/booking$/);
+  await expect(visitor.getByText("Pick a time that suits you.")).toBeVisible();
+  await visitor.getByRole("link", { name: new RegExp(service) }).click();
+  await expect(visitor.getByRole("heading", { name: new RegExp(`${service} with`) })).toBeVisible();
+  await visitor.locator(".booking-time span").first().click();
+  await visitor.locator('input[name="name"]').fill("Vera Visitor");
+  await visitor.locator('input[name="email"]').fill(`vera${Date.now() % 100000}@example.test`);
+  await visitor.locator('input[name="phone"]').fill("555-0199");
+  await assertNoHorizontalScroll(visitor);
+  await visitor.getByRole("button", { name: "Request this time" }).click();
+  await expect(visitor).toHaveURL(/\/booking\/[A-Za-z0-9]{40}\?sent=1$/);
+  await expect(visitor.getByText("Requested. We'll email you once the team confirms it.")).toBeVisible();
+
+  await page.goto("/admin/calendar");
+  await page.locator(".notice").getByRole("link", { name: new RegExp(`${service} – Vera Visitor`) }).first().click();
+  const card = page.locator(".appointment-card");
+  await expect(card.getByText("Waiting for confirmation")).toBeVisible();
+  await expect(card.getByText("555-0199")).toBeVisible();
+  await card.locator('textarea[name="note"]').fill("Park in the driveway.");
+  await card.getByRole("button", { name: "Confirm" }).click();
+  await expect(card.locator(".pill").filter({ hasText: "Scheduled" })).toBeVisible();
+
+  await visitor.reload();
+  await expect(visitor.getByText("Confirmed.", { exact: true })).toBeVisible();
+  await visitor.getByText("Cancel this booking").click();
+  await visitor.locator('textarea[name="reason"]').fill("Plans changed");
+  await visitor.getByRole("button", { name: "Cancel booking" }).click();
+  await expect(visitor.getByText("Cancelled.", { exact: true })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Book another time" })).toBeVisible();
+  await visitorCrashes.assertHealthy();
+  await visitor.close();
   await crashes.assertHealthy();
 });

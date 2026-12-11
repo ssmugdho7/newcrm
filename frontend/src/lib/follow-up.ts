@@ -4,6 +4,7 @@ export type Appointment = {
   status: AppointmentStatus; client_visible: boolean; customer: Ref | null; lead: Ref | null; project: Ref | null;
   attendees: Ref[]; created_by: number; can_edit: boolean;
   service_type: string | null; notify_client: boolean; updates: CrewUpdate[];
+  booked_online?: boolean; contact?: { name: string | null; email: string | null; phone: string | null } | null;
 };
 export type PortalAppointment = {
   id: number; title: string; starts_at: string; ends_at: string; location: string | null; status: AppointmentStatus; staff: string[];
@@ -18,8 +19,8 @@ export type CrewJob = {
   customer: (Ref & { phone: string | null }) | null; lead: (Ref & { phone: string | null }) | null; project: Ref | null;
   crew: Ref[]; updates: CrewUpdate[]; can_update: boolean;
 };
-export type AppointmentStatus = "scheduled" | "completed" | "cancelled";
-export const appointmentStatuses: Record<AppointmentStatus, string> = { scheduled: "Scheduled", completed: "Completed", cancelled: "Cancelled" };
+export type AppointmentStatus = "requested" | "scheduled" | "completed" | "cancelled";
+export const appointmentStatuses: Record<AppointmentStatus, string> = { requested: "Waiting for confirmation", scheduled: "Scheduled", completed: "Completed", cancelled: "Cancelled" };
 
 export type SubjectType = "lead" | "customer" | "project" | "task";
 export type Subject = { type: SubjectType; id: number };

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AppointmentController;
+use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\CallLogController;
 use App\Http\Controllers\Api\V1\CrewJobController;
 use App\Http\Controllers\Api\V1\NotificationController;
@@ -13,6 +14,13 @@ Route::post('appointments', [AppointmentController::class, 'store']);
 Route::get('appointments/{appointment}', [AppointmentController::class, 'show'])->whereNumber('appointment');
 Route::put('appointments/{appointment}', [AppointmentController::class, 'update'])->whereNumber('appointment');
 Route::delete('appointments/{appointment}', [AppointmentController::class, 'destroy'])->whereNumber('appointment');
+Route::post('appointments/{appointment}/booking', [BookingController::class, 'decide'])->whereNumber('appointment');
+Route::get('booking/settings', [BookingController::class, 'settings']);
+Route::put('booking/settings', [BookingController::class, 'updateSettings']);
+Route::put('booking/hours', [BookingController::class, 'updateHours']);
+Route::post('booking/services', [BookingController::class, 'storeService']);
+Route::put('booking/services/{service}', [BookingController::class, 'updateService'])->whereNumber('service');
+Route::delete('booking/services/{service}', [BookingController::class, 'destroyService'])->whereNumber('service');
 Route::get('appointment-options', [AppointmentController::class, 'options']);
 Route::get('portal/appointments', [AppointmentController::class, 'portal']);
 Route::get('my-jobs', [CrewJobController::class, 'index']);

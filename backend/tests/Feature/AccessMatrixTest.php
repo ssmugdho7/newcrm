@@ -44,6 +44,11 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/public/vendor-application',
         'POST api/v1/public/purchase-orders/{order}/{hash}/confirm',
         'POST api/v1/public/vendor-contracts/{contract}/{hash}/answer',
+        'GET api/v1/public/booking',
+        'GET api/v1/public/booking/availability',
+        'POST api/v1/public/booking',
+        'GET api/v1/public/bookings/{key}',
+        'POST api/v1/public/bookings/{key}/cancel',
         'GET api/v1/public/lead-forms/{key}',
         'POST api/v1/public/lead-forms/{key}',
         'GET api/v1/public/knowledge-base',
@@ -189,6 +194,7 @@ class AccessMatrixTest extends TestCase
         'PUT api/v1/appointments/{appointment}',
         'DELETE api/v1/appointments/{appointment}',
         'POST api/v1/appointments/{appointment}/updates',
+        'POST api/v1/appointments/{appointment}/booking',
         'GET api/v1/my-jobs',
         'GET api/v1/projects/{project}/permits',
         'POST api/v1/projects/{project}/permits',
@@ -228,6 +234,13 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
+        // Booking page setup: the appointments grant.
+        'GET api/v1/booking/settings',
+        'PUT api/v1/booking/settings',
+        'PUT api/v1/booking/hours',
+        'POST api/v1/booking/services',
+        'PUT api/v1/booking/services/{service}',
+        'DELETE api/v1/booking/services/{service}',
         // Price list: reading needs sales.view, changes need sales.manage.
         'GET api/v1/sales/items',
         'POST api/v1/sales/items',

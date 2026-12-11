@@ -34,6 +34,10 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('ip:'.$request->ip()),
             Limit::perHour(60)->by('vendor-applications'),
         ]);
+        RateLimiter::for('crm-booking', fn (Request $request): array => [
+            Limit::perMinute(5)->by('ip:'.$request->ip()),
+            Limit::perHour(60)->by('bookings'),
+        ]);
         RateLimiter::for('crm-lead-form', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),
             Limit::perHour(120)->by('form:'.$request->route('key')),
