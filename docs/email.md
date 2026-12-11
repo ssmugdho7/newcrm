@@ -5,7 +5,7 @@ The rebuild sends email through Laravel's mailer. Every message is queued after 
 ## Delivery setup
 
 - Set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` in the server `.env`. Never commit them.
-- The hosting cron runs `php artisan schedule:run` every minute. The schedule works the queue (`queue:work --stop-when-empty --max-time=50 --tries=3`), so no long-running worker is needed on Bluehost.
+- A Bluehost cron job must run `php ~/newcrm-api/current/artisan schedule:run` every minute. The schedule works the queue (`queue:work --stop-when-empty --max-time=50 --tries=3`), so no long-running worker is needed. **As of 11 December 2026 this cron job is not set up**: the owner chose to start it on switch-over day, so nothing runs twice alongside the legacy CRM. Until then, queued email (alerts, document, ticket and booking emails) waits in the `jobs` table and leaves once the cron starts. Password reset email and `crm:mail-test` don't use the queue, so they already go out.
 - Links in email point to `CRM_FRONTEND_URL`.
 
 ### Turning email on
@@ -26,7 +26,7 @@ The rebuild sends email through Laravel's mailer. Every message is queued after 
 
    For port 587 with STARTTLS, use `MAIL_PORT=587` and leave `MAIL_SCHEME` out.
 3. Run `php artisan config:cache` in `~/newcrm-api/current`, then `php artisan crm:mail-test you@example.com`. The command sends one email straight away and prints the host and sender (never the password), or the error from the mail server.
-4. Check that `* * * * * php ~/newcrm-api/current/artisan schedule:run` is in the Bluehost cron jobs, because queued email only leaves when the schedule works the queue.
+4. Add `* * * * * /opt/cpanel/ea-php83/root/usr/bin/php ~/newcrm-api/current/artisan schedule:run` to the Bluehost cron jobs on switch-over day, because queued email only leaves when the schedule works the queue. The cron entry already on that account belongs to another app.
 5. Optional: `CRM_OVERDUE_REMINDERS=true` turns on overdue invoice reminders. Leave it off until the team has moved over, so customers aren't reminded about invoices the old CRM already chased.
 
 ## What is sent
