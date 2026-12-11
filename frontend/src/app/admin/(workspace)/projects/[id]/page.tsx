@@ -7,8 +7,9 @@ import { ActivityTimeline, ProjectTimeSummary } from "@/components/delivery/proj
 import { requestTime, type Activity, type ProjectTime } from "@/lib/work";
 import type { Milestone } from "@/lib/milestones";
 import { Panel, buttonClass } from "@/components/ui";
+import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
-import type { Reminder } from "@/lib/follow-up";
+import type { RecordNote, Reminder } from "@/lib/follow-up";
 import { CalendarPlus } from "lucide-react";
 import { crmApi, requireUser } from "@/lib/api";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
@@ -35,7 +36,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const href = `/admin/projects/${id}`;
   const project = await deliveryRecord<Project>(`/projects/${id}`);
   const activityLimit = Math.min(100, Math.max(15, Number(/^\d{1,3}$/.test(query.activity ?? "") ? query.activity : 15)));
-  const [tasks, milestones, staff, activity, time, reminders, field, files, permits, changeOrders, schedule] = await Promise.all([
+  const [tasks, milestones, staff, activity, time, reminders, field, files, permits, changeOrders, schedule, notes] = await Promise.all([
     crmApi<DeliveryPage<Task>>(`/tasks?project_id=${id}&page=${page}`),
     crmApi<DeliveryPage<Milestone>>(`/projects/${id}/milestones?milestone_page=${milestonePage}`),
     canManage ? deliveryRecord<StaffMember[]>("/staff") : Promise.resolve([]),
@@ -47,6 +48,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     crmApi<Permits>(`/projects/${id}/permits`),
     crmApi<ChangeOrders>(`/projects/${id}/change-orders`),
     crmApi<{ data: ProjectSchedule }>(`/projects/${id}/scope`).then((result) => result.data),
+    crmApi<{ data: RecordNote[] }>(`/record-notes?subject_type=project&subject_id=${id}`).then((result) => result.data),
   ]);
   const seesVendors = can(user, "purchasing.view");
   const managesVendors = can(user, "purchasing.manage");
@@ -74,6 +76,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     <ProjectMilestones result={milestones} project={id} canManage={canManage} href={href} query={{ page: String(page) }} />
     {(permits.meta.permit_required || permits.data.length > 0 || canManage) && <ProjectPermits project={id} permits={permits} editable={canManage} />}
     <ProjectChangeOrders project={id} orders={changeOrders} editable={canManage} />
+    <NotesPanel subject={{ type: "project", id }} notes={notes} now={now} />
     <FieldPanel area="staff" project={id} records={field} viewer={{ id: user.id, name: user.name, canManage }} />
     <ProjectFiles project={id} files={files} portalVisible={project.client_visible} />
     {seesVendors && <ProjectVendors project={id} links={vendorLinks} vendors={vendorOptions} editable={managesVendors} />}

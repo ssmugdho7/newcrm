@@ -1352,3 +1352,44 @@ test("a project manager plans days in the scope of work and turns them into task
   await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });
+
+test("staff pin a shared note on a project, keep a private one, and delete it", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const title = `Gate code ${Date.now()}`;
+  await page.goto("/admin/projects");
+  await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  const panel = page.getByRole("region", { name: "Notes" });
+  const add = async (heading: string, body: string, onlyMe: boolean) => {
+    await panel.getByRole("button", { name: "Add a note" }).click();
+    await panel.locator('input[name="title"]').fill(heading);
+    await panel.locator('textarea[name="body"]').fill(body);
+    if (onlyMe) await panel.locator('input[name="private"]').check();
+    await panel.getByRole("button", { name: "Save note" }).click();
+    await expect(panel.getByRole("heading", { name: heading })).toBeVisible();
+  };
+  await add(title, "Use the side gate, code 1234.", false);
+  await add(`${title} private`, "Only for me.", true);
+  const shared = panel.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+  const mine = panel.getByRole("listitem").filter({ has: page.getByRole("heading", { name: `${title} private` }) });
+  await expect(mine.getByText("Only you")).toBeVisible();
+  await shared.getByRole("button", { name: "Pin" }).click();
+  await expect(shared.getByText("Pinned")).toBeVisible();
+
+  await shared.getByRole("button", { name: "Edit" }).click();
+  await panel.locator('textarea[name="body"]').fill("Use the front gate, code 9999.");
+  await panel.getByRole("button", { name: "Save note" }).click();
+  await expect(shared.getByText("Use the front gate, code 9999.")).toBeVisible();
+  await expect(shared.getByText("Edited")).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  for (const note of [shared, mine]) {
+    await note.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("dialog").locator('input[name="confirmation"]').fill("DELETE");
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(note).toHaveCount(0);
+  }
+  await crashes.assertHealthy();
+});

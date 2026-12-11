@@ -1421,13 +1421,14 @@ class LegacyImportTest extends TestCase
             ['id' => 3, 'task_id' => 40, 'start_time' => '1719860400', 'end_time' => null, 'staff_id' => 2, 'note' => null],
         ]);
         $make('appointly_appointments', ['subject', 'description', 'name', 'email', 'phone', 'address', 'notes', 'contact_id', 'status', 'finished', 'cancelled', 'source', 'date', 'start_hour', 'duration', 'created_by', 'provider_id', 'date_created'], [
-            ['id' => 1, 'subject' => 'Estimate visit', 'description' => 'Look at the roof', 'email' => 'HANA@example.test', 'status' => 'in-progress', 'source' => 'external', 'date' => '2090-07-01', 'start_hour' => '09:30', 'duration' => '90', 'created_by' => 1, 'provider_id' => 2],
+            ['id' => 1, 'subject' => 'Estimate visit', 'description' => 'Look at the roof', 'email' => 'HANA@example.test', 'status' => 'in-progress', 'source' => 'external', 'date' => '2036-07-01', 'start_hour' => '09:30', 'duration' => '90', 'created_by' => 1, 'provider_id' => 2],
             ['id' => 2, 'subject' => 'Lead call', 'contact_id' => 5, 'status' => 'no-show', 'source' => 'lead_related', 'date' => '2024-07-01', 'start_hour' => '14:00', 'created_by' => 2],
         ]);
         $make('appointly_attendees', ['staff_id', 'appointment_id'], [['staff_id' => 1, 'appointment_id' => 1], ['staff_id' => 99, 'appointment_id' => 1]]);
         $make('reminders', ['description', 'date', 'isnotified', 'rel_id', 'staff', 'rel_type', 'creator', 'is_complete', 'customer'], [
-            ['id' => 1, 'description' => 'Chase shingles', 'date' => '2090-07-01 09:00:00', 'isnotified' => 0, 'rel_id' => 40, 'staff' => 2, 'rel_type' => 'task', 'creator' => 1, 'is_complete' => 0],
+            ['id' => 1, 'description' => 'Chase shingles', 'date' => '2036-07-01 09:00:00', 'isnotified' => 0, 'rel_id' => 40, 'staff' => 2, 'rel_type' => 'task', 'creator' => 1, 'is_complete' => 0],
             ['id' => 2, 'description' => 'Old one', 'date' => '2024-07-01 09:00:00', 'isnotified' => 0, 'rel_id' => 0, 'staff' => 2, 'rel_type' => '', 'creator' => 1, 'is_complete' => 0, 'customer' => '10'],
+            ['id' => 4, 'description' => 'Typo', 'date' => '2226-07-01 09:00:00', 'rel_id' => 40, 'staff' => 2, 'rel_type' => 'task', 'creator' => 1, 'is_complete' => 0],
             ['id' => 3, 'description' => 'No date', 'date' => '1969-12-31 19:00:00', 'rel_id' => 40, 'staff' => 2, 'rel_type' => 'task', 'creator' => 1, 'is_complete' => 1],
         ]);
         $make('si_custom_status', ['name', 'relto'], [['id' => 18, 'name' => 'Cancelled', 'relto' => 'projects'], ['id' => 21, 'name' => 'Not Started Yet', 'relto' => 'projects'], ['id' => 9, 'name' => 'Construction Started', 'relto' => 'projects']]);
@@ -1441,6 +1442,32 @@ class LegacyImportTest extends TestCase
             ['id' => 4, 'project_id' => 30, 'staff_id' => 2, 'contact_id' => 0, 'description_key' => 'project_activity_recorded_timesheet', 'additional_data' => '<seconds>5400</seconds><br /><lang>project_activity_task_name</lang> Order shingles', 'dateadded' => $summer],
             ['id' => 5, 'project_id' => 30, 'staff_id' => 2, 'contact_id' => 0, 'description_key' => 'project_activity_something_new', 'additional_data' => '', 'dateadded' => $summer],
         ]);
+        $make('project_notes', ['project_id', 'staff_id', 'title', 'content', 'dateadded'], [
+            ['id' => 1, 'project_id' => 30, 'staff_id' => 2, 'title' => 'Copied', 'content' => '<p>Copied by the add-on</p>', 'dateadded' => $summer],
+            ['id' => 2, 'project_id' => 30, 'staff_id' => 2, 'title' => null, 'content' => 'Only mine', 'dateadded' => $summer],
+            ['id' => 3, 'project_id' => 30, 'staff_id' => 99, 'title' => null, 'content' => 'Nobody can read this', 'dateadded' => $summer],
+        ]);
+        $make('projectdiscussions', ['project_id', 'subject', 'description', 'show_to_customer', 'datecreated', 'staff_id'], [
+            ['id' => 1, 'project_id' => 30, 'subject' => 'House color', 'description' => 'Blue or grey?', 'show_to_customer' => 1, 'datecreated' => $summer, 'staff_id' => 2],
+        ]);
+        $make('projectdiscussioncomments', ['discussion_id', 'discussion_type', 'content', 'fullname'], [
+            ['discussion_id' => 1, 'discussion_type' => 'regular', 'content' => 'Grey please', 'fullname' => 'Hana Harbor'],
+            ['discussion_id' => 1, 'discussion_type' => 'file', 'content' => 'About a file', 'fullname' => 'Hana Harbor'],
+        ]);
+        $s->table('tblnotes', function (Blueprint $t): void {
+            foreach (['title', 'note_visibility', 'legacy_source_table', 'date_contacted'] as $column) {
+                $t->text($column)->nullable();
+            }
+            $t->integer('legacy_source_id')->nullable();
+            $t->integer('is_pinned')->default(0);
+        });
+        foreach ([
+            ['rel_id' => 10, 'rel_type' => 'customer', 'title' => 'Gate', 'description' => "Code 1234\nDog in yard", 'addedfrom' => 1, 'dateadded' => $summer, 'is_pinned' => 1, 'date_contacted' => '2024-07-01 09:00:00'],
+            ['rel_id' => 30, 'rel_type' => 'project', 'title' => 'Copied', 'description' => '<p>Copied by the add-on</p>', 'addedfrom' => 2, 'dateadded' => $summer, 'legacy_source_table' => 'project_notes', 'legacy_source_id' => 1],
+            ['rel_id' => 1, 'rel_type' => 'personal_note', 'title' => 'Mine', 'description' => 'x', 'addedfrom' => 1, 'dateadded' => $summer],
+        ] as $note) {
+            $db->table('tblnotes')->insert($note);
+        }
         $make('events', ['title'], [['title' => 'Dentist']]);
     }
 
@@ -1478,14 +1505,22 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['2024-07-01 19:00:00', $project], [$at($time[0]->started_at), $time[0]->project_id]);
 
         $visit = DB::table('appointments')->where('title', 'Estimate visit')->sole();
-        $this->assertSame(['2090-07-01 13:30:00', '2090-07-01 15:00:00', 'scheduled', $hana->customer_account_id, 0], [$at($visit->starts_at), $at($visit->ends_at), $visit->status, (int) $visit->customer_account_id, (int) $visit->client_visible]);
+        $this->assertSame(['2036-07-01 13:30:00', '2036-07-01 15:00:00', 'scheduled', $hana->customer_account_id, 0], [$at($visit->starts_at), $at($visit->ends_at), $visit->status, (int) $visit->customer_account_id, (int) $visit->client_visible]);
         $this->assertEqualsCanonicalizing([$owner->id, $crew->id], DB::table('appointment_attendees')->where('appointment_id', $visit->id)->pluck('user_id')->map(fn ($id) => (int) $id)->all());
         $missed = DB::table('appointments')->where('title', 'Lead call')->sole();
         $this->assertSame(['cancelled', DB::table('leads')->where('name', 'Lena Lead')->value('id')], [$missed->status, $missed->lead_id]);
 
         $reminders = DB::table('reminders')->orderBy('id')->get();
-        $this->assertSame([['task', '2090-07-01 13:00:00', null], ['customer', '2024-07-01 13:00:00', '2024-07-01 13:00:00']],
+        $this->assertSame([['task', '2036-07-01 13:00:00', null], ['customer', '2024-07-01 13:00:00', '2024-07-01 13:00:00']],
             $reminders->map(fn ($r) => [$r->subject_type, $at($r->remind_at), $r->notified_at === null ? null : $at($r->notified_at)])->all(), 'a past reminder is never sent again');
+
+        // Customer and project notes; a project note the add-on never copied stays with its author.
+        $this->assertSame([
+            ['customer', 'Gate', "Code 1234\nDog in yard\n\nContacted on Jul 1, 2024", $owner->id, 0, 1],
+            ['project', 'Copied', 'Copied by the add-on', $crew->id, 0, 0],
+            ['project', null, 'Only mine', $crew->id, 1, 0],
+            ['project', 'House color', "Blue or grey?\n\nFrom a project discussion the customer could see in the old CRM.\n\nHana Harbor: Grey please", $crew->id, 0, 0],
+        ], DB::table('record_notes')->orderBy('id')->get()->map(fn ($n) => [$n->subject_type, $n->title, $n->body, (int) $n->user_id, (int) $n->is_private, (int) $n->is_pinned])->all());
 
         // Statuses staff added to the legacy CRM.
         $this->assertSame(['Status 18' => 'completed', 'Status 21' => 'planning', 'Status 9' => 'in_progress'], DB::table('projects')->where('name', 'like', 'Status %')->orderBy('name')->pluck('status', 'name')->all());
@@ -1499,6 +1534,7 @@ class LegacyImportTest extends TestCase
 
         $importer = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads, true);
         $importer->run(['reminders']);
+        $this->assertStringContainsString('1 legacy staff and personal notes', implode(' ', $importer->notImported));
         $this->assertStringContainsString('1 legacy personal calendar events', implode(' ', $importer->notImported));
     }
 

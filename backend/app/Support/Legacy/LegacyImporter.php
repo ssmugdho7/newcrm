@@ -123,6 +123,7 @@ class LegacyImporter
             'visits' => fn () => $this->visits(),
             'reminders' => fn () => $this->reminders(),
             'timeline' => fn () => $this->timeline(),
+            'notes' => fn () => $this->recordNotes(),
             'knowledge' => fn () => $this->knowledgeBase(),
             'announcements' => fn () => $this->announcements(),
             'replies' => fn () => $this->predefinedReplies(),
@@ -2275,8 +2276,6 @@ class LegacyImporter
             'hrp_payslip_templates' => 'payslip templates',
             'payroll_table' => 'payroll runs',
             'sc_payment_notification_ledger' => 'payment notification log entries',
-            'project_notes' => 'private project notes',
-            'projectdiscussions' => 'project discussions',
             'events' => 'personal calendar events',
             'customer_admins' => 'customer account managers',
             'customer_groups' => 'customer group memberships',
@@ -2292,9 +2291,9 @@ class LegacyImporter
                 $this->notImported[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
             }
         }
-        // Lead notes come across with their lead; the other kinds have no home yet.
-        if ($this->hasTable('notes') && ($count = $this->legacy->table($this->prefix.'notes')->where('rel_type', '!=', 'lead')->count()) > 0) {
-            $this->notImported[] = "{$count} legacy notes on customers, projects, staff and personal notes are not imported yet (no matching feature in the new CRM).";
+        // Notes on leads, customers and projects come across; notes on staff and personal notes have no home yet.
+        if ($this->hasTable('notes') && ($count = $this->legacy->table($this->prefix.'notes')->whereNotIn('rel_type', ['lead', 'customer', 'project'])->count()) > 0) {
+            $this->notImported[] = "{$count} legacy staff and personal notes are not imported yet (no matching feature in the new CRM).";
         }
     }
 
@@ -2649,6 +2648,71 @@ class LegacyImporter
         }
     }
 
+    /**
+     * Notes on customers and projects, and project discussions (the legacy CRM had a handful, none
+     * answered). All arrive as staff notes; nothing becomes visible to a customer.
+     */
+    private function recordNotes(): void
+    {
+        $save = function (string $source, object $row, string $type, ?int $subject, mixed $author, mixed $title, mixed $html, mixed $date, bool $private = false, bool $pinned = false, string $extra = ''): void {
+            // Plain-text notes have line breaks but no tags; SafeHtml reads line breaks from tags.
+            $html = (string) ($html ?? '');
+            $body = trim(SafeHtml::lines(preg_match('/<(p|br|div|li|h[1-6]|table)\b/i', $html) === 1 ? $html : nl2br($html))."\n\n".$extra);
+            $title = $this->clip(Str::squish((string) $this->plain($title)), 150);
+            if ($subject === null || ($body === '' && $title === null)) {
+                $this->skip($source, "{$source} #{$row->id} is empty or has no imported {$type}");
+
+                return;
+            }
+            $user = $this->target('staff', $author);
+            if ($private && $user === null) {
+                $this->skip($source, "{$source} #{$row->id} is private to someone who was not imported");
+
+                return;
+            }
+            if (mb_strlen($body) > 10000) {
+                $this->warnings[] = "{$source} #{$row->id} was longer than a note allows and was shortened.";
+            }
+            $created = $this->date($date) ?? $this->now;
+            $this->upsert($source, (int) $row->id, 'record_notes', [
+                'subject_type' => $type, 'subject_id' => $subject, 'user_id' => $user,
+                'title' => $title, 'body' => $body === '' ? (string) $title : Str::limit($body, 10000, ''),
+                'is_private' => $private, 'is_pinned' => $pinned, 'created_at' => $created, 'updated_at' => $this->now,
+            ]);
+        };
+
+        $copied = [];
+        $sources = ['customer' => 'clients', 'project' => 'projects'];
+        foreach ($this->hasTable('notes') ? $this->rows('notes', 'id', false) : [] as $row) {
+            if (($row->legacy_source_table ?? null) === 'project_notes') {
+                $copied[] = (int) $row->legacy_source_id;
+            }
+            $type = (string) ($row->rel_type ?? '');
+            if (! isset($sources[$type])) {
+                continue;
+            }
+            $this->count('notes', 'read');
+            $contacted = $this->local($row->date_contacted ?? null);
+            $save('notes', $row, $type, $this->target($sources[$type], $row->rel_id ?? null), $row->addedfrom ?? null, $row->title ?? null, $row->description ?? null, $row->dateadded ?? null,
+                ($row->note_visibility ?? 'normal') === 'personal', (int) ($row->is_pinned ?? 0) === 1, $contacted === null ? '' : 'Contacted on '.$contacted->format('M j, Y'));
+        }
+        // The notes add-on copied older project notes into its own table; the rest were only ever shown to their author.
+        foreach ($this->hasTable('project_notes') ? $this->rows('project_notes', 'id') : [] as $row) {
+            if (! in_array((int) $row->id, $copied, true)) {
+                $save('project_notes', $row, 'project', $this->target('projects', $row->project_id ?? null), $row->staff_id ?? null, $row->title ?? null, $row->content ?? null, $row->dateadded ?? null, private: true);
+            }
+        }
+        foreach ($this->hasTable('projectdiscussions') ? $this->rows('projectdiscussions', 'id') : [] as $row) {
+            $lines = [(int) ($row->show_to_customer ?? 0) === 1 ? 'From a project discussion the customer could see in the old CRM.' : 'From a project discussion in the old CRM.'];
+            foreach ($this->rowsWhere('projectdiscussioncomments', 'discussion_id', $row->id) as $comment) {
+                if (($comment->discussion_type ?? 'regular') === 'regular') {
+                    $lines[] = trim(($comment->fullname ?? '') ?: 'Someone').': '.SafeHtml::lines((string) $comment->content);
+                }
+            }
+            $save('projectdiscussions', $row, 'project', $this->target('projects', $row->project_id ?? null), $row->staff_id ?? null, $row->subject ?? null, $row->description ?? null, $row->datecreated ?? null, extra: implode("\n\n", $lines));
+        }
+    }
+
     /** The project activity feed, in the new CRM's words. */
     private function timeline(): void
     {
@@ -2991,7 +3055,10 @@ class LegacyImporter
     /** A legacy date and time, as UTC. The legacy CRM stored its own local time (its default_timezone setting). */
     private function date(mixed $value): ?CarbonImmutable
     {
-        return $this->local($value)?->utc();
+        $date = $this->local($value);
+
+        // MySQL timestamps end in January 2038; one mistyped year must not stop the whole import.
+        return $date === null || $date->year > 2037 ? null : $date->utc();
     }
 
     private function local(mixed $value): ?CarbonImmutable

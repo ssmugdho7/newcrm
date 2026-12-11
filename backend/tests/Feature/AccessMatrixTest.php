@@ -209,6 +209,11 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/call-logs',
         'POST api/v1/call-logs',
         'DELETE api/v1/call-logs/{call}',
+        // Notes on customers and projects: only for records the person can see.
+        'GET api/v1/record-notes',
+        'POST api/v1/record-notes',
+        'PATCH api/v1/record-notes/{note}',
+        'DELETE api/v1/record-notes/{note}',
         'GET api/v1/notifications',
         'POST api/v1/notifications/read',
     ];

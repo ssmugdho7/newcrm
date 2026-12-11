@@ -1090,6 +1090,16 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .call-meta span, .call-meta time { color: var(--muted); font-size: 12.5px; }
 .call-meta time { margin-left: auto; }
 .call-notes { margin: 4px 0 2px; white-space: pre-line; overflow-wrap: anywhere; }
+.note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.note-card { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); min-width: 0; }
+.note-card.pinned { border-color: var(--accent); }
+.note-card h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.note-card .text-button { justify-self: start; }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+.note-meta time, .note-meta > span:not(.pill) { color: var(--muted); font-size: 12.5px; }
+.note-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.note-body.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
+.note-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -8px; }
 .call-list small { color: var(--muted); font-size: 12.5px; }
 
 .bell { position: relative; }
