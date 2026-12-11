@@ -1,14 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Bell, BellRing, CalendarDays, ClipboardList, MessageSquare, UsersRound } from "lucide-react";
+import { Bell, BellRing, CalendarDays, ClipboardList, MessageSquare, MessagesSquare, UsersRound } from "lucide-react";
 import { fetchNotifications, markNotificationsRead } from "@/lib/follow-up-actions";
 import type { CrmNotice } from "@/lib/follow-up";
+import { chatChangedEvent } from "@/lib/chat";
 import { timeAgo } from "@/lib/work";
 
 const icons: Record<string, typeof Bell> = { "reminder.due": BellRing, "appointment.invited": CalendarDays, "appointment.changed": CalendarDays, "task.assigned": ClipboardList, "task.comment": MessageSquare, "lead.assigned": UsersRound };
 
-export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[]; unread: number }; now: number }) {
+export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[]; unread: number; chat_unread?: number }; now: number }) {
   const [feed, setFeed] = useState(initial);
   const [open, setOpen] = useState(false);
   const [clock, setClock] = useState(now);
@@ -19,7 +20,8 @@ export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[
     const poll = () => { if (document.visibilityState === "visible") fetchNotifications().then((next) => { if (next) { setFeed(next); setClock(Date.now()); } }); };
     const timer = window.setInterval(poll, 60_000);
     document.addEventListener("visibilitychange", poll);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
+    window.addEventListener(chatChangedEvent, poll);
+    return () => { window.removeEventListener(chatChangedEvent, poll); window.clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -32,12 +34,16 @@ export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[
   }, [open]);
 
   const markRead = (ids?: number[]) => start(async () => {
-    setFeed((current) => ({ data: current.data.map((n) => !ids || ids.includes(n.id) ? { ...n, read: true } : n), unread: ids ? Math.max(0, current.unread - ids.filter((id) => current.data.some((n) => n.id === id && !n.read)).length) : 0 }));
+    setFeed((current) => ({ ...current, data: current.data.map((n) => !ids || ids.includes(n.id) ? { ...n, read: true } : n), unread: ids ? Math.max(0, current.unread - ids.filter((id) => current.data.some((n) => n.id === id && !n.read)).length) : 0 }));
     const unread = await markNotificationsRead(ids);
     if (unread !== null) setFeed((current) => ({ ...current, unread }));
   });
 
-  return <div className="bell" ref={box}>
+  const chat = feed.chat_unread ?? 0;
+  return <><Link href="/admin/chat" className="icon-button chat-link" aria-label={chat ? `Team messages, ${chat} unread` : "Team messages"}>
+    <MessagesSquare size={18} aria-hidden="true" />{chat > 0 && <span className="bell-badge" aria-hidden="true">{chat > 9 ? "9+" : chat}</span>}
+  </Link>
+  <div className="bell" ref={box}>
     <button type="button" className="icon-button bell-button" aria-label={feed.unread ? `Notifications, ${feed.unread} unread` : "Notifications"} aria-expanded={open} aria-haspopup="dialog"
       onClick={() => { setOpen(!open); setClock(Date.now()); }}>
       <Bell size={18} aria-hidden="true" />{feed.unread > 0 && <span className="bell-badge" aria-hidden="true">{feed.unread > 9 ? "9+" : feed.unread}</span>}
@@ -56,5 +62,5 @@ export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[
       })}</ul> : <p className="bell-empty">You&apos;re all caught up.</p>}
       <footer><Link href="/admin/reminders" onClick={() => setOpen(false)}>My reminders</Link><Link href="/admin/calendar" onClick={() => setOpen(false)}>Calendar</Link></footer>
     </div>}
-  </div>;
+  </div></>;
 }

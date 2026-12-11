@@ -159,6 +159,29 @@ class LegacyImportTest extends TestCase
             $t->string('userid', 100);
             $t->integer('showname')->default(0);
         });
+        foreach (['tblchatmessages' => 'reciever_id', 'tblchatgroupmessages' => 'group_id'] as $table => $target) {
+            $s->create($table, function (Blueprint $t) use ($target) {
+                $t->increments('id');
+                $t->integer('sender_id');
+                $t->integer($target);
+                $t->longText('message');
+                $t->integer('viewed')->default(0);
+                $t->dateTime('time_sent')->nullable();
+                $t->text('reactions')->nullable();
+                $t->dateTime('edited_at')->nullable();
+            });
+        }
+        $s->create('tblchatgroups', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('created_by_id');
+            $t->string('group_name');
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tblchatgroupmembers', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('group_id');
+            $t->integer('member_id');
+        });
         $s->create('tblwiki_books', function (Blueprint $t) {
             $t->increments('id');
             $t->string('name', 191)->nullable();
@@ -769,6 +792,15 @@ class LegacyImportTest extends TestCase
             ['staff_id' => 4, 'feature' => 'training_manual_articles', 'capability' => 'edit'],
         ]);
         $db->table('tblstaff')->where('staffid', 2)->update(['role' => 6]);
+        $db->table('tblchatmessages')->insert([
+            ['id' => 1, 'sender_id' => 1, 'reciever_id' => 2, 'message' => 'Don&#039;t forget the <b>permit</b> &amp; keys', 'viewed' => 1, 'time_sent' => '2026-07-01 10:00:00', 'reactions' => '{"\\u2764\\ufe0f":["2"]}', 'edited_at' => null],
+            ['id' => 2, 'sender_id' => 2, 'reciever_id' => 1, 'message' => 'https://crm.example.test//modules/prchat/uploads/pasted-image-1.png', 'viewed' => 1, 'time_sent' => '2026-07-01 10:05:00', 'reactions' => null, 'edited_at' => null],
+            ['id' => 3, 'sender_id' => 2, 'reciever_id' => 1, 'message' => 'https://crm.example.test/modules/prchat/uploads/lost.pdf', 'viewed' => 0, 'time_sent' => '2026-07-01 10:06:00', 'reactions' => null, 'edited_at' => null],
+            ['id' => 4, 'sender_id' => 1, 'reciever_id' => 0, 'message' => 'To nobody', 'viewed' => 0, 'time_sent' => '2026-07-01 10:07:00', 'reactions' => null, 'edited_at' => null],
+        ]);
+        $db->table('tblchatgroups')->insert(['id' => 5, 'created_by_id' => 1, 'group_name' => 'presence-Marketing-Team', 'created_at' => $when]);
+        $db->table('tblchatgroupmembers')->insert([['group_id' => 5, 'member_id' => 1], ['group_id' => 5, 'member_id' => 2], ['group_id' => 5, 'member_id' => 99]]);
+        $db->table('tblchatgroupmessages')->insert(['id' => 1, 'group_id' => 5, 'sender_id' => 1, 'message' => 'Hello team', 'time_sent' => '2026-07-02 09:00:00']);
         $db->table('tblwiki_books')->insert([
             ['id' => 1, 'name' => 'Sales academy', 'short_description' => '<p>Door to door</p>', 'customer_visible' => 0, 'area_type' => 'crm', 'assign_type' => 'roles', 'assign_ids' => 'role_6,role_7', 'author_id' => 1, 'created_at' => $when, 'updated_at' => $when],
             ['id' => 2, 'name' => 'IT notes', 'short_description' => null, 'customer_visible' => 0, 'area_type' => 'crm', 'assign_type' => 'specific_staff', 'assign_ids' => '', 'author_id' => 1, 'created_at' => $when, 'updated_at' => $when],
@@ -1305,6 +1337,35 @@ class LegacyImportTest extends TestCase
         $this->app['auth']->forgetGuards();
         Sanctum::actingAs(User::where('email', 'hana@example.test')->sole());
         $this->getJson('/api/v1/training')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'Your project')->assertJsonPath('data.0.articles_count', 1);
+    }
+
+    public function test_it_imports_team_chat_with_files_and_read_marks(): void
+    {
+        Storage::fake('local');
+        File::ensureDirectoryExists($this->uploads.'/prchat');
+        File::copy($this->uploads.'/company/logo.png', $this->uploads.'/prchat/pasted-image-1.png');
+        $this->import();
+
+        $owner = User::where('email', 'owner@example.test')->sole();
+        $crew = User::where('email', 'crew@example.test')->sole();
+        $direct = DB::table('chat_rooms')->where('direct_key', min($owner->id, $crew->id).'-'.max($owner->id, $crew->id))->sole();
+        $messages = DB::table('chat_messages')->where('chat_room_id', $direct->id)->orderBy('id')->get();
+        $this->assertSame(["Don't forget the <b>permit</b> & keys", null, 'File from the old chat, not imported: lost.pdf'], $messages->pluck('body')->all());
+        $this->assertSame(['❤️' => [$crew->id]], json_decode($messages[0]->reactions, true));
+        $this->assertSame('pasted-image-1.png', $messages[1]->file_name);
+        Storage::disk('local')->assertExists('chat-files/'.$messages[1]->blob_id);
+
+        // A second run adds nothing and leaves edits made here alone.
+        DB::table('chat_messages')->where('id', $messages[0]->id)->update(['body' => 'Edited here']);
+        DB::table('chat_rooms')->where('name', 'Marketing Team')->update(['name' => 'Marketing']);
+        $this->import();
+        $this->assertSame([4, 2, 4], [DB::table('chat_messages')->count(), DB::table('chat_rooms')->count(), DB::table('chat_members')->count()]);
+        $this->assertSame('Edited here', DB::table('chat_messages')->where('id', $messages[0]->id)->value('body'));
+
+        Sanctum::actingAs($owner);
+        $rooms = collect($this->getJson('/api/v1/chat/rooms')->assertOk()->json('data'))->keyBy('kind');
+        $this->assertSame(['Marketing', 0], [$rooms['group']['name'], $rooms['group']['unread']]);
+        $this->assertSame(1, $rooms['direct']['unread'], 'the message the owner never opened stays unread');
     }
 
     public function test_it_imports_the_price_list(): void

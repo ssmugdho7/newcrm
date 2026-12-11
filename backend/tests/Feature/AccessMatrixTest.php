@@ -99,6 +99,19 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes a non-administrator staff member may reach. */
     private const STAFF = [
+        // Team chat: every staff member; rooms someone isn't in answer 404.
+        'GET api/v1/chat/rooms',
+        'POST api/v1/chat/rooms',
+        'GET api/v1/chat/rooms/{room}',
+        'PATCH api/v1/chat/rooms/{room}',
+        'DELETE api/v1/chat/rooms/{room}',
+        'POST api/v1/chat/rooms/{room}/leave',
+        'POST api/v1/chat/rooms/{room}/read',
+        'POST api/v1/chat/rooms/{room}/messages',
+        'PATCH api/v1/chat/messages/{message}',
+        'DELETE api/v1/chat/messages/{message}',
+        'POST api/v1/chat/messages/{message}/reaction',
+        'GET api/v1/chat/messages/{message}/file',
         // Saved replies: every staff member searches and inserts them.
         'GET api/v1/support/predefined-replies',
         'GET api/v1/support/predefined-replies/{reply}',
