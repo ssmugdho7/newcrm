@@ -1222,6 +1222,31 @@ test("an administrator sets up a Facebook lead ads route and gets the webhook ad
   await crashes.assertHealthy();
 });
 
+test("a project manager drafts and approves a change order, then downloads the closeout PDF", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/projects");
+  await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Change orders" }) });
+  await panel.getByText("Draft a change order").click();
+  await panel.locator('input[name="title"]').fill("E2E add pantry shelving");
+  await panel.locator('input[name="amount"]').fill("1,250.50");
+  await panel.getByRole("button", { name: "Save draft" }).click();
+  const card = panel.locator("li").filter({ hasText: "E2E add pantry shelving" });
+  await expect(card.locator(".pill").filter({ hasText: "Draft" })).toBeVisible();
+  await card.locator("summary").click();
+  await card.locator('input[name="approval_reference"]').fill("Signed copy from Morgan");
+  await card.getByRole("button", { name: "Approve change order" }).click();
+  await expect(card.locator(".pill").filter({ hasText: "Approved" })).toBeVisible();
+  await expect(panel.getByText(/Approved changes: \$1,250\.50/)).toBeVisible();
+
+  const download = page.waitForEvent("download");
+  await panel.getByRole("link", { name: "Closeout PDF" }).click();
+  expect((await download).suggestedFilename()).toBe("closeout-morgan-kitchen-renovation.pdf");
+  await crashes.assertHealthy();
+});
+
 test("two staff members chat, and nobody else can open their conversation", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const text = `E2E ladder is in the blue van ${Date.now() % 100000}`;

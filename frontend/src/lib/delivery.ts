@@ -54,3 +54,10 @@ export type ProjectPermit = {
   applied_on: string | null; issued_on: string | null; expires_on: string | null; final_passed_on: string | null; notes: string | null; revision: number;
 };
 export type ProjectPermits = { data: ProjectPermit[]; meta: { permit_required: boolean; can_finish: boolean; stages: Record<PermitStage, string> } };
+
+export type ChangeOrderStatus = "draft" | "approved" | "void";
+export type ChangeOrder = {
+  id: number; number: number; label: string; title: string; description: string | null; amount_cents: number; schedule_days: number | null;
+  status: ChangeOrderStatus; approval_reference: string | null; approved_at: string | null; approved_by: string | null; revision: number;
+};
+export type ChangeOrders = { data: ChangeOrder[]; meta: { approved_cents: number; approved_days: number; draft_count: number } };
