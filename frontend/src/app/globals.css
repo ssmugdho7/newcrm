@@ -974,6 +974,9 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 .comment-form { display: grid; gap: 8px; }
 .comment-form textarea { width: 100%; font: inherit; resize: vertical; min-height: 64px; }
 .comment-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.agreement-comments { margin-top: 18px; }
+.agreement-comments .comment-meta { flex-wrap: wrap; align-items: center; }
+.agreement-comments .comment-actions { flex-wrap: wrap; }
 .comment-actions small { color: var(--subtle); font-size: 12px; }
 .task-facts { padding: 16px 18px; }
 .task-facts dl { margin: 0; display: grid; gap: 12px; }

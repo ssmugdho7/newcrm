@@ -13,3 +13,9 @@ export type Agreement = {
 export const agreementKinds: Record<AgreementKind, string> = { contract: "Contract", proposal: "Proposal" };
 export const agreementStatuses: Record<AgreementStatus, string> = { draft: "Draft", sent: "Awaiting signature", accepted: "Accepted", declined: "Declined", void: "Void" };
 export const agreementTone: Record<AgreementStatus, string> = { draft: "pill-new", sent: "pill-open", accepted: "pill-won", declined: "pill-lost", void: "pill-closed" };
+
+export type AgreementComment = { id: number; body: string; author: string; from_customer: boolean; created_at: string; can_delete: boolean };
+
+export function commentTime(iso: string) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(new Date(iso));
+}

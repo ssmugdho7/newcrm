@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AgreementCommentController;
 use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\AppearanceController;
 use App\Http\Controllers\Api\V1\BookingController;
@@ -43,6 +44,13 @@ Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::
 Route::post('public/agreements/{kind}/{agreement}/{hash}/answer', [AgreementController::class, 'publicAnswer'])
     ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:10,1', 'cache.headers:private;no_store'])->name('public.agreements.answer');
+
+Route::get('public/agreements/{kind}/{agreement}/{hash}/comments', [AgreementCommentController::class, 'publicIndex'])
+    ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
+Route::post('public/agreements/{kind}/{agreement}/{hash}/comments', [AgreementCommentController::class, 'publicStore'])
+    ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:10,1,public-agreement-comments', 'cache.headers:private;no_store']);
 
 // Subcontract links sent to subcontractors.
 Route::get('public/vendor-contracts/{contract}/{hash}', [VendorContractController::class, 'publicShow'])

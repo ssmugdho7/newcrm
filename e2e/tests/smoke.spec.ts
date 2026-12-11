@@ -175,7 +175,27 @@ test("staff send a contract and the customer signs it from the link", async ({ p
   await expect(visitor.getByRole("img", { name: "Signature of Jamie Morgan" })).toBeVisible();
   await visitor.reload();
   await expect(visitor.getByRole("button", { name: "Sign contract" })).toHaveCount(0);
+  const comments = visitor.getByRole("region", { name: "Comments" });
+  await comments.locator('input[name="author"]').fill("Jamie Morgan");
+  await comments.locator('textarea[name="body"]').fill("Can the crew start on Monday?");
+  await comments.getByRole("button", { name: "Send comment" }).click();
+  await expect(comments.getByText("Can the crew start on Monday?")).toBeVisible();
   await assertNoHorizontalScroll(visitor);
+
+  await page.reload();
+  const thread = page.getByRole("region", { name: "Comments" });
+  await expect(thread.getByText("Can the crew start on Monday?")).toBeVisible();
+  await expect(thread.getByText("Jamie Morgan")).toBeVisible();
+  await thread.locator('textarea[name="body"]').fill("Yes, Monday at 8.");
+  await thread.getByRole("button", { name: "Send comment" }).click();
+  await expect(thread.getByText("Yes, Monday at 8.")).toBeVisible();
+  await thread.getByRole("listitem").filter({ hasText: "Yes, Monday at 8." }).getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete this comment?" });
+  await dialog.locator('input[name="confirmation"]').fill("DELETE");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(thread.getByText("Yes, Monday at 8.")).toHaveCount(0);
+  await visitor.reload();
+  await expect(visitor.getByRole("region", { name: "Comments" }).getByText("Can the crew start on Monday?")).toBeVisible();
   await visitor.close();
   await crashes.assertHealthy();
 });

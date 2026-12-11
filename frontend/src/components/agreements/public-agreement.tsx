@@ -4,8 +4,9 @@ import { Brand } from "@/components/brand";
 import { PrintButton } from "@/components/print-button";
 import { buttonClass } from "@/components/ui";
 import { ApiError, crmApi } from "@/lib/api";
-import { answerPublicAgreement } from "@/lib/agreement-actions";
-import { agreementKinds, type Agreement, type AgreementKind } from "@/lib/agreements";
+import { addPublicAgreementComment, answerPublicAgreement } from "@/lib/agreement-actions";
+import { AgreementComments } from "./agreement-comments";
+import { agreementKinds, type Agreement, type AgreementComment, type AgreementKind } from "@/lib/agreements";
 import { AgreementBody, AgreementStatusPill } from "./agreement-view";
 import { SignForm } from "./sign-form";
 
@@ -19,6 +20,7 @@ export async function PublicAgreement({ kind, params }: { kind: AgreementKind; p
     if (error instanceof ApiError && (error.status === 404 || error.status === 429)) notFound();
     throw error;
   });
+  const { data: comments } = await crmApi<{ data: AgreementComment[] }>(`/public/agreements/${kind}/${id}/${hash}/comments`, { authenticated: false }).catch(() => ({ data: [] as AgreementComment[] }));
   return <div className="portal">
     <header className="portal-header no-print"><Brand /><div className="portal-header-actions"><Link className={buttonClass({ size: "compact" })} href="/sign-in">Customer sign in</Link></div></header>
     <main className="portal-main" id="main-content">
@@ -26,6 +28,7 @@ export async function PublicAgreement({ kind, params }: { kind: AgreementKind; p
         {data.customer && <p>For {data.customer.name}</p>}</div><PrintButton /></div>
       <AgreementBody agreement={data} />
       {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askEmail action={answerPublicAgreement.bind(null, data.kind, data.id, hash)} /></div>}
+      <AgreementComments comments={comments} audience="customer" askName action={addPublicAgreementComment.bind(null, data.kind, data.id, hash)} />
     </main>
   </div>;
 }

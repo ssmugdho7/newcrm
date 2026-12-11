@@ -1923,6 +1923,38 @@ class LegacyImporter
                 'updated_at' => $this->now,
             ]);
         }
+
+        $this->agreementComments('contract_comments', 'contract_id', 'contracts');
+        $this->agreementComments('proposal_comments', 'proposalid', 'proposals');
+    }
+
+    /** Legacy comments on contracts and proposals. A staff id of 0 marks a comment the customer wrote. */
+    private function agreementComments(string $table, string $column, string $source): void
+    {
+        if (! $this->hasTable($table)) {
+            return;
+        }
+        foreach ($this->rows($table, 'id') as $row) {
+            $agreement = $this->target($source, $row->{$column} ?? null);
+            $body = $this->plain($row->content ?? null);
+            if ($agreement === null || $body === null || $body === '') {
+                $this->skip($table, "comment #{$row->id} is empty or belongs to a {$source} record that was not imported");
+
+                continue;
+            }
+            $fromCustomer = (int) ($row->staffid ?? 0) === 0;
+            $staff = $fromCustomer ? null : $this->target('staff', $row->staffid);
+            $created = $this->date($row->dateadded ?? null) ?? $this->now;
+            $this->upsert($table, (int) $row->id, 'agreement_comments', [
+                'agreement_id' => $agreement,
+                'user_id' => $staff,
+                'author_name' => $fromCustomer || $staff !== null ? null : 'Former staff',
+                'from_customer' => $fromCustomer,
+                'body' => $body,
+                'created_at' => $created,
+                'updated_at' => $created,
+            ]);
+        }
     }
 
     /** The legacy CRM keeps signatures as PNG files in uploads/{contracts|proposals}/{id}/. */
@@ -2356,8 +2388,6 @@ class LegacyImporter
             'events' => 'personal calendar events',
             'sales_activity' => 'sales document history entries',
             'lead_activity_log' => 'lead history entries',
-            'contract_comments' => 'contract comments',
-            'proposal_comments' => 'proposal comments',
             'call_logs' => 'call log entries',
             'sccc_calls' => 'call center calls',
         ];
