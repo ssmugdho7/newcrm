@@ -8,6 +8,27 @@ The rebuild sends email through Laravel's mailer. Every message is queued after 
 - The hosting cron runs `php artisan schedule:run` every minute. The schedule works the queue (`queue:work --stop-when-empty --max-time=50 --tries=3`), so no long-running worker is needed on Bluehost.
 - Links in email point to `CRM_FRONTEND_URL`.
 
+### Turning email on
+
+1. Pick the mailbox the CRM sends from, for example a `crm@` or `noreply@` address on the company domain. A Bluehost mailbox works: its SMTP host is `mail.<domain>` on port 465 (SSL), and the username is the full address.
+2. Put the values in the server `.env` (`~/newcrm-api/.env`) yourself, through SSH or Bluehost's File Manager. Never send the password in chat or commit it:
+
+   ```
+   MAIL_MAILER=smtp
+   MAIL_HOST=mail.example.com
+   MAIL_PORT=465
+   MAIL_SCHEME=smtps
+   MAIL_USERNAME=crm@example.com
+   MAIL_PASSWORD=...
+   MAIL_FROM_ADDRESS=crm@example.com
+   MAIL_FROM_NAME="Smart Choice"
+   ```
+
+   For port 587 with STARTTLS, use `MAIL_PORT=587` and leave `MAIL_SCHEME` out.
+3. Run `php artisan config:cache` in `~/newcrm-api/current`, then `php artisan crm:mail-test you@example.com`. The command sends one email straight away and prints the host and sender (never the password), or the error from the mail server.
+4. Check that `* * * * * php ~/newcrm-api/current/artisan schedule:run` is in the Bluehost cron jobs, because queued email only leaves when the schedule works the queue.
+5. Optional: `CRM_OVERDUE_REMINDERS=true` turns on overdue invoice reminders. Leave it off until the team has moved over, so customers aren't reminded about invoices the old CRM already chased.
+
 ## What is sent
 
 | Event | Who receives it | Rule |
