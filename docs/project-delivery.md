@@ -44,6 +44,23 @@ Staff track time with a timer or by logging minutes manually against a date. Eac
 
 Project pages show an activity timeline (task changes, status moves, checklist ticks, comments, time logged, milestone edits) and a time summary by person and task. The activity log is append-only.
 
+## Scope of work and the execution schedule
+
+This ports the legacy scope converter (`sc_admin_fixes`, "Convert Scope to Tasks" and the overview's execution schedule).
+
+- The project form has a **Start date** and a staff-only **Scope of work**. Customers never see the scope; the portal shows only the summary.
+- A line that starts with `Day N:` or `Step N -` (also `–`, `—` or `:`, any case) begins a day; the lines under it are its details. Text before the first heading is ignored. "Step 3" is the same as "Day 3". The schedule reads the scope of work, or the summary when the scope is empty.
+- Day N falls on start date + (N − 1) days. N must be 1 to 366, and a scope can have at most 100 days.
+- The **Execution schedule** panel lists each day with its date, details and the status of its task, or "Not scheduled". Anyone who can see the project sees it.
+- **Create tasks from scope** (project managers, `projects.manage`) makes one staff-only task per day that has none: named "Day N: title", due on that day, with the heading and details as its description. It needs a start date.
+  - Running it again only adds missing days. A day matches its task by a key from its lower-cased name, or by the exact name, so editing the details keeps the match, while changing the title or day number makes a new task.
+  - A task that was deleted still counts, so the next run doesn't bring it back. Existing tasks are never changed or removed.
+  - It runs in one transaction, one run per project at a time ("Another scope conversion is running. Please try again."), and is recorded in the project activity.
+- The import brings over each project's start date and its "Scope of Work" custom field, whole, with line breaks. In the legacy data only one project had day headings and it was never converted, so no tasks come from this.
+- The legacy `project_templates` module was switched off, had one test template and no projects made from it, so it isn't ported.
+
+API: `GET /api/v1/projects/{id}/scope` (the schedule) and `POST /api/v1/projects/{id}/scope-tasks` (answers `created`, `skipped` and the new schedule; 422 with the reason when there are no headings, no start date or a day out of range).
+
 ## Permits and inspections
 
 This ports the legacy permit controls (`sc_admin_fixes` with `smart_choice_enterprise_core`) and their final inspection gate.

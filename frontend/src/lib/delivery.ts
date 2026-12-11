@@ -16,6 +16,7 @@ export type ProjectStatus = keyof typeof projectStatuses;
 export type TaskStatus = keyof typeof taskStatuses;
 export type Project = {
   id: number; name: string; status: ProjectStatus; summary: string; client_visible: boolean; permit_required?: boolean;
+  starts_on?: string | null; scope_of_work?: string | null;
   customer_account: StaffMember; members?: StaffMember[]; tasks_count: number;
 };
 export type PortalProject = Pick<Project, "id" | "name" | "status" | "summary"> & {
@@ -61,3 +62,6 @@ export type ChangeOrder = {
   status: ChangeOrderStatus; approval_reference: string | null; approved_at: string | null; approved_by: string | null; revision: number;
 };
 export type ChangeOrders = { data: ChangeOrder[]; meta: { approved_cents: number; approved_days: number; draft_count: number } };
+
+export type ScopeEntry = { day: number; name: string; title: string; details: string; date: string | null; task: { id: number; name: string; status: TaskStatus } | null };
+export type ProjectSchedule = { source: "scope_of_work" | "summary" | null; starts_on: string | null; error: string | null; entries: ScopeEntry[] };

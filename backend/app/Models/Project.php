@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'status', 'summary', 'client_visible', 'permit_required'])]
+#[Fillable(['name', 'status', 'summary', 'client_visible', 'permit_required', 'starts_on', 'scope_of_work'])]
 class Project extends Model
 {
     use HasCrmTrash;
@@ -27,7 +27,7 @@ class Project extends Model
 
     protected function casts(): array
     {
-        return ['client_visible' => 'boolean', 'permit_required' => 'boolean'];
+        return ['client_visible' => 'boolean', 'permit_required' => 'boolean', 'starts_on' => 'date:Y-m-d'];
     }
 
     public function changeOrders(): HasMany
