@@ -56,7 +56,25 @@ This ports the legacy permit controls (`sc_admin_fixes` with `smart_choice_enter
   - There is no override, for administrators either, the same as the legacy CRM.
 - Staff who can see the project can read its permits. Project managers (`projects.manage`) add, change and remove them. Changes use an optimistic revision, and removal needs typed DELETE. Adding, changing a stage and removing are recorded in the project activity.
 
-Legacy change orders and the closeout PDF on the same page are not ported yet.
+### Change orders and the closeout PDF
+
+These come from the same legacy page.
+
+- **Change orders.** A change order is numbered per project (CO-001, CO-002 and so on). It has a title, details, an amount in dollars (negative for a credit) and an optional schedule change in days.
+  - It starts as a **draft**. A draft can be edited, or deleted with typed DELETE.
+  - **Approve** needs the customer's approval reference (for example "Signed copy 12/10"). It records who approved it and when.
+  - An approved change order can't be edited or deleted, only **voided**.
+  - The panel shows the total of approved changes and the days they add.
+  - Every step is recorded in the project activity.
+  - Staff who can see the project read change orders. Project managers write them. Changes use an optimistic revision.
+- **Closeout PDF** (`/project-closeout/{id}`, API `GET /api/v1/projects/{id}/closeout-pdf`). Any staff member who can see the project can download it. It contains:
+  - the company header;
+  - the project, customer and service address, and status;
+  - every permit with its stage, issue and final-pass dates, and whether the final inspection gate is satisfied;
+  - approved change orders, with their total;
+  - the sign-offs.
+
+API: `GET|POST /api/v1/projects/{id}/change-orders`, `PUT|DELETE /api/v1/projects/{id}/change-orders/{order}`, `POST /api/v1/projects/{id}/change-orders/{order}/transition` (`approve` with `approval_reference`, or `void`).
 
 API: `GET|POST /api/v1/projects/{id}/permits` and `PUT|DELETE /api/v1/projects/{id}/permits/{permit}`. The list's `meta` carries `permit_required` and `can_finish`.
 

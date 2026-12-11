@@ -171,7 +171,8 @@ final class SafeHtml
         }
         if ($tag === 'img') {
             $src = trim($node->getAttribute('src'));
-            if (! preg_match('#^https://[^\s"<>]+$#i', $src)) {
+            // Remote images over https, or images the CRM serves itself (see ContentImage).
+            if (! preg_match('#^https://[^\s"<>]+$#i', $src) && ! preg_match('#^/content-images/[A-Za-z0-9]{40}$#', $src)) {
                 return false;
             }
             $node->setAttribute('loading', 'lazy');

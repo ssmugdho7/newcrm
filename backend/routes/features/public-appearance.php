@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\AppearanceController;
+use App\Http\Controllers\Api\V1\ContentImageController;
 use App\Http\Controllers\Api\V1\FacebookLeadWebhookController;
 use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
@@ -74,3 +75,5 @@ Route::post('public/lead-forms/{key}', [LeadFormController::class, 'publicSubmit
 Route::get('public/knowledge-base', [PublicKnowledgeBaseController::class, 'index'])->middleware('throttle:120,1');
 Route::get('public/knowledge-base/articles/{slug}', [PublicKnowledgeBaseController::class, 'show'])
     ->where('slug', '[A-Za-z0-9-]{1,191}')->middleware('throttle:120,1');
+
+Route::get('public/content-images/{hash}', [ContentImageController::class, 'show'])->where('hash', '[A-Za-z0-9]{40}')->middleware('throttle:600,1,content-images');

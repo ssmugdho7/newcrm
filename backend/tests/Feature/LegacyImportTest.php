@@ -34,6 +34,8 @@ class LegacyImportTest extends TestCase
         $this->uploads = sys_get_temp_dir().'/legacy-uploads-'.uniqid();
         File::ensureDirectoryExists($this->uploads.'/clients/10');
         File::put($this->uploads.'/clients/10/site-plan.pdf', '%PDF-1.4 plan');
+        File::ensureDirectoryExists($this->uploads.'/training_manual');
+        File::put($this->uploads.'/training_manual/diagram.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
         $this->legacySchema();
         $this->legacyData();
     }
@@ -275,6 +277,16 @@ class LegacyImportTest extends TestCase
             $t->date('expiration_date')->nullable();
             $t->string('inspection_status', 80)->nullable();
             $t->text('notes')->nullable();
+            $t->dateTime('created_at');
+        });
+        $s->create('tblsce_change_orders', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('project_id');
+            $t->string('title');
+            $t->text('description')->nullable();
+            $t->decimal('amount', 12, 2)->default(0);
+            $t->string('status', 20)->default('draft');
+            $t->string('approval_reference', 120)->nullable();
             $t->dateTime('created_at');
         });
         $s->create('tblproject_members', function (Blueprint $t) {
@@ -764,7 +776,7 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblwiki_articles')->insert([
             ['id' => 1, 'title' => 'Canvassing', 'description' => 'Knock', 'content' => '<p>Knock twice</p><video controls><source src="https://media.example.test/knock.mp4" type="video/mp4"></video>', 'view_counter' => 4, 'author_id' => 1, 'book_id' => 1, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'document', 'created_at' => $when, 'updated_at' => $when],
-            ['id' => 2, 'title' => 'Server', 'description' => null, 'content' => '<p>Passwords policy</p>', 'view_counter' => 0, 'author_id' => 1, 'book_id' => 2, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'document', 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 2, 'title' => 'Server', 'description' => null, 'content' => '<p>Passwords policy</p><img src="https://crm.justsmartchoice.com/uploads/training_manual/diagram.png" alt="Diagram"><img src="/uploads/media/missing.png" alt="Gone"><img src="https://cdn.example.test/x.png" alt="Elsewhere">', 'view_counter' => 0, 'author_id' => 1, 'book_id' => 2, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'document', 'created_at' => $when, 'updated_at' => $when],
             ['id' => 3, 'title' => 'Preparing your home', 'description' => 'Checklist', 'content' => '<p>Clear the driveway</p>', 'view_counter' => 1, 'author_id' => 1, 'book_id' => 3, 'is_publish' => 1, 'audience' => 'customer_portal', 'type' => 'article', 'created_at' => $when, 'updated_at' => $when],
             ['id' => 4, 'title' => 'Mind map', 'description' => null, 'content' => null, 'view_counter' => 0, 'author_id' => 1, 'book_id' => 1, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'mindmap', 'created_at' => $when, 'updated_at' => $when],
             ['id' => 5, 'title' => 'Orphan', 'description' => null, 'content' => '<p>x</p>', 'view_counter' => 0, 'author_id' => 1, 'book_id' => 9, 'is_publish' => 1, 'audience' => 'internal', 'type' => 'document', 'created_at' => $when, 'updated_at' => $when],
@@ -775,7 +787,7 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblknowledge_base')->insert([
             ['articleid' => 5, 'articlegroup' => 2, 'subject' => 'Payment methods', 'description' => '<p onclick="x()">We take <b>cards</b>.</p><script>alert(1)</script>', 'slug' => 'payment-methods', 'active' => 1, 'datecreated' => $when, 'article_order' => 3, 'staff_article' => 0],
-            ['articleid' => 6, 'articlegroup' => 2, 'subject' => 'Contract review', 'description' => '<p>Read it</p>', 'slug' => 'contract-review ', 'active' => 1, 'datecreated' => $when, 'article_order' => 1, 'staff_article' => 0],
+            ['articleid' => 6, 'articlegroup' => 2, 'subject' => 'Contract review', 'description' => '<p>Read it</p><img src="uploads/training_manual/diagram.png" alt="Same diagram">', 'slug' => 'contract-review ', 'active' => 1, 'datecreated' => $when, 'article_order' => 1, 'staff_article' => 0],
             ['articleid' => 7, 'articlegroup' => 1, 'subject' => 'Company email list', 'description' => '<p>Internal</p>', 'slug' => 'company-email-list', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 1],
             ['articleid' => 8, 'articlegroup' => 9, 'subject' => 'Orphan', 'description' => '<p>No group</p>', 'slug' => 'orphan', 'active' => 1, 'datecreated' => $when, 'article_order' => 0, 'staff_article' => 0],
         ]);
@@ -822,6 +834,10 @@ class LegacyImportTest extends TestCase
             ['permission_id' => 6, 'userid' => 21],
         ]);
         $db->table('tblprojects')->insert(['id' => 30, 'name' => 'Harbor Roof', 'description' => 'Full tear-off', 'status' => 2, 'clientid' => 10, 'project_created' => '2024-03-02']);
+        $db->table('tblsce_change_orders')->insert([
+            ['id' => 4, 'project_id' => 30, 'title' => 'Extra decking', 'description' => 'Rotten boards', 'amount' => 1250.50, 'status' => 'approved', 'approval_reference' => 'Signed 3/9', 'created_at' => $when],
+            ['id' => 5, 'project_id' => 30, 'title' => 'Paint trim', 'description' => null, 'amount' => -100, 'status' => 'draft', 'approval_reference' => null, 'created_at' => $when],
+        ]);
         $db->table('tblcustomfields')->insert(['id' => 1, 'fieldto' => 'projects', 'name' => 'Permit needed?']);
         $db->table('tblcustomfieldsvalues')->insert(['relid' => 30, 'fieldid' => 1, 'fieldto' => 'projects', 'value' => 'Yes']);
         $db->table('tblsce_permits')->insert([
@@ -1029,6 +1045,8 @@ class LegacyImportTest extends TestCase
 
         $project = DB::table('projects')->where('name', 'Harbor Roof')->first();
         $this->assertSame(1, (int) $project->permit_required);
+        $this->assertSame([[1, 'Extra decking', 125050, 'approved', 'Signed 3/9'], [2, 'Paint trim', -10000, 'draft', null]],
+            DB::table('project_change_orders')->where('project_id', $project->id)->orderBy('number')->get()->map(fn ($o) => [(int) $o->number, $o->title, (int) $o->amount_cents, $o->status, $o->approval_reference])->all());
         $this->assertSame([['Roofing', 'R-77', 'issued', '2024-03-05'], ['Electrical', null, 'final_passed', null]],
             DB::table('project_permits')->where('project_id', $project->id)->orderBy('id')->get()->map(fn ($p) => [$p->permit_type, $p->permit_number, $p->stage, $p->issued_on])->all());
         $this->assertSame('in_progress', $project->status);
@@ -1265,6 +1283,17 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['Canvassing', 'Preparing your home', 'Server'], DB::table('training_articles')->orderBy('title')->pluck('title')->all(), 'mind maps and orphans are skipped');
         $canvassing = DB::table('training_articles')->where('title', 'Canvassing')->sole();
         $this->assertSame(['<p>Knock twice</p><p><a href="https://media.example.test/knock.mp4" rel="noopener noreferrer nofollow" target="_blank">Watch the video</a></p>', 4], [$canvassing->body, (int) $canvassing->views]);
+        // Images from the old CRM are copied into the new one; others stay where they are.
+        $image = DB::table('content_images')->sole();
+        $server = DB::table('training_articles')->where('title', 'Server')->value('body');
+        $this->assertStringContainsString('<img src="/content-images/'.$image->hash.'" alt="Diagram"', $server);
+        $this->assertStringContainsString('src="https://cdn.example.test/x.png"', $server);
+        $this->assertStringNotContainsString('crm.justsmartchoice.com', $server);
+        $this->assertStringNotContainsString('missing.png', $server, 'a relative src that could not be copied is dropped by the cleaner');
+        $this->assertStringContainsString('/content-images/'.$image->hash, DB::table('knowledge_base_articles')->where('slug', 'contract-review')->value('body'));
+        $this->assertSame('image/png', $image->mime);
+        $this->get('/api/v1/public/content-images/'.$image->hash)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get('/api/v1/public/content-images/'.str_repeat('a', 40))->assertNotFound();
         $crew = User::where('email', 'crew@example.test')->sole();
         $this->assertNotContains(Permissions::TRAINING_MANAGE, $crew->permissions, 'view rights give no manage grant');
         $this->assertSame(1, DB::table('training_book_members')->count(), 'repeat imports add no duplicates');

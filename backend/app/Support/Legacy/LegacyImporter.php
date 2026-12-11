@@ -3,6 +3,7 @@
 namespace App\Support\Legacy;
 
 use App\Http\Controllers\Api\V1\LeadCatalogController;
+use App\Models\ContentImage;
 use App\Models\DocumentNumberSequence;
 use App\Models\LeadForm;
 use App\Models\LeadSource;
@@ -477,6 +478,34 @@ class LegacyImporter
                 'issued_on' => $this->day($row->issued_date ?? null),
                 'expires_on' => $this->day($row->expiration_date ?? null),
                 'notes' => $this->plain($row->notes ?? null) ?: null,
+                'revision' => 1,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+
+        // Change orders from the same legacy page (tblsce_change_orders): draft, or approved with a reference.
+        $numbers = [];
+        foreach ($this->hasTable('sce_change_orders') ? $this->rows('sce_change_orders', 'id') : [] as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            if ($project === null) {
+                $this->skip('sce_change_orders', "change order #{$row->id} has no imported project");
+
+                continue;
+            }
+            $existing = $this->target('sce_change_orders', $row->id);
+            $numbers[$project] ??= (int) DB::table('project_change_orders')->where('project_id', $project)->when($existing, fn ($query) => $query->where('id', '!=', $existing))->max('number');
+            $number = $existing ? (int) DB::table('project_change_orders')->where('id', $existing)->value('number') : ++$numbers[$project];
+            $status = strtolower((string) ($row->status ?? 'draft'));
+            $approved = $status === 'approved' || filled($row->approval_reference ?? null);
+            $this->upsert('sce_change_orders', (int) $row->id, 'project_change_orders', [
+                'project_id' => $project,
+                'number' => $number,
+                'title' => $this->clip($this->plain($row->title ?? null), 180) ?: 'Change order '.$row->id,
+                'description' => $this->plain($row->description ?? null) ?: null,
+                'amount_cents' => (int) round(((float) ($row->amount ?? 0)) * 100),
+                'status' => $approved ? 'approved' : ($status === 'void' || $status === 'cancelled' ? 'void' : 'draft'),
+                'approval_reference' => $approved ? ($this->clip($row->approval_reference ?? null, 120) ?: 'Approved in the old CRM') : null,
+                'approved_at' => $approved ? ($this->date($row->approved_at ?? null) ?? $this->date($row->updated_at ?? null) ?? $this->date($row->created_at ?? null)) : null,
                 'revision' => 1,
                 'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
             ]);
@@ -1969,7 +1998,7 @@ class LegacyImporter
                 'knowledge_base_group_id' => $group,
                 'subject' => $subject,
                 'slug' => $this->kbSlug('knowledge_base_articles', $row->slug ?? null, $subject, (int) $row->articleid, $existing, 191),
-                'body' => SafeHtml::clean($row->description ?? ''),
+                'body' => SafeHtml::clean($this->localImages((string) ($row->description ?? ''), "help article #{$row->articleid}")),
                 'active' => (bool) ($row->active ?? true),
                 'staff_only' => (bool) ($row->staff_article ?? false),
                 'position' => max(0, (int) ($row->article_order ?? 0)),
@@ -2158,7 +2187,7 @@ class LegacyImporter
                 return preg_match('/<source\b[^>]*\bsrc\s*=\s*(["\'])(https:[^"\']+)\1/i', $match[1], $source)
                     ? '<p><a href="'.$source[2].'">Watch the video</a></p>' : '';
             }, (string) ($row->content ?? '')) ?? '';
-            $body = SafeHtml::clean($html);
+            $body = SafeHtml::clean($this->localImages($html, "training article #{$row->id}"));
             if (SafeHtml::text($body) === '' && ! str_contains($body, '<img') && ! str_contains($body, '<iframe')) {
                 $this->skip('wiki_articles', "Training article #{$row->id} has no text (a mind map or empty article); skipped.");
 
@@ -2308,6 +2337,45 @@ class LegacyImporter
     private function hasTable(string $table): bool
     {
         return $this->tables[$table] ??= $this->legacy->getSchemaBuilder()->hasTable($this->prefix.$table);
+    }
+
+    /**
+     * Copies images that article HTML loads from the old CRM's uploads folder (an absolute or relative
+     * address whose path starts with uploads/) out of the uploads copy into the new CRM, and points the
+     * HTML at /content-images/{hash}. A file that isn't in the uploads copy keeps its old address, so
+     * images on other sites are left as they are. The same legacy file is stored once, and a re-run
+     * reuses it.
+     */
+    private function localImages(string $html, string $where): string
+    {
+        return preg_replace_callback('/(<img\b[^>]*?\bsrc\s*=\s*)(["\'])([^"\']+)\2/i', function (array $match) use ($where): string {
+            $src = html_entity_decode(trim($match[3]), ENT_QUOTES | ENT_HTML5);
+            $scheme = strtolower((string) parse_url($src, PHP_URL_SCHEME));
+            $relative = rawurldecode(ltrim((string) parse_url($src, PHP_URL_PATH), '/'));
+            if (! in_array($scheme, ['', 'http', 'https'], true) || ! preg_match('#^uploads/#', $relative) || str_contains($relative, '..')) {
+                return $match[0];
+            }
+            $file = $this->uploads === null ? null : rtrim($this->uploads, '/').'/'.substr($relative, strlen('uploads/'));
+            $mime = $file !== null && is_file($file) && filesize($file) <= ContentImage::MAX_BYTES ? (@getimagesize($file)['mime'] ?? null) : null;
+            if (! in_array($mime, ContentImage::TYPES, true)) {
+                $this->skip('content_images', "{$where}: image {$relative} was not found in the uploads copy (or isn't a JPEG, PNG, GIF or WebP under 5 MB); it keeps its old address");
+
+                return $match[0];
+            }
+            $key = sha1($relative);
+            $hash = DB::table('content_images')->where('source_key', $key)->value('hash');
+            if ($hash === null) {
+                $hash = Str::random(40);
+                if (! $this->dryRun) {
+                    $stream = fopen($file, 'rb');
+                    Storage::disk('local')->writeStream('content-images/'.$hash, $stream);
+                    is_resource($stream) && fclose($stream);
+                    DB::table('content_images')->insert(['hash' => $hash, 'mime' => $mime, 'size' => (int) filesize($file), 'source_key' => $key, 'created_at' => $this->now]);
+                }
+            }
+
+            return $match[1].$match[2].'/content-images/'.$hash.$match[2];
+        }, $html) ?? $html;
     }
 
     /**

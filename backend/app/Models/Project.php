@@ -30,6 +30,11 @@ class Project extends Model
         return ['client_visible' => 'boolean', 'permit_required' => 'boolean'];
     }
 
+    public function changeOrders(): HasMany
+    {
+        return $this->hasMany(ProjectChangeOrder::class);
+    }
+
     public function customerAccount(): BelongsTo
     {
         return $this->belongsTo(CustomerAccount::class);

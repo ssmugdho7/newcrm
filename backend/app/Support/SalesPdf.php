@@ -166,7 +166,7 @@ h3 { font-size: 11px; margin: 18px 0 6px; text-transform: uppercase; letter-spac
     }
 
     /** Logo (or the business name in brand colour) and the business details under it, all escaped. */
-    private static function companyBlock(CompanyProfile $company, string $fallbackName): string
+    public static function companyBlock(CompanyProfile $company, string $fallbackName): string
     {
         $name = $company->name ?: $fallbackName;
         $logo = $company->logoDataUri();

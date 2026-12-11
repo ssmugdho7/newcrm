@@ -40,7 +40,7 @@ The API enforces this. A book or article someone can't read answers 404 to them.
 - Books in the legacy **customer area** are shown in the portal. Articles with the `customer_portal` audience are marked for customers. The legacy publish flag and view counter come across.
 - Video players other than YouTube and Vimeo become a **Watch the video** link. Mind maps have no text and are skipped with a warning, as are empty articles.
 - Staff who could create, edit or delete legacy training books or articles get `training.manage`. The grant is added to their existing permissions, which stay as they are. Readers are only ever added, so readers chosen in the new CRM survive a repeat import.
-- Images and video links in legacy articles still point at the legacy CRM's address. Move those files before the legacy site is switched off.
+- Images in legacy articles that load from the old CRM (`https://crm.justsmartchoice.com/uploads/…`, or a relative `uploads/…` path) are copied out of the uploads copy during the import and served by the new CRM at `/content-images/{hash}` (see [legacy import](legacy-import.md#article-images)). Images the import can't find are listed in the report and keep loading from the old CRM, so check the report before the old site is switched off. Video links are left as they are.
 - Legacy article bookmarks (3 rows) aren't imported.
 
 In the dry run against the 2026-12-05 export, all 74 books and 60 of the 62 articles were imported. One mind map and one empty article were skipped. Five role-based books got 127 reader entries, and one staff member got `training.manage`.

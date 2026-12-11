@@ -162,3 +162,55 @@ export async function deletePermit(project: number, id: number, _: DeliveryState
   revalidatePath(`/admin/projects/${project}`);
   return { saved: true };
 }
+
+/** Dollars typed by a person ("1,250.50", "-300") as signed cents, or null when it isn't a number. */
+function cents(value: string): number | null {
+  const clean = value.replace(/[$,\s]/g, "");
+  if (!/^-?\d+(\.\d{1,2})?$/.test(clean)) return null;
+  return Math.round(Number(clean) * 100);
+}
+
+export async function saveChangeOrder(project: number, id: number | null, revision: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requirePermission("projects.manage");
+  const amount = cents(text(form, "amount"));
+  if (amount === null) return { message: "Enter the amount in dollars, for example 1250 or -300.", fields: { amount: ["Enter the amount in dollars."] } };
+  const days = text(form, "schedule_days").trim();
+  try {
+    await crmApi(id ? `/projects/${project}/change-orders/${id}` : `/projects/${project}/change-orders`, {
+      method: id ? "PUT" : "POST",
+      body: { title: text(form, "title").trim(), description: text(form, "description").trim() || null, amount_cents: amount,
+        schedule_days: days === "" ? null : Number(days), ...(id ? { revision } : {}) },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the change order.", fields: error.fields };
+    return errorState(error);
+  }
+  revalidatePath(`/admin/projects/${project}`);
+  return { saved: true, message: id ? "Change order saved." : "Change order drafted." };
+}
+
+export async function changeOrderAction(project: number, id: number, revision: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requirePermission("projects.manage");
+  const action = text(form, "action") === "void" ? "void" : "approve";
+  try {
+    await crmApi(`/projects/${project}/change-orders/${id}/transition`, { method: "POST", body: { action, approval_reference: text(form, "approval_reference").trim() || null, revision } });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "That didn't work.", fields: error.fields };
+    return errorState(error);
+  }
+  revalidatePath(`/admin/projects/${project}`);
+  return { saved: true, message: action === "approve" ? "Change order approved." : "Change order voided." };
+}
+
+export async function deleteChangeOrder(project: number, id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
+  await requirePermission("projects.manage");
+  if (form.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/projects/${project}/change-orders/${id}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Only a draft can be deleted." };
+    return errorState(error);
+  }
+  revalidatePath(`/admin/projects/${project}`);
+  return { saved: true };
+}
