@@ -10,8 +10,10 @@ use App\Models\LeadForm;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\ProjectPermit;
+use App\Models\ProjectPhoto;
 use App\Models\SalesDocument;
 use App\Models\Task;
+use App\Models\TimeEntry;
 use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
@@ -42,6 +44,9 @@ class LegacyImporter
     /** @var list<string> */
     public array $warnings = [];
 
+    /** @var list<string> legacy data with no place in the new CRM yet */
+    public array $notImported = [];
+
     /** @var array<string, array<int, int>> legacy table => legacy id => new id */
     private array $map = [];
 
@@ -54,6 +59,9 @@ class LegacyImporter
     private ?int $fallbackStaff = null;
 
     private CarbonImmutable $now;
+
+    /** The legacy CRM's default_timezone; its date columns hold this local time. */
+    private const TIMEZONE = 'America/New_York';
 
     /** Legacy staff permission features that map onto a grant in the new CRM. */
     private const STAFF_GRANTS = [
@@ -110,6 +118,10 @@ class LegacyImporter
             'signoffs' => fn () => $this->signoffs(),
             'team' => fn () => $this->team(),
             'files' => fn () => $this->files(),
+            'work' => fn () => $this->work(),
+            'visits' => fn () => $this->visits(),
+            'reminders' => fn () => $this->reminders(),
+            'timeline' => fn () => $this->timeline(),
             'knowledge' => fn () => $this->knowledgeBase(),
             'announcements' => fn () => $this->announcements(),
             'replies' => fn () => $this->predefinedReplies(),
@@ -435,6 +447,13 @@ class LegacyImporter
     private function projects(): void
     {
         $statuses = [1 => 'planning', 2 => 'in_progress', 3 => 'in_progress', 4 => 'completed', 5 => 'completed'];
+        foreach ($this->projectStatusNames() as $id => $name) {
+            $statuses[$id] ??= match (true) {
+                (bool) preg_match('/complete|finished|cancel/i', $name) => 'completed',
+                (bool) preg_match('/not started|drawing|estimate|contract|permit/i', $name) => 'planning',
+                default => 'in_progress',
+            };
+        }
         $fields = $this->customFields('projects');
         foreach ($this->rows('projects', 'id') as $row) {
             $account = $this->target('clients', $row->clientid ?? null);
@@ -1554,7 +1573,8 @@ class LegacyImporter
         $legacyVendor = (int) ($row->vendor_id ?? 0);
         $this->warnings[] = "purchase order #{$row->id}: vendor #{$legacyVendor} is missing in the legacy CRM; filed under an inactive stand-in vendor to rename or merge.";
 
-        return $this->upsert('purchasing_hub_missing_vendors', $legacyVendor > 0 ? $legacyVendor : -(int) $row->id, 'vendors', [
+        // An order with no vendor at all gets its own stand-in, tracked by the order (record IDs can't be negative).
+        return $this->upsert($legacyVendor > 0 ? 'purchasing_hub_missing_vendors' : 'purchasing_hub_orders_without_vendor', $legacyVendor > 0 ? $legacyVendor : (int) $row->id, 'vendors', [
             'type' => 'supplier',
             'name' => $sentTo !== null ? "Unknown vendor ({$sentTo})" : ($legacyVendor > 0 ? "Vendor #{$legacyVendor} (missing in the old CRM)" : 'Unknown vendor'),
             'email' => $sentTo,
@@ -1841,6 +1861,7 @@ class LegacyImporter
 
     private function files(): void
     {
+        $this->projectFiles();
         if (! $this->hasTable('files')) {
             return;
         }
@@ -2250,11 +2271,26 @@ class LegacyImporter
             'hrp_payslip_templates' => 'payslip templates',
             'payroll_table' => 'payroll runs',
             'sc_payment_notification_ledger' => 'payment notification log entries',
+            'project_notes' => 'private project notes',
+            'projectdiscussions' => 'project discussions',
+            'events' => 'personal calendar events',
+            'customer_admins' => 'customer account managers',
+            'customer_groups' => 'customer group memberships',
+            'sales_activity' => 'sales document history entries',
+            'lead_activity_log' => 'lead history entries',
+            'contract_comments' => 'contract comments',
+            'proposal_comments' => 'proposal comments',
+            'call_logs' => 'call log entries',
+            'sccc_calls' => 'call center calls',
         ];
         foreach ($later as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
-                $this->warnings[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
+                $this->notImported[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
             }
+        }
+        // Lead notes come across with their lead; the other kinds have no home yet.
+        if ($this->hasTable('notes') && ($count = $this->legacy->table($this->prefix.'notes')->where('rel_type', '!=', 'lead')->count()) > 0) {
+            $this->notImported[] = "{$count} legacy notes on customers, projects, staff and personal notes are not imported yet (no matching feature in the new CRM).";
         }
     }
 
@@ -2385,13 +2421,309 @@ class LegacyImporter
         ]);
     }
 
+    // ----- Project files, task history, visits, reminders and the project timeline ---------------
+
+    /** A project's Files tab: pictures go to the site photo gallery, everything else to its files. */
+    private function projectFiles(): void
+    {
+        foreach ($this->hasTable('project_files') ? $this->rows('project_files', 'id') : [] as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            if ($project === null) {
+                $this->skip('project_files', "project file #{$row->id} has no imported project");
+
+                continue;
+            }
+            if (filled($row->external ?? null)) {
+                $this->skip('project_files', "project file #{$row->id} is a {$row->external} link, not a stored file");
+
+                continue;
+            }
+            $stored = basename((string) ($row->file_name ?? ''));
+            $source = $this->uploads === null ? null : rtrim($this->uploads, '/').'/projects/'.(int) $row->project_id.'/'.$stored;
+            if ($source === null || $stored === '' || ! is_file($source) || ! is_readable($source)) {
+                $this->skip('project_files', "project file #{$row->id}: projects/{$row->project_id}/{$stored} was not found in the uploads copy");
+
+                continue;
+            }
+            $name = Str::limit(preg_replace('/[\p{Cc}\/\\\\]+/u', '-', (string) (($row->original_file_name ?? '') ?: $stored)) ?? 'Document', 180, '');
+            $contact = $this->target('contacts', $row->contact_id ?? null);
+            $shared = $contact !== null || (int) ($row->visible_to_customer ?? 0) === 1;
+            $mime = @getimagesize($source)['mime'] ?? null;
+            $photo = in_array($mime, ProjectPhoto::TYPES, true);
+            [$table, $folder] = $photo ? ['project_photos', 'project-photos/'] : ['customer_files', 'customer-files/'];
+
+            $existing = $this->target('project_files', $row->id);
+            $blob = ($existing ? DB::table($table)->where('id', $existing)->value('blob_id') : null) ?? (string) Str::uuid();
+            if (! $this->dryRun && ! Storage::disk('local')->exists($folder.$blob)) {
+                $stream = fopen($source, 'rb');
+                Storage::disk('local')->writeStream($folder.$blob, $stream);
+                is_resource($stream) && fclose($stream);
+            }
+            $this->upsert('project_files', (int) $row->id, $table, [
+                'project_id' => $project,
+                'uploaded_by' => $contact ?? $this->staffId($row->staffid ?? null),
+                'blob_id' => $blob,
+                'size' => (int) min(filesize($source), 4294967295),
+                'customer_visible' => $shared,
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ] + ($photo
+                ? ['task_id' => null, 'mime' => $mime, 'caption' => $this->photoCaption($row, $name)]
+                : ['customer_account_id' => $this->projectAccount($project), 'name' => $name, 'customer_upload' => $contact !== null]));
+        }
+    }
+
+    /** What staff wrote about a picture, or its file name when that isn't just what the camera called it. */
+    private function photoCaption(object $row, string $name): ?string
+    {
+        $written = $this->clip($this->plain($row->description ?? null), 200);
+        if ($written !== null) {
+            return $written;
+        }
+        foreach ([(string) ($row->subject ?? ''), $name] as $title) {
+            $title = trim(preg_replace('/\.[a-z0-9]{3,4}$/i', '', $title) ?? '');
+            if ($title !== '' && ! preg_match('/^(img|dsc|pxl|image|photo|signal|whatsapp|screenshot|fb_img|received)\b|^(img|dsc|pxl)_|^[\d\s._()-]+$|^[0-9a-f-]{16,}/i', $title)) {
+                return $this->clip($title, 200);
+            }
+        }
+
+        return null;
+    }
+
+    /** Task comments, checklists and time. */
+    private function work(): void
+    {
+        foreach ($this->hasTable('task_comments') ? $this->rows('task_comments', 'id') : [] as $row) {
+            $task = $this->target('tasks', $row->taskid ?? null);
+            if ($task === null) {
+                $this->skip('task_comments', "task comment #{$row->id} has no imported task");
+
+                continue;
+            }
+            $author = $this->target('contacts', $row->contact_id ?? null) ?? $this->target('staff', $row->staffid ?? null);
+            $body = trim(str_replace('[task_attachment]', '', (string) $this->plain($row->content ?? null)));
+            $files = $this->hasTable('files') ? $this->legacy->table($this->prefix.'files')->where('rel_type', 'task')
+                ->where(fn ($query) => $query->where('task_comment_id', $row->id)->when((int) ($row->file_id ?? 0) > 0, fn ($query) => $query->orWhere('id', $row->file_id)))
+                ->orderBy('id')->pluck('file_name')->all() : [];
+            $body = trim($body.($files === [] ? '' : "\n\nAttached: ".implode(', ', $files)));
+            if ($body === '') {
+                $this->skip('task_comments', "task comment #{$row->id} is empty");
+
+                continue;
+            }
+            $this->upsert('task_comments', (int) $row->id, 'task_comments', [
+                'task_id' => $task,
+                'user_id' => $author ?? $this->fallbackStaff(),
+                'body' => Str::limit(($author === null ? "(Written by someone who is no longer in the CRM)\n" : '').$body, 20000, ''),
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+
+        foreach ($this->hasTable('task_checklist_items') ? $this->rows('task_checklist_items', 'id') : [] as $row) {
+            $task = $this->target('tasks', $row->taskid ?? null);
+            $body = $this->clip($this->plain($row->description ?? null), 10000);
+            if ($task === null || $body === null) {
+                $this->skip('task_checklist_items', "checklist item #{$row->id} is empty or has no imported task");
+
+                continue;
+            }
+            $created = $this->date($row->dateadded ?? null) ?? $this->now;
+            $done = (int) ($row->finished ?? 0) === 1;
+            $this->upsert('task_checklist_items', (int) $row->id, 'task_checklist_items', [
+                'task_id' => $task, 'body' => $body, 'position' => max(0, min(65535, (int) ($row->list_order ?? 0))),
+                // The legacy CRM kept who ticked an item but not when.
+                'done_at' => $done ? $created : null, 'done_by' => $done ? $this->target('staff', $row->finished_from ?? null) : null,
+                'created_by' => $this->staffId($row->addedfrom ?? null), 'created_at' => $created, 'updated_at' => $this->now,
+            ]);
+        }
+
+        foreach ($this->hasTable('taskstimers') ? $this->rows('taskstimers', 'id') : [] as $row) {
+            $task = $this->target('tasks', $row->task_id ?? null);
+            $staff = $this->target('staff', $row->staff_id ?? null);
+            [$start, $end] = [(int) ($row->start_time ?? 0), (int) ($row->end_time ?? 0)];
+            if ($task === null || $staff === null || $start <= 0 || $end <= $start) {
+                $this->skip('taskstimers', "timer #{$row->id} is still running or has no imported task or staff member");
+
+                continue;
+            }
+            $minutes = (int) ceil(($end - $start) / 60);
+            $note = $this->plain($row->note ?? null) ?: null;
+            if ($minutes > TimeEntry::MAX_MINUTES) {
+                // The same limit a forgotten timer has here; otherwise one of them adds months to a report.
+                $hours = round($minutes / 60, 1);
+                $note = trim("Timer left running for {$hours} hours in the old CRM; counted as ".(TimeEntry::MAX_MINUTES / 60).'. '.$note);
+                $this->warnings[] = "timer #{$row->id} ran for {$hours} hours; it counts as ".(TimeEntry::MAX_MINUTES / 60).' hours, so check it.';
+                [$minutes, $end] = [TimeEntry::MAX_MINUTES, $start + TimeEntry::MAX_MINUTES * 60];
+            }
+            $started = CarbonImmutable::createFromTimestampUTC($start);
+            $this->upsert('taskstimers', (int) $row->id, 'time_entries', [
+                'task_id' => $task, 'project_id' => DB::table('tasks')->where('id', $task)->value('project_id'), 'user_id' => $staff,
+                'started_at' => $started, 'ended_at' => CarbonImmutable::createFromTimestampUTC($end), 'minutes' => $minutes,
+                'note' => $this->clip($note, 300), 'created_at' => $started, 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** Appointly bookings become calendar visits. They stay staff-only: the legacy portal showed none of them. */
+    private function visits(): void
+    {
+        foreach ($this->hasTable('appointly_appointments') ? $this->rows('appointly_appointments', 'id') : [] as $row) {
+            $start = $this->date(trim(substr((string) ($row->date ?? ''), 0, 10).' '.($row->start_hour ?? '')));
+            if ($start === null) {
+                $this->skip('appointly_appointments', "appointment #{$row->id} has no readable date");
+
+                continue;
+            }
+            $email = $this->email($row->email ?? null);
+            $fromLead = ($row->source ?? null) === 'lead_related';
+            $lead = $fromLead ? $this->target('leads', $row->contact_id ?? null) : null;
+            $contact = $fromLead ? null : $this->target('contacts', $row->contact_id ?? null);
+            if ($lead === null && $contact === null && $email !== null) {
+                $contact = DB::table('users')->where('email', $email)->where('role', 'customer')->value('id');
+                $lead = $contact === null ? DB::table('leads')->where('email', $email)->orderByDesc('id')->value('id') : null;
+            }
+            $status = (string) ($row->status ?? '');
+            $who = implode(', ', array_filter([$this->clip($row->name ?? null, 190), $row->email ?? null, $row->phone ?? null]));
+            $id = $this->upsert('appointly_appointments', (int) $row->id, 'appointments', [
+                'title' => $this->clip($this->plain($row->subject ?? null), 150) ?? 'Appointment',
+                'starts_at' => $start,
+                'ends_at' => $start->addMinutes(max(5, min(1440, (int) ($row->duration ?? 0) ?: 60))),
+                'location' => $this->clip($this->plain($row->address ?? null), 255),
+                'notes' => $this->clip(implode("\n\n", array_filter([
+                    $this->plain($row->description ?? null), $this->plain($row->notes ?? null),
+                    filled($row->cancel_notes ?? null) ? 'Cancelled: '.$this->plain($row->cancel_notes) : null,
+                    $who !== '' ? 'Booked for: '.$who : null,
+                ])), 20000),
+                'status' => match (true) {
+                    (int) ($row->cancelled ?? 0) === 1 || in_array($status, ['cancelled', 'no-show'], true) => 'cancelled',
+                    (int) ($row->finished ?? 0) === 1 || $status === 'completed' || $start->isPast() => 'completed',
+                    default => 'scheduled',
+                },
+                'customer_account_id' => $contact === null ? null : DB::table('users')->where('id', $contact)->value('customer_account_id'),
+                'lead_id' => $lead,
+                'client_visible' => false,
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->date_created ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            $staff = [$row->provider_id ?? null];
+            if ($this->hasTable('appointly_attendees')) {
+                foreach ($this->rowsWhere('appointly_attendees', 'appointment_id', $row->id) as $attendee) {
+                    $staff[] = $attendee->staff_id;
+                }
+            }
+            foreach (array_unique(array_filter(array_map(fn ($person) => $this->target('staff', $person), $staff))) as $user) {
+                DB::table('appointment_attendees')->insertOrIgnore(['appointment_id' => $id, 'user_id' => $user]);
+            }
+        }
+    }
+
+    /** Reminders on a lead, customer, project or task. Past ones arrive as already sent, so nobody is notified again. */
+    private function reminders(): void
+    {
+        $sources = ['lead' => 'leads', 'customer' => 'clients', 'project' => 'projects', 'task' => 'tasks'];
+        foreach ($this->hasTable('reminders') ? $this->rows('reminders', 'id') : [] as $row) {
+            $type = (string) ($row->rel_type ?? '');
+            $subject = isset($sources[$type]) ? $this->target($sources[$type], $row->rel_id ?? null) : null;
+            if ($subject === null && ($subject = $this->target('clients', $row->customer ?? null)) !== null) {
+                $type = 'customer';
+            }
+            $user = $this->target('staff', $row->staff ?? null);
+            $at = $this->date($row->date ?? null);
+            if ($subject === null || $user === null || $at === null) {
+                $this->skip('reminders', "reminder #{$row->id} has no imported lead, customer, project or task, or no staff member");
+
+                continue;
+            }
+            $this->upsert('reminders', (int) $row->id, 'reminders', [
+                'user_id' => $user, 'created_by' => $this->target('staff', $row->creator ?? null) ?? $user,
+                'subject_type' => $type, 'subject_id' => $subject, 'remind_at' => $at,
+                'note' => $this->clip($this->plain($row->description ?? null), 500) ?? 'Reminder',
+                'notified_at' => (int) ($row->isnotified ?? 0) === 1 || $at->isPast() ? $at : null,
+                'done_at' => (int) ($row->is_complete ?? 0) === 1 ? $at : null,
+                'created_at' => $at->min($this->now), 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** The project activity feed, in the new CRM's words. */
+    private function timeline(): void
+    {
+        if (! $this->hasTable('project_activity')) {
+            return;
+        }
+        $sentences = [
+            'project_activity_created' => ['project.created', 'created the project'],
+            'project_activity_updated' => ['project.updated', 'updated the project'],
+            'project_status_updated' => ['project.updated', 'changed the project status to :what'],
+            'project_marked_as_finished' => ['project.updated', 'marked the project finished'],
+            'project_activity_added_team_member' => ['team.added', 'added :what to the team'],
+            'project_activity_removed_team_member' => ['team.removed', 'removed :what from the team'],
+            'project_activity_uploaded_file' => ['file.added', 'attached :what'],
+            'project_activity_project_file_removed' => ['file.removed', 'removed the file :what'],
+            'project_activity_new_task_assignee' => ['task.updated', 'assigned :what'],
+            'project_activity_task_assignee_removed' => ['task.updated', 'unassigned :what'],
+            'project_activity_task_marked_complete' => ['task.status', 'completed :what'],
+            'project_activity_task_unmarked_complete' => ['task.status', 'reopened :what'],
+            'not_project_activity_task_status_changed' => ['task.status', 'changed the status of :what'],
+            'project_activity_marked_all_tasks_as_complete' => ['task.status', 'marked all tasks complete'],
+            'project_activity_task_deleted' => ['task.trashed', 'deleted the task :what'],
+            'project_activity_new_task_comment' => ['comment.added', 'commented on :what'],
+            'project_activity_new_task_attachment' => ['file.added', 'attached a file to :what'],
+            'project_activity_recorded_timesheet' => ['time.logged', 'logged :what'],
+            'project_activity_recorded_expense' => ['expense.added', 'recorded an expense: :what'],
+            'project_activity_invoiced_project' => ['invoice.created', 'invoiced the project: :what'],
+            'project_activity_created_milestone' => ['milestone.created', 'added milestone :what'],
+            'project_activity_created_discussion' => ['discussion.added', 'started the discussion :what'],
+            'project_activity_updated_discussion' => ['discussion.added', 'updated the discussion :what'],
+        ];
+        $statuses = $this->projectStatusNames();
+        $files = $this->hasTable('project_files') ? $this->legacy->table($this->prefix.'project_files')->whereNotNull('original_file_name')->pluck('original_file_name', 'file_name')->all() : [];
+        $tasks = [];
+        foreach ($this->rows('project_activity', 'id') as $row) {
+            $project = $this->target('projects', $row->project_id ?? null);
+            if ($project === null) {
+                $this->skip('project_activity', "project activity #{$row->id} has no imported project");
+
+                continue;
+            }
+            $key = (string) ($row->description_key ?? '');
+            $what = (string) preg_replace_callback('#<seconds>(\d+)</seconds>(?:\s*<br\s*/?>)?#', fn (array $m) => round((int) $m[1] / 3600, 1).' hours on', (string) ($row->additional_data ?? ''));
+            $what = (string) preg_replace_callback('#<lang>project_status_(\d+)</lang>#', fn (array $m) => $statuses[(int) $m[1]] ?? 'another status', $what);
+            $what = Str::squish((string) $this->plain(preg_replace('#<lang>.*?</lang>#', ' ', $what)));
+            $what = $files[$what] ?? $what;
+            [$action, $sentence] = $sentences[$key] ?? ['project.updated', str_replace('_', ' ', (string) preg_replace('/^(not_)?project_(activity_)?/', '', $key)).($what === '' ? '' : ': :what')];
+            $tasks[$project] ??= DB::table('tasks')->where('project_id', $project)->pluck('id', 'name')->mapWithKeys(fn ($id, $name) => [Str::squish((string) $name) => $id])->all();
+            $task = Str::startsWith($action, ['task.', 'comment.', 'time.']) ? ($tasks[$project][$what] ?? null) : null;
+            $this->upsert('project_activity', (int) $row->id, 'project_activities', [
+                'project_id' => $project, 'task_id' => $task,
+                'user_id' => $this->target('contacts', $row->contact_id ?? null) ?? $this->target('staff', $row->staff_id ?? null),
+                'action' => $action,
+                'summary' => Str::limit(str_replace(':what', $what === '' ? 'something' : $what, $sentence), 297),
+                'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
+            ]);
+        }
+    }
+
+    /** @return array<int, string> the legacy project statuses: the built-in five and the ones staff added */
+    private function projectStatusNames(): array
+    {
+        $names = [1 => 'Not started', 2 => 'In progress', 3 => 'On hold', 4 => 'Finished', 5 => 'Cancelled'];
+        if ($this->hasTable('si_custom_status')) {
+            $names += $this->legacy->table($this->prefix.'si_custom_status')->where('relto', 'projects')->pluck('name', 'id')->all();
+        }
+
+        return $names;
+    }
+
     // ----- Helpers ------------------------------------------------------------------------
 
     private function upsert(string $source, int $id, string $table, array $values): int
     {
         $existing = $this->target($source, $id);
         if ($existing !== null && DB::table($table)->where('id', $existing)->exists()) {
-            unset($values['created_at']);
+            if (($values['created_at'] ?? $this->now) === $this->now) {
+                unset($values['created_at']); // No legacy date: keep the day it was first imported.
+            }
             DB::table($table)->where('id', $existing)->update($values);
             $this->count($source, 'updated');
 
@@ -2628,13 +2960,20 @@ class LegacyImporter
         return $signed ? $cents : max(0, $cents);
     }
 
+    /** A legacy date and time, as UTC. The legacy CRM stored its own local time (its default_timezone setting). */
     private function date(mixed $value): ?CarbonImmutable
     {
-        if (! is_string($value) || $value === '' || str_starts_with($value, '0000')) {
+        return $this->local($value)?->utc();
+    }
+
+    private function local(mixed $value): ?CarbonImmutable
+    {
+        // The legacy CRM saved an unreadable date as zeros or as the start of 1970 (1969-12-31 in local time).
+        if (! is_string($value) || $value === '' || Str::startsWith($value, ['0000', '1969-12-31', '1970-01-01'])) {
             return null;
         }
         try {
-            return CarbonImmutable::parse($value);
+            return CarbonImmutable::parse($value, self::TIMEZONE);
         } catch (\Throwable) {
             return null;
         }
@@ -2642,7 +2981,7 @@ class LegacyImporter
 
     private function day(mixed $value): ?string
     {
-        return $this->date($value)?->toDateString();
+        return $this->local($value)?->toDateString();
     }
 
     private function address(mixed $street, mixed $city, mixed $state, mixed $zip): ?string

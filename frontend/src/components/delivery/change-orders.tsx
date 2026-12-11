@@ -55,7 +55,7 @@ function OrderCard({ project, order, editable }: { project: number; order: Chang
 export function ProjectChangeOrders({ project, orders, editable }: { project: number; orders: Orders; editable: boolean }) {
   const [state, action, pending] = useActionState(saveChangeOrder.bind(null, project, null, null), {});
   const { approved_cents: approved, approved_days: days, draft_count: drafts } = orders.meta;
-  return <Panel aria-labelledby="change-orders-heading"><div className="panel-heading"><h2 id="change-orders-heading"><FilePenLine size={18} aria-hidden="true" /> Change orders</h2>
+  return <Panel className="field-panel" aria-labelledby="change-orders-heading"><div className="panel-heading"><h2 id="change-orders-heading"><FilePenLine size={18} aria-hidden="true" /> Change orders</h2>
     <a className={buttonClass({ size: "compact" })} href={`/project-closeout/${project}`} download>Closeout PDF</a></div>
     {orders.data.length > 0 && <p className="muted">Approved changes: <strong>{money(approved)}</strong>{days ? `, ${days > 0 ? "+" : ""}${days} days` : ""}{drafts ? ` · ${drafts} draft${drafts > 1 ? "s" : ""} waiting for approval` : ""}</p>}
     {orders.data.length ? <ul className="tax-rate-list">{orders.data.map((order) => <OrderCard key={order.id} project={project} order={order} editable={editable} />)}</ul>

@@ -52,7 +52,7 @@ function PermitCard({ project, permit, stages, editable }: { project: number; pe
 export function ProjectPermits({ project, permits, editable }: { project: number; permits: Permits; editable: boolean }) {
   const [state, action, pending] = useActionState(savePermit.bind(null, project, null, null), {});
   const { permit_required: required, can_finish: canFinish, stages } = permits.meta;
-  return <Panel aria-labelledby="permits-heading"><div className="panel-heading"><h2 id="permits-heading"><ClipboardCheck size={18} aria-hidden="true" /> Permits and inspections</h2></div>
+  return <Panel className="field-panel" aria-labelledby="permits-heading"><div className="panel-heading"><h2 id="permits-heading"><ClipboardCheck size={18} aria-hidden="true" /> Permits and inspections</h2></div>
     {required && <p className={canFinish ? "notice success" : "notice"} role="status">{canFinish
       ? "Every permit has passed final inspection. The project can be finished."
       : "This project needs a permit. It can't be finished until each permit is recorded as Final inspection passed."}</p>}

@@ -82,6 +82,34 @@ class ProjectFieldTest extends TestCase
         $this->assertCount(1, Storage::disk('local')->files('project-photos'));
     }
 
+    public function test_the_gallery_gets_a_small_copy_with_the_same_access_rules(): void
+    {
+        Storage::fake('local');
+        $account = CustomerAccount::factory()->create();
+        $project = Project::factory()->create(['customer_account_id' => $account->id, 'client_visible' => true]);
+        $member = User::factory()->create(['role' => UserRole::Staff]);
+        $project->members()->attach($member);
+        $customer = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => $account->id]);
+
+        $this->as($member);
+        $photo = $this->post("/api/v1/projects/{$project->id}/photos", ['photo' => UploadedFile::fake()->image('roof.png', 1600, 1200)], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+        $small = $this->get("/api/v1/projects/{$project->id}/photos/{$photo}?size=thumb")->assertOk()->assertHeader('Content-Type', 'image/jpeg')->streamedContent();
+        $this->assertSame([640, 480], array_slice(getimagesizefromstring($small), 0, 2));
+        $this->assertSame([1600, 1200], array_slice(getimagesizefromstring($this->get("/api/v1/projects/{$project->id}/photos/{$photo}")->assertOk()->streamedContent()), 0, 2), 'the original is untouched');
+
+        $this->as($customer);
+        $this->getJson("/api/v1/portal/projects/{$project->id}/photos/{$photo}?size=thumb")->assertNotFound();
+
+        // A picture that can't be read is sent as it is, and deleting removes both copies.
+        $this->as($member);
+        $blob = DB::table('project_photos')->where('id', $photo)->value('blob_id');
+        $this->deleteJson("/api/v1/projects/{$project->id}/photos/{$photo}", ['confirmation' => 'DELETE'])->assertNoContent();
+        Storage::disk('local')->assertMissing(["project-photos/{$blob}", "project-photos/{$blob}-thumb"]);
+        $broken = $this->post("/api/v1/projects/{$project->id}/photos", ['photo' => UploadedFile::fake()->image('roof.png', 20, 20)], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+        Storage::disk('local')->put('project-photos/'.DB::table('project_photos')->where('id', $broken)->value('blob_id'), 'not a picture');
+        $this->assertSame('not a picture', $this->get("/api/v1/projects/{$project->id}/photos/{$broken}?size=thumb")->assertOk()->streamedContent());
+    }
+
     public function test_customers_and_staff_sign_off_work_with_a_drawn_signature(): void
     {
         $account = CustomerAccount::factory()->create();

@@ -11,6 +11,7 @@ use App\Models\ProjectSignoff;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\Permissions;
+use App\Support\PhotoThumbnail;
 use App\Support\SignatureImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -102,7 +103,7 @@ class ProjectFieldController extends Controller
         $item = $record->hasMany(ProjectPhoto::class)->findOrFail($photo);
         abort_unless($item->uploaded_by === $user->id || $user->hasPermission(Permissions::PROJECTS_MANAGE), 403);
         $item->delete();
-        Storage::disk('local')->delete($item->storagePath());
+        Storage::disk('local')->delete([$item->storagePath(), PhotoThumbnail::path($item->storagePath())]);
         ProjectActivity::record($record->id, $user, 'photo.deleted', 'deleted a site photo');
 
         return response()->noContent();
@@ -112,7 +113,7 @@ class ProjectFieldController extends Controller
     {
         $record = Project::query()->forStaff($request->user())->findOrFail($project);
 
-        return $this->stream($record->hasMany(ProjectPhoto::class)->findOrFail($photo));
+        return $this->stream($record->hasMany(ProjectPhoto::class)->findOrFail($photo), $request->query('size') === 'thumb');
     }
 
     public function portalImage(Request $request, int $project, int $photo): StreamedResponse
@@ -120,7 +121,7 @@ class ProjectFieldController extends Controller
         Gate::authorize('viewAny', Project::class);
         $record = Project::query()->forCustomer($request->user())->findOrFail($project);
 
-        return $this->stream($record->hasMany(ProjectPhoto::class)->where('customer_visible', true)->findOrFail($photo));
+        return $this->stream($record->hasMany(ProjectPhoto::class)->where('customer_visible', true)->findOrFail($photo), $request->query('size') === 'thumb');
     }
 
     public function sign(Request $request, int $project): JsonResponse
@@ -181,13 +182,15 @@ class ProjectFieldController extends Controller
         return $query->value('id') ?? throw ValidationException::withMessages(['task_id' => 'Choose a task on this project.']);
     }
 
-    private function stream(ProjectPhoto $photo): StreamedResponse
+    private function stream(ProjectPhoto $photo, bool $thumbnail = false): StreamedResponse
     {
         $disk = Storage::disk('local');
         abort_unless($disk->exists($photo->storagePath()), 404);
 
-        return $disk->response($photo->storagePath(), 'photo-'.$photo->id, [
-            'Content-Type' => $photo->mime,
+        $small = $thumbnail ? PhotoThumbnail::make($photo->storagePath()) : null;
+
+        return $disk->response($small ?? $photo->storagePath(), 'photo-'.$photo->id, [
+            'Content-Type' => $small === null ? $photo->mime : 'image/jpeg',
             'Cache-Control' => 'private, max-age=300',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'",
@@ -198,7 +201,7 @@ class ProjectFieldController extends Controller
     private function field(Project $project, bool $customer): array
     {
         $photos = $project->hasMany(ProjectPhoto::class)->with(['uploader:id,name', 'task:id,name'])
-            ->when($customer, fn ($query) => $query->where('customer_visible', true))->latest('id')->limit(200)->get();
+            ->when($customer, fn ($query) => $query->where('customer_visible', true))->latest()->latest('id')->limit(500)->get();
         $signoffs = $project->hasMany(ProjectSignoff::class)->with('task:id,name')->latest('id')->limit(100)->get();
         $tasks = $project->tasks()->when($customer, fn ($query) => $query->where('client_visible', true))->orderBy('name')->limit(500)->get(['id', 'name']);
 
