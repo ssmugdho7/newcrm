@@ -247,6 +247,8 @@ class AppointmentController extends Controller
             'client_visible' => $a->client_visible,
             'service_type' => $a->service_type,
             'notify_client' => $a->notify_client,
+            'booked_online' => (bool) $a->booked_online,
+            'contact' => $a->booked_online ? ['name' => $a->contact_name, 'email' => $a->contact_email, 'phone' => $a->contact_phone] : null,
             'updates' => $a->relationLoaded('updates') ? $a->updates->map(fn (AppointmentUpdate $u): array => CrewJobController::presentUpdate($u))->values() : [],
             'customer' => $a->customer ? ['id' => $a->customer->id, 'name' => $a->customer->name] : null,
             'lead' => $a->lead ? ['id' => $a->lead->id, 'name' => $a->lead->name] : null,

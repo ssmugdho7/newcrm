@@ -15,11 +15,12 @@ class Appointment extends Model
 {
     use HasCrmTrash;
 
-    public const STATUSES = ['scheduled', 'completed', 'cancelled'];
+    /** "requested" is an online booking that staff have not confirmed yet. */
+    public const STATUSES = ['requested', 'scheduled', 'completed', 'cancelled'];
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'client_visible' => 'boolean', 'notify_client' => 'boolean'];
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'client_visible' => 'boolean', 'notify_client' => 'boolean', 'booked_online' => 'boolean'];
     }
 
     public function attendees(): BelongsToMany
@@ -36,6 +37,11 @@ class Appointment extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(CustomerAccount::class, 'customer_account_id');
+    }
+
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(BookingService::class, 'booking_service_id');
     }
 
     public function lead(): BelongsTo
