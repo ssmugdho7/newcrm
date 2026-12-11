@@ -1812,4 +1812,34 @@ class LegacyImportTest extends TestCase
         $this->assertSame('56-78', $stored('Parcel number')->value);
         $this->assertFalse(CustomField::where('name', 'Parcel number')->sole()->customer_visible);
     }
+
+    public function test_subcontractor_documents_are_found_in_both_upload_folders(): void
+    {
+        $db = DB::connection('legacy');
+        $file = fn (int $id, int $vendor, string $type, string $name) => $db->table('tblsmartsource_subcontractor_files')
+            ->insert(['id' => $id, 'rel_id' => $vendor, 'rel_type' => $type, 'file_name' => $name, 'staffid' => 1, 'dateadded' => '2026-01-05 10:00:00', 'original_file_name' => null]);
+        $file(10, 5, 'subcontractor', 'w9.pdf');
+        $file(11, 99, 'subcontractor', 'orphan.pdf');
+        $file(12, 5, 'contract', 'signed.pdf');
+        foreach (['5/w9.pdf', '99/orphan.pdf', '5/signed.pdf'] as $path) {
+            File::ensureDirectoryExists(dirname($this->uploads.'/smartsource_subcontractors/subcontractor/'.$path));
+            File::put($this->uploads.'/smartsource_subcontractors/subcontractor/'.$path, '%PDF-1.4 '.$path);
+        }
+
+        $importer = new LegacyImporter($db, 'tbl', $this->uploads);
+        $importer->run();
+
+        $vendor = DB::table('vendors')->where('name', 'Bad Paint')->value('id');
+        $stored = DB::table('vendor_files')->where('vendor_id', $vendor)->sole();
+        $this->assertSame('w9.pdf', $stored->name);
+        $this->assertSame('%PDF-1.4 5/w9.pdf', Storage::disk('local')->get('vendor-files/'.$stored->blob_id));
+        $this->assertSame(1, DB::table('vendor_files')->where('name', 'Ace COI 2030.pdf')->count());
+        $warnings = implode("\n", $importer->warnings);
+        $this->assertStringContainsString('file #11: its subcontractor was not imported', $warnings);
+        $this->assertStringContainsString('file #12 belongs to a legacy contract', $warnings);
+        $this->assertStringContainsString('smartsource_subcontractors/4/gone.pdf was not found', $warnings);
+
+        $this->import(['--only' => ['purchasing']]);
+        $this->assertSame(2, DB::table('vendor_files')->count());
+    }
 }

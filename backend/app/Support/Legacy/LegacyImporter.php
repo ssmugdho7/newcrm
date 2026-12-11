@@ -1355,14 +1355,26 @@ class LegacyImporter
             ]);
         }
 
-        // Insurance certificates, W-9s and licences in uploads/smartsource_subcontractors/{id}/.
+        // Insurance certificates, W-9s and licences. Older files sit in uploads/{folder}/{id}/, newer ones in {folder}/subcontractor/{id}/.
         foreach (['smartsource_subcontractor_files' => 'smartsource_subcontractors', 'subcontractors_files' => 'subcontractors'] as $table => $folder) {
             foreach ($this->rows($table, 'id') as $row) {
+                if (! in_array($row->rel_type ?? 'subcontractor', ['', 'subcontractor'], true)) {
+                    $this->skip($table, "file #{$row->id} belongs to a legacy {$row->rel_type}, not to a subcontractor");
+
+                    continue;
+                }
                 $vendorId = $this->target($folder, $row->rel_id ?? null);
                 $name = basename((string) ($row->file_name ?? ''));
-                $source = $this->uploads === null || $name === '' ? null : rtrim($this->uploads, '/').'/'.$folder.'/'.(int) $row->rel_id.'/'.$name;
-                if ($vendorId === null || $source === null || ! is_file($source) || ! is_readable($source)) {
-                    $this->skip($table, "file #{$row->id}: {$folder}/{$row->rel_id}/{$name} was not found or its subcontractor was not imported");
+                if ($vendorId === null) {
+                    $this->skip($table, "file #{$row->id}: its subcontractor was not imported");
+
+                    continue;
+                }
+                $source = $this->uploads === null || $name === '' ? null : collect(['', 'subcontractor/'])
+                    ->map(fn (string $sub): string => rtrim($this->uploads, '/')."/{$folder}/{$sub}".(int) $row->rel_id.'/'.$name)
+                    ->first(fn (string $path): bool => is_file($path) && is_readable($path));
+                if ($source === null) {
+                    $this->skip($table, "file #{$row->id}: {$folder}/{$row->rel_id}/{$name} was not found in the uploads copy");
 
                     continue;
                 }
