@@ -89,6 +89,16 @@ class LegacyImportTest extends TestCase
             $t->integer('leadid')->nullable();
             $t->dateTime('datecreated');
         });
+        $s->create('tblsmart_daily_productivity_entries', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('staff_id');
+            $t->date('entry_date');
+            $t->string('title');
+            $t->text('description')->nullable();
+            $t->integer('minutes_spent')->default(0);
+            $t->string('category', 100)->default('Other Process');
+            $t->dateTime('created_at');
+        });
         $s->create('tblscto_requests', function (Blueprint $t) {
             $t->increments('id');
             $t->integer('staff_id');
@@ -902,6 +912,11 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblnotes')->insert(['rel_id' => 5, 'rel_type' => 'lead', 'description' => 'Called back', 'addedfrom' => 2, 'dateadded' => $when]);
         $db->table('tblclients')->insert(['userid' => 10, 'company' => 'Harbor Homes', 'phonenumber' => '555-0100', 'billing_street' => '1 Main St', 'billing_city' => 'Tampa', 'billing_state' => 'FL', 'billing_zip' => '33601', 'leadid' => 5, 'datecreated' => $when]);
+        $db->table('tblsmart_daily_productivity_entries')->insert([
+            ['id' => 1, 'staff_id' => 2, 'entry_date' => '2026-12-04', 'title' => 'Bathroom estimate', 'description' => 'Measured and priced', 'minutes_spent' => 90, 'category' => 'Project Task', 'created_at' => $when],
+            ['id' => 2, 'staff_id' => 2, 'entry_date' => '2026-12-04', 'title' => 'Calls', 'description' => null, 'minutes_spent' => 0, 'category' => 'Other Process', 'created_at' => $when],
+            ['id' => 3, 'staff_id' => 88, 'entry_date' => '2026-12-03', 'title' => 'Ghost', 'description' => null, 'minutes_spent' => 10, 'category' => 'Project Task', 'created_at' => $when],
+        ]);
         $db->table('tblscto_requests')->insert([
             ['id' => 1, 'staff_id' => 2, 'leave_type' => 'medical', 'subject' => 'Surgery follow-up', 'starts_at' => '2026-11-20 13:00:00', 'ends_at' => '2026-11-20 20:00:00', 'reason' => '<p>Doctor</p>', 'status' => 'approved', 'reviewed_by' => 1, 'reviewed_at' => '2026-11-19 09:00:00', 'review_note' => null, 'created_at' => $when, 'updated_at' => $when],
             ['id' => 2, 'staff_id' => 2, 'leave_type' => 'jury duty', 'subject' => 'Court', 'starts_at' => '2026-12-08 08:00:00', 'ends_at' => '2026-12-09 17:00:00', 'reason' => null, 'status' => 'pending', 'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null, 'created_at' => $when, 'updated_at' => $when],
@@ -1135,6 +1150,8 @@ class LegacyImportTest extends TestCase
         $this->assertSame([['name' => 'phone', 'required' => true], ['name' => 'description', 'required' => false]], $form->fields);
         $this->assertNotNull($form->assigned_to);
 
+        $this->assertSame([['Bathroom estimate', 'project_task', 90], ['Calls', 'other', null]],
+            DB::table('work_log_entries')->orderBy('id')->get()->map(fn ($e) => [$e->title, $e->category, $e->minutes === null ? null : (int) $e->minutes])->all());
         $leave = TimeOffRequest::with('recipients')->orderBy('starts_at')->get();
         $this->assertSame([['medical', 'approved', 'Olive Owner'], ['other', 'pending', null]], $leave->map(fn ($r) => [$r->leave_type, $r->status, $r->reviewer?->name])->all());
         // Eastern 1 PM is 18:00 UTC in November; the comment and the unknown type are kept in the reason.

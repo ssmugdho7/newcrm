@@ -49,3 +49,14 @@ This replaces the legacy `smartchoice_time_off` add-on. **Time off** (`/admin/ti
 - **Import.** Requests import with their status (legacy "rejected" becomes declined), reviewer, note and the people told. A legacy type not on the list becomes Other, with the old type kept in the details. Comments are added to the details. The legacy attachments are counted in the report but not imported.
 
 API: `GET /api/v1/time-off?view=mine|review|upcoming|past`, `POST /api/v1/time-off`, `POST /api/v1/time-off/{id}/decision` (`approve` or `decline` with `note`), `POST /api/v1/time-off/{id}/cancel`.
+
+## Work log
+
+This replaces the legacy `smart_daily_productivity` add-on, which one staff member used as a daily log.
+
+- **Work log** (`/admin/work-log`) is open to every staff member. Each entry has a day (no later than tomorrow), what was worked on, the kind of work (project, contract, client task, research, client ticket or other), optional minutes up to a day, and optional notes. Entries are grouped by day with the day's total.
+- Staff see and change only their own log. Administrators and staff with **Manage team and payroll** (`hr.manage`) can read everyone's log and filter by person or show everyone. Only the author or an administrator can change or delete an entry, and deleting needs typed DELETE.
+- The log is separate from task timers and the timesheet. Nothing is added to it automatically. The legacy automatic entries were switched off and never ran.
+- **Import:** the legacy entries come across with their category. Zero minutes become blank. The legacy scores aren't imported: their targets were never saved, so every day was rated "High Performance". Logs, checklist items and alarms from the add-on aren't imported either.
+
+API: `GET /api/v1/work-log?from&to&user_id` (up to 92 days; an empty `user_id` means everyone, for those who may see it), `POST /api/v1/work-log`, `PUT|DELETE /api/v1/work-log/{id}`.
