@@ -14,7 +14,7 @@ const adminPages = [
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/custom-fields",
 ];
-const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
+const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
 test("every administrator page renders", async ({ page }) => {
   const crashes = watchForCrashes(page);
@@ -1663,5 +1663,37 @@ test("staff add a shared calendar event that colleagues see, then edit and delet
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Event deleted.")).toBeVisible();
   await expect(page.getByText(`${title} (storm)`)).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("staff and the customer read an account statement for a chosen period", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/customers");
+  await page.getByRole("link", { name: "Parker Household (Demo)" }).click();
+  await page.getByRole("link", { name: "Statement" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Account statement");
+  const from = new Date();
+  from.setUTCFullYear(from.getUTCFullYear() - 1);
+  await page.locator('input[name="from"]').fill(from.toISOString().slice(0, 10));
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page).toHaveURL(/\/statement\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
+  const table = page.getByRole("region", { name: /Statement lines/ });
+  await expect(table.getByRole("link", { name: /Exterior paint|Invoice/ }).first()).toBeVisible();
+  await expect(page.getByText(/Balance due on/)).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  const customer = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const customerCrashes = watchForCrashes(customer);
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto("/portal/documents");
+  await customer.getByRole("link", { name: "Account statement" }).click();
+  await expect(customer.getByRole("heading", { name: "Statement for Morgan Household (Demo)" })).toBeVisible();
+  await assertNoHorizontalScroll(customer);
+  await customerCrashes.assertHealthy();
+  await customer.close();
   await crashes.assertHealthy();
 });

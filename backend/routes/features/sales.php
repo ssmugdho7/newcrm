@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AccountStatementController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use App\Http\Controllers\Api\V1\SalesItemController;
@@ -26,6 +27,9 @@ Route::prefix('portal/documents')->controller(SalesDocumentController::class)->g
 });
 Route::get('portal/documents/{document}/payment', [OnlinePaymentController::class, 'portalShow'])->whereNumber('document');
 Route::post('portal/documents/{document}/payment', [OnlinePaymentController::class, 'portalPay'])->whereNumber('document')->middleware('throttle:6,1');
+
+Route::get('customers/{customer}/statement', [AccountStatementController::class, 'show'])->whereNumber('customer');
+Route::get('portal/statement', [AccountStatementController::class, 'portal']);
 
 Route::prefix('sales/settings')->controller(SalesSettingsController::class)->group(function (): void {
     Route::get('/', 'show');

@@ -1550,3 +1550,18 @@ fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
 .booking-hours-row .checkbox-row { grid-column: 1 / -1; }
 @media (min-width: 720px) { .booking-hours-row { grid-template-columns: 120px 1fr 1fr; } .booking-hours-row .checkbox-row { grid-column: auto; } }
 .booking-decision { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* Account statements */
+.statement-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 16px; }
+.statement-range .field { flex: 1 1 140px; max-width: 200px; }
+.statement { display: grid; gap: 16px; }
+.statement-head h2 { margin: 0; }
+.statement-head p { margin: 4px 0 0; color: var(--muted); }
+.statement-summary { max-width: 420px; }
+.statement-table td:first-child { white-space: nowrap; }
+.statement-opening td { color: var(--muted); font-style: italic; }
+.statement-empty { color: var(--muted); text-align: center; padding: 18px; }
+@media print {
+  .statement { border: 0; box-shadow: none; padding: 0; }
+  .statement-table { overflow: visible; }
+}

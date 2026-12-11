@@ -1,12 +1,12 @@
 import { CustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
-import { ArrowLeft, CalendarPlus, Pencil, Plus, UsersRound } from "lucide-react";
+import { ArrowLeft, CalendarPlus, FileText, Pencil, Plus, UsersRound } from "lucide-react";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
 import { CallLogPanel } from "@/components/follow-up/call-log-panel";
 import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { crmApi, requirePermission, requireUser } from "@/lib/api";
-import { portalPermissions, type Page, type StaffMember } from "@/lib/crm";
+import { can, portalPermissions, type Page, type StaffMember } from "@/lib/crm";
 import type { CallLog, RecordNote, Reminder } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
 import { AccountForm } from "../_components/forms";
@@ -49,6 +49,7 @@ export default async function CustomerPage({ params, searchParams }: {
     <div className="page-heading">
       <div><p className="eyebrow">Customer account</p><h1>{account.name}</h1></div>
       <div className="calendar-tools"><Link href={`/admin/calendar/new?customer=${id}`} className={buttonClass()}><CalendarPlus size={16} aria-hidden="true" /> Book appointment</Link>
+        {can(viewer, "sales.view") && <Link href={`${base}/statement`} className={buttonClass()}><FileText size={16} aria-hidden="true" /> Statement</Link>}
         <Link href={`${base}?edit=1`} className={buttonClass()}><Pencil size={16} /> Edit customer</Link></div>
     </div>
     {notice && <p className="notice success" role="status">{notice}</p>}
