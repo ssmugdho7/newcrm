@@ -1,3 +1,4 @@
+import { CustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { ProjectForm, TaskForm } from "@/components/delivery/forms";
@@ -76,6 +77,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     <ProjectMilestones result={milestones} project={id} canManage={canManage} href={href} query={{ page: String(page) }} />
     {(permits.meta.permit_required || permits.data.length > 0 || canManage) && <ProjectPermits project={id} permits={permits} editable={canManage} />}
     <ProjectChangeOrders project={id} orders={changeOrders} editable={canManage} />
+    <CustomFields type="project" id={id} />
     <NotesPanel subject={{ type: "project", id }} notes={notes} now={now} />
     <FieldPanel area="staff" project={id} records={field} viewer={{ id: user.id, name: user.name, canManage }} />
     <ProjectFiles project={id} files={files} portalVisible={project.client_visible} />

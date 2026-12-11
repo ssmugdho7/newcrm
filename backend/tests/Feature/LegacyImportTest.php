@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\CustomerAccount;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
 use App\Models\EmployeeRecord;
 use App\Models\LeadForm;
 use App\Models\SalesDocument;
@@ -337,6 +339,11 @@ class LegacyImportTest extends TestCase
             $t->increments('id');
             $t->string('fieldto');
             $t->string('name');
+            $t->string('type')->default('input');
+            $t->text('options')->nullable();
+            $t->integer('field_order')->default(0);
+            $t->integer('active')->default(1);
+            $t->integer('show_on_client_portal')->default(0);
         });
         $s->create('tblcustomfieldsvalues', function (Blueprint $t) {
             $t->increments('id');
@@ -1722,5 +1729,58 @@ class LegacyImportTest extends TestCase
     public function test_it_refuses_to_use_the_application_database_as_the_legacy_source(): void
     {
         $this->artisan('crm:import-legacy', ['--connection' => config('database.default')])->assertFailed();
+    }
+
+    public function test_custom_field_values_come_across_and_unplaced_ones_are_listed(): void
+    {
+        $db = DB::connection('legacy');
+        $db->table('tblcustomfields')->insert([
+            ['id' => 10, 'fieldto' => 'projects', 'name' => 'Property Appraisal:', 'type' => 'link', 'options' => null, 'field_order' => 2, 'show_on_client_portal' => 1],
+            ['id' => 11, 'fieldto' => 'projects', 'name' => 'APN:', 'type' => 'input', 'options' => null, 'field_order' => 1, 'show_on_client_portal' => 1],
+            ['id' => 12, 'fieldto' => 'customers', 'name' => 'Includes', 'type' => 'multiselect', 'options' => 'Demolition, Finishes (floors, walls), $1,000-$5,000', 'field_order' => 1, 'show_on_client_portal' => 1],
+            ['id' => 13, 'fieldto' => 'staff', 'name' => 'Banking info', 'type' => 'textarea', 'options' => null, 'field_order' => 1, 'show_on_client_portal' => 0],
+            ['id' => 14, 'fieldto' => 'contacts', 'name' => 'CVV:', 'type' => 'number', 'options' => null, 'field_order' => 1, 'show_on_client_portal' => 0],
+            ['id' => 16, 'fieldto' => 'projects', 'name' => 'Never used', 'type' => 'input', 'options' => null, 'field_order' => 4, 'show_on_client_portal' => 0],
+            ['id' => 17, 'fieldto' => 'company', 'name' => 'Our CRM', 'type' => 'link', 'options' => null, 'field_order' => 1, 'show_on_client_portal' => 0],
+        ]);
+        $value = fn (int $field, string $for, int $record, string $value) => $db->table('tblcustomfieldsvalues')->insert(['fieldid' => $field, 'fieldto' => $for, 'relid' => $record, 'value' => $value]);
+        $value(10, 'projects', 30, '<a href="https://county.test/parcel/1" target="_blank">County record</a>');
+        $value(11, 'projects', 30, '12-34');
+        $value(11, 'projects', 999, '99-99');
+        $value(12, 'customers', 10, ', Demolition, Finishes (floors, walls)');
+        $value(13, 'staff', 2, "Harbor Bank\r\n000123456789");
+        $value(14, 'contacts', 20, '123');
+        $value(17, 'company', 1, 'https://example.test');
+
+        $importer = new LegacyImporter($db, 'tbl', $this->uploads);
+        $importer->run();
+
+        $stored = fn (string $name) => CustomFieldValue::query()->whereRelation('field', 'name', $name)->sole();
+        $project = DB::table('legacy_records')->where(['source' => 'projects', 'source_id' => 30])->value('target_id');
+        $this->assertSame('County record (https://county.test/parcel/1)', $stored('Property Appraisal:')->value);
+        $this->assertSame([$project, '12-34'], [$stored('APN:')->record_id, $stored('APN:')->value]);
+        $this->assertSame("Demolition\nFinishes (floors, walls)", $stored('Includes')->value);
+        $this->assertSame("Harbor Bank\n000123456789", $stored('Banking info')->value);
+        $this->assertStringNotContainsString('000123456789', (string) DB::table('custom_field_values')->where('id', $stored('Banking info')->id)->value('value'));
+        $this->assertSame(['APN:', 'Property Appraisal:'], CustomField::where('record_type', 'project')->orderBy('position')->pluck('name')->all());
+        $this->assertSame(['Demolition', 'Finishes (floors, walls)', '$1,000-$5,000'], CustomField::where('name', 'Includes')->sole()->options);
+        $this->assertSame(['APN:', 'Property Appraisal:'], CustomField::where('customer_visible', true)->orderBy('name')->pluck('name')->all());
+        $this->assertTrue(CustomField::where('name', 'Banking info')->sole()->sensitive);
+
+        $report = implode("\n", [...$importer->warnings, ...$importer->notImported]);
+        $this->assertStringContainsString('custom field "APN:" on projects #999', $report);
+        $this->assertStringContainsString('"CVV:" are not imported', $report);
+        $this->assertStringContainsString('"Our CRM" on company', $report);
+        $this->assertStringContainsString('"Includes" on customers was shown to customers', $report);
+        $this->assertStringNotContainsString('99-99', $report);
+        $this->assertSame(['read' => 5, 'created' => 4, 'updated' => 0, 'skipped' => 1], $importer->report['customfieldsvalues']);
+
+        // A repeat import refreshes values, adds nothing twice and leaves the administrator's choices alone.
+        CustomField::where('name', 'APN:')->sole()->update(['name' => 'Parcel number', 'customer_visible' => false]);
+        $db->table('tblcustomfieldsvalues')->where('value', '12-34')->update(['value' => '56-78']);
+        $this->import(['--only' => ['customfields']]);
+        $this->assertSame(4, CustomFieldValue::count());
+        $this->assertSame('56-78', $stored('Parcel number')->value);
+        $this->assertFalse(CustomField::where('name', 'Parcel number')->sole()->customer_visible);
     }
 }

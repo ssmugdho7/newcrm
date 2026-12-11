@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\UserRole;
+use App\Http\Controllers\Api\V1\TaskWorkController;
+use App\Models\Agreement;
+use App\Models\CustomerAccount;
+use App\Models\Project;
+use App\Models\SalesDocument;
+use App\Models\User;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * The record a custom field value belongs to. Finding it applies the same rule as the record's own
+ * page, so someone who can't open the record can't read or change its fields either.
+ */
+final class CustomFieldRecord
+{
+    /**
+     * @param  bool  $editable  the person may change this record
+     * @param  bool  $issued  the customer already has it, so what they see of it is fixed
+     */
+    private function __construct(public int $id, public bool $editable, public bool $issued = false) {}
+
+    public static function forStaff(User $user, string $type, int $id): self
+    {
+        abort_unless($user->isStaff(), 403);
+
+        return match ($type) {
+            'customer' => self::gated('pick-customers', Permissions::CUSTOMERS_MANAGE, fn () => CustomerAccount::findOrFail($id)->id),
+            'contact' => self::gated(Permissions::CUSTOMERS_MANAGE, Permissions::CUSTOMERS_MANAGE,
+                fn () => User::query()->where('role', UserRole::Customer)->whereNotNull('customer_account_id')->findOrFail($id)->id),
+            'staff' => self::gated(Permissions::HR_MANAGE, Permissions::HR_MANAGE,
+                fn () => User::query()->whereIn('role', [UserRole::Admin, UserRole::Staff])->findOrFail($id)->id),
+            'project' => new self(Project::query()->forStaff($user)->findOrFail($id)->id, $user->hasPermission(Permissions::PROJECTS_MANAGE)),
+            'task' => self::task($user, $id),
+            'estimate', 'invoice', 'credit_note' => self::sales(SalesDocument::class, $type, $id),
+            'contract', 'proposal' => self::sales(Agreement::class, $type, $id),
+            default => abort(404),
+        };
+    }
+
+    /** The record id when this customer can open it in the portal; 403 or 404 otherwise. */
+    public static function forCustomer(User $user, string $type, int $id): int
+    {
+        abort_unless($user->role === UserRole::Customer && $user->customer_account_id !== null, 403);
+        if ($type === 'project') {
+            return Project::query()->forCustomer($user)->findOrFail($id)->id;
+        }
+        $sales = PortalPermissions::DOCUMENT_KINDS[$type] ?? null;
+        $right = $sales ?? Agreement::RIGHTS[$type] ?? abort(404);
+        abort_unless($user->hasPortalPermission($right), 403);
+
+        return ($sales !== null ? SalesDocument::query()->whereIn('status', ['published', 'void']) : Agreement::query()->where('status', '!=', 'draft'))
+            ->where('kind', $type)->where('customer_account_id', $user->customer_account_id)->findOrFail($id)->id;
+    }
+
+    private static function gated(string $see, string $change, callable $id): self
+    {
+        Gate::authorize($see);
+
+        return new self($id(), Gate::allows($change));
+    }
+
+    /** Project tasks need the projects grant; the creator of a standalone task may change it too. */
+    private static function task(User $user, int $id): self
+    {
+        $task = TaskWorkController::visibleTasks($user)->findOrFail($id);
+
+        return new self($task->id, $user->hasPermission(Permissions::PROJECTS_MANAGE) || ($task->project_id === null && $task->created_by === $user->id));
+    }
+
+    /** @param class-string<SalesDocument|Agreement> $class */
+    private static function sales(string $class, string $type, int $id): self
+    {
+        Gate::authorize(Permissions::SALES_VIEW);
+        $record = $class::query()->where('kind', $type)->findOrFail($id);
+
+        return new self($record->id, Gate::allows(Permissions::SALES_MANAGE), $record->status !== 'draft');
+    }
+}

@@ -12,7 +12,7 @@ const adminPages = [
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
-  "/admin/chat", "/admin/chat/new",
+  "/admin/chat", "/admin/chat/new", "/admin/custom-fields",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -1487,5 +1487,47 @@ test("a staff member keeps a daily work log on a phone and the administrator rea
   await admin.goto("/admin/work-log?person=all");
   await expect(admin.locator("li").filter({ hasText: title }).getByText(/Jordan Ellis/)).toBeVisible();
   await admin.close();
+  await crashes.assertHealthy();
+});
+
+test("an administrator adds a custom field, staff fill it in on a phone and the customer sees it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const stamp = Date.now() % 100000;
+  const shared = `E2E parcel ${stamp}`;
+  const internal = `E2E lockbox ${stamp}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/custom-fields");
+  for (const [name, forCustomer] of [[shared, true], [internal, false]] as const) {
+    await page.locator('input[name="name"]').first().fill(name);
+    await page.locator('select[name="record_type"]').selectOption("project");
+    if (forCustomer) await page.locator('input[name="customer_visible"]').first().check();
+    await page.getByRole("button", { name: "Add field" }).click();
+    await expect(page.getByText(`"${name}" added.`)).toBeVisible();
+  }
+  await assertNoHorizontalScroll(page);
+
+  await page.goto("/admin/projects");
+  await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: "More details" }) });
+  await panel.getByRole("button", { name: "Edit details" }).click();
+  await panel.getByLabel(shared).fill("https://county.example/parcel/12-34");
+  await panel.getByLabel(internal).fill("Code 4455");
+  await panel.getByRole("button", { name: "Save details" }).click();
+  await expect(panel.getByText("Details saved.")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "https://county.example/parcel/12-34" })).toBeVisible();
+  await expect(panel.getByText("Code 4455")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  const project = page.url().match(/projects\/(\d+)/)![1];
+
+  const customer = await browser.newPage();
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto(`/portal/projects/${project}`);
+  await expect(customer.getByText(shared)).toBeVisible();
+  await expect(customer.getByRole("link", { name: "https://county.example/parcel/12-34" })).toBeVisible();
+  await expect(customer.getByText(internal)).toHaveCount(0);
+  await customer.close();
   await crashes.assertHealthy();
 });

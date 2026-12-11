@@ -1,3 +1,4 @@
+import { CustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
 import { Bell, CalendarDays, FolderOpen, Repeat, UsersRound } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
@@ -45,6 +46,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
     <div className="task-layout">
       <div className="task-main">
         {task.description && <DeliveryPanel><h2>Description</h2><p className="delivery-text">{task.description}</p></DeliveryPanel>}
+        <CustomFields type="task" id={id} />
         <ChecklistPanel taskId={id} projectId={task.project_id} items={task.checklist} canManage={canManage} viewerId={user.id} />
         <CommentsPanel taskId={id} projectId={task.project_id} comments={task.comments} now={now} />
       </div>
