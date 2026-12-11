@@ -7,6 +7,7 @@ use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\EmployeeRecord;
 use App\Models\LeadForm;
+use App\Models\RecordTag;
 use App\Models\SalesDocument;
 use App\Models\TimeOffRequest;
 use App\Models\User;
@@ -1841,5 +1842,44 @@ class LegacyImportTest extends TestCase
 
         $this->import(['--only' => ['purchasing']]);
         $this->assertSame(2, DB::table('vendor_files')->count());
+    }
+
+    public function test_tags_on_records_other_than_leads_come_across(): void
+    {
+        $s = Schema::connection('legacy');
+        $s->create('tbltags', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+        });
+        $s->create('tbltaggables', function (Blueprint $t) {
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->integer('tag_id');
+            $t->integer('tag_order')->default(0);
+        });
+        $db = DB::connection('legacy');
+        $db->table('tbltags')->insert([['id' => 1, 'name' => 'decking'], ['id' => 2, 'name' => '  New   Construction '], ['id' => 3, 'name' => 'Marketing']]);
+        $db->table('tbltaggables')->insert([
+            ['rel_id' => 30, 'rel_type' => 'project', 'tag_id' => 1], ['rel_id' => 30, 'rel_type' => 'project', 'tag_id' => 2],
+            ['rel_id' => 60, 'rel_type' => 'estimate', 'tag_id' => 1], ['rel_id' => 999, 'rel_type' => 'project', 'tag_id' => 1],
+            ['rel_id' => 5, 'rel_type' => 'bookmark', 'tag_id' => 3], ['rel_id' => 6, 'rel_type' => 'bookmark', 'tag_id' => 3],
+        ]);
+
+        $importer = new LegacyImporter($db, 'tbl', $this->uploads);
+        $importer->run();
+
+        $project = DB::table('legacy_records')->where(['source' => 'projects', 'source_id' => 30])->value('target_id');
+        $estimate = DB::table('legacy_records')->where(['source' => 'estimates', 'source_id' => 60])->value('target_id');
+        $this->assertSame(['decking', 'New Construction'], RecordTag::of('project', $project));
+        $this->assertSame(['decking'], RecordTag::of('estimate', $estimate));
+        $this->assertSame(['read' => 6, 'created' => 3, 'updated' => 0, 'skipped' => 3], $importer->report['taggables']);
+        $this->assertContains('tag "decking" on project #999: the project was not imported', $importer->warnings);
+        $this->assertContains('2 legacy tag(s) on bookmark records are not imported (no matching record in the new CRM).', $importer->notImported);
+
+        // A repeat run keeps tags added here and adds nothing twice.
+        RecordTag::replace('project', $project, ['New Construction', 'decking', 'Added here']);
+        $this->import(['--only' => ['tags']]);
+        $this->assertSame(['Added here', 'decking', 'New Construction'], RecordTag::of('project', $project));
+        $this->assertSame(4, RecordTag::count());
     }
 }

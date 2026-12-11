@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\AgreementResource;
 use App\Models\Agreement;
 use App\Models\CrmNotification;
+use App\Models\RecordTag;
 use App\Models\User;
 use App\Notifications\AgreementMail;
 use App\Support\CustomerMail;
@@ -36,9 +37,11 @@ class AgreementController extends Controller
             'kind' => ['nullable', Rule::in(Agreement::KINDS)],
             'status' => ['nullable', Rule::in(Agreement::STATUSES)],
             'q' => ['nullable', 'string', 'max:100'],
+            'tag' => ['nullable', 'string', 'max:40'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = $this->summaryQuery();
+        RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'contract');
         foreach (['kind', 'status'] as $filter) {
             if (isset($input[$filter])) {
                 $query->where($filter, $input[$filter]);

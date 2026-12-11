@@ -1,3 +1,5 @@
+import { TagFilter } from "@/components/tags/tag-filter";
+import { tagParam } from "@/lib/record-tags";
 import Link from "next/link";
 import { Plus, Search, UsersRound } from "lucide-react";
 import { Button, buttonClass, DataTable, Panel } from "@/components/ui";
@@ -9,20 +11,21 @@ import type { Account } from "./_components/types";
 
 export const metadata = { title: "Customers" };
 
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; group?: string; manager?: string }> }) {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; group?: string; manager?: string; tag?: string }> }) {
   const viewer = await requirePermission("customers.manage");
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const page = pageNumber(params.page);
   const group = typeof params.group === "string" && /^\d{1,9}$/.test(params.group) ? params.group : "";
   const manager = params.manager === "me" ? String(viewer.id) : "";
-  const filters = { q, ...(group ? { group } : {}), ...(manager ? { manager } : {}) };
+  const tag = tagParam(params.tag);
+  const filters = { q, ...(group ? { group } : {}), ...(manager ? { manager } : {}), ...(tag ? { tag } : {}) };
   const [{ data, meta }, groups] = await Promise.all([
     crmApi<Page<Account>>(`/customers?${new URLSearchParams({ ...filters, page: String(page) })}`),
     crmApi<{ data: CustomerGroup[] }>("/customer-groups").then((result) => result.data),
   ]);
-  const href = (target: number) => `/admin/customers?${new URLSearchParams({ q, ...(group ? { group } : {}), ...(manager ? { manager: "me" } : {}), page: String(target) })}`;
-  const filtered = Boolean(q || group || manager);
+  const href = (target: number) => `/admin/customers?${new URLSearchParams({ q, ...(group ? { group } : {}), ...(manager ? { manager: "me" } : {}), ...(tag ? { tag } : {}), page: String(target) })}`;
+  const filtered = Boolean(q || group || manager || tag);
   return <>
     <div className="page-heading"><div><p className="eyebrow">Relationships</p><h1>Customers</h1><p>Manage customer accounts and portal contacts.</p></div>
       <div className="calendar-tools"><Link className={buttonClass()} href="/admin/customers/groups">Groups</Link>
@@ -32,6 +35,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         <label className="search-field"><Search size={18} /><span className="visually-hidden">Search customers</span><input name="q" maxLength={100} defaultValue={q} placeholder="Search name or phone…" /></label>
         <label className="field compact-field"><span className="visually-hidden">Group</span><select name="group" defaultValue={group}>
           <option value="">All groups</option>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <TagFilter list="customer" value={tag} />
         <label className="staff-option"><input type="checkbox" name="manager" value="me" defaultChecked={Boolean(manager)} /> Only customers I manage</label>
         <Button>Search</Button>
         {filtered && <Link href="/admin/customers" className={buttonClass({ variant: "ghost" })}>Clear</Link>}

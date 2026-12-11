@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
 use App\Models\Project;
 use App\Models\ProjectActivity;
+use App\Models\RecordTag;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
@@ -33,6 +34,7 @@ class TaskController extends Controller
             'project_id' => ['sometimes', 'integer', 'min:1'],
             'standalone' => ['sometimes', 'boolean'],
             'status' => ['nullable', Rule::in(Task::STATUSES)],
+            'tag' => ['nullable', 'string', 'max:40'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = $this->forStaff($request->user())->with(self::RELATIONS);
@@ -44,6 +46,7 @@ class TaskController extends Controller
         if ($request->boolean('standalone')) {
             $query->whereNull('project_id');
         }
+        RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'task');
 
         return response()->json($query->latest('id')->paginate(24));
     }
