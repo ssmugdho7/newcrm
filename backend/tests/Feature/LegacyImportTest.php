@@ -275,6 +275,7 @@ class LegacyImportTest extends TestCase
             $t->integer('status');
             $t->integer('clientid');
             $t->date('project_created');
+            $t->date('start_date')->nullable();
         });
         $s->create('tblcustomfields', function (Blueprint $t) {
             $t->increments('id');
@@ -865,13 +866,15 @@ class LegacyImportTest extends TestCase
             ['permission_id' => 1, 'userid' => 20], ['permission_id' => 2, 'userid' => 20], ['permission_id' => 5, 'userid' => 20], ['permission_id' => 6, 'userid' => 20],
             ['permission_id' => 6, 'userid' => 21],
         ]);
-        $db->table('tblprojects')->insert(['id' => 30, 'name' => 'Harbor Roof', 'description' => 'Full tear-off', 'status' => 2, 'clientid' => 10, 'project_created' => '2024-03-02']);
+        $db->table('tblprojects')->insert(['id' => 30, 'name' => 'Harbor Roof', 'description' => 'Full tear-off', 'status' => 2, 'clientid' => 10, 'project_created' => '2024-03-02', 'start_date' => '2024-03-04']);
         $db->table('tblsce_change_orders')->insert([
             ['id' => 4, 'project_id' => 30, 'title' => 'Extra decking', 'description' => 'Rotten boards', 'amount' => 1250.50, 'status' => 'approved', 'approval_reference' => 'Signed 3/9', 'created_at' => $when],
             ['id' => 5, 'project_id' => 30, 'title' => 'Paint trim', 'description' => null, 'amount' => -100, 'status' => 'draft', 'approval_reference' => null, 'created_at' => $when],
         ]);
         $db->table('tblcustomfields')->insert(['id' => 1, 'fieldto' => 'projects', 'name' => 'Permit needed?']);
         $db->table('tblcustomfieldsvalues')->insert(['relid' => 30, 'fieldid' => 1, 'fieldto' => 'projects', 'value' => 'Yes']);
+        $db->table('tblcustomfields')->insert(['id' => 2, 'fieldto' => 'projects', 'name' => 'Scope of Work']);
+        $db->table('tblcustomfieldsvalues')->insert(['relid' => 30, 'fieldid' => 2, 'fieldto' => 'projects', 'value' => '<p>Day 1: Tear off</p><p>'.str_repeat('Strip shingles. ', 80).'</p><p>Day 2: Dry in &amp; underlayment</p>']);
         $db->table('tblsce_permits')->insert([
             ['id' => 1, 'project_id' => 30, 'permit_type' => 'Roofing', 'permit_number' => 'R-77', 'jurisdiction' => 'Tampa', 'status' => 'issued', 'applied_date' => '2024-03-01', 'issued_date' => '2024-03-05', 'expiration_date' => null, 'inspection_status' => null, 'notes' => 'Card on site', 'created_at' => $when],
             ['id' => 2, 'project_id' => 30, 'permit_type' => 'Electrical', 'permit_number' => null, 'jurisdiction' => null, 'status' => 'final_passed', 'applied_date' => null, 'issued_date' => null, 'expiration_date' => null, 'inspection_status' => 'final_passed', 'notes' => null, 'created_at' => $when],
@@ -1077,6 +1080,10 @@ class LegacyImportTest extends TestCase
 
         $project = DB::table('projects')->where('name', 'Harbor Roof')->first();
         $this->assertSame(1, (int) $project->permit_required);
+        $this->assertSame('2024-03-04', substr((string) $project->starts_on, 0, 10));
+        // The scope keeps its lines and isn't cut at 1,000 characters like other custom fields.
+        $this->assertStringStartsWith("Day 1: Tear off\nStrip shingles.", $project->scope_of_work);
+        $this->assertStringEndsWith("\nDay 2: Dry in & underlayment", $project->scope_of_work);
         $this->assertSame([[1, 'Extra decking', 125050, 'approved', 'Signed 3/9'], [2, 'Paint trim', -10000, 'draft', null]],
             DB::table('project_change_orders')->where('project_id', $project->id)->orderBy('number')->get()->map(fn ($o) => [(int) $o->number, $o->title, (int) $o->amount_cents, $o->status, $o->approval_reference])->all());
         $this->assertSame([['Roofing', 'R-77', 'issued', '2024-03-05'], ['Electrical', null, 'final_passed', null]],

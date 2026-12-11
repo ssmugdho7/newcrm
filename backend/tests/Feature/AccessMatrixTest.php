@@ -200,6 +200,8 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/projects/{project}/change-orders/{order}/transition',
         'DELETE api/v1/projects/{project}/change-orders/{order}',
         'GET api/v1/projects/{project}/closeout-pdf',
+        'GET api/v1/projects/{project}/scope',
+        'POST api/v1/projects/{project}/scope-tasks',
         'GET api/v1/reminders',
         'POST api/v1/reminders',
         'PATCH api/v1/reminders/{reminder}',

@@ -117,6 +117,8 @@ class StaffProjectController extends Controller
             'status' => ['required', Rule::in(Project::STATUSES)],
             'client_visible' => ['required', 'boolean'],
             'permit_required' => ['sometimes', 'boolean'],
+            'starts_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'scope_of_work' => ['sometimes', 'nullable', 'string', 'max:60000'],
             'member_ids' => ['sometimes', 'array', 'list', 'max:100'],
             'member_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);

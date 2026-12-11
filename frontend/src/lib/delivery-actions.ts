@@ -37,6 +37,8 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
         status: text(form, "status"),
         client_visible: form.has("client_visible"),
         permit_required: form.has("permit_required"),
+        starts_on: text(form, "starts_on") || null,
+        scope_of_work: text(form, "scope_of_work").trim() || null,
         member_ids: form.getAll("member_ids").map(Number),
       },
     });
@@ -213,4 +215,20 @@ export async function deleteChangeOrder(project: number, id: number, _: Delivery
   }
   revalidatePath(`/admin/projects/${project}`);
   return { saved: true };
+}
+
+/** Creates a task for each "Day N:" heading in the project's scope that has none yet. */
+export async function convertScope(project: number): Promise<DeliveryState> {
+  await requirePermission("projects.manage");
+  let result: { data: { created: number; skipped: number } };
+  try {
+    result = await crmApi(`/projects/${project}/scope-tasks`, { method: "POST", body: {} });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "That didn't work.", fields: error.fields };
+    return errorState(error);
+  }
+  refresh();
+  const { created, skipped } = result.data;
+  const made = created === 1 ? "1 task" : `${created} tasks`;
+  return { saved: true, message: created ? `Created ${made}.${skipped ? ` ${skipped} already had one.` : ""}` : "No new tasks. Each day already has one, or its task was deleted." };
 }
