@@ -1460,3 +1460,32 @@ test("a crew member asks for time off on a phone and an administrator approves i
   await expect(mine.locator("li").filter({ hasText: subject }).getByText("Cancelled")).toBeVisible();
   await crashes.assertHealthy();
 });
+
+test("a staff member keeps a daily work log on a phone and the administrator reads it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const title = `E2E bathroom estimate ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/work-log");
+  await page.locator('input[name="title"]').first().fill(title);
+  await page.locator('input[name="minutes"]').first().fill("90");
+  await page.getByRole("button", { name: "Add to log" }).click();
+  await expect(page.getByText("Added to your log.")).toBeVisible();
+  const entry = page.locator("li").filter({ hasText: title });
+  await expect(entry.getByText(/1 h 30 min/)).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  await entry.locator("summary").click();
+  await entry.locator('input[name="minutes"]').fill("120");
+  await entry.getByRole("button", { name: "Save entry" }).click();
+  await expect(page.locator("li").filter({ hasText: title }).getByText(/2 h/).first()).toBeVisible();
+
+  const admin = await browser.newPage();
+  await signIn(admin, "staff", accounts.admin);
+  await expect(admin).toHaveURL(/\/admin$/);
+  await admin.goto("/admin/work-log?person=all");
+  await expect(admin.locator("li").filter({ hasText: title }).getByText(/Jordan Ellis/)).toBeVisible();
+  await admin.close();
+  await crashes.assertHealthy();
+});

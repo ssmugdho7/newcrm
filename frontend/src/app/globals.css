@@ -1490,3 +1490,9 @@ fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
 .time-off-list > li { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; min-width: 0; }
 .time-off-list p { margin: 0; overflow-wrap: anywhere; }
 .time-off-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* Work log */
+.work-log-days { display: grid; gap: 16px; }
+.work-log-days h3 { margin: 0 0 8px; font-size: 15px; }
+.work-log-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; cursor: pointer; }
+.time-off-list details[open] > summary { margin-bottom: 8px; }

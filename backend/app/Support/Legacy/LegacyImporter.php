@@ -132,6 +132,7 @@ class LegacyImporter
             'training' => fn () => $this->training(),
             'chat' => fn () => $this->chat(),
             'timeoff' => fn () => $this->timeOff(),
+            'worklog' => fn () => $this->workLog(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -2334,6 +2335,37 @@ class LegacyImporter
         // Notes on leads, customers and projects come across; notes on staff and personal notes have no home yet.
         if ($this->hasTable('notes') && ($count = $this->legacy->table($this->prefix.'notes')->whereNotIn('rel_type', ['lead', 'customer', 'project'])->count()) > 0) {
             $this->notImported[] = "{$count} legacy staff and personal notes are not imported yet (no matching feature in the new CRM).";
+        }
+    }
+
+    // ----- Daily work log -----------------------------------------------------------------
+
+    /** Entries from smart_daily_productivity. Its scores were miscalculated (missing targets), so they stay behind. */
+    private function workLog(): void
+    {
+        if (! $this->hasTable('smart_daily_productivity_entries')) {
+            return;
+        }
+        $categories = ['project task' => 'project_task', 'contract task' => 'contract_task', 'client task' => 'client_task',
+            'research task' => 'research', 'client ticket' => 'client_ticket', 'other process' => 'other'];
+        foreach ($this->rows('smart_daily_productivity_entries', 'id') as $row) {
+            $user = $this->target('staff', $row->staff_id ?? null);
+            $day = $this->day($row->entry_date ?? null);
+            if ($user === null || $day === null) {
+                $this->skip('smart_daily_productivity_entries', "work log entry #{$row->id} has no ".($user === null ? 'imported staff member' : 'date'));
+
+                continue;
+            }
+            $minutes = (int) ($row->minutes_spent ?? 0);
+            $this->upsert('smart_daily_productivity_entries', (int) $row->id, 'work_log_entries', [
+                'user_id' => $user,
+                'worked_on' => $day,
+                'title' => $this->clip($this->plain($row->title ?? null), 255) ?: 'Work log entry',
+                'description' => $this->plain($row->description ?? null) ? Str::limit($this->plain($row->description), 5000, '') : null,
+                'minutes' => $minutes > 0 ? min($minutes, 1440) : null,
+                'category' => $categories[strtolower(trim((string) ($row->category ?? '')))] ?? 'other',
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
         }
     }
 
