@@ -242,6 +242,10 @@ class AccessMatrixTest extends TestCase
         // Custom fields on a record: each record type checks the same grant as the record's own page.
         'GET api/v1/custom-field-values',
         'PUT api/v1/custom-field-values',
+        // Tags on records: staff only; each record type follows the record's own page.
+        'GET api/v1/record-tags',
+        'GET api/v1/record-tags/record',
+        'PUT api/v1/record-tags/record',
         'GET api/v1/notifications',
         'POST api/v1/notifications/read',
     ];

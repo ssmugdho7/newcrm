@@ -1,3 +1,5 @@
+import { TagFilter } from "@/components/tags/tag-filter";
+import { tagParam } from "@/lib/record-tags";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { DeliveryPagination, TaskTable } from "@/components/delivery/list";
@@ -6,11 +8,12 @@ import { crmApi, requireUser } from "@/lib/api";
 import { pageNumber, taskStatuses, type DeliveryPage, type Task } from "@/lib/delivery";
 
 export const metadata = { title: "Tasks" };
-export default async function TasksPage({ searchParams }: { searchParams: Promise<{ page?: string; status?: string; standalone?: string }> }) {
+export default async function TasksPage({ searchParams }: { searchParams: Promise<{ page?: string; status?: string; standalone?: string; tag?: string }> }) {
   await requireUser("staff");
-  const { page, status, standalone } = await searchParams;
+  const { page, status, standalone, tag } = await searchParams;
   const query: Record<string, string> = typeof status === "string" && Object.hasOwn(taskStatuses, status) ? { status } : {};
   if (standalone === "1") query.standalone = "1";
+  if (tagParam(tag)) query.tag = tagParam(tag);
   const tasks = await crmApi<DeliveryPage<Task>>(`/tasks?${new URLSearchParams({ ...query, page: String(pageNumber(page)) })}`);
   return <><div className="page-heading"><div><h1>Tasks</h1><p>Track project tasks and your own to-dos. Add project tasks from a project.</p></div>
     <Link className={buttonClass({ variant: "primary" })} href="/admin/tasks/new"><Plus size={16} aria-hidden="true" /> New to-do</Link></div>
@@ -20,6 +23,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           <option value="">All statuses</option>
           {Object.entries(taskStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></div>
+        <TagFilter list="task" value={query.tag ?? ""} />
         <label className="checkbox-row"><input type="checkbox" name="standalone" value="1" defaultChecked={query.standalone === "1"} /> Only tasks without a project</label>
         <Button type="submit">Apply filter</Button>
       </form>

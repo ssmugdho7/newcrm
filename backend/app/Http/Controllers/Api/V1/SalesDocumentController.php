@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SalesDocumentResource;
+use App\Models\RecordTag;
 use App\Models\SalesDocument;
 use App\Models\User;
 use App\Support\CustomerMail;
@@ -261,8 +262,10 @@ class SalesDocumentController extends Controller
             'payment' => ['nullable', 'string', Rule::in(['due', 'overdue', 'paid'])],
             'q' => ['nullable', 'string', 'max:100'],
             'customer' => ['nullable', 'integer', 'min:1'],
+            'tag' => ['nullable', 'string', 'max:40'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
+        RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'estimate');
         if (isset($input['customer'])) {
             $query->where('customer_account_id', $input['customer']);
         }

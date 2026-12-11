@@ -1565,3 +1565,10 @@ fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
   .statement { border: 0; box-shadow: none; padding: 0; }
   .statement-table { overflow: visible; }
 }
+
+/* Tags on records */
+.tag-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-pill { text-decoration: none; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+a.tag-pill:hover, button.tag-pill:hover { color: var(--accent); }
+button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit; font-size: 12px; }
+.tag-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }

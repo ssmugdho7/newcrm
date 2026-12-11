@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\CustomerFile;
+use App\Models\RecordTag;
 use App\Models\SupportAttachment;
 use App\Models\SupportReply;
 use App\Models\SupportTicket;
@@ -40,9 +41,11 @@ class SupportTicketController extends Controller
             'status' => ['sometimes', Rule::enum(SupportTicketStatus::class)],
             'priority' => ['sometimes', Rule::in(SupportTicket::PRIORITIES)],
             'department' => ['sometimes', 'integer', 'min:1'],
+            'tag' => ['sometimes', 'nullable', 'string', 'max:40'],
             'page' => ['sometimes', 'integer', 'min:1', 'max:999999'],
         ]);
         $query = SupportTicket::query()->visibleTo($request->user());
+        RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'ticket');
         if (isset($input['department'])) {
             $query->where('support_department_id', $input['department']);
         }

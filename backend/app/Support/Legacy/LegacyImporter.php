@@ -13,6 +13,7 @@ use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\ProjectPermit;
 use App\Models\ProjectPhoto;
+use App\Models\RecordTag;
 use App\Models\SalesDocument;
 use App\Models\Task;
 use App\Models\TimeEntry;
@@ -106,6 +107,13 @@ class LegacyImporter
         'proposal' => ['proposal', 'proposals'], 'staff' => ['staff', 'staff'],
     ];
 
+    /** Legacy taggables.rel_type => record type here, and the source its records were imported from. Lead tags stay on the lead. */
+    private const TAG_RECORDS = [
+        'customer' => ['customer', 'clients'], 'project' => ['project', 'projects'], 'task' => ['task', 'tasks'],
+        'estimate' => ['estimate', 'estimates'], 'invoice' => ['invoice', 'invoices'], 'credit_note' => ['credit_note', 'creditnotes'],
+        'contract' => ['contract', 'contracts'], 'proposal' => ['proposal', 'proposals'], 'ticket' => ['ticket', 'tickets'],
+    ];
+
     private const FIELD_TYPES = [
         'textarea' => 'textarea', 'number' => 'number', 'date_picker' => 'date', 'select' => 'select',
         'multiselect' => 'multiselect', 'checkbox' => 'multiselect', 'link' => 'link',
@@ -156,6 +164,7 @@ class LegacyImporter
             'timeoff' => fn () => $this->timeOff(),
             'worklog' => fn () => $this->workLog(),
             'customfields' => fn () => $this->customFieldValues(),
+            'tags' => fn () => $this->recordTags(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -2409,6 +2418,60 @@ class LegacyImporter
      * something filled in come across. Once a field exists here, its name, order and who sees it belong
      * to the administrator, so a repeat import never shows customers a field that was hidden from them.
      */
+    /**
+     * Tags on records other than leads (leads keep theirs on the lead). A repeat run adds tags that are
+     * new in the legacy CRM and never removes one, so tags added here stay.
+     */
+    private function recordTags(): void
+    {
+        if (! $this->hasTable('taggables') || ! $this->hasTable('tags')) {
+            return;
+        }
+        $names = $this->legacy->table($this->prefix.'tags')->pluck('name', 'id')->all();
+        $unplaced = [];
+        // tbltaggables has no id column; it is small, so read it whole in a fixed order.
+        $rows = $this->legacy->table($this->prefix.'taggables')->orderBy('rel_type')->orderBy('rel_id')->orderBy('tag_order')->orderBy('tag_id')->get();
+        foreach ($rows as $row) {
+            $this->count('taggables', 'read');
+            $kind = (string) ($row->rel_type ?? '');
+            if ($kind === 'lead') {
+                $this->count('taggables', 'updated'); // Imported with the lead itself.
+
+                continue;
+            }
+            $tag = trim(Str::limit(preg_replace('/\s+/u', ' ', (string) ($names[$row->tag_id] ?? '')) ?? '', 40, ''));
+            if (! isset(self::TAG_RECORDS[$kind])) {
+                $unplaced[$kind] = ($unplaced[$kind] ?? 0) + 1;
+                $this->count('taggables', 'skipped');
+
+                continue;
+            }
+            [$type, $source] = self::TAG_RECORDS[$kind];
+            $record = $this->target($source, $row->rel_id ?? null);
+            if ($record === null || $tag === '') {
+                $this->skip('taggables', $tag === '' ? "tag #{$row->tag_id} on {$kind} #{$row->rel_id} has no name"
+                    : "tag \"{$tag}\" on {$kind} #{$row->rel_id}: the {$kind} was not imported");
+
+                continue;
+            }
+            if (DB::table('record_tags')->where(['record_type' => $type, 'record_id' => $record])->whereRaw('lower(tag) = ?', [mb_strtolower($tag)])->exists()) {
+                $this->count('taggables', 'updated');
+
+                continue;
+            }
+            if (DB::table('record_tags')->where(['record_type' => $type, 'record_id' => $record])->count() >= RecordTag::MAX) {
+                $this->skip('taggables', "tag \"{$tag}\" on {$kind} #{$row->rel_id}: the record already has ".RecordTag::MAX.' tags');
+
+                continue;
+            }
+            DB::table('record_tags')->insert(['record_type' => $type, 'record_id' => $record, 'tag' => $tag, 'created_at' => $this->now]);
+            $this->count('taggables', 'created');
+        }
+        foreach ($unplaced as $kind => $count) {
+            $this->notImported[] = "{$count} legacy tag(s) on {$kind} records are not imported (no matching record in the new CRM).";
+        }
+    }
+
     private function customFieldValues(): void
     {
         if (! $this->hasTable('customfields') || ! $this->hasTable('customfieldsvalues')) {

@@ -1,3 +1,5 @@
+import { TagFilter } from "@/components/tags/tag-filter";
+import { tagParam } from "@/lib/record-tags";
 import Link from "next/link";
 import { MessageSquare, MessageSquareText, Plus, Users } from "lucide-react";
 import { Button, DataTable, Panel, buttonClass } from "@/components/ui";
@@ -11,6 +13,7 @@ export async function TicketList({ area, query }: { area: Area; query: TicketQue
   const root = staff ? "/admin/support" : "/portal/support";
   const status = typeof query.status === "string" && Object.hasOwn(ticketStatuses, query.status) ? query.status : "";
   const priority = typeof query.priority === "string" && Object.hasOwn(ticketPriorities, query.priority) ? query.priority : "";
+  const tag = staff ? tagParam(query.tag) : "";
   const department = staff && typeof query.department === "string" && /^\d{1,15}$/.test(query.department) ? query.department : "";
   const departments = staff ? (await crmApi<{ data: DepartmentOption[] }>("/support/departments")).data : [];
   function filters(page: number) {
@@ -18,6 +21,7 @@ export async function TicketList({ area, query }: { area: Area; query: TicketQue
     if (status) params.set("status", status);
     if (priority) params.set("priority", priority);
     if (department) params.set("department", department);
+    if (tag) params.set("tag", tag);
     return params;
   }
   const { data, meta } = await crmApi<Page<Ticket>>(`/support/tickets?${filters(ticketPage(query))}`);
@@ -41,6 +45,7 @@ export async function TicketList({ area, query }: { area: Area; query: TicketQue
           <option value="">All departments</option>
           {departments.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select>}
+        {staff && <TagFilter list="ticket" value={tag} />}
         <Button>Apply filters</Button>
       </form>
       {data.length ? <DataTable label="Support tickets">
