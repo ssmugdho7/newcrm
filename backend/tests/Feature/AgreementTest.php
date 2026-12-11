@@ -53,7 +53,9 @@ class AgreementTest extends TestCase
 
         $this->postJson('/api/v1/agreements', ['kind' => 'contract', 'title' => 'Roof work', 'content' => "Scope\r\nTerms"])->assertUnprocessable()->assertJsonValidationErrors('customer_account_id');
         $id = $this->postJson('/api/v1/agreements', ['kind' => 'contract', 'title' => 'Roof work', 'content' => "Scope\r\nTerms", 'customer_account_id' => $account->id, 'value_cents' => 1250000, 'starts_on' => '2027-01-01', 'ends_on' => '2027-06-30'])
-            ->assertCreated()->assertJsonPath('data.content', "Scope\nTerms")->assertJsonPath('data.number', 'CON-'.str_pad('1', 6, '0', STR_PAD_LEFT))->json('data.id');
+            ->assertCreated()->assertJsonPath('data.content', "Scope\nTerms")->json('data.id');
+        // The number is the id, padded. MySQL keeps counting ids across rolled-back tests, so compare with this record's id.
+        $this->getJson("/api/v1/agreements/{$id}")->assertJsonPath('data.number', 'CON-'.str_pad((string) $id, 6, '0', STR_PAD_LEFT));
 
         $record = Agreement::findOrFail($id);
         $this->getJson("/api/v1/public/agreements/contract/{$id}/{$record->public_hash}")->assertNotFound();
