@@ -1382,6 +1382,7 @@ test("an administrator groups a customer, becomes its account manager and filter
   await expect(page).toHaveURL(/group=\d+/);
   await expect(page.getByRole("link", { name: "Parker Household (Demo)" })).toBeVisible();
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
 });
 
 test("staff pin a shared note on a project, keep a private one, and delete it", async ({ page }) => {
