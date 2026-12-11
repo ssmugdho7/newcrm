@@ -78,6 +78,7 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/project-field.php';
         require __DIR__.'/features/project-permits.php';
         require __DIR__.'/features/team.php';
+        require __DIR__.'/features/time-off.php';
         require __DIR__.'/features/finance.php';
         require __DIR__.'/features/announcements.php';
         require __DIR__.'/features/knowledge-base.php';

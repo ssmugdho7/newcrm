@@ -1425,3 +1425,38 @@ test("staff pin a shared note on a project, keep a private one, and delete it", 
   }
   await crashes.assertHealthy();
 });
+
+test("a crew member asks for time off on a phone and an administrator approves it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const subject = `E2E dentist ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/time-off");
+  await page.locator('select[name="leave_type"]').selectOption("medical");
+  await page.locator('input[name="subject"]').fill(subject);
+  await page.locator('input[name="starts_at"]').fill("2030-03-04T13:00");
+  await page.locator('input[name="ends_at"]').fill("2030-03-04T17:00");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Request sent.")).toBeVisible();
+  const mine = page.locator("section").filter({ has: page.getByRole("heading", { name: "My requests" }) });
+  await expect(mine.locator("li").filter({ hasText: subject }).getByText("Waiting for approval")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  const admin = await browser.newPage();
+  await signIn(admin, "staff", accounts.admin);
+  await expect(admin).toHaveURL(/\/admin$/);
+  await admin.goto("/admin/time-off");
+  const card = admin.locator("li").filter({ hasText: subject });
+  await card.locator('input[name="note"]').fill("Feel better");
+  await card.getByRole("button", { name: "Approve" }).click();
+  const out = admin.locator("section").filter({ has: admin.getByRole("heading", { name: "Who is out" }) });
+  await expect(out.locator("li").filter({ hasText: subject }).getByText("Approved", { exact: true })).toBeVisible();
+  await admin.close();
+
+  await page.reload();
+  await expect(mine.locator("li").filter({ hasText: subject }).getByText(/Approved by .*: Feel better/)).toBeVisible();
+  await mine.locator("li").filter({ hasText: subject }).getByRole("button", { name: "Cancel request" }).click();
+  await expect(mine.locator("li").filter({ hasText: subject }).getByText("Cancelled")).toBeVisible();
+  await crashes.assertHealthy();
+});

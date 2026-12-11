@@ -13,7 +13,7 @@ export const metadata = { title: "Overview" };
 const areas: Record<string, string> = {
   "leads.view_all": "all leads", "leads.delete": "deleting leads", "customers.manage": "Customers", "projects.manage": "managing projects",
   "support.manage": "managing support", "files.manage": "Files", "sales.view": "Sales and finance", "sales.manage": "changing sales and finance", "purchasing.view": "Purchasing", "purchasing.manage": "changing purchasing", "knowledge_base.view": "the knowledge base", "knowledge_base.manage": "changing the knowledge base",
-  "hr.manage": "Team and payroll", "training.manage": "changing training manuals", "appointments.manage": "everyone's appointments", admin: "workspace settings",
+  "hr.manage": "Team and payroll", "training.manage": "changing training manuals", "appointments.manage": "everyone's appointments", "time_off.approve": "approving time off", admin: "workspace settings",
 };
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {

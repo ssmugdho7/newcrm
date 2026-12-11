@@ -6,6 +6,7 @@ use App\Models\CustomerAccount;
 use App\Models\EmployeeRecord;
 use App\Models\LeadForm;
 use App\Models\SalesDocument;
+use App\Models\TimeOffRequest;
 use App\Models\User;
 use App\Support\Auth\Totp;
 use App\Support\Legacy\LegacyImporter;
@@ -87,6 +88,36 @@ class LegacyImportTest extends TestCase
             $t->string('shipping_zip')->nullable();
             $t->integer('leadid')->nullable();
             $t->dateTime('datecreated');
+        });
+        $s->create('tblscto_requests', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('staff_id');
+            $t->string('leave_type', 40);
+            $t->string('subject', 190);
+            $t->dateTime('starts_at');
+            $t->dateTime('ends_at');
+            $t->text('reason')->nullable();
+            $t->string('status', 20)->default('pending');
+            $t->integer('reviewed_by')->nullable();
+            $t->dateTime('reviewed_at')->nullable();
+            $t->text('review_note')->nullable();
+            $t->dateTime('created_at');
+            $t->dateTime('updated_at');
+        });
+        $s->create('tblscto_recipients', function (Blueprint $t) {
+            $t->integer('request_id');
+            $t->integer('staff_id');
+        });
+        $s->create('tblscto_comments', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('request_id');
+            $t->integer('staff_id');
+            $t->text('body');
+            $t->dateTime('created_at');
+        });
+        $s->create('tblscto_attachments', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('request_id');
         });
         $s->create('tblcustomers_groups', function (Blueprint $t) {
             $t->increments('id');
@@ -871,6 +902,14 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblnotes')->insert(['rel_id' => 5, 'rel_type' => 'lead', 'description' => 'Called back', 'addedfrom' => 2, 'dateadded' => $when]);
         $db->table('tblclients')->insert(['userid' => 10, 'company' => 'Harbor Homes', 'phonenumber' => '555-0100', 'billing_street' => '1 Main St', 'billing_city' => 'Tampa', 'billing_state' => 'FL', 'billing_zip' => '33601', 'leadid' => 5, 'datecreated' => $when]);
+        $db->table('tblscto_requests')->insert([
+            ['id' => 1, 'staff_id' => 2, 'leave_type' => 'medical', 'subject' => 'Surgery follow-up', 'starts_at' => '2026-11-20 13:00:00', 'ends_at' => '2026-11-20 20:00:00', 'reason' => '<p>Doctor</p>', 'status' => 'approved', 'reviewed_by' => 1, 'reviewed_at' => '2026-11-19 09:00:00', 'review_note' => null, 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 2, 'staff_id' => 2, 'leave_type' => 'jury duty', 'subject' => 'Court', 'starts_at' => '2026-12-08 08:00:00', 'ends_at' => '2026-12-09 17:00:00', 'reason' => null, 'status' => 'pending', 'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null, 'created_at' => $when, 'updated_at' => $when],
+            ['id' => 3, 'staff_id' => 99, 'leave_type' => 'sick', 'subject' => 'Gone', 'starts_at' => '2026-11-01 08:00:00', 'ends_at' => '2026-11-02 08:00:00', 'reason' => null, 'status' => 'pending', 'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null, 'created_at' => $when, 'updated_at' => $when],
+        ]);
+        $db->table('tblscto_recipients')->insert([['request_id' => 1, 'staff_id' => 1], ['request_id' => 1, 'staff_id' => 2], ['request_id' => 1, 'staff_id' => 55]]);
+        $db->table('tblscto_comments')->insert(['id' => 1, 'request_id' => 1, 'staff_id' => 1, 'body' => 'Get well', 'created_at' => $when]);
+        $db->table('tblscto_attachments')->insert([['id' => 1, 'request_id' => 1], ['id' => 2, 'request_id' => 2]]);
         $db->table('tblcustomers_groups')->insert([['id' => 1, 'name' => 'VIP'], ['id' => 2, 'name' => 'VIP'], ['id' => 3, 'name' => 'Roofing']]);
         $db->table('tblcustomer_groups')->insert([['id' => 1, 'groupid' => 1, 'customer_id' => 10], ['id' => 2, 'groupid' => 3, 'customer_id' => 10], ['id' => 3, 'groupid' => 2, 'customer_id' => 10], ['id' => 4, 'groupid' => 3, 'customer_id' => 999]]);
         $db->table('tblcustomer_admins')->insert([['staff_id' => 2, 'customer_id' => 10, 'date_assigned' => '2024-02-01 09:00:00'], ['staff_id' => 77, 'customer_id' => 10, 'date_assigned' => null]]);
@@ -1096,6 +1135,13 @@ class LegacyImportTest extends TestCase
         $this->assertSame([['name' => 'phone', 'required' => true], ['name' => 'description', 'required' => false]], $form->fields);
         $this->assertNotNull($form->assigned_to);
 
+        $leave = TimeOffRequest::with('recipients')->orderBy('starts_at')->get();
+        $this->assertSame([['medical', 'approved', 'Olive Owner'], ['other', 'pending', null]], $leave->map(fn ($r) => [$r->leave_type, $r->status, $r->reviewer?->name])->all());
+        // Eastern 1 PM is 18:00 UTC in November; the comment and the unknown type are kept in the reason.
+        $this->assertSame('2026-11-20 18:00', $leave[0]->starts_at->format('Y-m-d H:i'));
+        $this->assertSame("Doctor\n\nComment from Olive Owner: Get well", $leave[0]->reason);
+        $this->assertStringStartsWith('Type in the old CRM: jury duty', $leave[1]->reason);
+        $this->assertSame(['olive owner'], $leave[0]->recipients->map(fn ($u) => strtolower($u->name))->all());
         $harbor = CustomerAccount::where('name', 'Harbor Homes')->firstOrFail();
         // Same-named legacy groups merge; memberships of missing customers and managers who aren't imported are skipped.
         $this->assertSame(['Roofing', 'VIP'], $harbor->groups()->pluck('name')->all());
