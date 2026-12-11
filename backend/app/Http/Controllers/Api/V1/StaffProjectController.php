@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CustomerAccount;
 use App\Models\Project;
 use App\Models\ProjectPermit;
+use App\Models\RecordTag;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,11 +23,12 @@ class StaffProjectController extends Controller
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->isStaff(), 403);
-        $input = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'page' => ['sometimes', 'integer', 'min:1']]);
+        $input = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'tag' => ['nullable', 'string', 'max:40'], 'page' => ['sometimes', 'integer', 'min:1']]);
         $query = Project::query()->forStaff($request->user())->with('customerAccount:id,name')->withCount('tasks');
         if (($input['q'] ?? '') !== '') {
             $query->whereLike('name', '%'.$input['q'].'%');
         }
+        RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'project');
 
         return response()->json($query->latest('id')->paginate(24));
     }

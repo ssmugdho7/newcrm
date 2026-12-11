@@ -1,7 +1,9 @@
+import { TagFilter } from "@/components/tags/tag-filter";
+import { tagParam } from "@/lib/record-tags";
 import Link from "next/link";
 import { Plus, Search, Settings2, Tags } from "lucide-react";
 import { SalesList } from "@/components/sales/sales-view";
-import { buttonClass } from "@/components/ui";
+import { Button, buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
 import { can, type Page } from "@/lib/crm";
 import type { SalesDocument } from "@/lib/sales";
@@ -20,13 +22,14 @@ type View = keyof typeof views;
 
 export const metadata = { title: "Sales" };
 
-export default async function Sales({ searchParams }: { searchParams: Promise<{ page?: string; view?: string; q?: string }> }) {
+export default async function Sales({ searchParams }: { searchParams: Promise<{ page?: string; view?: string; q?: string; tag?: string }> }) {
   const user = await requirePermission("sales.view");
-  const { page, view: rawView, q } = await searchParams;
+  const { page, view: rawView, q, tag: rawTag } = await searchParams;
+  const tag = tagParam(rawTag);
   const view: View = rawView && rawView in views ? rawView as View : "all";
   const search = typeof q === "string" ? q.trim().slice(0, 100) : "";
   const number = typeof page === "string" && /^\d{1,6}$/.test(page) ? Math.max(1, Number(page)) : 1;
-  const params = new URLSearchParams({ ...views[view].query, page: String(number), ...(search ? { q: search } : {}) });
+  const params = new URLSearchParams({ ...views[view].query, page: String(number), ...(search ? { q: search } : {}), ...(tag ? { tag } : {}) });
   const [records, due, overdue] = await Promise.all([
     crmApi<Page<SalesDocument>>(`/sales/documents?${params}`),
     crmApi<Page<SalesDocument>>("/sales/documents?payment=due").then((r) => r.meta.total).catch(() => null),
@@ -37,6 +40,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
     const target = next.view ?? view;
     if (target !== "all") query.set("view", target);
     if (search) query.set("q", search);
+    if (tag) query.set("tag", tag);
     if (next.page && next.page > 1) query.set("page", String(next.page));
     const text = query.toString();
     return `/admin/sales${text ? `?${text}` : ""}`;
@@ -55,6 +59,8 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
         {view !== "all" && <input type="hidden" name="view" value={view} />}
         <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">Search documents</span>
           <input name="q" defaultValue={search} placeholder="Search title, customer or number…" maxLength={100} /></label>
+        <TagFilter list="sales" value={tag} />
+        <Button type="submit" size="compact">Apply</Button>
       </form>
     </div>
     <SalesList records={records} base="/admin/sales" pageHref={(next) => href({ page: next })} />

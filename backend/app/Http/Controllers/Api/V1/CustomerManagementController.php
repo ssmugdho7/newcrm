@@ -9,6 +9,7 @@ use App\Http\Resources\CustomerContactResource;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Lead;
+use App\Models\RecordTag;
 use App\Models\User;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
@@ -33,7 +34,7 @@ class CustomerManagementController extends Controller
     {
         Gate::authorize('pick-customers');
         $input = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['sometimes', 'integer', 'min:1'],
-            'group' => ['sometimes', 'nullable', 'integer'], 'manager' => ['sometimes', 'nullable', 'integer']]);
+            'group' => ['sometimes', 'nullable', 'integer'], 'manager' => ['sometimes', 'nullable', 'integer'], 'tag' => ['sometimes', 'nullable', 'string', 'max:40']]);
         $accounts = CustomerAccount::query()->with(self::LABELS)->addSelect([
             'contacts_count' => User::query()->selectRaw('count(*)')
                 ->whereColumn('users.customer_account_id', 'customer_accounts.id')->where('role', UserRole::Customer),
@@ -49,6 +50,7 @@ class CustomerManagementController extends Controller
         if (filled($input['manager'] ?? null)) {
             $accounts->whereHas('managers', fn (Builder $query) => $query->whereKey($input['manager']));
         }
+        RecordTag::filter($accounts, $request->user(), $input['tag'] ?? null, 'customer');
 
         return CustomerAccountResource::collection($accounts->orderBy('name')->orderBy('id')->paginate(20)->withQueryString());
     }

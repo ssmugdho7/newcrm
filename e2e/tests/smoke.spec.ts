@@ -1532,6 +1532,29 @@ test("an administrator adds a custom field, staff fill it in on a phone and the 
   await crashes.assertHealthy();
 });
 
+test("staff tag a project on a phone and filter the project list by that tag", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const tag = `E2E roof ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/projects");
+  await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Tags", exact: true }) });
+  await panel.getByRole("button", { name: "Edit tags" }).click();
+  await panel.locator('input[name="tags"]').fill(`${tag}, ${tag.toUpperCase()}`);
+  await panel.getByRole("button", { name: "Save tags" }).click();
+  await expect(panel.getByText("Tags saved.")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await panel.getByRole("link", { name: tag, exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/projects\?tag=/);
+  await expect(page.locator('select[name="tag"]')).toHaveValue(tag);
+  await expect(page.getByRole("link", { name: "Morgan Kitchen Renovation" })).toBeVisible();
+  await expect(page.getByRole("row")).toHaveCount(2);
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
 test("an administrator opens the booking page, a visitor books a time on a phone and staff confirm it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const service = `E2E consultation ${Date.now() % 100000}`;

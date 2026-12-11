@@ -1,3 +1,4 @@
+import { RecordTags } from "@/components/tags/record-tags";
 import { CustomFields } from "@/components/custom-fields/custom-fields";
 import { RecordFiles } from "@/components/record-files";
 import { buttonClass } from "@/components/ui";
@@ -40,6 +41,7 @@ export default async function SalesDocumentDetail({ params, searchParams }: { pa
       {data.converted_invoice && <>Converted to invoice <Link href={`/admin/sales/${data.converted_invoice.id}`}>{data.converted_invoice.number}</Link>.</>}
     </p>}
     <SalesDetail document={data} />
+    <RecordTags type={data.kind} id={data.id} />
     <CustomFields type={data.kind} id={data.id} />
     <RecordFiles type="sales-document" id={data.id} shareable editable={editable} />
     {data.kind === "invoice" && data.status === "published" && <PaymentsPanel document={data} editable={editable} />}

@@ -1,3 +1,4 @@
+import { RecordTags } from "@/components/tags/record-tags";
 import Link from "next/link";
 import { Paperclip } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -57,6 +58,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
     </Panel>
     {ticket.status !== "closed" && <Panel className={styles.block}><h2>Add a reply</h2><ReplyForm area={area} id={ticket.id} context={area === "staff" ? { contact: ticket.contact, subject: ticket.subject, ticketId: ticket.id, signature: user.name } : undefined} /></Panel>}
     {ticket.status === "closed" && <p className="notice">This ticket is closed. {area === "staff" ? "Change its status to reopen the conversation." : "Open a new request if you still need help."}</p>}
+    {area === "staff" && <RecordTags type="ticket" id={ticket.id} />}
     {area === "staff" && <Panel className={styles.block}>
       <h2>Manage ticket</h2>
       <ManageTicketForm key={`${ticket.status}-${ticket.priority}-${ticket.assigned_to}-${ticket.department?.id}`} ticket={ticket} staff={staff} departments={departments} />

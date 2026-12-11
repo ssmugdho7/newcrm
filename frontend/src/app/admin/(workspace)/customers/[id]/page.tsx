@@ -1,3 +1,4 @@
+import { RecordTags } from "@/components/tags/record-tags";
 import { CustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
 import { ArrowLeft, CalendarPlus, Pencil, Plus, UsersRound } from "lucide-react";
@@ -79,6 +80,7 @@ export default async function CustomerPage({ params, searchParams }: {
           {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${base}?page=${meta.current_page + 1}`}>Next</Link>}
         </nav></div>}
       </Panel>
+      <RecordTags type="customer" id={id} />
       <CustomFields type="customer" id={id} />
       <NotesPanel subject={{ type: "customer", id }} notes={notes} now={now} />
       <div className="follow-up-pair">
