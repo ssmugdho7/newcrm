@@ -3,6 +3,7 @@
 namespace App\Support\Legacy;
 
 use App\Http\Controllers\Api\V1\LeadCatalogController;
+use App\Models\ChatRoom;
 use App\Models\DocumentNumberSequence;
 use App\Models\LeadForm;
 use App\Models\LeadSource;
@@ -113,6 +114,7 @@ class LegacyImporter
             'replies' => fn () => $this->predefinedReplies(),
             'items' => fn () => $this->priceList(),
             'training' => fn () => $this->training(),
+            'chat' => fn () => $this->chat(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -2225,6 +2227,133 @@ class LegacyImporter
                 $this->warnings[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
             }
         }
+    }
+
+    // ----- Team chat ----------------------------------------------------------------------
+
+    /**
+     * Staff chat (prchat): one room per pair of people, plus the groups. Messages are only ever
+     * added, never rewritten, so edits made here survive a second run. Files are links to
+     * modules/prchat/uploads, copied to {uploads}/prchat before the import.
+     */
+    private function chat(): void
+    {
+        if (! $this->hasTable('chatmessages') || ! $this->hasTable('chatgroups')) {
+            return;
+        }
+        $members = [];
+        if ($this->hasTable('chatgroupmembers')) {
+            foreach ($this->rows('chatgroupmembers', 'id') as $row) {
+                $members[(int) $row->group_id][] = $this->target('staff', $row->member_id ?? null);
+            }
+        }
+        foreach ($this->rows('chatgroups', 'id') as $row) {
+            $creator = $this->target('staff', $row->created_by_id ?? null);
+            // Group names were stored as channel names: "presence-Marketing-Team".
+            $name = Str::squish(str_replace('-', ' ', preg_replace('/^presence-/', '', (string) $this->plain($row->group_name ?? null)) ?? ''));
+            if ($this->target('chatgroups', $row->id) !== null) {
+                continue; // Renames and member changes made here win.
+            }
+            $room = $this->upsert('chatgroups', (int) $row->id, 'chat_rooms', [
+                'name' => $this->clip($name, 120) ?: 'Group '.$row->id, 'created_by' => $creator,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            $this->chatMembers($room, $members[(int) $row->id] ?? []);
+        }
+
+        $read = [];
+        foreach ($this->rows('chatmessages', 'id') as $row) {
+            $from = $this->target('staff', $row->sender_id ?? null);
+            $to = $this->target('staff', $row->reciever_id ?? null);
+            if ($from === null || $to === null || $from === $to) {
+                $this->skip('chatmessages', "chat message #{$row->id} has no imported sender or recipient");
+
+                continue;
+            }
+            $room = DB::table('chat_rooms')->where('direct_key', ChatRoom::directKey($from, $to))->value('id');
+            if ($room === null) {
+                $room = DB::table('chat_rooms')->insertGetId(['direct_key' => ChatRoom::directKey($from, $to), 'created_by' => $from,
+                    'created_at' => $this->date($row->time_sent ?? null) ?? $this->now, 'updated_at' => $this->now]);
+                $this->count('chat_rooms', 'created');
+            }
+            $this->chatMembers((int) $room, [$from, $to]);
+            $id = $this->chatMessage('chatmessages', $row, (int) $room, $from);
+            $read[$room][$from] = $id;
+            if ((int) ($row->viewed ?? 1) === 1) {
+                $read[$room][$to] = $id;
+            }
+        }
+        foreach ($this->hasTable('chatgroupmessages') ? $this->rows('chatgroupmessages', 'id') : [] as $row) {
+            $room = $this->target('chatgroups', $row->group_id ?? null);
+            if ($room === null) {
+                $this->skip('chatgroupmessages', "group chat message #{$row->id} has no imported group");
+
+                continue;
+            }
+            $id = $this->chatMessage('chatgroupmessages', $row, $room, $this->target('staff', $row->sender_id ?? null));
+            // The legacy CRM kept no read marks for groups, so their history starts as read.
+            foreach (DB::table('chat_members')->where('chat_room_id', $room)->pluck('user_id') as $member) {
+                $read[$room][$member] = $id;
+            }
+        }
+        foreach ($read as $room => $people) {
+            foreach ($people as $user => $id) {
+                DB::table('chat_members')->where('chat_room_id', $room)->where('user_id', $user)->where('last_read_id', '<', $id)->update(['last_read_id' => $id]);
+            }
+            DB::table('chat_rooms')->where('id', $room)->update(['last_message_at' => DB::table('chat_messages')->where('chat_room_id', $room)->max('created_at')]);
+        }
+    }
+
+    /** @param list<int|null> $users */
+    private function chatMembers(int $room, array $users): void
+    {
+        DB::table('chat_members')->insertOrIgnore(array_map(fn (int $user): array => ['chat_room_id' => $room, 'user_id' => $user,
+            'created_at' => $this->now, 'updated_at' => $this->now], array_values(array_unique(array_filter($users)))));
+    }
+
+    private function chatMessage(string $source, object $row, int $room, ?int $author): int
+    {
+        if (($existing = $this->target($source, $row->id)) !== null) {
+            $this->count($source, 'updated');
+
+            return $existing;
+        }
+        $body = trim(html_entity_decode((string) ($row->message ?? ''), ENT_QUOTES | ENT_HTML5));
+        $file = [];
+        // An attachment is a message that is nothing but its file's address.
+        if (preg_match('~^https?://\S+?/modules/prchat/uploads/([^\r\n]+)$~u', $body, $match)) {
+            $path = str_replace('..', '', rawurldecode($match[1]));
+            $from = $this->uploads === null ? null : rtrim($this->uploads, '/').'/prchat/'.$path;
+            $name = Str::limit(basename($path), 180, '');
+            if ($from !== null && is_file($from) && is_readable($from)) {
+                $blob = (string) Str::uuid();
+                if (! $this->dryRun) {
+                    $stream = fopen($from, 'rb');
+                    Storage::disk('local')->writeStream('chat-files/'.$blob, $stream);
+                    is_resource($stream) && fclose($stream);
+                }
+                $file = ['file_name' => $name, 'blob_id' => $blob, 'file_size' => (int) min(filesize($from), 4294967295)];
+                $body = '';
+            } else {
+                $this->warnings[] = "{$source} #{$row->id}: prchat/{$path} was not found in the uploads copy; the message keeps the file's name.";
+                $body = "File from the old chat, not imported: {$name}";
+            }
+        }
+        $reactions = [];
+        foreach (json_decode((string) ($row->reactions ?? ''), true) ?: [] as $emoji => $people) {
+            $users = array_values(array_filter(array_map(fn ($id) => $this->target('staff', $id), (array) $people)));
+            if ($users !== []) {
+                $reactions[$emoji] = $users;
+            }
+        }
+        $at = $this->date($row->time_sent ?? null) ?? $this->now;
+
+        return $this->upsert($source, (int) $row->id, 'chat_messages', $file + [
+            'chat_room_id' => $room, 'user_id' => $author, 'body' => $body === '' ? null : $body,
+            'file_name' => null, 'blob_id' => null, 'file_size' => null,
+            'reactions' => $reactions === [] ? null : json_encode($reactions, JSON_UNESCAPED_UNICODE),
+            'edited_at' => $this->date($row->edited_at ?? null), 'created_at' => $at, 'updated_at' => $at,
+        ]);
     }
 
     // ----- Helpers ------------------------------------------------------------------------

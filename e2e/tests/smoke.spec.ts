@@ -12,6 +12,7 @@ const adminPages = [
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
+  "/admin/chat", "/admin/chat/new",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -1219,4 +1220,83 @@ test("an administrator sets up a Facebook lead ads route and gets the webhook ad
   await page.goto("/admin/lead-forms");
   await expect(page.getByRole("row").filter({ hasText: "E2E Facebook roofing ads" })).toContainText("Facebook lead ads (form 123456789)");
   await crashes.assertHealthy();
+});
+
+test("two staff members chat, and nobody else can open their conversation", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const text = `E2E ladder is in the blue van ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("link", { name: "Team chat", exact: true }).click();
+  await page.getByRole("link", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "Jordan Ellis" }).click();
+  await expect(page).toHaveURL(/\/admin\/chat\/\d+$/);
+  const address = new URL(page.url()).pathname;
+  await page.locator('textarea[name="message"]').fill(text);
+  await page.locator('textarea[name="message"]').press("Enter");
+  await expect(page.getByRole("log").getByText(text)).toBeVisible();
+  await expect(page.locator('textarea[name="message"]')).toHaveValue("");
+
+  // The other person sees a count, reads it on a phone, reacts and answers with a picture.
+  const staff = await browser.newPage({ viewport: { width: 375, height: 740 } });
+  const staffCrashes = watchForCrashes(staff);
+  await signIn(staff, "staff", accounts.staff);
+  await expect(staff).toHaveURL(/\/admin$/);
+  const badge = staff.getByRole("link", { name: /^Team messages/ });
+  const before = Number((await badge.getAttribute("aria-label"))?.match(/(\d+) unread/)?.[1] ?? 0);
+  expect(before).toBeGreaterThan(0);
+  await badge.click();
+  await assertNoHorizontalScroll(staff);
+  await staff.locator(`a[href="${address}"]`).click();
+  const bubble = staff.getByRole("listitem").filter({ hasText: text });
+  await expect(bubble).toBeVisible();
+  await bubble.getByRole("button", { name: /^Options for this message/ }).click();
+  await bubble.getByRole("button", { name: "React with 👍" }).click();
+  await expect(bubble.getByRole("button", { name: /^👍 from/ })).toBeVisible();
+  await staff.locator('input[name="file"]').setInputFiles({ name: "van.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") });
+  await staff.getByRole("button", { name: "Send" }).click();
+  await expect(staff.getByRole("img", { name: "Picture: van.png" }).last()).toBeVisible();
+  await assertNoHorizontalScroll(staff);
+  // Reading it lowers the count; the seeded group may still have unread messages.
+  await expect.poll(async () => Number((await badge.getAttribute("aria-label"))?.match(/(\d+) unread/)?.[1] ?? 0)).toBeLessThan(before);
+  await staffCrashes.assertHealthy();
+  await staff.close();
+
+  // It arrives on the first screen without a reload.
+  await expect(page.getByRole("img", { name: "Picture: van.png" }).last()).toBeVisible({ timeout: 15_000 });
+  const mine = page.getByRole("listitem").filter({ hasText: text });
+  await mine.getByRole("button", { name: /^Options for this message/ }).click();
+  await mine.getByRole("button", { name: "Remove" }).click();
+  await page.locator('input[name="confirmation"]').fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("log").getByText(text)).toHaveCount(0);
+  await expect(page.getByText("You removed a message.").last()).toBeVisible();
+  await crashes.assertHealthy();
+
+  const other = await browser.newPage();
+  await signIn(other, "staff", accounts.bookkeeper);
+  await expect(other).toHaveURL(/\/admin$/);
+  expect((await other.goto(address))?.status()).toBe(404);
+  await other.close();
+});
+
+test("a staff member starts a group, renames it and deletes it", async ({ page }) => {
+  const name = `E2E decks ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/chat/new");
+  await page.locator('input[name="name"]').fill(name);
+  await page.getByRole("checkbox").first().check();
+  await page.getByRole("button", { name: "Start group" }).click();
+  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+  await page.getByRole("link", { name: "Group details" }).click();
+  await page.locator('input[name="name"]').fill(`${name} team`);
+  await page.getByRole("button", { name: "Save group" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: `${name} team` })).toBeVisible();
+  await page.getByRole("link", { name: "Group details" }).click();
+  await page.getByRole("button", { name: "Delete group" }).click();
+  await page.locator('input[name="confirmation"]').fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL(/\/admin\/chat$/);
+  await expect(page.getByRole("link", { name: new RegExp(`${name} team`) })).toHaveCount(0);
 });

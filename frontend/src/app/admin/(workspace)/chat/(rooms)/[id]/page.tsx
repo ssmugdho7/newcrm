@@ -1,0 +1,17 @@
+import { notFound } from "next/navigation";
+import { Conversation } from "@/components/chat/conversation";
+import { ApiError, crmApi, requireUser } from "@/lib/api";
+import { chatIdPattern, type ChatFeed } from "@/lib/chat";
+
+export const metadata = { title: "Conversation" };
+
+export default async function ChatConversation({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser("staff");
+  const { id } = await params;
+  if (!chatIdPattern.test(id)) notFound();
+  const feed = await crmApi<ChatFeed>(`/chat/rooms/${id}`).catch((error) => {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  });
+  return <Conversation key={feed.data.id} initial={feed} />;
+}

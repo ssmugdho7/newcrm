@@ -16,7 +16,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     currentTheme(),
     sidebarCollapsed(),
     crmApi<{ data: TimeEntry | null }>("/timer").then((result) => result.data).catch(() => null),
-    crmApi<{ data: CrmNotice[]; unread: number }>("/notifications").catch(() => ({ data: [], unread: 0 })),
+    crmApi<{ data: CrmNotice[]; unread: number; chat_unread?: number }>("/notifications").catch(() => ({ data: [], unread: 0 })),
   ]);
   return <WorkspaceFrame brand={<Brand />} timer={<><TimerChip key={timer?.id ?? 0} running={timer} /><NotificationBell initial={notices} now={requestTime()} /></>} theme={theme} initialCollapsed={collapsed} isAdmin={user.role === "admin"} permissions={user.permissions ?? []}
     addons={addons.map(({ href, label }) => ({ href, label }))}
