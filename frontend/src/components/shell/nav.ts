@@ -1,4 +1,4 @@
-import { BadgeDollarSign, BellRing, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { BadgeDollarSign, BellRing, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -39,6 +39,7 @@ const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/files", label: "Files", icon: Files, access: "files.manage" },
   { href: "/admin/knowledge-base", label: "Knowledge base", icon: BookOpen, access: "knowledge_base.view" },
   { href: "/admin/staff", label: "Staff", icon: UserCog, access: "admin" },
+  { href: "/admin/custom-fields", label: "Custom fields", icon: ListChecks, access: "admin" },
   { href: "/admin/addons", label: "Add-ons", icon: Puzzle, access: "admin" },
   { href: "/admin/appearance", label: "Appearance", icon: Palette, access: "admin" },
   { href: "/admin/trash", label: "Trash", icon: Trash2, access: "admin" },

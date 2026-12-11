@@ -69,6 +69,7 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/appearance.php';
         require __DIR__.'/features/hosting.php';
         require __DIR__.'/features/customers.php';
+        require __DIR__.'/features/custom-fields.php';
         require __DIR__.'/features/projects-tasks.php';
         require __DIR__.'/features/support.php';
         require __DIR__.'/features/files.php';

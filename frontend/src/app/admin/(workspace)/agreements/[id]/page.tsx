@@ -1,3 +1,4 @@
+import { CustomFields } from "@/components/custom-fields/custom-fields";
 import { can } from "@/lib/crm";
 import { RecordFiles } from "@/components/record-files";
 import Link from "next/link";
@@ -27,6 +28,7 @@ export default async function AgreementDetail({ params }: { params: Promise<{ id
       {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Signing link<span className="visually-hidden"> (opens the page the customer sees without signing in)</span></a>}
     </div>
     <AgreementBody agreement={data} />
+    <CustomFields type={data.kind} id={data.id} />
     <RecordFiles type="agreement" id={data.id} shareable={Boolean(data.customer)} editable={editable} />
     {data.status === "accepted" && (data.signer_ip || data.created_by) && <p className="field-hint">Signed from IP {data.signer_ip ?? "unknown"}. Written by {data.created_by ?? "a former staff member"}.</p>}
     {editable && <div className="no-print"><AgreementControls key={data.revision} agreement={data} /></div>}

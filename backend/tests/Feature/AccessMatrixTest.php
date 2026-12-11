@@ -79,6 +79,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/portal/documents/{document}',
         'GET api/v1/portal/documents/{document}/pdf',
         'GET api/v1/portal/agreements',
+        'GET api/v1/portal/custom-fields',
         'GET api/v1/portal/agreements/{agreement}',
         'POST api/v1/portal/agreements/{agreement}/answer',
         'GET api/v1/support/departments',
@@ -228,12 +229,20 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/record-notes',
         'PATCH api/v1/record-notes/{note}',
         'DELETE api/v1/record-notes/{note}',
+        // Custom fields on a record: each record type checks the same grant as the record's own page.
+        'GET api/v1/custom-field-values',
+        'PUT api/v1/custom-field-values',
         'GET api/v1/notifications',
         'POST api/v1/notifications/read',
     ];
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
+        // Custom fields: administrators define them; showing a sensitive value needs the record's own grant.
+        'GET api/v1/custom-fields',
+        'POST api/v1/custom-fields',
+        'PATCH api/v1/custom-fields/{field}',
+        'POST api/v1/custom-fields/{field}/reveal',
         // Booking page setup: the appointments grant.
         'GET api/v1/booking/settings',
         'PUT api/v1/booking/settings',

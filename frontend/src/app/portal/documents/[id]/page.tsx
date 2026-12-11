@@ -1,3 +1,4 @@
+import { PortalCustomFields } from "@/components/custom-fields/custom-fields";
 import { PayOnline, type PaymentOptions } from "@/components/sales/pay-online";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,6 +23,7 @@ export default async function CustomerDocument({ params }: { params: Promise<{ i
     <div className="page-heading sales-heading"><div><p className="eyebrow">{salesLabels[data.kind]} {data.number}</p><h1>{data.title}</h1><StatusPills document={data} /></div><div className="heading-actions"><PdfButton href={`/document-pdf/portal/${data.id}`} variant="primary" /><PrintButton label="Print" /></div></div>
     <SalesFacts document={data} />
     <SalesDetail document={data} />
+    <PortalCustomFields type={data.kind} id={data.id} />
     {payment?.enabled && <PayOnline target={{ area: "portal", id: data.id }} options={payment} />}
     {data.kind === "invoice" && data.status === "published" && (data.payments?.length ?? 0) > 0 && <PaymentsPanel document={data} editable={false} />}
   </>;

@@ -1,3 +1,4 @@
+import { PortalCustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeliveryPagination, DeliveryPanel, Status } from "@/components/delivery/list";
@@ -34,6 +35,7 @@ export default async function PortalProjectPage({ params, searchParams }: {
   return <div className="delivery-stack"><Link href="/portal" className="back-link">Back to your projects</Link>
       <div className="page-heading"><div><h1>{project.name}</h1><p><Status value={project.status} /></p></div></div>
       <DeliveryPanel><h2>Project summary</h2><p className="delivery-text">{project.summary}</p></DeliveryPanel>
+      <PortalCustomFields type="project" id={id} />
       <Panel><div className="panel-heading"><h2>Project updates</h2></div>
         {project.tasks.length ? <DataTable label="Project updates">
           <thead><tr><th scope="col">Work item</th><th scope="col">Status</th><th scope="col">Due</th></tr></thead>

@@ -5,6 +5,8 @@ namespace App\Support\Legacy;
 use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Models\ChatRoom;
 use App\Models\ContentImage;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
 use App\Models\DocumentNumberSequence;
 use App\Models\LeadForm;
 use App\Models\LeadSource;
@@ -91,6 +93,24 @@ class LegacyImporter
         4 => PortalPermissions::PROPOSALS, 5 => PortalPermissions::SUPPORT, 6 => PortalPermissions::PROJECTS,
     ];
 
+    /** Project custom fields that fill a field of their own on the project. */
+    private const SCOPE_FIELD = '/^\s*scope\s+of\s+work\s*:?\s*$/i';
+
+    private const PERMIT_FIELD = '/^permit\s+(needed|required)[:?]?$/i';
+
+    /** Legacy customfields.fieldto => record type here, and the source its records were imported from. */
+    private const FIELD_RECORDS = [
+        'customers' => ['customer', 'clients'], 'contacts' => ['contact', 'contacts'], 'projects' => ['project', 'projects'],
+        'tasks' => ['task', 'tasks'], 'estimate' => ['estimate', 'estimates'], 'invoice' => ['invoice', 'invoices'],
+        'credit_note' => ['credit_note', 'creditnotes'], 'contracts' => ['contract', 'contracts'],
+        'proposal' => ['proposal', 'proposals'], 'staff' => ['staff', 'staff'],
+    ];
+
+    private const FIELD_TYPES = [
+        'textarea' => 'textarea', 'number' => 'number', 'date_picker' => 'date', 'select' => 'select',
+        'multiselect' => 'multiselect', 'checkbox' => 'multiselect', 'link' => 'link',
+    ];
+
     public function __construct(
         private ConnectionInterface $legacy,
         private string $prefix = 'tbl',
@@ -134,6 +154,7 @@ class LegacyImporter
             'chat' => fn () => $this->chat(),
             'timeoff' => fn () => $this->timeOff(),
             'worklog' => fn () => $this->workLog(),
+            'customfields' => fn () => $this->customFieldValues(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -2339,6 +2360,123 @@ class LegacyImporter
         }
     }
 
+    // ----- Custom fields ------------------------------------------------------------------
+
+    /**
+     * Custom field values on everything except leads, which keep theirs on the lead. Only fields with
+     * something filled in come across. Once a field exists here, its name, order and who sees it belong
+     * to the administrator, so a repeat import never shows customers a field that was hidden from them.
+     */
+    private function customFieldValues(): void
+    {
+        if (! $this->hasTable('customfields') || ! $this->hasTable('customfieldsvalues')) {
+            return;
+        }
+        $rows = $this->legacy->table($this->prefix.'customfieldsvalues')->where('fieldto', '!=', 'leads')->orderBy('id')->get()
+            ->filter(fn ($row) => trim((string) $row->value) !== '');
+        $definitions = $this->legacy->table($this->prefix.'customfields')->where('fieldto', '!=', 'leads')->get()
+            ->sortBy([fn ($a, $b) => [(int) ($a->field_order ?? 0), $a->id] <=> [(int) ($b->field_order ?? 0), $b->id]])->keyBy('id');
+        $used = $rows->countBy('fieldid');
+
+        $fields = [];
+        foreach ($definitions as $id => $definition) {
+            $count = (int) ($used[$id] ?? 0);
+            if ($count === 0) {
+                continue;
+            }
+            $name = Str::limit(Str::squish((string) $definition->name), 150, '') ?: "Field {$id}";
+            [$type] = self::FIELD_RECORDS[$definition->fieldto] ?? [null];
+            if ($type === null) {
+                $this->notImported[] = "{$count} legacy value(s) of the custom field \"{$name}\" on {$definition->fieldto} are not imported (no matching record in the new CRM).";
+            } elseif (preg_match('/\bcard\s*(number|no|#)|\bcv[vc]2?\b|security\s+code/i', $name) === 1) {
+                $this->notImported[] = "{$count} legacy value(s) of the custom field \"{$name}\" are not imported: card numbers and security codes must not be stored.";
+            } elseif ($type === 'project' && (preg_match(self::SCOPE_FIELD, $name) === 1 || preg_match(self::PERMIT_FIELD, $name) === 1)) {
+                continue; // Already on the project itself: scope of work and permit needed.
+            } else {
+                $fields[$id] = $this->customField((int) $id, $type, $name, $definition);
+            }
+        }
+
+        foreach ($rows as $row) {
+            $field = $fields[$row->fieldid] ?? null;
+            if ($field === null) {
+                if (! $definitions->has($row->fieldid)) {
+                    $this->notImported[] = "custom field value #{$row->id} on {$row->fieldto} #{$row->relid} belongs to a field that was deleted in the legacy CRM.";
+                }
+
+                continue;
+            }
+            $this->count('customfieldsvalues', 'read');
+            [$type, $source] = self::FIELD_RECORDS[$row->fieldto] ?? [null, ''];
+            $record = $type === $field->record_type ? $this->target($source, $row->relid) : null;
+            if ($record === null) {
+                $this->skip('customfieldsvalues', "custom field \"{$field->name}\" on {$row->fieldto} #{$row->relid}: that record was not imported or no longer exists in the legacy CRM");
+
+                continue;
+            }
+            $text = $this->fieldText((string) $row->value);
+            if ($field->type === 'multiselect') {
+                $text = implode("\n", $this->fieldChoices($text));
+            }
+            if ($text === '') {
+                $this->skip('customfieldsvalues', "custom field \"{$field->name}\" on {$row->fieldto} #{$row->relid} has no readable text");
+
+                continue;
+            }
+            $value = CustomFieldValue::firstOrNew(['custom_field_id' => $field->id, 'record_id' => $record]);
+            $this->count('customfieldsvalues', $value->exists ? 'updated' : 'created');
+            if (! $value->exists || $value->value !== $text) {
+                $value->fill(['value' => $text, 'updated_by' => null])->save();
+            }
+        }
+    }
+
+    private function customField(int $id, string $type, string $name, object $row): CustomField
+    {
+        $existing = CustomField::find($this->target('customfields', $id) ?? 0);
+        if ($existing !== null) {
+            return $existing;
+        }
+        $kind = self::FIELD_TYPES[$row->type ?? ''] ?? 'text';
+        $choices = in_array($kind, CustomField::CHOICES, true) ? $this->fieldChoices((string) ($row->options ?? '')) : [];
+        $sensitive = preg_match('/\bbank|card\s*holder|expiration\s*\(|routing|social\s+security|\bssn\b|password/i', $name) === 1;
+        $shown = (int) ($row->show_on_client_portal ?? 0) === 1;
+        $portal = $shown && ! $sensitive && in_array($type, CustomField::PORTAL_RECORDS, true);
+        if ($shown && ! $portal) {
+            $this->warnings[] = "custom field \"{$name}\" on {$row->fieldto} was shown to customers in the legacy CRM and is staff-only here.";
+        }
+        $field = CustomField::create([
+            'record_type' => $type, 'name' => $name, 'type' => $kind, 'options' => $choices === [] ? null : $choices,
+            'position' => (int) CustomField::where('record_type', $type)->max('position') + 1,
+            'customer_visible' => $portal, 'sensitive' => $sensitive, 'hidden' => (int) ($row->active ?? 1) !== 1,
+        ]);
+        $this->remember('customfields', $id, 'custom_fields', $field->id);
+
+        return $field;
+    }
+
+    /** Plain text for a value the legacy CRM may have stored as HTML, with line breaks and link addresses kept. */
+    private function fieldText(string $value): string
+    {
+        if (preg_match('/<[a-z\/]/i', $value) !== 1) {
+            return trim(str_replace("\r\n", "\n", html_entity_decode($value, ENT_QUOTES | ENT_HTML5)));
+        }
+
+        return SafeHtml::lines(preg_match('/<(p|br|div|li|h[1-6]|table)\b/i', $value) === 1 ? $value : nl2br($value));
+    }
+
+    /**
+     * Splits a comma-separated list of choices. A comma inside brackets or a number ("$1,000") doesn't separate.
+     *
+     * @return list<string>
+     */
+    private function fieldChoices(string $list): array
+    {
+        $parts = preg_split('/,(?![^()]*\))(?!(?<=\d,)\d{3}(?!\d))/', $list) ?: [];
+
+        return array_values(array_unique(array_filter(array_map(Str::squish(...), $parts), fn (string $part) => $part !== '')));
+    }
+
     // ----- Daily work log -----------------------------------------------------------------
 
     /** Entries from smart_daily_productivity. Its scores were miscalculated (missing targets), so they stay behind. */
@@ -3126,7 +3264,7 @@ class LegacyImporter
             return [];
         }
         $ids = $this->legacy->table($this->prefix.'customfields')->where('fieldto', 'projects')->get(['id', 'name'])
-            ->filter(fn ($field) => preg_match('/^\s*scope\s+of\s+work\s*:?\s*$/i', (string) $field->name) === 1)->pluck('id')->all();
+            ->filter(fn ($field) => preg_match(self::SCOPE_FIELD, (string) $field->name) === 1)->pluck('id')->all();
         $scopes = [];
         foreach ($ids === [] ? [] : $this->legacy->table($this->prefix.'customfieldsvalues')->where('fieldto', 'projects')->whereIn('fieldid', $ids)->get() as $row) {
             $text = Str::limit(ProjectScope::text((string) $row->value), 60000, '');
@@ -3141,7 +3279,7 @@ class LegacyImporter
     private function permitRequired(array $values): bool
     {
         foreach ($values as $label => $value) {
-            if (preg_match('/^permit\s+(needed|required)[:?]?$/i', trim($label)) === 1) {
+            if (preg_match(self::PERMIT_FIELD, trim($label)) === 1) {
                 foreach (explode(',', strtolower($value)) as $part) {
                     if (in_array(trim($part), ['yes', '1', 'required'], true)) {
                         return true;
@@ -3163,7 +3301,7 @@ class LegacyImporter
         $values = [];
         foreach ($this->legacy->table($this->prefix.'customfieldsvalues')->where('fieldto', $for)->get() as $row) {
             if (isset($labels[$row->fieldid]) && filled($row->value)) {
-                $values[(int) $row->relid][Str::limit((string) $labels[$row->fieldid], 80, '')] = Str::limit((string) $row->value, 1000, '');
+                $values[(int) $row->relid][Str::limit((string) $labels[$row->fieldid], 80, '')] = Str::limit($this->fieldText((string) $row->value), 20000, '');
             }
         }
 

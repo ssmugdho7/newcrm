@@ -1,3 +1,4 @@
+import { PortalCustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgreementBody, AgreementStatusPill } from "@/components/agreements/agreement-view";
@@ -19,6 +20,7 @@ export default async function PortalAgreement({ params }: { params: Promise<{ id
     <Link href="/portal/agreements" className="back-link no-print">Back to agreements</Link>
     <div className="page-heading sales-heading"><div><p className="eyebrow">{agreementKinds[data.kind]} {data.number}</p><h1>{data.title}</h1><AgreementStatusPill agreement={data} /></div><PrintButton /></div>
     <AgreementBody agreement={data} />
+    <PortalCustomFields type={data.kind} id={data.id} />
     {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askEmail={false} defaultName={user.name} action={answerPortalAgreement.bind(null, data.id)} /></div>}
   </>;
 }

@@ -40,6 +40,7 @@ It is safe to run again. Each imported record is listed in `legacy_records` (leg
 | `tblcontacts`, `tblcontact_permissions` | customer contacts | Each contact keeps its own portal rights (invoices, estimates, contracts, proposals, support, projects). Inactive contacts can't sign in. |
 | `tblleads_status`, `tblleads_sources` | lead statuses and sources | Matched by name, otherwise added. |
 | `tblweb_to_lead` | [lead forms](lead-forms.md) | Name, status, source, assignee, button text, thank-you message, duplicate rule and the standard fields. The form key is kept, so a link of the form `/forms/wtl/{key}` works on the new site. Custom fields in a form are dropped. |
+| `tblcustomfields`, `tblcustomfieldsvalues` | [custom fields](custom-fields.md#import) | Every filled-in value on customers, contacts, projects, tasks, estimates, invoices, contracts, proposals and staff. Values that can't be placed are listed. Run alone with `--only=customfields`. |
 | `tblleads`, `tblnotes`, tags, custom fields | leads, lead notes | Primary and additional assignees, value, public flag, address, description, tags and custom field values. Lost or junk leads become Lost. |
 | `tblprojects`, `tblproject_members`, `tblmilestones` | projects, members, milestones | Not started → Planning; In progress and On hold → In progress; Finished and Cancelled → Completed. Statuses staff added (`tblsi_custom_status`) go by their name: completed or cancelled → Completed; not started, drawings, estimate, contract or permit stages → Planning; the rest → In progress. The legacy CRM renamed its five built-in statuses at some point, so those follow their original meaning. |
 | `tbltasks`, `tbltask_assigned` | tasks | Awaiting feedback and Testing → Review. Project tasks keep their project. Tasks linked to a customer, lead, invoice, estimate, contract, proposal, ticket or expense (or to nothing) become [standalone to-dos](project-delivery.md#standalone-to-dos), linked to that customer or lead; the description notes which legacy record the task was about. A task whose project wasn't imported is listed as skipped. |
@@ -72,7 +73,7 @@ The legacy CRM stored dates in its own time zone (America/New_York). The importe
 
 ## Not imported yet
 
-The report ends with a count of legacy records that have no place in the new CRM: notes on staff, personal notes, personal calendar events, the history lists of leads and sales documents, comments on contracts and proposals, and call logs.
+The report ends with a count of legacy records that have no place in the new CRM: notes on staff, personal notes, personal calendar events, the history lists of leads and sales documents, comments on contracts and proposals, and call logs. Custom field values that can't be placed are listed one by one ([why](custom-fields.md#import)).
 
 ## Passwords
 
