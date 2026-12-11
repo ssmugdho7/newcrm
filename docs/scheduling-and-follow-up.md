@@ -14,6 +14,20 @@ This group replaces the legacy `appointly`, `reminder`, `smartchoice_daily_remin
 
 Lead, customer and project pages have a **Book appointment** button that pre-fills the link.
 
+## Online booking page
+
+The public booking page (`/forms/booking`, legacy Appointly's `/booking-link`) lets customers and visitors ask for a visit. It replaces the legacy addresses `/booking-link`, `/smart-choice-booking`, `/book-appointment`, `/schedule-appointment`, `/appointments` and the `/appointly/...` booking pages, which redirect to it, as does `/book`. Add `?embed=1` to put it in an iframe on the company website.
+
+- **Steps:** choose a service, then the person (skipped when only one person offers it), then a day and a free time, then name and email (required), phone, the visit address and a note (optional). Times are shown in Eastern time.
+- **Free times** start every 30 minutes. The first is opening time plus the service's free time before; the visit plus its free time after must end by closing time. A time is taken when the person already has a requested or scheduled appointment that overlaps it, free time included. Days blocked in the settings, days past the booking window and times inside the notice period are never offered. The API checks all of this again when the booking is sent, under a lock per staff member, so two visitors can't take the same time.
+- **Hours:** company hours per weekday, and optional own hours per staff member. Someone without their own hours is bookable whenever the company is open.
+- **What a booking creates:** an appointment with status **Waiting for confirmation** (`requested`), attended by the chosen person, with the visitor's name, email and phone kept on it. It links to the customer whose contact has that email, otherwise to the newest lead with that email. No lead is created and nothing shows in the portal. The person booked and everyone with the appointments grant get a notification (and email, if they keep email notifications on). The visitor gets a "request received" email with a private link.
+- **Confirming:** the calendar lists bookings waiting for confirmation. The person booked or a grant holder opens one and chooses **Confirm** (status Scheduled) or **Decline** (status Cancelled), with an optional note. The visitor is emailed either way.
+- **The private link** (`/booking/{key}`, also legacy `/appointly/appointment/{hash}`) shows the service, time, person, address and status. Until the visit starts, the visitor can cancel there; the appointment is cancelled, their reason is added to the notes and staff are notified.
+- **Setup** (`/admin/calendar/booking`, appointments grant): turn the page on, welcome text, how many days ahead people can book (default 60), hours of notice (default 2), closed days, services (name, description, length, free time before and after, a price shown for information only, who offers it, order, shown or hidden) and hours. Only active staff can be booked. Deleting a service needs typed confirmation; appointments already booked keep their time.
+- **Abuse:** a hidden field drops bots, and each visitor can send 5 bookings a minute, with 60 an hour in total. The legacy page used reCAPTCHA instead; it had no rate limit and did not re-check the time on submit.
+- Not ported: the US time zone picker (everything is Eastern), the .ics download, the 60-minute reminder email to the visitor, and customer requests to reschedule (they cancel and book again). Prices are shown only, as in the legacy setup where nobody paid at booking.
+
 ## Crew jobs
 
 This replaces the legacy Employee Tracker's job assignments. An appointment can have a **type of work** (install, inspection, repair and so on) and an **Email the customer when the crew is on the way** switch, which needs a customer.
@@ -68,5 +82,7 @@ Customer and project pages have a **Notes** panel: an optional title, the text, 
 API: `GET` and `POST /api/v1/record-notes`, `PATCH` and `DELETE /api/v1/record-notes/{note}`.
 
 ## Deploying
+
+The booking page adds `booking_services`, `booking_service_staff`, `booking_hours`, `booking_page_settings` and six appointment columns; run `crm:import-legacy --only=booking --only=visits` to bring the Appointly services, hours and page bookings, then turn the page on under **Calendar → Booking page** at cutover.
 
 Run `php artisan migrate` (adds `appointments`, `appointment_attendees`, `reminders`, `call_logs`, `record_notes` and `crm_notifications`; crew jobs add `appointment_updates` and two appointment columns). Reminders need the Laravel scheduler, so the server needs the cron entry `* * * * * php /path/to/artisan schedule:run`, which also runs the daily recurring-invoice job.

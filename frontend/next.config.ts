@@ -45,6 +45,15 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "11mb" } },
+  // The legacy booking page addresses (Appointly) and each booking's private link.
+  async redirects() {
+    const bookingPaths = ["/book", "/booking-link", "/smart-choice-booking", "/book-appointment", "/schedule-appointment", "/appointments",
+      "/appointly/public-booking", "/appointly/appointments", "/appointly/book-appointment"];
+    return [
+      ...bookingPaths.map((source) => ({ source, destination: "/forms/booking", permanent: false })),
+      { source: "/appointly/appointment/:key", destination: "/booking/:key", permanent: false },
+    ];
+  },
   async headers() {
     return [
       { source: "/((?!forms/|invoice/|portal/documents/|knowledge-base|portal/help|admin/knowledge-base).*)", headers: securityHeaders },

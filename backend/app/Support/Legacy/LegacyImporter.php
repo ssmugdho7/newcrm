@@ -121,6 +121,7 @@ class LegacyImporter
             'team' => fn () => $this->team(),
             'files' => fn () => $this->files(),
             'work' => fn () => $this->work(),
+            'booking' => fn () => $this->bookingPage(),
             'visits' => fn () => $this->visits(),
             'reminders' => fn () => $this->reminders(),
             'timeline' => fn () => $this->timeline(),
@@ -2693,6 +2694,69 @@ class LegacyImporter
         }
     }
 
+    /**
+     * The Appointly booking page setup: services with the staff who offer them, company and staff hours,
+     * and blocked days. The new page stays off until an admin turns it on at cutover.
+     */
+    private function bookingPage(): void
+    {
+        foreach ($this->hasTable('appointly_services') ? $this->rows('appointly_services', 'id') : [] as $row) {
+            $id = $this->upsert('appointly_services', (int) $row->id, 'booking_services', [
+                'name' => $this->clip($this->plain($row->name ?? null), 150) ?? 'Appointment',
+                'description' => $this->clip($this->plain($row->description ?? null), 3000),
+                'duration_minutes' => max(15, min(720, (int) ($row->duration ?? 0) ?: 60)),
+                'buffer_before' => max(0, min(240, (int) ($row->buffer_before ?? 0))),
+                'buffer_after' => max(0, min(240, (int) ($row->buffer_after ?? 0))),
+                'price_cents' => is_numeric($row->price ?? null) && (float) $row->price > 0 ? (int) round((float) $row->price * 100) : null,
+                'is_active' => (int) ($row->active ?? 1) === 1,
+                'sort_order' => max(0, min(1000, (int) ($row->sort_order ?? 0))),
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            if ($this->hasTable('appointly_service_staff')) {
+                foreach ($this->rowsWhere('appointly_service_staff', 'service_id', $row->id) as $link) {
+                    if ((int) ($link->is_provider ?? 1) === 1 && ($user = $this->target('staff', $link->staff_id ?? null)) !== null) {
+                        DB::table('booking_service_staff')->insertOrIgnore(['booking_service_id' => $id, 'user_id' => $user]);
+                    }
+                }
+            }
+        }
+
+        $weekdays = ['monday' => 1, 'tuesday' => 2, 'wednesday' => 3, 'thursday' => 4, 'friday' => 5, 'saturday' => 6, 'sunday' => 7];
+        $time = fn (mixed $value): ?string => preg_match('/^([01]\d|2[0-3]):[0-5]\d/', (string) $value) === 1 ? substr((string) $value, 0, 5) : null;
+        $hours = [];
+        foreach ($this->hasTable('appointly_company_schedule') ? $this->rows('appointly_company_schedule', 'id') : [] as $row) {
+            $day = $weekdays[strtolower((string) ($row->weekday ?? ''))] ?? null;
+            if ($day !== null) {
+                $hours[] = ['user_id' => null, 'weekday' => $day, 'is_open' => (int) ($row->is_enabled ?? 0) === 1,
+                    'opens_at' => $time($row->start_time ?? null) ?? '08:00', 'closes_at' => $time($row->end_time ?? null) ?? '17:00'];
+            }
+        }
+        foreach ($this->hasTable('appointly_staff_working_hours') ? $this->rows('appointly_staff_working_hours', 'id') : [] as $row) {
+            $day = $weekdays[strtolower((string) ($row->weekday ?? ''))] ?? null;
+            $user = $this->target('staff', $row->staff_id ?? null);
+            // "Use company schedule" rows add nothing: without a row the staff member follows the company day.
+            if ($day !== null && $user !== null && (int) ($row->use_company_schedule ?? 0) !== 1) {
+                $hours[] = ['user_id' => $user, 'weekday' => $day, 'is_open' => (int) ($row->is_available ?? 0) === 1,
+                    'opens_at' => $time($row->start_time ?? null) ?? '09:00', 'closes_at' => $time($row->end_time ?? null) ?? '17:00'];
+            }
+        }
+        if ($hours !== []) {
+            DB::table('booking_hours')->delete();
+            foreach ($hours as $hour) {
+                DB::table('booking_hours')->insert($hour);
+                $this->count('appointly_working_hours', 'created');
+            }
+        }
+
+        if ($this->hasTable('options')) {
+            $blocked = json_decode((string) $this->legacy->table($this->prefix.'options')->where('name', 'appointly_blocked_days')->value('value'), true);
+            $days = array_values(array_filter(is_array($blocked) ? $blocked : [], fn ($day): bool => is_string($day) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) === 1));
+            $settings = DB::table('booking_page_settings')->where('id', 1)->exists();
+            DB::table('booking_page_settings')->updateOrInsert(['id' => 1], ['blocked_days' => json_encode($days), 'updated_at' => $this->now]
+                + ($settings ? [] : ['is_enabled' => false, 'days_ahead' => 60, 'min_notice_hours' => 2, 'created_at' => $this->now]));
+        }
+    }
+
     /** Appointly bookings become calendar visits. They stay staff-only: the legacy portal showed none of them. */
     private function visits(): void
     {
@@ -2712,6 +2776,10 @@ class LegacyImporter
                 $lead = $contact === null ? DB::table('leads')->where('email', $email)->orderByDesc('id')->value('id') : null;
             }
             $status = (string) ($row->status ?? '');
+            // A page booking: an outside visitor with no staff creator. Unanswered future ones wait for staff as requests.
+            $online = ($row->source ?? null) === 'external' && empty($row->created_by);
+            $key = preg_match('/^[A-Za-z0-9]{32,64}$/', (string) ($row->hash ?? '')) === 1
+                && ! DB::table('appointments')->where('public_key', $row->hash)->where('id', '!=', $this->target('appointly_appointments', $row->id) ?? 0)->exists() ? $row->hash : null;
             $who = implode(', ', array_filter([$this->clip($row->name ?? null, 190), $row->email ?? null, $row->phone ?? null]));
             $id = $this->upsert('appointly_appointments', (int) $row->id, 'appointments', [
                 'title' => $this->clip($this->plain($row->subject ?? null), 150) ?? 'Appointment',
@@ -2726,8 +2794,15 @@ class LegacyImporter
                 'status' => match (true) {
                     (int) ($row->cancelled ?? 0) === 1 || in_array($status, ['cancelled', 'no-show'], true) => 'cancelled',
                     (int) ($row->finished ?? 0) === 1 || $status === 'completed' || $start->isPast() => 'completed',
+                    $status === 'pending' || ($online && $status === '') => 'requested',
                     default => 'scheduled',
                 },
+                'booking_service_id' => $this->target('appointly_services', $row->service_id ?? null),
+                'booked_online' => $online,
+                'contact_name' => $this->clip($this->plain($row->name ?? null), 190),
+                'contact_email' => $email,
+                'contact_phone' => $this->clip($this->plain($row->phone ?? null), 50),
+                'public_key' => $key,
                 'customer_account_id' => $contact === null ? null : DB::table('users')->where('id', $contact)->value('customer_account_id'),
                 'lead_id' => $lead,
                 'client_visible' => false,
