@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\SalesDocument;
 use App\Models\User;
+use App\Support\EmailTemplates;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -36,20 +37,14 @@ class CustomerDocumentMail extends Notification implements ShouldQueue
         $base = rtrim((string) config('crm.frontend_url'), '/');
         $money = fn (int $cents): string => (string) Number::currency($cents / 100, 'USD');
 
-        $message = (new MailMessage)->greeting("Hello {$notifiable->name},");
-        if ($this->overdue) {
-            $message->subject("Reminder: {$label} {$document->number()} is overdue")
-                ->line("Invoice {$document->number()} ({$document->title}) was due on {$document->due_date?->format('F j, Y')}.")
-                ->line('Balance due: '.$money($document->balanceCents()).'.');
-        } else {
-            $message->subject(ucfirst($label)." {$document->number()} from {$brand}")
-                ->line("{$brand} sent you {$label} {$document->number()}: {$document->title}.")
-                ->line('Total: '.$money($document->total_cents).($document->kind === 'invoice' && $document->due_date ? ', due '.$document->due_date->format('F j, Y').'.' : '.'));
-        }
-        if ($path = $document->publicPath()) {
-            $message->action('View '.$label, $base.$path);
-        }
+        $values = [
+            'contact_name' => $notifiable->name, 'company' => $brand, 'portal_url' => $base.'/sign-in',
+            'number' => $document->number(), 'title' => $document->title, 'total' => $money($document->total_cents),
+            'due_date' => $document->due_date?->format('F j, Y'), 'balance' => $money($document->balanceCents()),
+        ];
+        $path = $document->publicPath();
 
-        return $message->line("You can also sign in to the customer portal at {$base}/sign-in to see all your documents.");
+        return EmailTemplates::message($this->overdue ? 'invoice.overdue' : $document->kind.'.sent', $values,
+            $path ? 'View '.$label : null, $path ? $base.$path : null);
     }
 }

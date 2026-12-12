@@ -44,3 +44,28 @@ The rebuild sends email through Laravel's mailer. Every message is queued after 
 Document emails link to the public `/invoice/{id}/{hash}` or `/estimate/{id}/{hash}` page, so customers can open them without signing in, as in the legacy CRM. `sales_documents.last_emailed_at` and `last_reminded_at` record the last send.
 
 Each person turns email alerts off on their profile page (`users.email_notifications`). Password reset and invitation emails are always sent.
+
+## Changing the wording
+
+Administrators can change the subject and message of the emails customers and new staff get, under **Email wording** (`/admin/email-templates`). Each email uses the standard wording until someone changes it, and **Reset to standard wording** (type DELETE) goes back to it.
+
+| Email | When it is sent |
+| --- | --- |
+| Invoice sent, Estimate sent, Credit note sent | Staff publish with "email the customer" or choose **Email to customer** |
+| Overdue reminder | The daily reminder, when reminders are on |
+| Ticket answered | Staff reply on a support ticket |
+| Booking received, Booking confirmed, Booking declined | Booking page requests and staff answers |
+| Password reset link, Staff invitation | Password links for staff and customers, and new staff invitations |
+
+How the wording works:
+
+- Paragraphs are separated by a blank line. The first paragraph is the greeting.
+- `{field}` names are filled in when the email goes out, for example `{contact_name}`, `{number}`, `{total}` or `{due_date}`. Each email lists its own fields on the edit page, and a name it doesn't have is refused when saving.
+- A paragraph that uses a field with no value is left out, for example "Due {due_date}." on an invoice without a due date, or "You'll meet {staff}." when the visitor didn't pick anyone.
+- `{button}` marks where the link button goes (View invoice, Read and reply, Choose a new password…). Without it the button goes at the end. The button's text and link can't be changed, and the declined-booking email has no button.
+- The text is plain. HTML typed into the wording shows as typed, and filled-in values (names, titles, replies) can't add links.
+- **Preview** shows the email with sample details without saving.
+
+Staff alert emails (the bell messages) aren't on the list; their wording follows the bell message.
+
+The wording is stored in `email_templates`, one row per changed email. The API is administrator-only: `GET /api/v1/email-templates`, `GET|PUT|DELETE /api/v1/email-templates/{key}` (DELETE needs `confirmation: DELETE`) and `POST /api/v1/email-templates/{key}/preview`.

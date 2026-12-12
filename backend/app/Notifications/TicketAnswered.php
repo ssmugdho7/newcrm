@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\SupportTicket;
 use App\Models\User;
+use App\Support\EmailTemplates;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -28,11 +29,9 @@ class TicketAnswered extends Notification implements ShouldQueue
 
     public function toMail(User $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject("Re: {$this->ticket->subject} [#{$this->ticket->id}]")
-            ->greeting("Hello {$notifiable->name},")
-            ->line('Our support team replied to your ticket:')
-            ->line(Str::limit($this->reply, 1500))
-            ->action('Read and reply', rtrim((string) config('crm.frontend_url'), '/').'/portal/support/'.$this->ticket->id);
+        return EmailTemplates::message('ticket.answered', [
+            'contact_name' => $notifiable->name, 'ticket_subject' => $this->ticket->subject, 'ticket_number' => (string) $this->ticket->id,
+            'reply' => Str::limit($this->reply, 1500),
+        ], 'Read and reply', rtrim((string) config('crm.frontend_url'), '/').'/portal/support/'.$this->ticket->id);
     }
 }

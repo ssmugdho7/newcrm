@@ -2,7 +2,7 @@
 
 ## Roles and feature grants
 
-There are two staff roles. **Administrators** can use every feature, plus the workspace settings: Staff, Custom fields, Add-ons, Appearance, Hosting and Trash restore. **Staff** can use the shared workspace (overview, their own leads, projects they're on, their tasks and tickets) and any feature an administrator grants them on the Staff page.
+There are two staff roles. **Administrators** can use every feature, plus the workspace settings: Staff, Custom fields, Email wording, Add-ons, Appearance, Hosting and Trash restore. **Staff** can use the shared workspace (overview, their own leads, projects they're on, their tasks and tickets) and any feature an administrator grants them on the Staff page.
 
 | Grant | What it unlocks |
 | --- | --- |
