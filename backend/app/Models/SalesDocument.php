@@ -31,6 +31,7 @@ class SalesDocument extends Model
             'subtotal_cents' => 'integer',
             'discount_cents' => 'integer',
             'discount_percent_bp' => 'integer',
+            'adjustment_cents' => 'integer',
             'tax_basis_points' => 'integer',
             'tax_cents' => 'integer',
             'total_cents' => 'integer',
@@ -122,23 +123,78 @@ class SalesDocument extends Model
             return [];
         }
         $today ??= CarbonImmutable::today();
-        $left = $this->total_cents;
+        $plan = array_values($plan);
         $paid = $this->kind === 'invoice' ? $this->paid_cents : 0;
         $rows = [];
-        foreach (array_values($plan) as $index => $step) {
-            $amount = $index === count($plan) - 1 ? $left : intdiv($this->total_cents * (int) $step['percent_bp'], 10000);
-            $left -= $amount;
+        foreach ($plan as $index => $step) {
+            $amount = self::installmentAmounts($plan, $this->total_cents)[$index];
             $covered = min($amount, max(0, $paid));
             $paid -= $covered;
             $due = $this->issue_date !== null && isset($step['due_days']) ? $this->issue_date->addDays((int) $step['due_days']) : null;
             $status = $covered >= $amount ? 'paid' : ($due !== null && $due->lt($today) && $this->status === 'published' ? 'overdue' : ($covered > 0 ? 'partial' : 'unpaid'));
             $rows[] = [
-                'label' => $step['label'], 'percent_bp' => (int) $step['percent_bp'], 'due_days' => isset($step['due_days']) ? (int) $step['due_days'] : null,
+                'label' => $step['label'], 'percent_bp' => isset($step['percent_bp']) ? (int) $step['percent_bp'] : null,
+                'fixed_cents' => isset($step['amount_cents']) ? (int) $step['amount_cents'] : null, 'due_days' => isset($step['due_days']) ? (int) $step['due_days'] : null,
                 'due_date' => $due?->toDateString(), 'amount_cents' => $amount, 'paid_cents' => $covered, 'status' => $status,
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * What each instalment comes to. Fixed amounts (a down payment, say) come off the top, in order;
+     * percentages share what is left, and the last percentage step takes the rounding remainder.
+     * With no percentage steps, the last step takes whatever the fixed amounts leave.
+     *
+     * @param  list<array<string, mixed>>  $plan
+     * @return list<int>
+     */
+    public static function installmentAmounts(array $plan, int $total): array
+    {
+        $amounts = [];
+        $left = $total;
+        foreach ($plan as $index => $step) {
+            if (isset($step['amount_cents'])) {
+                $amounts[$index] = min((int) $step['amount_cents'], $left);
+                $left -= $amounts[$index];
+            }
+        }
+        $percentSteps = array_keys(array_filter($plan, fn (array $step): bool => ! isset($step['amount_cents'])));
+        if ($percentSteps === []) {
+            $last = array_key_last($plan);
+            $amounts[$last] += $left;
+        } else {
+            $remainder = $left;
+            foreach ($percentSteps as $position => $index) {
+                $amounts[$index] = $position === count($percentSteps) - 1 ? $left : intdiv($remainder * (int) $plan[$index]['percent_bp'], 10000);
+                $left -= $amounts[$index];
+            }
+        }
+        ksort($amounts);
+
+        return array_values($amounts);
+    }
+
+    /** What a published invoice asks for now: unpaid instalments due by today, or the whole balance once it is due. */
+    public function dueNowCents(?CarbonImmutable $today = null): int
+    {
+        if ($this->kind !== 'invoice' || $this->status !== 'published' || $this->balanceCents() === 0) {
+            return 0;
+        }
+        $today ??= CarbonImmutable::today();
+        $steps = $this->installments($today);
+        if ($steps === []) {
+            return $this->due_date === null || $this->due_date->lte($today) ? $this->balanceCents() : 0;
+        }
+        $due = 0;
+        foreach ($steps as $step) {
+            if ($step['due_date'] !== null && $step['due_date'] <= $today->toDateString()) {
+                $due += $step['amount_cents'] - $step['paid_cents'];
+            }
+        }
+
+        return min($due, $this->balanceCents());
     }
 
     /** Payment state for published invoices; null for estimates, drafts and void documents. */
@@ -228,7 +284,7 @@ class SalesDocument extends Model
      * @param  list<array{quantity: int|float, unit_cents: int, taxes?: list<array{name: string, rate_milli: int}>}>  $items
      * @return array{subtotal_cents: int, discount_cents: int, tax_cents: int, total_cents: int}
      */
-    public static function totals(array $items, int $discountCents, int $taxBasisPoints): array
+    public static function totals(array $items, int $discountCents, int $taxBasisPoints, int $adjustmentCents = 0): array
     {
         $subtotal = 0;
         foreach ($items as $item) {
@@ -240,7 +296,7 @@ class SalesDocument extends Model
             ? array_sum(array_column(self::taxLines($items, $discount), 'cents'))
             : intdiv($taxable * $taxBasisPoints + 5000, 10000);
 
-        return ['subtotal_cents' => $subtotal, 'discount_cents' => $discount, 'tax_cents' => $tax, 'total_cents' => $taxable + $tax];
+        return ['subtotal_cents' => $subtotal, 'discount_cents' => $discount, 'tax_cents' => $tax, 'adjustment_cents' => $adjustmentCents, 'total_cents' => $taxable + $tax + $adjustmentCents];
     }
 
     /**
@@ -298,6 +354,7 @@ class SalesDocument extends Model
             'discount_percent_bp' => $this->discount_percent_bp,
             'tax_basis_points' => $this->tax_basis_points,
             'tax_cents' => $this->tax_cents,
+            'adjustment_cents' => $this->adjustment_cents,
             'total_cents' => $this->total_cents,
             'issue_date' => $issued,
             'due_date' => $terms === null ? null : $issued->addDays($terms),

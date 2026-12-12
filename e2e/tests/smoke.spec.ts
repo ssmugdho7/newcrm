@@ -814,7 +814,7 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   await page.locator('input[name="description"]').fill("Composite deck");
   await page.locator('input[name="price"]').fill("8000");
   await page.locator('input[name="split"]').check();
-  await expect(page.getByText("Shares add up to 100%.")).toBeVisible();
+  await expect(page.getByText("Percentages add up to 100%.")).toBeVisible();
   await assertNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
@@ -1627,6 +1627,64 @@ test("a staff member keeps a daily work log on a phone and the administrator rea
   await crashes.assertHealthy();
 });
 
+test("a staff member keeps a private to-do list on a phone and drags items on the board", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const stamp = Date.now() % 100000;
+  const tile = `E2E order tile ${stamp}`;
+  const call = `E2E call inspector ${stamp}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/todos");
+  await expect(page.getByRole("heading", { name: "My to-do list" })).toBeVisible();
+  for (const body of [tile, call]) {
+    await page.locator('input[name="body"]').fill(body);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("region", { name: /^To do/ }).getByText(body)).toBeVisible();
+  }
+  await assertNoHorizontalScroll(page);
+
+  await page.getByLabel(`Move "${tile}" to another column`).selectOption("doing");
+  await expect(page.getByRole("region", { name: /^In progress/ }).getByText(tile)).toBeVisible();
+  await page.getByLabel(`Mark "${tile}" as done`).click();
+  await expect(page.getByRole("region", { name: /^Done/ }).getByText(tile)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("region", { name: /^Done/ }).getByText(tile)).toBeVisible();
+
+  await page.getByRole("button", { name: `Edit "${call}"` }).click();
+  await page.locator('input[name="body"]').last().fill(`${call} about the permit`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(`${call} about the permit`)).toBeVisible();
+
+  await page.goto("/admin/todos?view=list");
+  await expect(page.getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
+  await assertNoHorizontalScroll(page);
+
+  // On a wide screen, drag the finished item back to In progress.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/admin/todos");
+  await page.locator(".todo-body", { hasText: tile }).dragTo(page.getByRole("region", { name: /^In progress/ }).locator(".board-empty"));
+  await expect(page.getByRole("region", { name: /^In progress/ }).getByText(tile)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("region", { name: /^In progress/ }).getByText(tile)).toBeVisible();
+
+  // The list is private: the administrator doesn't see it.
+  const admin = await browser.newPage();
+  await signIn(admin, "staff", accounts.admin);
+  await expect(admin).toHaveURL(/\/admin$/);
+  await admin.goto("/admin/todos");
+  await expect(admin.getByRole("heading", { name: "My to-do list" })).toBeVisible();
+  await expect(admin.getByText(tile)).toHaveCount(0);
+  await admin.close();
+
+  const item = page.getByRole("listitem").filter({ hasText: tile });
+  await item.getByRole("button", { name: "Delete item" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.locator("dialog").getByRole("button", { name: /Delete/ }).click();
+  await expect(page.getByText(tile)).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
 test("an administrator adds a custom field, staff fill it in on a phone and the customer sees it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const stamp = Date.now() % 100000;
@@ -1889,5 +1947,37 @@ test("staff and the customer read an account statement for a chosen period", asy
   await assertNoHorizontalScroll(customer);
   await customerCrashes.assertHealthy();
   await customer.close();
+  await crashes.assertHealthy();
+});
+
+test("staff ask for a fixed down payment today and add an adjustment", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales/new");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.getByRole("radio", { name: "Invoice" }).check({ force: true });
+  await page.locator('input[name="title"]').fill("E2E roof replacement");
+  await page.locator('input[name="description"]').fill("Roof");
+  await page.locator('input[name="price"]').fill("10000");
+  await page.locator('input[name="adjustment"]').fill("-0.50");
+  await expect(page.locator(".sales-totals")).toContainText("Adjustment");
+  await expect(page.locator(".sales-totals")).toContainText("$9,999.50");
+  await page.locator('input[name="split"]').check();
+  await page.getByRole("button", { name: "Down payment today, then 50/50" }).click();
+  await page.locator('input[name="schedule_percent"]').first().fill("2500");
+  await expect(page.getByLabel("Instalment 1 amount")).toContainText("$2,500.00");
+  await expect(page.getByLabel("Instalment 2 amount")).toContainText("$3,749.75");
+  await expect(page.getByText(/Percentages share the remaining \$7,499\.50 and add up to 100%\./)).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await expect(page.getByRole("row", { name: /Down payment/ })).toContainText("$2,500.00");
+  await page.locator('input[name="notify"]').uncheck();
+  await page.getByRole("button", { name: "Publish to customer portal" }).click();
+  await expect(page.locator(".sales-totals").getByText("Due now")).toBeVisible();
+  await expect(page.locator(".sales-totals")).toContainText("$2,500.00");
+  await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });

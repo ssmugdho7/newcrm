@@ -76,4 +76,55 @@ class PaymentScheduleTest extends TestCase
         $credit = $this->postJson('/api/v1/sales/documents', $this->draft($account, $plan, 'credit_note'))->assertCreated()->json('data.id');
         $this->getJson("/api/v1/sales/documents/{$credit}")->assertJsonMissingPath('data.schedule');
     }
+
+    public function test_a_fixed_down_payment_comes_off_the_top_and_shows_what_is_due_now(): void
+    {
+        Carbon::setTestNow('2026-12-05');
+        $account = CustomerAccount::factory()->create();
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Admin]));
+        $down = ['label' => 'Down payment', 'amount_cents' => 250000, 'due_days' => 0];
+
+        $this->postJson('/api/v1/sales/documents', $this->draft($account, [['label' => 'Too much', 'amount_cents' => 2000000, 'due_days' => 0], ['label' => 'Rest', 'percent_bp' => 10000]]))
+            ->assertJsonValidationErrors('schedule');
+        $this->postJson('/api/v1/sales/documents', $this->draft($account, [$down, ['label' => 'Rest', 'amount_cents' => 100]]))
+            ->assertJsonValidationErrors(['schedule' => 'add up to the total']);
+        $this->postJson('/api/v1/sales/documents', $this->draft($account, [$down, ['label' => 'Rest', 'percent_bp' => 6000]]))
+            ->assertJsonValidationErrors(['schedule' => 'after the fixed amounts']);
+        $this->postJson('/api/v1/sales/documents', $this->draft($account, [['label' => 'No share']]))->assertJsonValidationErrors('schedule');
+
+        $plan = [$down, ['label' => 'Halfway', 'percent_bp' => 5000, 'due_days' => 30], ['label' => 'Completion', 'percent_bp' => 5000, 'due_days' => null]];
+        $id = $this->postJson('/api/v1/sales/documents', $this->draft($account, $plan) + ['adjustment_cents' => -1])->assertCreated()
+            ->assertJsonPath('data.adjustment_cents', -1)->assertJsonPath('data.total_cents', 1000000)->json('data.id');
+        $url = "/api/v1/sales/documents/{$id}";
+        $this->postJson("{$url}/transition", ['action' => 'publish', 'revision' => 1])->assertOk();
+
+        $data = $this->getJson($url)->assertOk()->json('data');
+        $this->assertSame([250000, 375000, 375000], array_column($data['schedule'], 'amount_cents'));
+        $this->assertSame([null, 5000, 5000], array_column($data['schedule'], 'percent_bp'));
+        $this->assertSame(250000, $data['schedule'][0]['fixed_cents']);
+        $this->assertSame(250000, $data['due_now_cents'], 'only the down payment is due today');
+
+        $this->postJson("{$url}/payments", ['amount_cents' => 250000, 'paid_on' => '2026-12-05', 'method' => 'check'])->assertCreated();
+        $this->getJson($url)->assertJsonPath('data.due_now_cents', 0)->assertJsonPath('data.schedule.0.status', 'paid');
+        Carbon::setTestNow('2027-01-02');
+        $this->getJson($url)->assertJsonPath('data.due_now_cents', 375000);
+
+        $pdf = $this->get("{$url}/pdf")->assertOk();
+        $this->assertStringStartsWith('%PDF', (string) $pdf->getContent());
+    }
+
+    public function test_the_adjustment_is_added_after_tax_and_cannot_make_the_total_negative(): void
+    {
+        $account = CustomerAccount::factory()->create();
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Admin]));
+        $base = ['title' => 'Repair', 'customer_account_id' => $account->id, 'kind' => 'estimate', 'tax_basis_points' => 700,
+            'items' => [['description' => 'Repair', 'quantity' => 1, 'unit_cents' => 10000]]];
+
+        $this->postJson('/api/v1/sales/documents', $base + ['adjustment_cents' => -20000])->assertJsonValidationErrors('adjustment_cents');
+        $id = $this->postJson('/api/v1/sales/documents', $base + ['adjustment_cents' => 50])->assertCreated()
+            ->assertJsonPath('data.tax_cents', 700)->assertJsonPath('data.total_cents', 10750)->json('data.id');
+        $this->postJson("/api/v1/sales/documents/{$id}/transition", ['action' => 'publish', 'revision' => 1])->assertOk();
+        $invoice = $this->postJson("/api/v1/sales/documents/{$id}/convert")->assertCreated()->json('data.id');
+        $this->getJson("/api/v1/sales/documents/{$invoice}")->assertJsonPath('data.adjustment_cents', 50)->assertJsonPath('data.total_cents', 10750);
+    }
 }

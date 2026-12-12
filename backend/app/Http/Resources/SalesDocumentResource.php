@@ -29,10 +29,12 @@ class SalesDocumentResource extends JsonResource
             'discount_percent_bp' => $this->discount_percent_bp,
             'tax_basis_points' => $this->tax_basis_points,
             'tax_cents' => $this->tax_cents,
+            'adjustment_cents' => $this->adjustment_cents,
             'tax_breakdown' => $this->when($detail, fn () => $this->taxBreakdown()),
             'total_cents' => $this->total_cents,
             'paid_cents' => $this->paid_cents,
             'balance_cents' => $this->balanceCents(),
+            'due_now_cents' => $this->when($detail && $this->kind === 'invoice', fn () => $this->dueNowCents()),
             'credit_left_cents' => $this->when($this->kind === 'credit_note', fn () => max(0, $this->total_cents - $this->paid_cents)),
             'applied_to' => $this->when($this->kind === 'credit_note' && $this->relationLoaded('applications'), fn () => $this->applications->map(fn (SalesPayment $payment): array => [
                 'id' => $payment->id,

@@ -1619,6 +1619,20 @@ class LegacyImportTest extends TestCase
             ['eventid' => 2, 'title' => 'Office closed', 'description' => null, 'userid' => 2, 'start' => '2024-07-04 00:00:00', 'end' => null, 'public' => 1, 'color' => 'blue'],
             ['eventid' => 3, 'title' => 'Gone', 'description' => null, 'userid' => 99, 'start' => $summer, 'end' => null, 'public' => 1, 'color' => null],
         ]);
+        $s->create('tbltodos', function (Blueprint $t): void {
+            $t->increments('todoid');
+            $t->text('description');
+            $t->integer('staffid');
+            $t->dateTime('dateadded');
+            $t->integer('finished')->default(0);
+            $t->dateTime('datefinished')->nullable();
+            $t->integer('item_order')->default(0);
+        });
+        $db->table('tbltodos')->insert([
+            ['todoid' => 1, 'description' => 'Order <b>tile</b>', 'staffid' => 1, 'dateadded' => $summer, 'finished' => 0, 'datefinished' => null, 'item_order' => 2],
+            ['todoid' => 2, 'description' => 'Call inspector', 'staffid' => 1, 'dateadded' => $summer, 'finished' => 1, 'datefinished' => '2024-07-03 08:00:00', 'item_order' => 1],
+            ['todoid' => 3, 'description' => 'Gone', 'staffid' => 99, 'dateadded' => $summer, 'finished' => 0, 'datefinished' => null, 'item_order' => 0],
+        ]);
     }
 
     public function test_it_imports_project_files_task_history_visits_reminders_and_the_timeline(): void
@@ -1705,6 +1719,12 @@ class LegacyImportTest extends TestCase
         $this->assertSame('2024-07-02 02:30:00', (string) $events[0]->starts_at, 'legacy times are New York time');
         $this->assertSame(['#28b8da', null], $events->pluck('color')->all());
         $this->assertSame([false, true], $events->map(fn ($e): bool => (bool) $e->is_public)->all());
+
+        $todos = DB::table('todos')->orderBy('id')->get();
+        $this->assertSame([['Order tile', 'todo', 2, null], ['Call inspector', 'done', 1, '2024-07-03 12:00:00']],
+            $todos->map(fn ($t): array => [$t->body, $t->status, (int) $t->position, $t->done_at === null ? null : substr((string) $t->done_at, 0, 19)])->all(),
+            'to-do items of staff who were not imported are skipped');
+        $this->assertSame(DB::table('calendar_events')->where('title', 'Dentist')->value('user_id'), $todos[0]->user_id);
     }
 
     public function test_a_repeat_import_corrects_times_saved_before_the_time_zone_fix(): void

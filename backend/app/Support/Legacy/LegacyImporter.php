@@ -204,6 +204,7 @@ class LegacyImporter
             'visits' => fn () => $this->visits(),
             'reminders' => fn () => $this->reminders(),
             'events' => fn () => $this->calendarEvents(),
+            'todos' => fn () => $this->todos(),
             'timeline' => fn () => $this->timeline(),
             'notes' => fn () => $this->recordNotes(),
             'knowledge' => fn () => $this->knowledgeBase(),
@@ -1138,12 +1139,6 @@ class LegacyImporter
             [$items, $extraSubtotal] = $this->items($kind, (int) $row->id);
             $adjustment = $this->cents($row->adjustment ?? 0, true) ?? 0;
             $discount = $this->cents($row->discount_total ?? 0) ?? 0;
-            if ($adjustment > 0) {
-                $items[] = ['description' => 'Adjustment', 'quantity' => 1, 'unit_cents' => $adjustment];
-                $extraSubtotal += $adjustment;
-            } elseif ($adjustment < 0) {
-                $discount += -$adjustment;
-            }
             $subtotal = ($this->cents($row->subtotal ?? 0) ?? 0) + $extraSubtotal;
             $tax = $this->cents($row->total_tax ?? 0) ?? 0;
             $base = max(0, $subtotal - $discount);
@@ -1175,6 +1170,8 @@ class LegacyImporter
                 'discount_cents' => min($discount, $subtotal),
                 'tax_basis_points' => SalesDocument::hasLineTaxes($items) || $base <= 0 ? 0 : min(5000, (int) round($tax * 10000 / $base)),
                 'tax_cents' => $tax,
+                // The legacy adjustment (added after tax, either sign) keeps its own line.
+                'adjustment_cents' => $adjustment,
                 'total_cents' => $this->cents($row->total ?? 0) ?? 0,
                 'revision' => 1,
                 'published_at' => $mapped === 'draft' ? null : ($this->date($row->datecreated ?? null) ?? $this->now),
@@ -3256,6 +3253,34 @@ class LegacyImporter
                 'is_public' => (int) ($row->public ?? 0) === 1,
                 'color' => $color,
                 'created_at' => $starts,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** Personal to-do items (tbltodos). Finished ones land in Done; the rest in To do, in their old order. */
+    private function todos(): void
+    {
+        if (! $this->hasTable('todos')) {
+            return;
+        }
+        foreach ($this->rows('todos', 'todoid') as $row) {
+            $owner = $this->target('staff', $row->staffid ?? null);
+            $body = $this->clip($this->plain($row->description ?? null), 1000);
+            if ($owner === null || $body === '') {
+                $this->skip('todos', "to-do item #{$row->todoid} is empty or belongs to staff who were not imported");
+
+                continue;
+            }
+            $done = (int) ($row->finished ?? 0) === 1;
+            $added = $this->date($row->dateadded ?? null) ?? $this->now;
+            $this->upsert('todos', (int) $row->todoid, 'todos', [
+                'user_id' => $owner,
+                'body' => $body,
+                'status' => $done ? 'done' : 'todo',
+                'position' => (int) ($row->item_order ?? 0),
+                'done_at' => $done ? ($this->date($row->datefinished ?? null) ?? $added) : null,
+                'created_at' => $added,
                 'updated_at' => $this->now,
             ]);
         }

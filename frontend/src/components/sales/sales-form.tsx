@@ -7,37 +7,56 @@ import { changeSalesDocument, convertEstimate, emailSalesDocument, saveSalesDocu
 import { DeleteDialog } from "@/components/delete-dialog";
 import { lineDescription } from "@/lib/price-list";
 import { PriceListPicker } from "./price-list-picker";
-import { formatDay, formatQuantity, formatRate, lineCents, parseCents, previewTotals, recurrenceLabels, salesLabels, schedulePresets, taxLabel, todayInNewYork, usd, type LineTax, type SalesDocument, type SalesKind, type TaxRate } from "@/lib/sales";
+import { formatDay, formatQuantity, formatRate, instalmentAmounts, lineCents, parseCents, parseSignedCents, previewTotals, recurrenceLabels, salesLabels, schedulePresets, taxLabel, todayInNewYork, usd, type LineTax, type SalesDocument, type SalesKind, type TaxRate } from "@/lib/sales";
 
 type Line = { id: number; description: string; quantity: string; price: string; taxes: LineTax[] };
 const taxKey = (tax: LineTax) => `${tax.name}|${tax.rate_milli}`;
-type Step = { id: number; label: string; percent: string; days: string };
+type Step = { id: number; label: string; type: "percent" | "amount"; percent: string; days: string };
 
-/** Splits the total into deposit, progress and balance instalments. Percentages must add up to 100. */
+/** Splits the total into instalments: fixed amounts (a down payment) first, then percentages of what is left. */
 function ScheduleEditor({ document, total, error }: { document?: SalesDocument; total: number; error?: string }) {
   const [split, setSplit] = useState(Boolean(document?.schedule?.length));
   const nextId = useRef(100);
   const [steps, setSteps] = useState<Step[]>(() => document?.schedule?.length
-    ? document.schedule.map((step, id) => ({ id, label: step.label, percent: String(step.percent_bp / 100), days: step.due_days === null ? "" : String(step.due_days) }))
-    : schedulePresets[0].steps.map((step, id) => ({ id, ...step })));
-  const sum = steps.reduce((value, step) => value + (Number(step.percent) || 0), 0);
+    ? document.schedule.map((step, id) => step.fixed_cents
+      ? { id, label: step.label, type: "amount" as const, percent: (step.fixed_cents / 100).toFixed(2), days: step.due_days === null ? "" : String(step.due_days) }
+      : { id, label: step.label, type: "percent" as const, percent: String((step.percent_bp ?? 0) / 100), days: step.due_days === null ? "" : String(step.due_days) })
+    : schedulePresets[0].steps.map((step, id) => ({ id, ...step, type: step.type ?? "percent" })));
+  const parsed = steps.map((step) => ({ type: step.type, cents: step.type === "amount" ? parseCents(step.percent) ?? 0 : 0, percent: step.type === "percent" ? Number(step.percent) || 0 : 0 }));
+  const amounts = instalmentAmounts(parsed, total);
+  const fixed = parsed.reduce((sum, step) => sum + step.cents, 0);
+  const percentSum = parsed.reduce((sum, step) => sum + step.percent, 0);
+  const hasPercent = parsed.some((step) => step.type === "percent");
+  const ok = hasPercent ? Math.abs(percentSum - 100) < 0.005 && fixed <= total : fixed === total;
+  const hint = hasPercent
+    ? `${fixed > 0 ? `Fixed amounts: ${usd(fixed)}. Percentages share the remaining ${usd(Math.max(total - fixed, 0))} and ` : "Percentages "}add up to ${Math.round(percentSum * 100) / 100}%${ok ? "." : fixed > total ? ". The fixed amounts are more than the total." : ". They need to add up to 100%."}`
+    : `Fixed amounts add up to ${usd(fixed)}${ok ? "." : ` of ${usd(total)}. They need to add up to the total.`}`;
   const change = (id: number, update: Partial<Step>) => setSteps(steps.map((step) => step.id === id ? { ...step, ...update } : step));
   return <fieldset className="recurring-box schedule-box">
     <legend><CalendarRange size={15} aria-hidden="true" /> Payment schedule</legend>
-    <label className="checkbox-row"><input type="checkbox" name="split" checked={split} onChange={(event) => setSplit(event.target.checked)} /> Split into instalments (deposit, progress, balance)</label>
+    <label className="checkbox-row"><input type="checkbox" name="split" checked={split} onChange={(event) => setSplit(event.target.checked)} /> Split into instalments (down payment, progress, balance)</label>
     {split && <>
       <span className="chip-row" aria-label="Common schedules">{schedulePresets.map((preset) => <button type="button" className="chip" key={preset.label}
-        onClick={() => setSteps(preset.steps.map((step) => ({ id: nextId.current++, ...step })))}>{preset.label}</button>)}</span>
+        onClick={() => setSteps(preset.steps.map((step) => ({ id: nextId.current++, ...step, type: step.type ?? "percent" })))}>{preset.label}</button>)}</span>
       {steps.map((step, index) => <fieldset className="schedule-step" key={step.id}>
         <legend className="visually-hidden">Instalment {index + 1}</legend>
         <label className="field">Instalment<input name="schedule_label" required maxLength={60} value={step.label} onChange={(event) => change(step.id, { label: event.target.value })} /></label>
-        <label className="field">Share<span className="money-input suffix"><input name="schedule_percent" inputMode="decimal" required maxLength={6} value={step.percent} onChange={(event) => change(step.id, { percent: event.target.value })} /><span aria-hidden="true">%</span></span></label>
+        <div className="field">
+          <label htmlFor={`schedule-share-${step.id}`}>{step.type === "amount" ? "Amount" : "Share of the rest"}</label>
+          <span className="discount-input">
+            <select name="schedule_type" aria-label={`Instalment ${index + 1} type`} value={step.type} onChange={(event) => change(step.id, { type: event.target.value === "amount" ? "amount" : "percent", percent: "" })}>
+              <option value="percent">%</option><option value="amount">$ fixed</option></select>
+            <span className={step.type === "percent" ? "money-input suffix" : "money-input"}>{step.type === "amount" && <span aria-hidden="true">$</span>}
+              <input id={`schedule-share-${step.id}`} name="schedule_percent" inputMode="decimal" required maxLength={12} placeholder={step.type === "amount" ? "0.00" : "0"} value={step.percent} onChange={(event) => change(step.id, { percent: event.target.value })} />
+              {step.type === "percent" && <span aria-hidden="true">%</span>}</span>
+          </span>
+        </div>
         <label className="field">Due (days after issue)<input name="schedule_days" inputMode="numeric" maxLength={4} placeholder="No date" value={step.days} onChange={(event) => change(step.id, { days: event.target.value })} /></label>
-        <p className="sales-line-amount" aria-label={`Instalment ${index + 1} amount`}>{usd(Math.floor(total * (Number(step.percent) || 0) / 100))}</p>
+        <p className="sales-line-amount" aria-label={`Instalment ${index + 1} amount`}>{usd(amounts[index] ?? 0)}{step.days === "0" && <small> due today</small>}</p>
         <IconButton type="button" aria-label={`Remove instalment ${index + 1}`} disabled={steps.length < 3} onClick={() => setSteps(steps.filter((entry) => entry.id !== step.id))}><X size={16} /></IconButton>
       </fieldset>)}
-      <div><Button type="button" size="compact" disabled={steps.length >= 12} onClick={() => setSteps([...steps, { id: nextId.current++, label: "", percent: "", days: "" }])}><Plus size={15} aria-hidden="true" />Add instalment</Button></div>
-      <small className={Math.abs(sum - 100) < 0.005 ? "field-hint" : "field-error"} role="status">Shares add up to {Math.round(sum * 100) / 100}%{Math.abs(sum - 100) < 0.005 ? "." : ". They need to add up to 100%."} Leave days blank for a stage with no date, like completion.</small>
+      <div><Button type="button" size="compact" disabled={steps.length >= 12} onClick={() => setSteps([...steps, { id: nextId.current++, label: "", type: "percent", percent: "", days: "" }])}><Plus size={15} aria-hidden="true" />Add instalment</Button></div>
+      <small className={ok ? "field-hint" : "field-error"} role="status">{hint} Use 0 days for an amount due on the issue date, and leave days blank for a stage with no date, like completion.</small>
       {error && <small className="field-error">{error}</small>}
     </>}
   </fieldset>;
@@ -52,6 +71,7 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
   const [dueDate, setDueDate] = useState(document?.due_date ?? "");
   // A discount is a fixed amount or a percentage of the subtotal (worked out again when lines change).
   const [discountType, setDiscountType] = useState<"amount" | "percent">(document?.discount_percent_bp ? "percent" : "amount");
+  const [adjustment, setAdjustment] = useState(document?.adjustment_cents ? (document.adjustment_cents / 100).toFixed(2) : "");
   const [discount, setDiscount] = useState(document?.discount_percent_bp ? String(document.discount_percent_bp / 100) : document?.discount_cents ? (document.discount_cents / 100).toFixed(2) : "");
   const [lineNote, setLineNote] = useState<{ id: number; saved?: boolean; message?: string } | null>(null);
   const [saving, startSaving] = useTransition();
@@ -80,7 +100,7 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
   const discountCents = discountType === "percent"
     ? Math.floor((previewTotals(lines, 0, 0).subtotal * Math.round((Number(discount) || 0) * 100) + 5000) / 10000)
     : parseCents(discount) ?? 0;
-  const totals = previewTotals(lines, discountCents, lineTaxes ? 0 : Math.round((Number(taxRate) || 0) * 100));
+  const totals = previewTotals(lines, discountCents, lineTaxes ? 0 : Math.round((Number(taxRate) || 0) * 100), parseSignedCents(adjustment) ?? 0);
   const setTerms = (days: number) => {
     const base = new Date(`${issueDate || todayInNewYork()}T00:00:00Z`);
     base.setUTCDate(base.getUTCDate() + days);
@@ -154,6 +174,8 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
           </div>
           {lineTaxes ? <p className="field-hint">Taxes come from the items. Clear them to use one rate for the whole document.</p>
             : <label className="field">Tax rate (whole document)<span className="money-input suffix"><input name="tax_rate" inputMode="decimal" maxLength={5} placeholder="0" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /><span aria-hidden="true">%</span></span>{fieldError("tax_basis_points")}</label>}
+          <label className="field">Adjustment (optional)<span className="money-input"><span aria-hidden="true">$</span><input name="adjustment" inputMode="decimal" maxLength={14} placeholder="0.00" value={adjustment} onChange={(event) => setAdjustment(event.target.value)} aria-describedby="adjustment-hint" /></span>
+            <small className="field-hint" id="adjustment-hint">Added after tax. Use a minus sign to take an amount off, like −25.</small>{fieldError("adjustment_cents")}</label>
         </div>
         {kind !== "credit_note" && <ScheduleEditor document={document} total={totals.total} error={state.fields?.schedule?.[0]} />}
         {kind === "invoice" && <fieldset className="recurring-box">
@@ -171,6 +193,7 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
         {totals.discount > 0 && <div><dt>Discount{discountType === "percent" && ` (${Number(discount)}%)`}</dt><dd>−{usd(totals.discount)}</dd></div>}
         {lineTaxes ? totals.taxes.map((row) => <div key={taxKey(row)}><dt>{row.name} ({formatRate(row.rate_milli)})</dt><dd>{usd(row.cents)}</dd></div>)
           : totals.tax > 0 && <div><dt>Tax ({Number(taxRate)}%)</dt><dd>{usd(totals.tax)}</dd></div>}
+        {totals.adjustment !== 0 && <div><dt>Adjustment</dt><dd>{totals.adjustment < 0 ? "−" : ""}{usd(Math.abs(totals.adjustment))}</dd></div>}
         <div className="grand"><dt>Total</dt><dd>{usd(totals.total)}</dd></div>
       </dl>
     </div>

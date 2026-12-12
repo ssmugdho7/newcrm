@@ -1622,3 +1622,26 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .rich-text-toolbar .icon-button.active { background: var(--control-hover); color: var(--accent); }
 .contract-text .rich-text-area { max-height: 70vh; overflow-y: auto; }
 @media print { .agreement-html { overflow: visible; } }
+
+/* Personal to-do list: board columns reuse the lead board; the list stacks the same groups. */
+.todo-new { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.todo-new .notice { grid-column: 1 / -1; }
+.todo-list { display: grid; gap: 14px; }
+.todo-list .board-column { min-height: 0; }
+.todo-column .board-cards { list-style: none; margin: 0; padding: 0; }
+.todo-heading { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+.todo-heading.tone-doing { color: var(--accent); }
+.todo-heading.tone-done { color: var(--muted); }
+.todo-card { gap: 4px; }
+.todo-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.todo-check { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
+.todo-body { margin: 0; overflow-wrap: anywhere; white-space: pre-line; transition: color var(--dur-2) var(--ease); }
+.todo-card.is-done .todo-body { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.todo-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.todo-tools .board-move { padding-top: 0; border-top: 0; }
+.todo-icons { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.todo-icons .icon-button { min-height: 30px; min-width: 30px; color: var(--muted); }
+.todo-icons .icon-button:disabled { opacity: .35; cursor: default; }
+.todo-edit { display: grid; gap: 8px; }
+.todo-hidden { padding: 8px 4px 0; }
+@media (max-width: 520px) { .todo-new { grid-template-columns: 1fr; } }
