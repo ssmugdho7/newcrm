@@ -1,0 +1,71 @@
+"use client";
+
+import { useActionState, useId, useRef } from "react";
+import { DeleteDialog } from "@/components/delete-dialog";
+import { Button, Panel } from "@/components/ui";
+import { resetEmailTemplate, saveEmailTemplate, type TemplateState } from "@/lib/email-template-actions";
+import type { EmailTemplate } from "@/lib/email-templates";
+
+export function EmailTemplateEditor({ template }: { template: EmailTemplate }) {
+  const [state, action, pending] = useActionState<TemplateState, FormData>(saveEmailTemplate.bind(null, template.key), {});
+  const body = useRef<HTMLTextAreaElement>(null);
+  const subjectError = useId();
+  const bodyError = useId();
+  const hint = useId();
+
+  /** Puts {field} where the cursor is in the body. */
+  function insert(name: string) {
+    const area = body.current;
+    if (!area) return;
+    const start = area.selectionStart ?? area.value.length;
+    const end = area.selectionEnd ?? start;
+    area.setRangeText(`{${name}}`, start, end, "end");
+    area.focus();
+  }
+
+  return <>
+    <Panel className="work-panel">
+      <form action={action} className="form-stack">
+        <label className="field">Subject
+          <input name="subject" defaultValue={template.subject} maxLength={200} required
+            aria-invalid={state.fields?.subject ? true : undefined} aria-describedby={state.fields?.subject ? subjectError : undefined} /></label>
+        {state.fields?.subject && <p className="field-error" id={subjectError}>{state.fields.subject[0]}</p>}
+        <label className="field">Message
+          <textarea ref={body} name="body" defaultValue={template.body} rows={14} maxLength={5000} required className="email-template-body"
+            aria-invalid={state.fields?.body ? true : undefined} aria-describedby={`${hint}${state.fields?.body ? ` ${bodyError}` : ""}`} /></label>
+        {state.fields?.body && <p className="field-error" id={bodyError}>{state.fields.body[0]}</p>}
+        <p className="field-hint" id={hint}>Leave a blank line between paragraphs. The first paragraph is the greeting. <code>{"{button}"}</code> is where the link button goes.
+          A paragraph that uses a field with no value (for example an invoice without a due date) is left out. HTML is shown as typed.</p>
+        <div className="email-template-fields" role="group" aria-label="Fields you can use">
+          {[...template.fields, { name: "button", description: "The link button" }].map((field) => <button type="button" key={field.name} className="pill tag-pill"
+            title={field.description} onClick={() => insert(field.name)}>{`{${field.name}}`}<span className="visually-hidden">: {field.description}</span></button>)}
+        </div>
+        <details className="email-template-help"><summary>What each field means</summary>
+          <dl>{template.fields.map((field) => <div key={field.name}><dt><code>{`{${field.name}}`}</code></dt><dd>{field.description}</dd></div>)}</dl></details>
+        {state.message && <p className="notice error" role="alert">{state.message}</p>}
+        <div className="form-actions">
+          <Button type="submit" name="intent" value="preview" disabled={pending}>Preview</Button>
+          <Button type="submit" name="intent" value="save" variant="primary" disabled={pending}>{pending ? "Working…" : "Save wording"}</Button>
+        </div>
+      </form>
+    </Panel>
+    {state.preview && <Panel className="work-panel email-preview" aria-labelledby="email-preview-heading">
+      <h2 id="email-preview-heading">Preview with sample details</h2>
+      <p className="email-preview-subject"><span className="muted">Subject:</span> {state.preview.subject}</p>
+      <div className="email-preview-body">
+        <p><strong>{state.preview.greeting}</strong></p>
+        {state.preview.before.map((line, index) => <p key={`b${index}`} className="pre-line">{line}</p>)}
+        {state.preview.has_button && <p><span className="email-preview-button">Button</span></p>}
+        {state.preview.after.map((line, index) => <p key={`a${index}`} className="pre-line">{line}</p>)}
+      </div>
+    </Panel>}
+    {template.customized && <Panel className="work-panel">
+      <h2>Standard wording</h2>
+      <p className="muted">Going back to the standard wording removes your changes to this email.</p>
+      <p className="email-preview-subject"><span className="muted">Subject:</span> {template.default_subject}</p>
+      <p className="pre-line email-preview-body">{template.default_body}</p>
+      <DeleteDialog label="Reset to standard wording" title={`Reset “${template.label}”?`} submitLabel="Reset"
+        description="Your wording for this email is removed and the standard wording is used from the next email on." action={resetEmailTemplate.bind(null, template.key)} />
+    </Panel>}
+  </>;
+}

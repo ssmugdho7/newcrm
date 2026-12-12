@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\User;
+use App\Support\EmailTemplates;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -25,20 +26,10 @@ class AccountPasswordLink extends Notification
         $minutes = (int) config('auth.passwords.users.expire', 60);
         $brand = config('app.name');
 
-        if ($this->purpose === 'invite') {
-            return (new MailMessage)
-                ->subject("You're invited to {$brand}")
-                ->greeting("Hello {$notifiable->name},")
-                ->line("An administrator created a {$brand} staff account for you.")
-                ->action('Choose your password', $url)
-                ->line("This link expires in {$minutes} minutes. Ask an administrator to send a new invite if it expires.");
-        }
+        $invite = $this->purpose === 'invite';
 
-        return (new MailMessage)
-            ->subject("Reset your {$brand} password")
-            ->greeting("Hello {$notifiable->name},")
-            ->line('We received a request to reset the password for your account.')
-            ->action('Choose a new password', $url)
-            ->line("This link expires in {$minutes} minutes. If you didn't ask for it, you can ignore this email.");
+        return EmailTemplates::message($invite ? 'password.invite' : 'password.reset',
+            ['name' => $notifiable->name, 'company' => $brand, 'minutes' => (string) $minutes],
+            $invite ? 'Choose your password' : 'Choose a new password', $url);
     }
 }
