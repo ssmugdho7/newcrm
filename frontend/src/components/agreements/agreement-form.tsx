@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useRef, useState, useTransition } from "react";
 import { AgreementEditorTools } from "./agreement-editor-tools";
+import { ContractTextEditor, type ContractEditorApi } from "./contract-text-editor";
 import { Mail, Send } from "lucide-react";
 import { Button, Panel } from "../ui";
 import { DeleteDialog } from "../delete-dialog";
@@ -14,7 +15,7 @@ export function AgreementForm({ kind, agreement, customer, lead }: { kind: Agree
   const party = customer ?? agreement?.customer ?? null;
   const leadParty = party ? null : lead ?? agreement?.lead ?? null;
   const error = (name: string) => state.fields?.[name]?.[0];
-  const terms = useRef<HTMLTextAreaElement>(null);
+  const terms = useRef<ContractEditorApi>(null);
   const form = useRef<HTMLFormElement>(null);
   return <Panel className="lead-form"><form ref={form} action={action} className="form-stack agreement-form">
     {agreement ? <input type="hidden" name="revision" value={agreement.revision} /> : <input type="hidden" name="kind" value={kind} />}
@@ -23,11 +24,12 @@ export function AgreementForm({ kind, agreement, customer, lead }: { kind: Agree
     <p className="field-hint">{party ? <>For customer <strong>{party.name}</strong></> : leadParty ? <>For lead <strong>{leadParty.name}</strong></> : null}</p>
     <label className="field">Title<input name="title" required maxLength={180} defaultValue={agreement?.title} placeholder={kind === "contract" ? "Roof replacement agreement" : "Kitchen remodel proposal"} aria-invalid={Boolean(error("title")) || undefined} />
       {error("title") && <small className="field-error">{error("title")}</small>}</label>
-    <div className="field">
-      <label htmlFor={`terms-${agreement?.id ?? "new"}`}>{kind === "contract" ? "Terms" : "Offer"}</label>
-      <AgreementEditorTools kind={kind} box={terms} title={() => String(new FormData(form.current ?? undefined).get("title") ?? "")} />
-      <textarea ref={terms} id={`terms-${agreement?.id ?? "new"}`} name="content" required rows={14} maxLength={60000} defaultValue={agreement?.content} placeholder="Write it as plain text, or start from a template. Leave a blank line between paragraphs. Fields like {client_company} are filled in when you send it." aria-invalid={Boolean(error("content")) || undefined} aria-describedby={error("content") ? `terms-error-${agreement?.id ?? "new"}` : undefined} />
-      {error("content") && <small id={`terms-error-${agreement?.id ?? "new"}`} className="field-error">{error("content")}</small>}</div>
+    <ContractTextEditor id={`terms-${agreement?.id ?? "new"}`} label={kind === "contract" ? "Terms" : "Offer"} api={terms}
+      defaultValue={agreement?.content ?? ""} defaultFormat={agreement?.content_format ?? "text"}
+      tools={<AgreementEditorTools kind={kind} editor={terms} title={() => String(new FormData(form.current ?? undefined).get("title") ?? "")} />}
+      placeholder="Write it as plain text, or start from a template. Leave a blank line between paragraphs. Fields like {client_company} are filled in when you send it."
+      invalid={Boolean(error("content"))} describedBy={error("content") ? `terms-error-${agreement?.id ?? "new"}` : undefined} />
+    {error("content") && <small id={`terms-error-${agreement?.id ?? "new"}`} className="field-error">{error("content")}</small>}
     <div className="form-grid">
       <label className="field">{kind === "contract" ? "Contract value" : "Total"} (USD)<input name="value" inputMode="decimal" maxLength={16} defaultValue={agreement?.value_cents ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} />
         {error("value_cents") && <small className="field-error">{error("value_cents")}</small>}</label>

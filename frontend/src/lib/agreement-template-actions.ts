@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, requirePermission } from "./api";
-import type { AgreementKind, AgreementTemplate, MergeField } from "./agreements";
+import type { AgreementKind, AgreementTemplate, ContentFormat, MergeField } from "./agreements";
 
 export type TemplateState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };
 
@@ -19,7 +19,7 @@ const kindOf = (value: unknown): AgreementKind => value === "proposal" ? "propos
 /** Adds a template (id null) or saves changes to one, then opens it. */
 export async function saveTemplate(id: number | null, _state: TemplateState, form: FormData): Promise<TemplateState> {
   await requirePermission("sales.manage");
-  const body = { name: String(form.get("name") ?? "").trim(), content: String(form.get("content") ?? "") };
+  const body = { name: String(form.get("name") ?? "").trim(), content: String(form.get("content") ?? ""), content_format: form.get("content_format") === "html" ? "html" : "text" };
   let saved: { data: AgreementTemplate };
   try {
     saved = await crmApi(id ? `/agreement-templates/${id}` : "/agreement-templates", { method: id ? "PATCH" : "POST", body: id ? body : { ...body, kind: kindOf(form.get("kind")) } });
@@ -31,10 +31,10 @@ export async function saveTemplate(id: number | null, _state: TemplateState, for
 }
 
 /** Saves the text being written in a contract or proposal as a new template, without leaving the page. */
-export async function saveAsTemplate(kind: AgreementKind, name: string, content: string): Promise<TemplateState> {
+export async function saveAsTemplate(kind: AgreementKind, name: string, content: string, format: ContentFormat = "text"): Promise<TemplateState> {
   await requirePermission("sales.manage");
   try {
-    await crmApi("/agreement-templates", { method: "POST", body: { kind: kindOf(kind), name: name.trim(), content } });
+    await crmApi("/agreement-templates", { method: "POST", body: { kind: kindOf(kind), name: name.trim(), content, content_format: format === "html" ? "html" : "text" } });
   } catch (error) {
     return failure(error);
   }
@@ -43,12 +43,12 @@ export async function saveAsTemplate(kind: AgreementKind, name: string, content:
 }
 
 /** The full text of one template, for the preview and Insert in the contract editor. */
-export async function loadTemplate(id: number): Promise<{ content?: string; message?: string }> {
+export async function loadTemplate(id: number): Promise<{ content?: string; format?: ContentFormat; message?: string }> {
   await requirePermission("sales.view");
   if (!Number.isSafeInteger(id) || id < 1) return { message: "This template no longer exists." };
   try {
     const result = await crmApi<{ data: AgreementTemplate }>(`/agreement-templates/${id}`);
-    return { content: result.data.content ?? "" };
+    return { content: result.data.content ?? "", format: result.data.content_format === "html" ? "html" : "text" };
   } catch (error) {
     return { message: failure(error).message };
   }
@@ -85,5 +85,21 @@ export async function mergeFields(kind: AgreementKind): Promise<{ data: MergeFie
     return await crmApi<{ data: MergeField[] }>(`/agreement-templates/fields?kind=${kindOf(kind)}`);
   } catch {
     return { error: "Fields could not be loaded. Try again." };
+  }
+}
+
+/** Uploads an image for formatted contract text and returns its address on this site. */
+export async function uploadContractImage(form: FormData): Promise<{ url?: string; message?: string }> {
+  await requirePermission("sales.manage");
+  const file = form.get("image");
+  if (!(file instanceof File) || file.size === 0) return { message: "Choose an image." };
+  if (file.size > 5 * 1024 * 1024) return { message: "The image can be at most 5 MB." };
+  const body = new FormData();
+  body.set("image", file);
+  try {
+    const result = await crmApi<{ data: { url: string } }>("/agreement-templates/images", { method: "POST", body });
+    return /^\/content-images\/[A-Za-z0-9]{40}$/.test(result.data.url) ? { url: result.data.url } : { message: "The image could not be added." };
+  } catch (error) {
+    return { message: failure(error).message ?? "The image could not be added." };
   }
 }

@@ -1605,3 +1605,20 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .discount-input { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
 .discount-input select { flex: 0 0 auto; width: auto; font-weight: 500; }
 .discount-input .money-input { flex: 1; min-width: 0; }
+
+/* ---------- Formatted contracts and proposals ---------- */
+/* Wide pasted tables scroll inside the panel instead of the page; images shrink to fit a phone. */
+.agreement-html { overflow-x: auto; overflow-wrap: anywhere; line-height: 1.55; }
+.agreement-html img { max-width: 100%; height: auto; }
+.agreement-html table { border-collapse: collapse; max-width: 100%; margin: 0 0 1em; }
+.agreement-html td, .agreement-html th { padding: 4px 6px; vertical-align: top; }
+.agreement-html table[border] td, .agreement-html table[border] th { border: 1px solid var(--line-strong); }
+.agreement-html p, .agreement-html ul, .agreement-html ol, .agreement-html blockquote { margin: 0 0 .8em; }
+.agreement-html h1, .agreement-html h2, .agreement-html h3, .agreement-html h4 { margin: 1em 0 .5em; line-height: 1.25; }
+.agreement-html > div > :first-child, .rich-text-area.agreement-html > :first-child { margin-top: 0; }
+.contract-text-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.compact-choice label { min-height: 30px; padding: 0 12px; font-size: 13px; }
+.contract-source { width: 100%; min-height: 320px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.rich-text-toolbar .icon-button.active { background: var(--control-hover); color: var(--accent); }
+.contract-text .rich-text-area { max-height: 70vh; overflow-y: auto; }
+@media print { .agreement-html { overflow: visible; } }

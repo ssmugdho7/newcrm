@@ -380,6 +380,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/agreement-templates',
         'POST api/v1/agreement-templates',
         'GET api/v1/agreement-templates/fields',
+        'POST api/v1/agreement-templates/images',
         'GET api/v1/agreement-templates/{template}',
         'PATCH api/v1/agreement-templates/{template}',
         'DELETE api/v1/agreement-templates/{template}',

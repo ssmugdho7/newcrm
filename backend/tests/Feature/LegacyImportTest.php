@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\CustomerAccount;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
@@ -1278,7 +1279,9 @@ class LegacyImportTest extends TestCase
         $contract = DB::table('agreements')->where('kind', 'contract')->first();
         $this->assertSame('accepted', $contract->status);
         $this->assertSame($account->id, $contract->customer_account_id);
-        $this->assertSame("Scope of work\nTerms", $contract->content);
+        // The legacy layout is kept as formatted text, cleaned with SafeHtml::document.
+        $this->assertSame('<p>Scope of <strong>work</strong></p><p>Terms</p>', $contract->content);
+        $this->assertSame('html', $contract->content_format);
         $this->assertSame('Hana Harbor', $contract->signer_name);
         $this->assertStringStartsWith('data:image/png;base64,', $contract->signature);
         $this->assertSame(900000, (int) $contract->value_cents);
@@ -1949,11 +1952,17 @@ class LegacyImportTest extends TestCase
 
         $template = DB::table('agreement_templates')->sole();
         $this->assertSame(['contract', 'Roof contract'], [$template->kind, $template->name]);
-        $this->assertSame("Between {companyname} and {client_company}.\nDown: {contract_down_of_total}\nInitials {customer_initials}", $template->content);
+        $this->assertSame('<p>Between {companyname} and {client_company}.</p><p>Down: {contract_down_of_total}</p><p>Initials {customer_initials}</p>', $template->content);
+        $this->assertSame('html', $template->content_format);
         $this->assertSame(['read' => 2, 'created' => 1, 'updated' => 0, 'skipped' => 1], $importer->report['templates']);
 
-        // Staff changed it here: a repeat import leaves it alone.
-        DB::table('agreement_templates')->update(['content' => 'Changed here']);
+        // Nobody has saved it here: a repeat import refreshes it.
+        DB::table('agreement_templates')->update(['content' => 'Old plain text', 'content_format' => 'text']);
+        $this->import(['--only' => ['templates']]);
+        $this->assertSame('html', DB::table('agreement_templates')->value('content_format'));
+
+        // Staff saved a change here: a repeat import leaves it alone.
+        DB::table('agreement_templates')->update(['content' => 'Changed here', 'updated_by' => User::factory()->create(['role' => UserRole::Admin])->id]);
         $this->import(['--only' => ['templates']]);
         $this->assertSame('Changed here', DB::table('agreement_templates')->value('content'));
     }

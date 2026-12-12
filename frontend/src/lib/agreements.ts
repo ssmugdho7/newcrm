@@ -1,7 +1,9 @@
 export type AgreementKind = "contract" | "proposal";
+/** "text": paragraphs of plain text. "html": formatted, cleaned by the API before it is stored. */
+export type ContentFormat = "text" | "html";
 export type AgreementStatus = "draft" | "sent" | "accepted" | "declined" | "void";
 export type Agreement = {
-  id: number; kind: AgreementKind; number: string; status: AgreementStatus; title: string; content?: string; value_cents: number;
+  id: number; kind: AgreementKind; number: string; status: AgreementStatus; title: string; content?: string; content_format?: ContentFormat; value_cents: number;
   starts_on: string | null; ends_on: string | null; valid_until: string | null; expired: boolean; can_answer: boolean;
   sent_at: string | null; accepted_at: string | null; declined_at: string | null;
   signer_name?: string | null; signature?: string | null;
@@ -20,7 +22,7 @@ export function commentTime(iso: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(new Date(iso));
 }
 
-export type AgreementTemplate = { id: number; kind: AgreementKind; name: string; excerpt: string; content: string | null; updated_at: string | null; updated_by: string | null };
+export type AgreementTemplate = { id: number; kind: AgreementKind; name: string; excerpt: string; content: string | null; content_format: ContentFormat; updated_at: string | null; updated_by: string | null };
 export type MergeField = { key: string; label: string };
 
 /** A template id from a URL segment, or null. */

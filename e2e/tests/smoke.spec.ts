@@ -747,6 +747,36 @@ test("staff write a contract from a template with fields, and an administrator c
   await crashes.assertHealthy();
 });
 
+test("staff paste a formatted contract and the customer signs it with its layout", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/agreements/new?kind=contract");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.locator('input[name="title"]').fill("E2E formatted contract");
+  await page.getByRole("radio", { name: "Formatted" }).check({ force: true });
+  await page.getByRole("button", { name: "Edit HTML" }).click();
+  await page.getByRole("textbox", { name: "Terms HTML" }).fill('<h2 style="text-align:center">Home Improvement Contract</h2><table border="1" style="width:100%"><tr><td><strong>Customer</strong></td><td>{client_company}</td></tr></table><p onclick="alert(1)">Initials: {customer_initials}</p><script>window.hacked = 1</script>');
+  await page.getByRole("button", { name: "Edit HTML" }).click();
+  await expect(page.locator(".rich-text-area table")).toBeVisible();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/agreements\/\d+$/);
+  await expect(page.locator(".agreement-text.agreement-html table")).toContainText("{client_company}");
+  await page.locator('input[name="notify"]').uncheck();
+  await page.getByRole("button", { name: "Send for signature" }).click();
+  const link = page.getByRole("link", { name: /Signing link/ });
+  await expect(link).toBeVisible();
+  const href = (await link.getAttribute("href"))!;
+
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  await visitor.goto(href);
+  await expect(visitor.locator(".agreement-html h2")).toHaveText("Home Improvement Contract");
+  await expect(visitor.locator(".agreement-html table")).toContainText("Morgan");
+  expect(await visitor.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();
+  await assertNoHorizontalScroll(visitor);
+  await crashes.assertHealthy();
+});
+
 test("staff give a percentage discount and order the lines", async ({ page }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);
