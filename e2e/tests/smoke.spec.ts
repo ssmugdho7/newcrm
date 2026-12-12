@@ -1597,6 +1597,64 @@ test("a staff member keeps a daily work log on a phone and the administrator rea
   await crashes.assertHealthy();
 });
 
+test("a staff member keeps a private to-do list on a phone and drags items on the board", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const stamp = Date.now() % 100000;
+  const tile = `E2E order tile ${stamp}`;
+  const call = `E2E call inspector ${stamp}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/todos");
+  await expect(page.getByRole("heading", { name: "My to-do list" })).toBeVisible();
+  for (const body of [tile, call]) {
+    await page.locator('input[name="body"]').fill(body);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("region", { name: /^To do/ }).getByText(body)).toBeVisible();
+  }
+  await assertNoHorizontalScroll(page);
+
+  await page.getByLabel(`Move "${tile}" to another column`).selectOption("doing");
+  await expect(page.getByRole("region", { name: /^In progress/ }).getByText(tile)).toBeVisible();
+  await page.getByLabel(`Mark "${tile}" as done`).click();
+  await expect(page.getByRole("region", { name: /^Done/ }).getByText(tile)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("region", { name: /^Done/ }).getByText(tile)).toBeVisible();
+
+  await page.getByRole("button", { name: `Edit "${call}"` }).click();
+  await page.locator('input[name="body"]').last().fill(`${call} about the permit`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(`${call} about the permit`)).toBeVisible();
+
+  await page.goto("/admin/todos?view=list");
+  await expect(page.getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
+  await assertNoHorizontalScroll(page);
+
+  // On a wide screen, drag the finished item back to In progress.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/admin/todos");
+  await page.locator(".todo-body", { hasText: tile }).dragTo(page.getByRole("region", { name: /^In progress/ }).locator(".board-empty"));
+  await expect(page.getByRole("region", { name: /^In progress/ }).getByText(tile)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("region", { name: /^In progress/ }).getByText(tile)).toBeVisible();
+
+  // The list is private: the administrator doesn't see it.
+  const admin = await browser.newPage();
+  await signIn(admin, "staff", accounts.admin);
+  await expect(admin).toHaveURL(/\/admin$/);
+  await admin.goto("/admin/todos");
+  await expect(admin.getByRole("heading", { name: "My to-do list" })).toBeVisible();
+  await expect(admin.getByText(tile)).toHaveCount(0);
+  await admin.close();
+
+  const item = page.getByRole("listitem").filter({ hasText: tile });
+  await item.getByRole("button", { name: "Delete item" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.locator("dialog").getByRole("button", { name: /Delete/ }).click();
+  await expect(page.getByText(tile)).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
 test("an administrator adds a custom field, staff fill it in on a phone and the customer sees it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const stamp = Date.now() % 100000;

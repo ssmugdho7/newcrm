@@ -27,6 +27,22 @@ Staff keep their own entries on the calendar, like the legacy CRM's personal eve
 - An event has a title, a start, an optional end (up to 31 days later), optional details, a color, and "Show it on everyone's calendar".
 - Events are not appointments: they have no attendees, customer, emails or reminders, and nothing is sent when one is added.
 
+## My to-do list
+
+Every staff member has a private to-do list at **My to-dos** (`/admin/todos`), like the legacy CRM's "My to-do items". Items sit in three columns: **To do**, **In progress** and **Done**. The page shows them as a board (the default) or as a stacked list.
+
+| Who | What |
+| --- | --- |
+| The staff member | Add, edit, move, reorder and delete their own items. |
+| Anyone else, administrators included | Can't see or change the list. Someone else's item answers 404. |
+| Customers | Have no list. The API answers 403. |
+
+- New items go to the top of **To do**. An item is up to 1,000 characters.
+- Drag a card onto another card to put it before that card, or onto a column to put it at the end. Without a mouse, use the checkbox (done or not done), **Move to** (puts it on top of that column) and the up and down arrows. Every move saves the order of the column it lands in (`POST /api/v1/todos/reorder`).
+- Moving an item to **Done** records when it was finished; moving it out clears that.
+- The page shows every open item and the latest 100 finished ones. Older finished items stay saved, and the count says how many there are.
+- Deleting an item needs typed confirmation and can't be undone. A list holds up to 5,000 items.
+
 ## Online booking page
 
 The public booking page (`/forms/booking`, legacy Appointly's `/booking-link`) lets customers and visitors ask for a visit. It replaces the legacy addresses `/booking-link`, `/smart-choice-booking`, `/book-appointment`, `/schedule-appointment`, `/appointments` and the `/appointly/...` booking pages, which redirect to it, as does `/book`. Add `?embed=1` to put it in an iframe on the company website.
