@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SalesDocumentResource;
+use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
 use App\Models\User;
@@ -54,6 +55,7 @@ class SalesDocumentController extends Controller
             'status' => 'draft',
             'revision' => 1,
         ])->save();
+        RecordActivity::document($document, 'created', 'Created the '.RecordActivity::kindLabel($document->kind).' as a draft');
 
         return (new SalesDocumentResource($document))->response()->setStatusCode(201);
     }
@@ -99,6 +101,7 @@ class SalesDocumentController extends Controller
                 $values['next_recurs_on'] = null;
             }
             $record->forceFill($values)->save();
+            RecordActivity::document($record, $publish ? 'published' : 'voided', ($publish ? 'Published the ' : 'Voided the ').RecordActivity::kindLabel($record->kind));
 
             return $record;
         }, 3);
@@ -134,6 +137,7 @@ class SalesDocumentController extends Controller
             abort_unless($record->status === 'draft', 409, 'Only drafts can move to Trash.');
             $record->forceFill(['revision' => $record->revision + 1]);
             $record->moveToTrash($request->user());
+            RecordActivity::document($record, 'trashed', 'Moved the draft to Trash');
         }, 3);
 
         return response()->noContent();
@@ -148,7 +152,11 @@ class SalesDocumentController extends Controller
             abort_unless($estimate->kind === 'estimate' && $estimate->status === 'published', 409, 'Only a published estimate can become an invoice.');
             abort_if($estimate->convertedInvoice()->withTrashed()->exists(), 409, 'This estimate already has an invoice.');
 
-            return $estimate->copyAsDraft('invoice', $request->user()->id, CarbonImmutable::today());
+            $invoice = $estimate->copyAsDraft('invoice', $request->user()->id, CarbonImmutable::today());
+            RecordActivity::document($estimate, 'converted', 'Made invoice '.$invoice->number().' from this estimate');
+            RecordActivity::document($invoice, 'created', 'Created this invoice from estimate '.$estimate->number());
+
+            return $invoice;
         }, 3);
 
         return (new SalesDocumentResource($invoice))->response()->setStatusCode(201);
@@ -163,6 +171,7 @@ class SalesDocumentController extends Controller
             $record = $this->lockRevision($document, (int) $input['revision']);
             abort_unless($record->recurrence !== null, 409, 'This invoice does not repeat.');
             $record->forceFill(['recurrence' => null, 'next_recurs_on' => null, 'recurrence_ends_on' => null, 'revision' => $record->revision + 1])->save();
+            RecordActivity::document($record, 'recurring.stopped', 'Stopped the invoice from repeating');
 
             return $record;
         }, 3);

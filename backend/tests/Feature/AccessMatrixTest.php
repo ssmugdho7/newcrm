@@ -246,6 +246,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/record-tags',
         'GET api/v1/record-tags/record',
         'PUT api/v1/record-tags/record',
+        // History of leads and sales documents: whoever can open the record.
+        'GET api/v1/record-activity',
         'GET api/v1/notifications',
         'POST api/v1/notifications/read',
     ];

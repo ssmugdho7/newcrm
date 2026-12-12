@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Auth;
 
 #[Fillable(['name', 'email', 'phone', 'status', 'source', 'company', 'title', 'website', 'address', 'city', 'state', 'zip',
     'country', 'description', 'value_cents', 'tags', 'is_public', 'last_contacted_at'])]
@@ -22,6 +23,23 @@ class Lead extends Model
     use HasCrmTrash;
 
     use HasFactory;
+
+    /** History: who added the lead and every status change. Imports from the legacy CRM write rows directly and add none. */
+    protected static function booted(): void
+    {
+        static::created(function (self $lead): void {
+            $by = Auth::user();
+            $source = LeadSource::query()->where('key', $lead->source)->value('name') ?? $lead->source;
+            RecordActivity::record('lead', $lead->id, 'created', $by ? 'Created the lead' : "Lead came in from {$source}", $by, $by ? null : RecordActivity::AUTOMATIC);
+        });
+        static::updated(function (self $lead): void {
+            if ($lead->wasChanged('status')) {
+                $names = LeadStatus::query()->whereIn('key', [$lead->getOriginal('status'), $lead->status])->pluck('name', 'key');
+                $from = $names[$lead->getOriginal('status')] ?? $lead->getOriginal('status');
+                RecordActivity::record('lead', $lead->id, 'status', "Changed the status from {$from} to ".($names[$lead->status] ?? $lead->status));
+            }
+        });
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

@@ -1575,6 +1575,28 @@ test("staff tag a project on a phone and filter the project list by that tag", a
   await crashes.assertHealthy();
 });
 
+test("a lead's history shows who added it and each status change, on a phone", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E history ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/leads/new");
+  await page.locator('input[name="name"]').fill(name);
+  await page.locator('input[name="name"]').press("Enter");
+  await expect(page).toHaveURL(/\/admin\/leads\?created=1$/);
+  await page.goto(`/admin/leads?q=${encodeURIComponent(name)}`);
+  await page.getByRole("link", { name }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  const history = page.locator("section#history");
+  await expect(history.getByText("Created the lead")).toBeVisible();
+  await page.locator('select[name="status"]').selectOption("contacted");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(history.getByText("Changed the status from New to Contacted")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
 test("an administrator opens the booking page, a visitor books a time on a phone and staff confirm it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const service = `E2E consultation ${Date.now() % 100000}`;

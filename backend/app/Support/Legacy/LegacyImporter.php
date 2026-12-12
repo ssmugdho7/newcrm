@@ -13,6 +13,7 @@ use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\ProjectPermit;
 use App\Models\ProjectPhoto;
+use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
 use App\Models\Task;
@@ -114,6 +115,54 @@ class LegacyImporter
         'contract' => ['contract', 'contracts'], 'proposal' => ['proposal', 'proposals'], 'ticket' => ['ticket', 'tickets'],
     ];
 
+    /**
+     * The legacy CRM stored history as language keys plus serialized arguments. These are its English
+     * sentences, reworded. {1}, {2}… are the arguments; a leading actor name in the legacy wording is
+     * dropped because the History panel shows who did it.
+     */
+    private const HISTORY_WORDING = [
+        'not_lead_activity_created' => 'Created the lead',
+        'not_lead_activity_converted' => 'Converted the lead to a customer',
+        'not_lead_activity_created_proposal' => 'Created proposal {1}',
+        'not_lead_activity_added_attachment' => 'Added an attachment',
+        'not_lead_activity_contacted' => 'Contacted the lead on {2}',
+        'not_lead_activity_assigned_to' => 'Assigned the lead to {2}',
+        'not_lead_activity_assigned_from_form' => 'Lead assigned to {1}',
+        'not_activity_new_reminder_created' => 'Set a reminder for {1} on {2}',
+        'not_activity_new_task_created' => 'Created task {1}',
+        'not_lead_activity_converted_email' => 'Lead email {1} changed; the customer was added with {2}',
+        'not_lead_activity_status_updated' => 'Changed the status from {2} to {3}',
+        'not_lead_imported_from_form' => 'Lead came in from {1}',
+        'not_received_lead_imported_email_integration' => 'Lead came in from the email integration',
+        'estimate_activity_created' => 'Created the estimate',
+        'invoice_activity_created' => 'Created the invoice',
+        'estimate_activity_added_attachment' => 'Added an attachment',
+        'invoice_activity_added_attachment' => 'Added an attachment',
+        'invoice_activity_status_updated' => 'Status changed from {1} to {2}',
+        'not_estimate_status_updated' => 'Status changed from {1} to {2}',
+        'not_estimate_invoice_deleted' => 'Deleted the invoice made from this estimate',
+        'invoice_activity_payment_made_by_staff' => 'Recorded a payment of {1} (payment {2})',
+        'invoice_activity_payment_made_by_client' => 'Customer paid {1} (payment {2})',
+        'invoice_activity_record_payment_email_to_customer' => 'Payment recorded; receipt emailed to {1}',
+        'user_sent_overdue_reminder' => 'Sent an overdue reminder to {1}',
+        'estimate_activity_client_declined' => 'Customer declined the estimate',
+        'estimate_activity_client_accepted_and_converted' => 'Customer accepted the estimate; it became invoice {1}',
+        'estimate_activity_converted' => 'Converted to invoice {1}',
+        'invoice_activity_sent_to_client' => 'Emailed the invoice to {1}',
+        'invoice_estimate_activity_sent_to_client' => 'Emailed the estimate to {1}',
+        'invoice_activity_auto_converted_from_estimate' => 'Created from estimate {1}',
+        'invoice_activity_auto_converted_from_proposal' => 'Created from proposal {1}',
+        'invoice_activity_number_changed' => 'Number changed from {1} to {2}',
+        'not_expiry_reminder_sent' => 'Expiry reminder sent to {1}',
+        'sms_reminder_sent_to' => 'SMS reminder sent to {1}',
+    ];
+
+    /** Legacy status numbers in history entries. */
+    private const HISTORY_STATUSES = [
+        'invoice' => [1 => 'Unpaid', 2 => 'Paid', 3 => 'Partially paid', 4 => 'Overdue', 5 => 'Cancelled', 6 => 'Draft'],
+        'estimate' => [1 => 'Draft', 2 => 'Sent', 3 => 'Declined', 4 => 'Accepted', 5 => 'Expired'],
+    ];
+
     private const FIELD_TYPES = [
         'textarea' => 'textarea', 'number' => 'number', 'date_picker' => 'date', 'select' => 'select',
         'multiselect' => 'multiselect', 'checkbox' => 'multiselect', 'link' => 'link',
@@ -165,6 +214,7 @@ class LegacyImporter
             'worklog' => fn () => $this->workLog(),
             'customfields' => fn () => $this->customFieldValues(),
             'tags' => fn () => $this->recordTags(),
+            'history' => fn () => $this->history(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -2395,8 +2445,6 @@ class LegacyImporter
             'hrp_payslip_templates' => 'payslip templates',
             'payroll_table' => 'payroll runs',
             'sc_payment_notification_ledger' => 'payment notification log entries',
-            'sales_activity' => 'sales document history entries',
-            'lead_activity_log' => 'lead history entries',
             'call_logs' => 'call log entries',
             'sccc_calls' => 'call center calls',
         ];
@@ -2418,6 +2466,68 @@ class LegacyImporter
      * something filled in come across. Once a field exists here, its name, order and who sees it belong
      * to the administrator, so a repeat import never shows customers a field that was hidden from them.
      */
+    /**
+     * History of leads (tbllead_activity_log) and of estimates and invoices (tblsales_activity), shown
+     * in the History panel. Entries are matched by their legacy id, so a repeat run updates them.
+     */
+    private function history(): void
+    {
+        foreach (['lead_activity_log' => 'lead', 'sales_activity' => null] as $table => $fixed) {
+            foreach ($this->rows($table, 'id') as $row) {
+                $type = $fixed ?? (string) ($row->rel_type ?? '');
+                $source = ['lead' => 'leads', 'estimate' => 'estimates', 'invoice' => 'invoices'][$type] ?? null;
+                $record = $source === null ? null : $this->target($source, $fixed ? ($row->leadid ?? null) : ($row->rel_id ?? null));
+                $id = $fixed ? ($row->leadid ?? '') : ($row->rel_id ?? '');
+                if ($record === null) {
+                    $this->skip($table, "history entry #{$row->id} on {$type} #{$id}: the {$type} was not imported");
+
+                    continue;
+                }
+                $name = trim(preg_replace('/\s+/', ' ', (string) ($row->full_name ?? '')) ?? '');
+                $user = is_numeric($row->staffid ?? null) ? $this->target('staff', $row->staffid) : null;
+                $actor = match (true) {
+                    $user !== null => null,
+                    $name === '[CRON]' => RecordActivity::AUTOMATIC,
+                    $name === '' => RecordActivity::CUSTOMER,
+                    default => $name,
+                };
+                $this->upsert($table, (int) $row->id, 'record_activities', [
+                    'record_type' => $type,
+                    'record_id' => $record,
+                    'user_id' => $user,
+                    'actor_name' => $actor === null ? null : Str::limit($actor, 97),
+                    'action' => 'legacy',
+                    'summary' => Str::limit($this->historySummary($row, $type), 297),
+                    'created_at' => $this->date($row->date ?? null) ?? $this->now,
+                ]);
+            }
+        }
+    }
+
+    private function historySummary(object $row, string $type): string
+    {
+        $key = trim((string) ($row->description ?? ''));
+        if ((int) ($row->custom_activity ?? 0) === 1 || ! preg_match('/^[a-z_]+$/', $key)) {
+            return trim(strip_tags($key)) ?: 'Note';
+        }
+        $args = [];
+        $data = (string) ($row->additional_data ?? '');
+        $values = $data !== '' ? @unserialize($data, ['allowed_classes' => false]) : [];
+        foreach (is_array($values) ? array_values($values) : [] as $value) {
+            $value = (string) (is_scalar($value) ? $value : '');
+            if (preg_match('#<(original_status|new_status)>(\d+)</#', $value, $status)) {
+                $value = self::HISTORY_STATUSES[$type][(int) $status[2]] ?? "status {$status[2]}";
+            }
+            $args[] = trim(preg_replace(['/\s+/', '/#\s+/'], [' ', '#'], str_replace('|', '', html_entity_decode(strip_tags($value), ENT_QUOTES))) ?? '');
+        }
+        if (! isset(self::HISTORY_WORDING[$key])) {
+            return Str::ucfirst(str_replace('_', ' ', $key)).($args ? ': '.implode(', ', array_filter($args)) : '');
+        }
+        $sentence = preg_replace_callback('/\{(\d)\}/', fn (array $m): string => $args[(int) $m[1] - 1] ?? '', self::HISTORY_WORDING[$key]) ?? $key;
+
+        return trim(preg_replace(['/\s+/', '/\s+([;,)])/', '/\(\s*payment\s*\)/'], [' ', '$1', ''], $sentence) ?? $sentence);
+    }
+
     /**
      * Tags on records other than leads (leads keep theirs on the lead). A repeat run adds tags that are
      * new in the legacy CRM and never removes one, so tags added here stay.
