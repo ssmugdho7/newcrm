@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\UserRole;
+use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\User;
 use App\Notifications\CustomerDocumentMail;
@@ -30,6 +31,11 @@ final class CustomerMail
         $recipients = self::recipients($document->customer_account_id, $right);
         Notification::send($recipients, new CustomerDocumentMail($document, $overdue));
         $document->forceFill([$overdue ? 'last_reminded_at' : 'last_emailed_at' => now()])->saveQuietly();
+        if ($recipients->isNotEmpty()) {
+            $who = $recipients->count() === 1 ? '1 contact' : $recipients->count().' contacts';
+            RecordActivity::document($document, $overdue ? 'reminder.sent' : 'emailed',
+                ($overdue ? 'Sent an overdue reminder to ' : 'Emailed the '.RecordActivity::kindLabel($document->kind).' to ').$who);
+        }
 
         return $recipients->count();
     }

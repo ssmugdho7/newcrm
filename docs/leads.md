@@ -10,6 +10,10 @@ Statuses and sources are editable lists (`lead_statuses`, `lead_sources`), like 
 - **Won** and **Lost** always exist and keep their outcome, because conversion marks a lead `won` and the overview counts it. They can be renamed.
 - A status or source that any lead uses, including leads in Trash, can't be removed.
 
+## History
+
+The lead page has a History panel: who added the lead, each status change and conversion to a customer, plus the history imported from the old CRM. See [history](history.md).
+
 ## Access
 
 | Action | Who |

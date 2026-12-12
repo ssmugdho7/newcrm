@@ -9,6 +9,7 @@ use App\Http\Resources\CustomerContactResource;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Lead;
+use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\User;
 use App\Support\Permissions;
@@ -193,6 +194,7 @@ class CustomerManagementController extends Controller
             if (! empty($input['contact'])) {
                 $this->saveContact($customer, new User, $input['contact']);
             }
+            RecordActivity::record('lead', $record->id, 'converted', "Converted the lead to customer {$customer->name}");
             $record->update(['status' => 'won']);
 
             return [$customer, true];

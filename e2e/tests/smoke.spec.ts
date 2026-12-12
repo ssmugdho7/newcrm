@@ -12,7 +12,7 @@ const adminPages = [
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
-  "/admin/chat", "/admin/chat/new", "/admin/custom-fields",
+  "/admin/chat", "/admin/chat/new", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -1572,6 +1572,60 @@ test("staff tag a project on a phone and filter the project list by that tag", a
   await expect(page.getByRole("link", { name: "Morgan Kitchen Renovation" })).toBeVisible();
   await expect(page.getByRole("row")).toHaveCount(2);
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("a lead's history shows who added it and each status change, on a phone", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E history ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/leads/new");
+  await page.locator('input[name="name"]').fill(name);
+  await page.locator('input[name="name"]').press("Enter");
+  await expect(page).toHaveURL(/\/admin\/leads\?created=1$/);
+  await page.goto(`/admin/leads?q=${encodeURIComponent(name)}`);
+  await page.getByRole("link", { name }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  const history = page.locator("section#history");
+  await expect(history.getByText("Created the lead")).toBeVisible();
+  await page.locator('select[name="status"]').selectOption("contacted");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(history.getByText("Changed the status from New to Contacted")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("an administrator rewords the ticket email on a phone, previews it and goes back to the standard wording", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/email-templates");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("link", { name: /Ticket answered/ }).click();
+  await expect(page).toHaveURL(/\/admin\/email-templates\/ticket\.answered$/);
+  await page.locator('textarea[name="body"]').fill("Hi {contact_name},\n\nWe answered: {reply}\n\n{button}\n\nThe {nope} team");
+  await page.getByRole("button", { name: "Save wording" }).click();
+  await expect(page.getByText("This email has no {nope}.", { exact: false }).first()).toBeVisible();
+  await page.locator('textarea[name="body"]').fill("Hi {contact_name},\n\nWe answered: {reply}\n\n{button}\n\nThe support team");
+  await page.getByRole("button", { name: "Preview" }).click();
+  const preview = page.locator("section").filter({ has: page.getByRole("heading", { name: "Preview with sample details" }) });
+  await expect(preview.getByText("Hi Jordan Lee,")).toBeVisible();
+  await expect(preview.getByText("We answered: We can come on Tuesday morning. Does 9 AM work?")).toBeVisible();
+  await page.getByRole("button", { name: "Save wording" }).click();
+  await expect(page.getByText("Saved. The next email of this kind uses this wording.")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  await page.goto("/admin/email-templates");
+  await expect(page.getByRole("link", { name: /Ticket answered/ }).getByText("Changed")).toBeVisible();
+  await page.getByRole("link", { name: /Ticket answered/ }).click();
+  await page.getByRole("button", { name: "Reset to standard wording" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.locator("dialog").getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByText("Back to the standard wording.")).toBeVisible();
+  await expect(page.locator('textarea[name="body"]')).toHaveValue(/Our support team replied to your ticket:/);
   await crashes.assertHealthy();
 });
 

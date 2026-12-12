@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\UserRole;
 use App\Models\CrmNotification;
+use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Models\User;
@@ -176,6 +177,7 @@ class SquarePayments
             ])->save();
             // The money was taken, so it counts in full even if the balance changed meanwhile.
             $invoice->forceFill(['paid_cents' => $invoice->paid_cents + $amount])->save();
+            RecordActivity::document($invoice, 'payment.online', 'Customer paid '.RecordActivity::money($amount).' online by card', actorName: RecordActivity::CUSTOMER);
 
             return $payment;
         }, 3);

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -33,7 +34,9 @@ class CreateRecurringInvoices extends Command
                     return 0;
                 }
                 $issued = $invoice->next_recurs_on;
-                $invoice->copyAsDraft('invoice', $invoice->created_by, $issued);
+                $copy = $invoice->copyAsDraft('invoice', $invoice->created_by, $issued);
+                RecordActivity::document($copy, 'created', 'Created automatically from repeating invoice '.$invoice->number(), actorName: RecordActivity::AUTOMATIC);
+                RecordActivity::document($invoice, 'recurring.created', 'Made the next repeat, invoice '.$copy->number(), actorName: RecordActivity::AUTOMATIC);
                 $invoice->forceFill(['next_recurs_on' => $invoice->advanceRecurrence($issued)])->save();
 
                 return 1;

@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Appointment;
 use App\Models\CompanyProfile;
+use App\Support\EmailTemplates;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -34,24 +35,10 @@ class BookingMail extends Notification implements ShouldQueue
         $base = rtrim((string) config('crm.frontend_url'), '/');
         $when = $visit->starts_at->setTimezone('America/New_York')->format('l, F j \a\t g:i A').' Eastern time';
         $with = $visit->attendees->first()?->name;
-        $message = (new MailMessage)->greeting('Hello '.($visit->contact_name ?: 'there').',');
+        $values = ['contact_name' => $visit->contact_name ?: 'there', 'company' => $brand, 'service' => $visit->title, 'when' => $when,
+            'staff' => $with, 'note' => $this->note];
+        $button = $visit->public_key && $this->kind !== 'declined';
 
-        match ($this->kind) {
-            'requested' => $message->subject("We received your booking request with {$brand}")
-                ->line("Thank you. We received your request for {$visit->title} on {$when}".($with ? " with {$with}" : '').'.')
-                ->line('It is not confirmed yet. We will email you again once the team confirms it.'),
-            'confirmed' => $message->subject("Your appointment with {$brand} is confirmed")
-                ->line("Your appointment for {$visit->title} on {$when}".($with ? " with {$with}" : '').' is confirmed.'),
-            default => $message->subject("We could not confirm your appointment with {$brand}")
-                ->line("We are sorry, we could not keep your request for {$visit->title} on {$when}.")
-                ->line('You are welcome to choose another time on our booking page.'),
-        };
-        if (filled($this->note)) {
-            $message->line($this->note);
-        }
-
-        return $visit->public_key && $this->kind !== 'declined'
-            ? $message->action('See or cancel your booking', $base.'/booking/'.$visit->public_key)
-            : $message;
+        return EmailTemplates::message('booking.'.$this->kind, $values, $button ? 'See or cancel your booking' : null, $button ? $base.'/booking/'.$visit->public_key : null);
     }
 }

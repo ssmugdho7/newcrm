@@ -246,6 +246,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/record-tags',
         'GET api/v1/record-tags/record',
         'PUT api/v1/record-tags/record',
+        // History of leads and sales documents: whoever can open the record.
+        'GET api/v1/record-activity',
         'GET api/v1/notifications',
         'POST api/v1/notifications/read',
     ];
@@ -253,6 +255,12 @@ class AccessMatrixTest extends TestCase
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
         // Custom fields: administrators define them; showing a sensitive value needs the record's own grant.
+        // Wording of customer emails.
+        'GET api/v1/email-templates',
+        'GET api/v1/email-templates/{key}',
+        'PUT api/v1/email-templates/{key}',
+        'DELETE api/v1/email-templates/{key}',
+        'POST api/v1/email-templates/{key}/preview',
         'GET api/v1/custom-fields',
         'POST api/v1/custom-fields',
         'PATCH api/v1/custom-fields/{field}',

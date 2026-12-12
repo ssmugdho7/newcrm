@@ -71,6 +71,8 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/customers.php';
         require __DIR__.'/features/custom-fields.php';
         require __DIR__.'/features/record-tags.php';
+        require __DIR__.'/features/record-activity.php';
+        require __DIR__.'/features/email-templates.php';
         require __DIR__.'/features/projects-tasks.php';
         require __DIR__.'/features/support.php';
         require __DIR__.'/features/files.php';

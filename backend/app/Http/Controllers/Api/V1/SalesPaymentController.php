@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Support\Permissions;
@@ -48,6 +49,7 @@ class SalesPaymentController extends Controller
                 'recorded_by' => $request->user()->id,
             ])->save();
             $invoice->forceFill(['paid_cents' => $invoice->paid_cents + $payment->amount_cents])->save();
+            RecordActivity::document($invoice, 'payment.recorded', 'Recorded a payment of '.RecordActivity::money($payment->amount_cents).' ('.str_replace('_', ' ', $payment->method).')');
 
             return $payment;
         }, 3);
@@ -85,6 +87,8 @@ class SalesPaymentController extends Controller
             ])->save();
             $invoice->forceFill(['paid_cents' => $invoice->paid_cents + $payment->amount_cents])->save();
             $credit->forceFill(['paid_cents' => $credit->paid_cents + $payment->amount_cents])->save();
+            RecordActivity::document($invoice, 'credit.applied', 'Applied '.RecordActivity::money($payment->amount_cents).' from credit note '.$credit->number());
+            RecordActivity::document($credit, 'credit.applied', 'Applied '.RecordActivity::money($payment->amount_cents).' to invoice '.$invoice->number());
 
             return $payment;
         }, 3);
@@ -100,6 +104,7 @@ class SalesPaymentController extends Controller
             $invoice = SalesDocument::query()->lockForUpdate()->findOrFail($record->sales_document_id);
             $record = SalesPayment::query()->lockForUpdate()->findOrFail($payment);
             $record->moveToTrash($request->user());
+            RecordActivity::document($invoice, 'payment.removed', 'Removed a payment of '.RecordActivity::money($record->amount_cents).' (moved to Trash)');
             $invoice->forceFill(['paid_cents' => (int) SalesPayment::where('sales_document_id', $invoice->id)->sum('amount_cents')])->save();
             if ($record->credit_note_id !== null) {
                 // Removing an applied credit gives the amount back to the credit note.
