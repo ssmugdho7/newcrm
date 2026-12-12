@@ -59,6 +59,7 @@ See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netli
 - [Sales and finance](docs/sales-documents.md) covers estimates, invoices, payments, recurring invoices, expenses and reports.
 - [Custom fields](docs/custom-fields.md) covers extra details on records, who sees them and their import.
 - [Tags](docs/tags.md) covers tags on records other than leads, the list filters and their import.
+- [History](docs/history.md) covers the history of leads and sales documents, what is recorded and its import.
 - [Scheduling and follow-up](docs/scheduling-and-follow-up.md) covers the calendar, reminders, the notification bell and call logs.
 - [Knowledge base](docs/knowledge-base.md) covers help articles, the public help center at the legacy paths and the portal Help page.
 - [Announcements](docs/announcements.md) covers notices for staff and customers, dismissing them and who can write them.

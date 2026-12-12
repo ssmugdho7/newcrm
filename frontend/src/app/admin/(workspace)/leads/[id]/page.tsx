@@ -1,3 +1,4 @@
+import { RecordHistory } from "@/components/history/record-history";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarPlus, Mail, Phone } from "lucide-react";
@@ -16,7 +17,7 @@ import { requestTime } from "@/lib/work";
 
 export const metadata = { title: "Lead" };
 
-export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ history?: string }> }) {
   const user = await requireUser("staff");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
@@ -69,6 +70,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           </dl>
         </Panel>
         <RemindersPanel subject={subject} reminders={reminders} staff={staff} viewerId={user.id} now={now} />
+        <RecordHistory type="lead" id={lead.id} page={(await searchParams).history} href={`/admin/leads/${lead.id}`} />
       </aside>
     </div>
   </>;

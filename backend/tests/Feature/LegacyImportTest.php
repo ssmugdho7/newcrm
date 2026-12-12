@@ -1882,4 +1882,66 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['Added here', 'decking', 'New Construction'], RecordTag::of('project', $project));
         $this->assertSame(4, RecordTag::count());
     }
+
+    public function test_lead_and_sales_history_comes_across_in_plain_words(): void
+    {
+        $s = Schema::connection('legacy');
+        $s->create('tbllead_activity_log', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('leadid');
+            $t->longText('description');
+            $t->mediumText('additional_data')->nullable();
+            $t->dateTime('date');
+            $t->integer('staffid');
+            $t->string('full_name', 100)->nullable();
+            $t->boolean('custom_activity')->default(false);
+        });
+        $s->create('tblsales_activity', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('rel_type', 20)->nullable();
+            $t->integer('rel_id');
+            $t->mediumText('description');
+            $t->mediumText('additional_data')->nullable();
+            $t->string('staffid', 11)->nullable();
+            $t->string('full_name', 100)->nullable();
+            $t->dateTime('date');
+        });
+        $db = DB::connection('legacy');
+        $db->table('tbllead_activity_log')->insert([
+            ['id' => 1, 'leadid' => 5, 'description' => 'not_lead_activity_status_updated', 'additional_data' => serialize(['Olive Owner', 'New', 'Contacted']), 'date' => '2024-03-01 09:00:00', 'staffid' => 1, 'full_name' => 'Olive Owner', 'custom_activity' => 0],
+            ['id' => 2, 'leadid' => 5, 'description' => 'Called, <b>no answer</b>', 'additional_data' => null, 'date' => '2024-03-02 09:00:00', 'staffid' => 1, 'full_name' => 'Olive Owner', 'custom_activity' => 1],
+            ['id' => 3, 'leadid' => 5, 'description' => 'not_lead_imported_from_form', 'additional_data' => serialize(['Facebook Leads']), 'date' => '2024-03-03 09:00:00', 'staffid' => 0, 'full_name' => '[CRON]', 'custom_activity' => 0],
+            ['id' => 4, 'leadid' => 999, 'description' => 'not_lead_activity_created', 'additional_data' => '', 'date' => '2024-03-03 09:00:00', 'staffid' => 1, 'full_name' => 'Olive Owner', 'custom_activity' => 0],
+        ]);
+        $db->table('tblsales_activity')->insert([
+            ['id' => 1, 'rel_type' => 'invoice', 'rel_id' => 70, 'description' => 'invoice_activity_status_updated', 'additional_data' => serialize(['<original_status>1</original_status>', '<new_status>4</new_status>']), 'staffid' => '[CRON]', 'full_name' => '[CRON]', 'date' => '2024-04-06 00:00:00'],
+            ['id' => 2, 'rel_type' => 'invoice', 'rel_id' => 70, 'description' => 'invoice_activity_payment_made_by_staff', 'additional_data' => serialize(['$1,070.00', '<a href="https://old.example/admin/payments/payment/48">#48</a>']), 'staffid' => '1', 'full_name' => 'Olive Owner', 'date' => '2024-04-07 10:00:00'],
+            ['id' => 3, 'rel_type' => 'estimate', 'rel_id' => 60, 'description' => 'estimate_activity_client_accepted_and_converted', 'additional_data' => serialize(['<a href="https://old.example/admin/invoices/list_invoices/70">INV-|0012</a>']), 'staffid' => null, 'full_name' => '', 'date' => '2024-03-04 10:00:00'],
+            ['id' => 4, 'rel_type' => 'purchase_order', 'rel_id' => 1, 'description' => 'purchase_order_activity_created', 'additional_data' => '', 'staffid' => '1', 'full_name' => 'Olive Owner', 'date' => '2024-03-04 10:00:00'],
+        ]);
+
+        $importer = new LegacyImporter($db, 'tbl', $this->uploads);
+        $importer->run();
+
+        $owner = User::where('email', 'owner@example.test')->value('id');
+        $target = fn (string $source, int $id) => DB::table('legacy_records')->where(['source' => $source, 'source_id' => $id])->value('target_id');
+        $rows = fn (string $type, int $id) => DB::table('record_activities')->where(['record_type' => $type, 'record_id' => $id])->orderBy('created_at')
+            ->get(['summary', 'user_id', 'actor_name'])->map(fn ($row) => [$row->summary, $row->user_id, $row->actor_name])->all();
+        $this->assertSame([
+            ['Changed the status from New to Contacted', $owner, null],
+            ['Called, no answer', $owner, null],
+            ['Lead came in from Facebook Leads', null, 'Automatic'],
+        ], $rows('lead', $target('leads', 5)));
+        $this->assertSame([
+            ['Status changed from Unpaid to Overdue', null, 'Automatic'],
+            ['Recorded a payment of $1,070.00 (payment #48)', $owner, null],
+        ], $rows('invoice', $target('invoices', 70)));
+        $this->assertSame([['Customer accepted the estimate; it became invoice INV-0012', null, 'Customer']], $rows('estimate', $target('estimates', 60)));
+        $this->assertSame(['read' => 4, 'created' => 3, 'updated' => 0, 'skipped' => 1], $importer->report['lead_activity_log']);
+        $this->assertSame(['read' => 4, 'created' => 3, 'updated' => 0, 'skipped' => 1], $importer->report['sales_activity']);
+        $this->assertContains('history entry #4 on purchase_order #1: the purchase_order was not imported', $importer->warnings);
+
+        $this->import(['--only' => ['history']]);
+        $this->assertSame(6, DB::table('record_activities')->where('action', 'legacy')->count());
+    }
 }

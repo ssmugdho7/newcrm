@@ -12,6 +12,8 @@ A published estimate can be **converted to an invoice** once. The new invoice is
 
 The staff list has views for estimates, invoices, awaiting payment, overdue, paid and drafts, plus search by title, customer name or number (`INV-000012`, `12`). Documents can be printed or saved as PDF from the browser; the print layout hides the app chrome.
 
+Each document has a History panel (created, published, emailed, payments, conversions and more), including the history imported from the old CRM. See [history](history.md).
+
 ## Payments
 
 Staff record payments on published invoices: amount, date received (not in the future), method (bank transfer, card, check, cash, Square, other), an optional reference and an internal note customers never see. A payment can't exceed the balance due. The invoice keeps a running `paid_cents` that changes in the same database transaction as the payment, so the balance can't drift. Removing a payment soft-deletes it (kept for audit, not restorable from Trash) and recalculates the total.
