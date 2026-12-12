@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useRef, useState, useTransition } from "react";
-import { ArrowRightLeft, CalendarRange, Mail, Plus, Repeat, X } from "lucide-react";
+import { ArrowDown, ArrowRightLeft, ArrowUp, BookmarkPlus, CalendarRange, Mail, Plus, Repeat, X } from "lucide-react";
+import { saveLineToPriceList } from "@/lib/price-list-actions";
 import { Button, IconButton, Panel } from "@/components/ui";
 import { changeSalesDocument, convertEstimate, emailSalesDocument, saveSalesDocument, stopRecurring, type SalesState } from "@/lib/sales-actions";
 import { DeleteDialog } from "@/components/delete-dialog";
@@ -49,7 +50,11 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
   const [kind, setKind] = useState<SalesKind>(document?.kind ?? "estimate");
   const [issueDate, setIssueDate] = useState(document?.issue_date ?? todayInNewYork());
   const [dueDate, setDueDate] = useState(document?.due_date ?? "");
-  const [discount, setDiscount] = useState(document?.discount_cents ? (document.discount_cents / 100).toFixed(2) : "");
+  // A discount is a fixed amount or a percentage of the subtotal (worked out again when lines change).
+  const [discountType, setDiscountType] = useState<"amount" | "percent">(document?.discount_percent_bp ? "percent" : "amount");
+  const [discount, setDiscount] = useState(document?.discount_percent_bp ? String(document.discount_percent_bp / 100) : document?.discount_cents ? (document.discount_cents / 100).toFixed(2) : "");
+  const [lineNote, setLineNote] = useState<{ id: number; saved?: boolean; message?: string } | null>(null);
+  const [saving, startSaving] = useTransition();
   const [taxRate, setTaxRate] = useState(document?.tax_basis_points ? String(document.tax_basis_points / 100) : "");
   const [recurrence, setRecurrence] = useState(document?.recurrence ?? "");
   const [endsOn, setEndsOn] = useState(document?.recurrence_ends_on ?? "");
@@ -61,9 +66,21 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
   const toggleTax = (line: Line, tax: LineTax) => update(line.id, { taxes: line.taxes.some((entry) => taxKey(entry) === taxKey(tax)) ? line.taxes.filter((entry) => taxKey(entry) !== taxKey(tax)) : [...line.taxes, tax].slice(0, 3) });
   const nextId = useRef(items.length);
   const update = (id: number, change: Partial<Line>) => setItems(items.map((entry) => entry.id === id ? { ...entry, ...change } : entry));
+  const blank = (): Line => ({ id: nextId.current++, description: "", quantity: "1", price: "", taxes: [] });
+  const insertAfter = (index: number) => setItems((current) => [...current.slice(0, index + 1), blank(), ...current.slice(index + 1)].slice(0, 40));
+  const move = (index: number, by: -1 | 1) => setItems((current) => {
+    const next = [...current];
+    const [line] = next.splice(index, 1);
+    next.splice(index + by, 0, line);
+    return next;
+  });
+  const saveLine = (line: Line) => startSaving(async () => setLineNote({ id: line.id, ...(await saveLineToPriceList(line.description, line.price)) }));
   const fieldError = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{state.fields[name][0]}</small>;
-  const totals = previewTotals(items.map((item) => ({ quantity: Number(item.quantity) || 0, unit_cents: parseCents(item.price) ?? 0, taxes: item.taxes })),
-    parseCents(discount) ?? 0, lineTaxes ? 0 : Math.round((Number(taxRate) || 0) * 100));
+  const lines = items.map((item) => ({ quantity: Number(item.quantity) || 0, unit_cents: parseCents(item.price) ?? 0, taxes: item.taxes }));
+  const discountCents = discountType === "percent"
+    ? Math.floor((previewTotals(lines, 0, 0).subtotal * Math.round((Number(discount) || 0) * 100) + 5000) / 10000)
+    : parseCents(discount) ?? 0;
+  const totals = previewTotals(lines, discountCents, lineTaxes ? 0 : Math.round((Number(taxRate) || 0) * 100));
   const setTerms = (days: number) => {
     const base = new Date(`${issueDate || todayInNewYork()}T00:00:00Z`);
     base.setUTCDate(base.getUTCDate() + days);
@@ -88,7 +105,8 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
         {fieldError("due_date")}
       </div>}
     </div>
-    <h2>Line items</h2>
+    <div className="sales-lines-head"><h2>Line items</h2>
+      <Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([blank(), ...items])}><Plus size={15} aria-hidden="true" />Add line at top</Button></div>
     <div className="sales-lines">
       {items.map((item, index) => <fieldset key={item.id} className="sales-item">
         <legend className="visually-hidden">Item {index + 1}</legend>
@@ -98,13 +116,22 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
         <p className="sales-line-amount" aria-label={`Item ${index + 1} amount`}>{usd(lineCents(Number(item.quantity) || 0, parseCents(item.price) ?? 0))}</p>
         <IconButton type="button" aria-label={`Remove item ${index + 1}`} disabled={items.length < 2} onClick={() => setItems(items.filter((entry) => entry.id !== item.id))}><X size={16} /></IconButton>
         <input type="hidden" name="line_taxes" value={JSON.stringify(item.taxes)} />
+        <div className="sales-item-tools">
+          <span className="line-tools">
+            <IconButton type="button" aria-label={`Move item ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={15} /></IconButton>
+            <IconButton type="button" aria-label={`Move item ${index + 1} down`} disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15} /></IconButton>
+          </span>
+          <Button type="button" size="compact" variant="ghost" disabled={items.length >= 40} onClick={() => insertAfter(index)}><Plus size={14} aria-hidden="true" />Insert line below</Button>
+          <Button type="button" size="compact" variant="ghost" disabled={saving || !item.description.trim() || parseCents(item.price) === null} onClick={() => saveLine(item)}><BookmarkPlus size={14} aria-hidden="true" />Save to price list</Button>
+          {lineNote?.id === item.id && lineNote.message && <small role={lineNote.saved ? "status" : "alert"} className={lineNote.saved ? "field-hint" : "field-error"}>{lineNote.message}</small>}
+        </div>
         {choices.length > 0 && <fieldset className="sales-item-taxes"><legend>Taxes on item {index + 1}</legend>
           {choices.map((tax) => <label key={taxKey(tax)} className="checkbox-row"><input type="checkbox" checked={item.taxes.some((entry) => taxKey(entry) === taxKey(tax))}
             disabled={item.taxes.length >= 3 && !item.taxes.some((entry) => taxKey(entry) === taxKey(tax))} onChange={() => toggleTax(item, tax)} /> {taxLabel(tax)}</label>)}
         </fieldset>}
       </fieldset>)}
     </div>
-    <div className="sales-line-actions"><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, { id: nextId.current++, description: "", quantity: "1", price: "", taxes: [] }])}><Plus size={15} aria-hidden="true" />Add line item</Button>
+    <div className="sales-line-actions"><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, blank()])}><Plus size={15} aria-hidden="true" />Add line at bottom</Button>
       <PriceListPicker room={40 - items.filter((item) => item.description.trim() || item.price.trim()).length} onAdd={(entry) => setItems((current) => {
         const line = { id: nextId.current++, description: lineDescription(entry), quantity: "1", price: (entry.rate_cents / 100).toFixed(2), taxes: [] };
         // A blank first line is replaced rather than left empty above the new one.
@@ -114,7 +141,17 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
     <div className="sales-summary-grid">
       <div className="form-stack">
         <div className="form-grid">
-          <label className="field">Discount<span className="money-input"><span aria-hidden="true">$</span><input name="discount" inputMode="decimal" maxLength={12} placeholder="0.00" value={discount} onChange={(event) => setDiscount(event.target.value)} /></span>{fieldError("discount_cents")}</label>
+          <div className="field">
+            <label htmlFor="discount">Discount</label>
+            <span className="discount-input">
+              <select name="discount_type" aria-label="Discount type" value={discountType} onChange={(event) => { setDiscountType(event.target.value === "percent" ? "percent" : "amount"); setDiscount(""); }}>
+                <option value="amount">$ amount</option><option value="percent">% of subtotal</option></select>
+              <span className={discountType === "percent" ? "money-input suffix" : "money-input"}>{discountType === "amount" && <span aria-hidden="true">$</span>}
+                <input id="discount" name="discount" inputMode="decimal" maxLength={12} placeholder={discountType === "percent" ? "0" : "0.00"} value={discount} onChange={(event) => setDiscount(event.target.value)} />
+                {discountType === "percent" && <span aria-hidden="true">%</span>}</span>
+            </span>
+            {fieldError("discount_cents")}{fieldError("discount_percent_bp")}
+          </div>
           {lineTaxes ? <p className="field-hint">Taxes come from the items. Clear them to use one rate for the whole document.</p>
             : <label className="field">Tax rate (whole document)<span className="money-input suffix"><input name="tax_rate" inputMode="decimal" maxLength={5} placeholder="0" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /><span aria-hidden="true">%</span></span>{fieldError("tax_basis_points")}</label>}
         </div>
@@ -131,7 +168,7 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
       </div>
       <dl className="sales-totals" aria-live="polite">
         <div><dt>Subtotal</dt><dd>{usd(totals.subtotal)}</dd></div>
-        {totals.discount > 0 && <div><dt>Discount</dt><dd>−{usd(totals.discount)}</dd></div>}
+        {totals.discount > 0 && <div><dt>Discount{discountType === "percent" && ` (${Number(discount)}%)`}</dt><dd>−{usd(totals.discount)}</dd></div>}
         {lineTaxes ? totals.taxes.map((row) => <div key={taxKey(row)}><dt>{row.name} ({formatRate(row.rate_milli)})</dt><dd>{usd(row.cents)}</dd></div>)
           : totals.tax > 0 && <div><dt>Tax ({Number(taxRate)}%)</dt><dd>{usd(totals.tax)}</dd></div>}
         <div className="grand"><dt>Total</dt><dd>{usd(totals.total)}</dd></div>

@@ -4,7 +4,7 @@ Everything here needs the **Manage sales and finance** grant (`sales.manage`), w
 
 ## Estimates and invoices
 
-Staff pick a customer and save an estimate or invoice as a draft. Each line has a description, a quantity (up to two decimals, such as 2.5) and a USD unit price; the line amount is rounded to the cent. A draft can also carry an issue date, a due date ("valid until" on estimates), a discount amount, and either taxes on its lines or one tax rate for the whole document (0 to 50%, two decimals), never both. See [taxes and numbering](#taxes-and-numbering). The API calculates every amount in cents: subtotal, discount (never more than the subtotal), tax rounded half up on the discounted amount, and total. The editor shows a live preview with the same formula (`previewTotals` in `frontend/src/lib/sales.ts`). Draft edits use a revision check so two people can't overwrite each other.
+Staff pick a customer and save an estimate or invoice as a draft. Each line has a description, a quantity (up to two decimals, such as 2.5) and a USD unit price; the line amount is rounded to the cent. A draft can also carry an issue date, a due date ("valid until" on estimates), a discount (a fixed amount, or a percentage of the subtotal that is worked out again whenever the lines change, stored as `discount_percent_bp`), and either taxes on its lines or one tax rate for the whole document (0 to 50%, two decimals), never both. See [taxes and numbering](#taxes-and-numbering). The API calculates every amount in cents: subtotal, discount (never more than the subtotal), tax rounded half up on the discounted amount, and total. The editor shows a live preview with the same formula (`previewTotals` in `frontend/src/lib/sales.ts`). Draft edits use a revision check so two people can't overwrite each other.
 
 Publishing freezes the amounts, sets the issue date to today if it was empty, and shows the document in the customer portal. Drafts can move to Trash with typed confirmation. A published document can be voided, except an invoice that has payments: remove those first.
 
@@ -39,7 +39,7 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/v1/sales/documents` | `kind`, `status`, `payment=due\|overdue\|paid`, `q`, `page` |
-| POST, PATCH | `/api/v1/sales/documents[/{id}]` | draft fields incl. `items[].taxes`, `issue_date`, `due_date`, `discount_cents`, `tax_basis_points`, `recurrence`, `recurrence_ends_on`, `schedule` |
+| POST, PATCH | `/api/v1/sales/documents[/{id}]` | draft fields incl. `items[].taxes`, `issue_date`, `due_date`, `discount_cents` or `discount_percent_bp`, `tax_basis_points`, `recurrence`, `recurrence_ends_on`, `schedule` |
 | GET, PUT, POST, PATCH | `/api/v1/sales/settings[/numbering\|/taxes[/{id}]]` | tax rates and numbering |
 | POST | `/api/v1/sales/documents/{id}/transition` | `publish` or `void` |
 | POST | `/api/v1/sales/documents/{id}/convert` | published estimate → draft invoice |
@@ -117,6 +117,7 @@ Then run `php artisan config:cache`. Routes: `GET`/`POST /api/v1/public/document
 Retiring an item takes it out of the picker without deleting it.
 
 - In the estimate and invoice editor, **Add from price list** opens a search with a group filter. Each **Add** puts a new line on the document with quantity 1 and the item's price. The line text is the name, followed by the details when both fit in a line's 200 characters. A blank first line is replaced. The dialog stays open so several items can be added, up to the 40-line limit.
+- Lines can be added at the top or the bottom, inserted below any line, and moved up or down. **Save to price list** on a line adds its text and price as a new price list item for next time.
 - An item is copied into the document, never linked. Changing or deleting it later never changes an estimate or invoice that already used it.
 - Deleting an item or a group asks for typed `DELETE`. A deleted group's items stay in the price list, with no group.
 

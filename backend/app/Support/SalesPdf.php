@@ -84,7 +84,7 @@ class SalesPdf
 
         $totals = [['Subtotal', $money($document->subtotal_cents)]];
         if ($document->discount_cents > 0) {
-            $totals[] = ['Discount', '−'.$money($document->discount_cents)];
+            $totals[] = [$document->discount_percent_bp ? 'Discount ('.rtrim(rtrim(number_format($document->discount_percent_bp / 100, 2), '0'), '.').'%)' : 'Discount', '−'.$money($document->discount_cents)];
         }
         foreach ($document->taxBreakdown() as $tax) {
             $totals[] = [$tax['name'].' ('.rtrim(rtrim(number_format($tax['rate_milli'] / 1000, 3, '.', ''), '0'), '.').'%)', $money($tax['cents'])];

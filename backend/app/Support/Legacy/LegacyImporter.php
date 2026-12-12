@@ -19,6 +19,7 @@ use App\Models\SalesDocument;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TimeOffRequest;
+use App\Support\AgreementMerge;
 use App\Support\Auth\Totp;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
@@ -191,6 +192,7 @@ class LegacyImporter
             'tickets' => fn () => $this->tickets(),
             'sales' => fn () => $this->sales(),
             'agreements' => fn () => $this->agreements(),
+            'templates' => fn () => $this->agreementTemplates(),
             'expenses' => fn () => $this->expenses(),
             'tasks' => fn () => $this->tasks(),
             'purchasing' => fn () => $this->purchasing(),
@@ -1895,6 +1897,49 @@ class LegacyImporter
     }
 
     // ----- Contracts and proposals ---------------------------------------------------------
+
+    /**
+     * Contract and proposal templates (tbltemplates). A template that was already imported is left as
+     * it is, so changes staff made here survive a second run. Legacy custom field placeholders such as
+     * {contracts_down} are renamed to the new ones, such as {contract_down_of_total}.
+     */
+    private function agreementTemplates(): void
+    {
+        if (! $this->hasTable('templates')) {
+            return;
+        }
+        $renames = [];
+        $slugs = $this->hasTable('customfields') && $this->legacy->getSchemaBuilder()->hasColumn($this->prefix.'customfields', 'slug');
+        foreach ($slugs ? $this->legacy->table($this->prefix.'customfields')->whereIn('fieldto', ['contracts', 'proposal', 'customers'])->get(['fieldto', 'name', 'slug']) : [] as $field) {
+            $type = ['contracts' => 'contract', 'proposal' => 'proposal', 'customers' => 'customer'][$field->fieldto];
+            if (filled($field->slug) && filled(trim((string) $field->name))) {
+                $renames['{'.$field->slug.'}'] = '{'.AgreementMerge::customKey($type, trim((string) $field->name)).'}';
+            }
+        }
+        foreach ($this->rows('templates', 'id') as $row) {
+            $kind = ['contracts' => 'contract', 'proposals' => 'proposal'][$row->type ?? ''] ?? null;
+            if ($kind === null) {
+                $this->count('templates', 'skipped');
+
+                continue;
+            }
+            if ($this->target('templates', $row->id) !== null && DB::table('agreement_templates')->where('id', $this->target('templates', $row->id))->exists()) {
+                $this->count('templates', 'skipped');
+
+                continue;
+            }
+            $content = preg_replace("/\n{3,}/", "\n\n", strtr($this->plain($row->content ?? null) ?? '', $renames)) ?? '';
+            $this->upsert('templates', (int) $row->id, 'agreement_templates', [
+                'kind' => $kind,
+                'name' => $this->clip($this->plain($row->name ?? null), 180) ?: 'Template '.$row->id,
+                'content' => $this->clip($content, 60000) ?: '(empty template)',
+                'created_by' => $this->target('staff', $row->addedfrom ?? null),
+                'updated_by' => null,
+                'created_at' => $this->now,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
 
     private function agreements(): void
     {

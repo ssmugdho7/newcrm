@@ -32,7 +32,7 @@ export const schedulePresets: { label: string; steps: { label: string; percent: 
 export type SalesDocument = {
   id: number; number: string; kind: SalesKind; status: "draft" | "published" | "void";
   title: string; notes?: string | null; items?: SalesItem[]; schedule?: Installment[]; tax_breakdown?: TaxRow[];
-  subtotal_cents: number; discount_cents: number; tax_basis_points: number; tax_cents: number; total_cents: number;
+  subtotal_cents: number; discount_cents: number; discount_percent_bp?: number | null; tax_basis_points: number; tax_cents: number; total_cents: number;
   paid_cents: number; balance_cents: number; payment_status: PaymentStatus | null;
   issue_date: string | null; due_date: string | null;
   recurrence?: Recurrence | null; next_recurs_on?: string | null; recurrence_ends_on?: string | null;

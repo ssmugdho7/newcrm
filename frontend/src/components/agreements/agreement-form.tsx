@@ -1,9 +1,10 @@
 "use client";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
+import { AgreementEditorTools } from "./agreement-editor-tools";
 import { Mail, Send } from "lucide-react";
 import { Button, Panel } from "../ui";
 import { DeleteDialog } from "../delete-dialog";
-import { changeAgreement, emailAgreement, saveAgreement, type AgreementState } from "@/lib/agreement-actions";
+import { changeAgreement, clearAgreementSignature, emailAgreement, saveAgreement, type AgreementState } from "@/lib/agreement-actions";
 import type { Agreement, AgreementKind } from "@/lib/agreements";
 
 type Party = { id: number; name: string };
@@ -13,16 +14,20 @@ export function AgreementForm({ kind, agreement, customer, lead }: { kind: Agree
   const party = customer ?? agreement?.customer ?? null;
   const leadParty = party ? null : lead ?? agreement?.lead ?? null;
   const error = (name: string) => state.fields?.[name]?.[0];
-  return <Panel className="lead-form"><form action={action} className="form-stack agreement-form">
+  const terms = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  return <Panel className="lead-form"><form ref={form} action={action} className="form-stack agreement-form">
     {agreement ? <input type="hidden" name="revision" value={agreement.revision} /> : <input type="hidden" name="kind" value={kind} />}
     {party && <input type="hidden" name="customer" value={party.id} />}
     {leadParty && <input type="hidden" name="lead" value={leadParty.id} />}
     <p className="field-hint">{party ? <>For customer <strong>{party.name}</strong></> : leadParty ? <>For lead <strong>{leadParty.name}</strong></> : null}</p>
     <label className="field">Title<input name="title" required maxLength={180} defaultValue={agreement?.title} placeholder={kind === "contract" ? "Roof replacement agreement" : "Kitchen remodel proposal"} aria-invalid={Boolean(error("title")) || undefined} />
       {error("title") && <small className="field-error">{error("title")}</small>}</label>
-    <label className="field">{kind === "contract" ? "Terms" : "Offer"}
-      <textarea name="content" required rows={14} maxLength={60000} defaultValue={agreement?.content} placeholder="Write it as plain text. Leave a blank line between paragraphs." aria-invalid={Boolean(error("content")) || undefined} />
-      {error("content") && <small className="field-error">{error("content")}</small>}</label>
+    <div className="field">
+      <label htmlFor={`terms-${agreement?.id ?? "new"}`}>{kind === "contract" ? "Terms" : "Offer"}</label>
+      <AgreementEditorTools kind={kind} box={terms} title={() => String(new FormData(form.current ?? undefined).get("title") ?? "")} />
+      <textarea ref={terms} id={`terms-${agreement?.id ?? "new"}`} name="content" required rows={14} maxLength={60000} defaultValue={agreement?.content} placeholder="Write it as plain text, or start from a template. Leave a blank line between paragraphs. Fields like {client_company} are filled in when you send it." aria-invalid={Boolean(error("content")) || undefined} aria-describedby={error("content") ? `terms-error-${agreement?.id ?? "new"}` : undefined} />
+      {error("content") && <small id={`terms-error-${agreement?.id ?? "new"}`} className="field-error">{error("content")}</small>}</div>
     <div className="form-grid">
       <label className="field">{kind === "contract" ? "Contract value" : "Total"} (USD)<input name="value" inputMode="decimal" maxLength={16} defaultValue={agreement?.value_cents ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} />
         {error("value_cents") && <small className="field-error">{error("value_cents")}</small>}</label>
@@ -37,7 +42,7 @@ export function AgreementForm({ kind, agreement, customer, lead }: { kind: Agree
   </form></Panel>;
 }
 
-export function AgreementControls({ agreement }: { agreement: Agreement }) {
+export function AgreementControls({ agreement, admin = false }: { agreement: Agreement; admin?: boolean }) {
   const revision = agreement.revision ?? 1;
   const operation = agreement.status === "draft" ? "send" : "void";
   const [state, action, pending] = useActionState(changeAgreement.bind(null, agreement.id, revision, operation), {});
@@ -52,6 +57,9 @@ export function AgreementControls({ agreement }: { agreement: Agreement }) {
       </Button>
     </form>}
     {agreement.status === "sent" && <Button disabled={busy} onClick={() => start(async () => setMail(await emailAgreement(agreement.id)))}><Mail size={16} aria-hidden="true" />{busy ? "Sending…" : "Email again"}</Button>}
+    {admin && agreement.status === "accepted" && <DeleteDialog quiet label="Clear signature" submitLabel="Clear signature" title="Clear the signature?"
+      description={`The ${agreement.kind} goes back to draft so you can change it and send it for signature again. The signature is removed; a comment keeps who signed, when and from which IP.`}
+      action={clearAgreementSignature.bind(null, agreement.id, revision)} />}
     {agreement.status !== "accepted" && <DeleteDialog quiet label={agreement.status === "draft" ? "Delete draft" : "Delete"} title={`Delete this ${agreement.kind}?`}
       description="It moves to Trash. An administrator can restore it." action={changeAgreement.bind(null, agreement.id, revision, "delete")} />}
     {state.message && !state.saved && <p role="alert" className="field-error">{state.message}</p>}

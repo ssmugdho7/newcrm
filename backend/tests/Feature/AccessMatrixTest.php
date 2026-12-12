@@ -255,6 +255,8 @@ class AccessMatrixTest extends TestCase
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
     private const ADMIN_ONLY = [
         // Custom fields: administrators define them; showing a sensitive value needs the record's own grant.
+        // Clearing the signature on an accepted contract or proposal.
+        'POST api/v1/agreements/{agreement}/clear-signature',
         // Wording of customer emails.
         'GET api/v1/email-templates',
         'GET api/v1/email-templates/{key}',
@@ -374,6 +376,13 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/agreements/{agreement}/transition',
         'POST api/v1/agreements/{agreement}/send',
         'DELETE api/v1/agreements/{agreement}',
+        // Contract templates and merge fields: reading needs sales.view, changes need sales.manage.
+        'GET api/v1/agreement-templates',
+        'POST api/v1/agreement-templates',
+        'GET api/v1/agreement-templates/fields',
+        'GET api/v1/agreement-templates/{template}',
+        'PATCH api/v1/agreement-templates/{template}',
+        'DELETE api/v1/agreement-templates/{template}',
         'GET api/v1/customers/{customer}/statement',
         'GET api/v1/agreements/{agreement}/comments',
         'POST api/v1/agreements/{agreement}/comments',

@@ -9,7 +9,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
@@ -682,6 +682,93 @@ test("an administrator checks a lead spreadsheet, then imports it", async ({ pag
   await expect(page.getByRole("link", { name: "E2E Import Iris" }).first()).toBeVisible();
   const template = await page.request.get("/lead-import-template.csv");
   expect(template.status()).toBe(200);
+  await crashes.assertHealthy();
+});
+
+test("staff write a contract from a template with fields, and an administrator clears the signature", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/agreements/templates/new?kind=contract");
+  await page.locator('input[name="name"]').fill("E2E fence template");
+  await page.locator('textarea[name="content"]').fill("This agreement is with ");
+  await page.getByRole("button", { name: "Insert field" }).click();
+  await page.getByRole("searchbox", { name: "Search fields" }).fill("company or account");
+  await page.getByRole("button", { name: /Insert Customer: company or account name/ }).click();
+  await expect(page.locator('textarea[name="content"]')).toHaveValue("This agreement is with {client_company}");
+  await page.locator('textarea[name="content"]').press("End");
+  await page.locator('textarea[name="content"]').pressSequentially(".\n\nInitials: {customer_initials}");
+  await page.getByRole("button", { name: "Add template" }).click();
+  await expect(page.getByText("Template saved.")).toBeVisible();
+
+  await page.goto("/admin/agreements/new?kind=contract");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.locator('input[name="title"]').fill("E2E fence contract");
+  await page.getByRole("button", { name: "Templates" }).click();
+  await page.getByRole("searchbox", { name: "Search templates" }).fill("E2E fence");
+  await page.getByRole("button", { name: /E2E fence template/ }).click();
+  await expect(page.locator(".template-preview")).toContainText("{client_company}");
+  await page.getByRole("button", { name: "Replace the text" }).click();
+  await expect(page.locator('textarea[name="content"]')).toHaveValue(/^This agreement is with \{client_company\}/);
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/agreements\/\d+$/);
+  await page.locator('input[name="notify"]').uncheck();
+  await page.getByRole("button", { name: "Send for signature" }).click();
+  const link = page.getByRole("link", { name: /Signing link/ });
+  await expect(link).toBeVisible();
+  await expect(page.locator(".agreement-text")).toContainText("This agreement is with Morgan");
+  const href = (await link.getAttribute("href"))!;
+
+  const visitor = await browser.newPage();
+  await visitor.goto(href);
+  await visitor.locator('input[name="name"]').fill("Jamie Morgan");
+  const pad = visitor.locator(".signature-pad canvas");
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await visitor.mouse.move(box.x + 20, box.y + box.height - 30);
+  await visitor.mouse.down();
+  await visitor.mouse.move(box.x + box.width - 20, box.y + 30, { steps: 10 });
+  await visitor.mouse.up();
+  await visitor.locator('input[name="agree"]').check();
+  await visitor.getByRole("button", { name: "Sign contract" }).click();
+  await expect(visitor.getByText("Signed by Jamie Morgan")).toBeVisible();
+  await expect(visitor.locator(".agreement-text")).toContainText("Initials: JM");
+
+  await page.reload();
+  await expect(page.locator(".agreement-signed")).toContainText("Signed by Jamie Morgan");
+  await expect(page.locator(".agreement-signed")).toContainText("From IP address");
+  await expect(page.getByRole("link", { name: "New contract" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear signature" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.locator("dialog").getByRole("button", { name: "Clear signature" }).click();
+  await expect(page.getByRole("button", { name: "Send for signature" })).toBeVisible();
+  await expect(page.getByText(/Signature cleared by/)).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("staff give a percentage discount and order the lines", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales/new");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.locator('input[name="title"]').fill("E2E patio estimate");
+  await page.locator('input[name="description"]').fill("Pavers");
+  await page.locator('input[name="price"]').fill("1000");
+  await page.getByRole("button", { name: "Add line at top" }).click();
+  await page.locator('input[name="description"]').first().fill("Site prep");
+  await page.locator('input[name="price"]').first().fill("200");
+  await page.getByRole("button", { name: "Move item 1 down" }).click();
+  await expect(page.locator('input[name="description"]').first()).toHaveValue("Pavers");
+  await page.getByRole("combobox", { name: "Discount type" }).selectOption("percent");
+  await page.locator('input[name="discount"]').fill("10");
+  await expect(page.locator(".sales-totals")).toContainText("Discount (10%)");
+  await expect(page.locator(".sales-totals")).toContainText("$1,080.00");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await expect(page.getByText("$1,080.00").first()).toBeVisible();
   await crashes.assertHealthy();
 });
 

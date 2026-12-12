@@ -10,7 +10,7 @@ class AgreementResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $detail = $request->routeIs('agreements.show', 'agreements.update', 'agreements.store', 'agreements.transition', 'portal.agreements.*', 'public.agreements.*');
+        $detail = $request->routeIs('agreements.show', 'agreements.update', 'agreements.store', 'agreements.transition', 'agreements.clear-signature', 'portal.agreements.*', 'public.agreements.*');
         $public = $request->routeIs('public.agreements.*');
         $staff = ! $public && $request->user()?->role !== UserRole::Customer;
 

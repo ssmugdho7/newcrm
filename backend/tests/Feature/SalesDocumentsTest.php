@@ -53,6 +53,35 @@ class SalesDocumentsTest extends TestCase
         $this->getJson($portal)->assertOk()->assertJsonPath('data.status', 'void');
     }
 
+    public function test_a_percentage_discount_follows_the_lines_and_is_kept_on_copies(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $account = CustomerAccount::factory()->create();
+        $this->authenticate($admin);
+        $draft = ['title' => 'Deck', 'customer_account_id' => $account->id, 'kind' => 'estimate', 'tax_basis_points' => 800,
+            'items' => [['description' => 'Boards', 'quantity' => 1, 'unit_cents' => 10001]]];
+
+        $this->postJson('/api/v1/sales/documents', $draft + ['discount_percent_bp' => 10001])->assertUnprocessable()->assertJsonValidationErrors('discount_percent_bp');
+        // 12.5% of $100.01 is $12.50 (rounded half up); tax applies after the discount.
+        $id = $this->postJson('/api/v1/sales/documents', $draft + ['discount_percent_bp' => 1250, 'discount_cents' => 99999])->assertCreated()
+            ->assertJsonPath('data.discount_percent_bp', 1250)->assertJsonPath('data.discount_cents', 1250)
+            ->assertJsonPath('data.tax_cents', 700)->assertJsonPath('data.total_cents', 9451)->json('data.id');
+
+        // Changing the lines works the percentage out again.
+        $draft['items'][] = ['description' => 'Rail', 'quantity' => 2, 'unit_cents' => 4999];
+        $this->patchJson("/api/v1/sales/documents/{$id}", $draft + ['revision' => 1, 'discount_percent_bp' => 1250])->assertOk()
+            ->assertJsonPath('data.subtotal_cents', 19999)->assertJsonPath('data.discount_cents', 2500);
+        // Back to a fixed amount.
+        $this->patchJson("/api/v1/sales/documents/{$id}", $draft + ['revision' => 2, 'discount_cents' => 500])->assertOk()
+            ->assertJsonPath('data.discount_percent_bp', null)->assertJsonPath('data.discount_cents', 500);
+        $this->patchJson("/api/v1/sales/documents/{$id}", $draft + ['revision' => 3, 'discount_percent_bp' => 5000])->assertOk();
+
+        $this->postJson("/api/v1/sales/documents/{$id}/transition", ['action' => 'publish', 'revision' => 4])->assertOk();
+        $invoice = $this->postJson("/api/v1/sales/documents/{$id}/convert")->assertCreated()->json('data');
+        $this->assertSame(5000, $invoice['discount_percent_bp']);
+        $this->assertSame(10000, $invoice['discount_cents']);
+    }
+
     private function authenticate(User $user): void
     {
         $this->app['auth']->forgetGuards();

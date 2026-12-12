@@ -247,7 +247,7 @@ class SalesDocumentController extends Controller
     private function summaryQuery(): Builder
     {
         return SalesDocument::query()->select([
-            'id', 'number', 'kind', 'status', 'title', 'subtotal_cents', 'discount_cents', 'tax_basis_points', 'tax_cents', 'total_cents', 'paid_cents',
+            'id', 'number', 'kind', 'status', 'title', 'subtotal_cents', 'discount_cents', 'discount_percent_bp', 'tax_basis_points', 'tax_cents', 'total_cents', 'paid_cents',
             'customer_account_id', 'revision', 'issue_date', 'due_date', 'recurrence', 'next_recurs_on', 'published_at', 'voided_at',
         ])->with('customerAccount:id,name');
     }
@@ -317,6 +317,7 @@ class SalesDocumentController extends Controller
             'issue_date' => ['nullable', 'date_format:Y-m-d'],
             'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
             'discount_cents' => ['nullable', 'integer', 'between:0,100000000000'],
+            'discount_percent_bp' => ['nullable', 'integer', 'between:0,10000'],
             'tax_basis_points' => ['nullable', 'integer', 'between:0,5000'],
             'recurrence' => ['nullable', 'string', Rule::in(array_keys(SalesDocument::RECURRENCES))],
             'recurrence_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
@@ -357,11 +358,16 @@ class SalesDocumentController extends Controller
         if (SalesDocument::hasLineTaxes($items) && (int) ($input['tax_basis_points'] ?? 0) > 0) {
             throw ValidationException::withMessages(['tax_basis_points' => 'Use either taxes on lines or one tax rate for the whole document, not both.']);
         }
-        $totals = SalesDocument::totals($items, (int) ($input['discount_cents'] ?? 0), (int) ($input['tax_basis_points'] ?? 0));
+        // A percentage discount is worked out from the subtotal each time the lines change.
+        $percent = (int) ($input['discount_percent_bp'] ?? 0);
+        $discount = $percent > 0
+            ? SalesDocument::percentOf(SalesDocument::totals($items, 0, 0)['subtotal_cents'], $percent)
+            : (int) ($input['discount_cents'] ?? 0);
+        $totals = SalesDocument::totals($items, $discount, (int) ($input['tax_basis_points'] ?? 0));
         if ($totals['subtotal_cents'] > 100_000_000_000) {
             throw ValidationException::withMessages(['items' => 'The total exceeds the document limit.']);
         }
-        if ((int) ($input['discount_cents'] ?? 0) > $totals['subtotal_cents']) {
+        if ($discount > $totals['subtotal_cents']) {
             throw ValidationException::withMessages(['discount_cents' => 'The discount can’t be more than the subtotal.']);
         }
         $recurrence = $kind === 'invoice' ? ($input['recurrence'] ?? null) : null;
@@ -380,6 +386,7 @@ class SalesDocumentController extends Controller
             'issue_date' => $input['issue_date'] ?? null,
             'due_date' => $input['due_date'] ?? null,
             'tax_basis_points' => (int) ($input['tax_basis_points'] ?? 0),
+            'discount_percent_bp' => $percent > 0 ? $percent : null,
             'recurrence' => $recurrence,
             'recurrence_ends_on' => $recurrence === null ? null : ($input['recurrence_ends_on'] ?? null),
         ] + $totals;

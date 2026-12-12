@@ -91,3 +91,19 @@ export async function deletePriceGroup(id: number, _: PriceListState, data: Form
   refresh();
   return { saved: true, message: "Group deleted. Its items are now ungrouped." };
 }
+
+/** "Save to price list" on an estimate or invoice line: adds the typed line as a new price list item. */
+export async function saveLineToPriceList(description: string, price: string): Promise<PriceListState> {
+  await requirePermission("sales.manage");
+  const name = String(description ?? "").trim().slice(0, 200);
+  const rate = parseCents(String(price ?? ""));
+  if (!name) return { message: "Describe the item first." };
+  if (rate === null) return { message: "Enter a price such as 95 or 95.50 first." };
+  try {
+    await crmApi("/sales/items", { method: "POST", body: { description: name, long_description: null, unit: null, rate_cents: rate, sales_item_group_id: null, active: true } });
+  } catch (error) {
+    return failure(error, "item");
+  }
+  refresh();
+  return { saved: true, message: `“${name}” is now in the price list.` };
+}

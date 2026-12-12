@@ -67,6 +67,20 @@ export async function changeAgreement(id: number, revision: number, operation: "
   return { saved: true };
 }
 
+/** Administrators only: take the signature off an accepted agreement so it can be changed and signed again. */
+export async function clearAgreementSignature(id: number, revision: number, _: AgreementState, data: FormData): Promise<AgreementState> {
+  await requirePermission("sales.manage");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/agreements/${id}/clear-signature`, { method: "POST", body: { revision, confirmation: "DELETE" } });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return { message: "Only administrators can clear a signature." };
+    return failure(error);
+  }
+  refresh(id);
+  return { saved: true };
+}
+
 export async function emailAgreement(id: number): Promise<AgreementState> {
   await requirePermission("sales.manage");
   let result: { data: { sent: number } };
