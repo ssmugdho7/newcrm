@@ -204,6 +204,7 @@ class LegacyImporter
             'visits' => fn () => $this->visits(),
             'reminders' => fn () => $this->reminders(),
             'events' => fn () => $this->calendarEvents(),
+            'todos' => fn () => $this->todos(),
             'timeline' => fn () => $this->timeline(),
             'notes' => fn () => $this->recordNotes(),
             'knowledge' => fn () => $this->knowledgeBase(),
@@ -3241,6 +3242,34 @@ class LegacyImporter
                 'is_public' => (int) ($row->public ?? 0) === 1,
                 'color' => $color,
                 'created_at' => $starts,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /** Personal to-do items (tbltodos). Finished ones land in Done; the rest in To do, in their old order. */
+    private function todos(): void
+    {
+        if (! $this->hasTable('todos')) {
+            return;
+        }
+        foreach ($this->rows('todos', 'todoid') as $row) {
+            $owner = $this->target('staff', $row->staffid ?? null);
+            $body = $this->clip($this->plain($row->description ?? null), 1000);
+            if ($owner === null || $body === '') {
+                $this->skip('todos', "to-do item #{$row->todoid} is empty or belongs to staff who were not imported");
+
+                continue;
+            }
+            $done = (int) ($row->finished ?? 0) === 1;
+            $added = $this->date($row->dateadded ?? null) ?? $this->now;
+            $this->upsert('todos', (int) $row->todoid, 'todos', [
+                'user_id' => $owner,
+                'body' => $body,
+                'status' => $done ? 'done' : 'todo',
+                'position' => (int) ($row->item_order ?? 0),
+                'done_at' => $done ? ($this->date($row->datefinished ?? null) ?? $added) : null,
+                'created_at' => $added,
                 'updated_at' => $this->now,
             ]);
         }
