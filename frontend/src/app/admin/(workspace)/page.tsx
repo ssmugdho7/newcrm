@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { ArrowRight, CircleDot, Plus, Target, Trophy, UsersRound } from "lucide-react";
+import { ArrowRight, CircleDot, LayoutGrid, Plus, Target, Trophy, UsersRound } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";
 import { CountUp } from "@/components/count-up";
 import { AnnouncementFeed } from "@/components/announcements/feed";
+import { DashboardCustomizer } from "@/components/dashboard/customize";
+import { ComingUpWidget, InvoicesWidget, TasksWidget, TodosWidget } from "@/components/dashboard/widgets";
 import { crmApi, requireUser } from "@/lib/api";
-import type { Dashboard } from "@/lib/crm";
+import type { Dashboard, DashboardWidget } from "@/lib/crm";
 import { leadCatalog } from "@/lib/leads-server";
 
 export const metadata = { title: "Overview" };
@@ -16,9 +18,9 @@ const areas: Record<string, string> = {
   "hr.manage": "Team and payroll", "training.manage": "changing training manuals", "appointments.manage": "everyone's appointments", "time_off.approve": "approving time off", admin: "workspace settings",
 };
 
-export default async function Overview({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
+export default async function Overview({ searchParams }: { searchParams: Promise<{ denied?: string; customize?: string }> }) {
   const user = await requireUser("staff");
-  const { denied } = await searchParams;
+  const { denied, customize } = await searchParams;
   const deniedArea = denied && Object.hasOwn(areas, denied) ? areas[denied] : null;
   const [{ data }, { data: notice }, catalog] = await Promise.all([
     crmApi<{ data: Dashboard }>("/dashboard"),
@@ -31,6 +33,27 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     { label: "Qualified", value: data.metrics.qualified_leads, icon: Target, tone: "gold" },
     { label: "Won", value: data.metrics.won_leads, icon: Trophy, tone: "green" },
   ];
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  // Each widget in the person's own order; hidden ones are skipped. Wide ones take the full row.
+  const widgets: Record<DashboardWidget, { wide: boolean; render: () => React.ReactNode }> = {
+    announcements: { wide: true, render: () => <AnnouncementFeed allHref="/admin/announcements" /> },
+    lead_totals: { wide: true, render: () => <section className="metrics" aria-label="Lead totals">
+      {metrics.map(({ label, value, icon: Icon, tone }) => <article className="panel metric" key={label}>
+        <span className={`metric-icon ${tone}`}><Icon size={19} /></span><p>{label}</p><strong><CountUp value={value} /></strong>
+      </article>)}
+    </section> },
+    pipeline_mix: { wide: true, render: () => <PipelineMix metrics={data.metrics} /> },
+    my_todos: { wide: false, render: () => data.my_todos && <TodosWidget data={data.my_todos} /> },
+    my_tasks: { wide: false, render: () => data.my_tasks && <TasksWidget data={data.my_tasks} today={today} /> },
+    coming_up: { wide: false, render: () => data.coming_up && <ComingUpWidget data={data.coming_up} /> },
+    unpaid_invoices: { wide: false, render: () => data.unpaid_invoices && <InvoicesWidget data={data.unpaid_invoices} /> },
+    recent_leads: { wide: true, render: () => <Panel>
+      <div className="panel-heading"><div><h2>Recent leads</h2><p>Latest inquiries in your workspace</p></div>
+        <Link href="/admin/leads" className={buttonClass()}>View all <ArrowRight size={16} /></Link></div>
+      <LeadTable leads={data.recent_leads} catalog={catalog} />
+    </Panel> },
+  };
+  const shown = data.layout.order.filter((key) => !data.layout.hidden.includes(key) && widgets[key]);
   return <>
     {deniedArea && <p className="notice error" role="alert">You don&apos;t have access to {deniedArea}. Ask an administrator if you need it.</p>}
     {notice && <section className={`notice workspace-notice ${notice.tone}`} aria-label="Workspace notice">
@@ -39,20 +62,17 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     <div className="overview-banner">
       <div><p className="eyebrow">Pipeline overview</p><h1>Welcome, {user.name.split(/\s+/)[0]}</h1>
         <p>Track new inquiries and see which leads need attention.</p></div>
-      <Link href="/admin/leads/new" className={buttonClass({ className: "banner-button" })}><Plus size={18} /> New lead</Link>
+      <div className="banner-actions">
+        <Link href={customize ? "/admin" : "/admin?customize=1"} className={buttonClass({ className: "banner-button banner-quiet" })} aria-current={customize ? "page" : undefined}>
+          <LayoutGrid size={17} aria-hidden="true" /> Customize</Link>
+        <Link href="/admin/leads/new" className={buttonClass({ className: "banner-button" })}><Plus size={18} /> New lead</Link>
+      </div>
     </div>
-    <AnnouncementFeed allHref="/admin/announcements" />
-    <section className="metrics" aria-label="Lead totals">
-      {metrics.map(({ label, value, icon: Icon, tone }) => <article className="panel metric" key={label}>
-        <span className={`metric-icon ${tone}`}><Icon size={19} /></span><p>{label}</p><strong><CountUp value={value} /></strong>
-      </article>)}
-    </section>
-    <PipelineMix metrics={data.metrics} />
-    <Panel>
-      <div className="panel-heading"><div><h2>Recent leads</h2><p>Latest inquiries in your workspace</p></div>
-        <Link href="/admin/leads" className={buttonClass()}>View all <ArrowRight size={16} /></Link></div>
-      <LeadTable leads={data.recent_leads} catalog={catalog} />
-    </Panel>
+    {customize && <DashboardCustomizer layout={data.layout} />}
+    <div className="dash-grid">
+      {shown.map((key) => <div key={key} className={widgets[key].wide ? "dash-cell wide" : "dash-cell"}>{widgets[key].render()}</div>)}
+    </div>
+    {shown.length === 0 && <div className="empty-state"><p>Every widget is hidden. <Link href="/admin?customize=1">Customize your overview</Link> to bring some back.</p></div>}
   </>;
 }
 

@@ -136,6 +136,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/training/articles/{article}',
         'POST api/v1/auth/logout',
         'GET api/v1/dashboard',
+        'PUT api/v1/dashboard/layout',
         'GET api/v1/staff',
         'GET api/v1/leads',
         'POST api/v1/leads',
