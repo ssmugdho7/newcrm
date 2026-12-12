@@ -1628,3 +1628,9 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .todo-edit { display: grid; gap: 8px; }
 .todo-hidden { padding: 8px 4px 0; }
 @media (max-width: 520px) { .todo-new { grid-template-columns: 1fr; } }
+
+/* Personal details: children rows stack on a phone. */
+.children-fieldset { display: grid; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.children-fieldset legend { font-weight: 600; margin-bottom: 6px; }
+.child-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) auto; gap: 8px 12px; align-items: end; }
+@media (max-width: 560px) { .child-row { grid-template-columns: minmax(0, 1fr) auto; } .child-row > .field:nth-child(2) { grid-column: 1; } .child-row > .icon-button { grid-row: 1; grid-column: 2; } }

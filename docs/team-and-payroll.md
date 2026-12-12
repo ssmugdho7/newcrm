@@ -24,9 +24,17 @@ Private details are encrypted at rest with the app key (`APP_KEY`): home address
 - Leaving one of those fields blank keeps the stored number. Tick "Remove" to delete it.
 - If `APP_KEY` is ever lost, the encrypted values can't be read. Keep the server's `.env` backed up (the deploy skill does).
 
+## Personal details
+
+Date of birth, marital status, children (name and date of birth, up to 12) and Facebook, LinkedIn and Instagram profile links.
+
+- **Who**: each staff member sees and edits their own under **Your profile**. People with **Manage team and payroll** (`hr.manage`) and administrators see and edit everyone's on the team member page. Other staff and customers can't read them; the API refuses.
+- **Validation**: the date of birth must be in the past and a child's can't be in the future. Marital status is one of single, married, domestic partnership, divorced, separated or widowed, or not given. A profile link must be on that network's own site (or a bare handle such as `@name`, which becomes the full address); links are stored as `https://`, and anything else is refused.
+- **Storage**: `staff_personal_details`, one row per person, with who saved last. Children are encrypted with the app key. Saving sends the revision, so two people editing at once get "These details changed".
+
 ## Legacy import
 
-The `team` step imports `tblhrp_employees_value`, which holds one row per staff member per month; the latest month wins. Job title, home address, SSN (or the income tax number when there's no SSN), bank name and account number come across encrypted. Contract and probation dates and the income tax rate go into notes. A staff member who already has details entered in the new CRM is skipped. Employee Tracker assignments (`tblemployees_tracker_assignments`) become two-hour calendar visits on the project with the crew member attending, shared with the customer and set to email them crew updates when the legacy "notify client" flag was on. The service type becomes the visit's type of work, and the last "on my way" the tracker sent becomes a crew update (see [crew jobs](scheduling-and-follow-up.md#crew-jobs)). Payroll column settings, payslip templates, payroll runs and the payment notification log are counted but not imported.
+The `team` step imports `tblhrp_employees_value`, which holds one row per staff member per month; the latest month wins. Job title, home address, SSN (or the income tax number when there's no SSN), bank name and account number come across encrypted. Contract and probation dates and the income tax rate go into notes. A staff member who already has details entered in the new CRM is skipped. The same step brings personal details from `tblstaff`: `birthday` (or `smart_choice_date_of_birth`), `marital_status` when it's one of the known values, `children_json` (empty entries dropped), and Facebook, LinkedIn and Instagram (the plain or `smart_choice_` column). Links to other sites are dropped. Details someone has saved in the new CRM are kept on a repeat import. Employee Tracker assignments (`tblemployees_tracker_assignments`) become two-hour calendar visits on the project with the crew member attending, shared with the customer and set to email them crew updates when the legacy "notify client" flag was on. The service type becomes the visit's type of work, and the last "on my way" the tracker sent becomes a crew update (see [crew jobs](scheduling-and-follow-up.md#crew-jobs)). Payroll column settings, payslip templates, payroll runs and the payment notification log are counted but not imported.
 
 ## Not ported yet
 
@@ -34,7 +42,7 @@ Payslips and their PDF templates, tax tables, deductions, insurance and commissi
 
 ## API
 
-Under `/api/v1`, behind `auth:sanctum`, listed in `AccessMatrixTest`: `GET team`, `GET team/export`, `GET|PUT team/{member}`, `POST team/{member}/reveal`.
+Under `/api/v1`, behind `auth:sanctum`, listed in `AccessMatrixTest`: `GET team`, `GET team/export`, `GET|PUT team/{member}`, `POST team/{member}/reveal`, `GET|PUT team/{member}/personal-details` (hr.manage) and `GET|PUT profile/personal-details` (the signed-in staff member).
 
 ## Time off
 

@@ -1951,3 +1951,36 @@ test("staff ask for a fixed down payment today and add an adjustment", async ({ 
   await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });
+
+test("staff add their personal details and HR sees them on the team page", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/profile");
+  await expect(page.getByRole("heading", { name: "Personal details" })).toBeVisible();
+  await page.locator('input[name="birth_date"]').fill("1990-04-12");
+  await page.locator('select[name="marital_status"]').selectOption("married");
+  await page.getByRole("button", { name: "Add a child" }).click();
+  await page.locator('input[name="child_name"]').fill("Joselin");
+  await page.locator('input[name="child_birth_date"]').fill("2023-02-10");
+  await page.locator('input[name="facebook_url"]').fill("https://example.test/not-facebook");
+  await page.getByRole("button", { name: "Update personal details" }).click();
+  await expect(page.getByText(/Enter a Facebook profile address/).first()).toBeVisible();
+  await page.locator('input[name="facebook_url"]').fill("facebook.com/e2e.staff");
+  await page.getByRole("button", { name: "Update personal details" }).click();
+  await expect(page.getByText("Personal details saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.locator('input[name="child_name"]')).toHaveValue("Joselin");
+  await expect(page.getByRole("link", { name: "Open profile" })).toHaveAttribute("href", "https://facebook.com/e2e.staff");
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+
+  const admin = await browser.newPage();
+  await signIn(admin, "staff", accounts.admin);
+  await expect(admin).toHaveURL(/\/admin$/);
+  await admin.goto("/admin/team");
+  await admin.getByRole("link", { name: /Jordan Ellis/ }).first().click();
+  await expect(admin.locator('select[name="marital_status"]')).toHaveValue("married");
+  await expect(admin.locator('input[name="child_name"]')).toHaveValue("Joselin");
+});

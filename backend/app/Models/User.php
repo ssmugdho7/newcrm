@@ -106,6 +106,11 @@ class User extends Authenticatable
         return $this->hasOne(EmployeeRecord::class);
     }
 
+    public function staffPersonalDetail(): HasOne
+    {
+        return $this->hasOne(StaffPersonalDetail::class);
+    }
+
     public function isStaff(): bool
     {
         return in_array($this->role, [UserRole::Admin, UserRole::Staff], true);

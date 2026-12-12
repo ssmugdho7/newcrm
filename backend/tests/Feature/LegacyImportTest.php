@@ -1946,6 +1946,44 @@ class LegacyImportTest extends TestCase
         $this->assertSame(4, RecordTag::count());
     }
 
+    public function test_staff_personal_details_come_across_and_edits_made_here_are_kept(): void
+    {
+        Schema::connection('legacy')->table('tblstaff', function (Blueprint $t) {
+            $t->date('birthday')->nullable();
+            $t->string('marital_status', 25)->nullable();
+            $t->text('children_json')->nullable();
+            $t->string('facebook')->nullable();
+            $t->string('linkedin')->nullable();
+            $t->string('instagram')->nullable();
+            $t->string('smart_choice_instagram')->nullable();
+        });
+        $db = DB::connection('legacy');
+        $db->table('tblstaff')->where('staffid', 2)->update([
+            'birthday' => '1991-05-06', 'marital_status' => 'Married', 'children_json' => '[{"name":"Joselin","dob":"2023-02-10"},{"name":"","dob":""}]',
+            'facebook' => 'codycrew', 'linkedin' => 'https://evil.example/in/cody', 'smart_choice_instagram' => 'instagram.com/cody',
+        ]);
+        $db->table('tblstaff')->where('staffid', 4)->update(['marital_status' => 'its complicated']);
+
+        $importer = new LegacyImporter($db, 'tbl', $this->uploads);
+        $importer->run(['staff', 'team']);
+
+        $cody = User::query()->where('email', 'crew@example.test')->sole();
+        $details = $cody->staffPersonalDetail;
+        $this->assertSame('1991-05-06', $details->birth_date->toDateString());
+        $this->assertSame('married', $details->marital_status);
+        $this->assertSame([['name' => 'Joselin', 'birth_date' => '2023-02-10']], $details->children);
+        $this->assertSame('https://www.facebook.com/codycrew', $details->facebook_url);
+        $this->assertNull($details->linkedin_url, 'a link to another site is dropped');
+        $this->assertSame('https://instagram.com/cody', $details->instagram_url);
+        $this->assertSame(1, DB::table('staff_personal_details')->count(), 'nothing to bring for the others');
+
+        // Saved here by the person: a repeat import leaves it alone.
+        DB::table('staff_personal_details')->update(['marital_status' => 'single', 'updated_by' => $cody->id]);
+        $importer = new LegacyImporter($db, 'tbl', $this->uploads);
+        $importer->run(['team']);
+        $this->assertSame('single', DB::table('staff_personal_details')->value('marital_status'));
+    }
+
     public function test_contract_templates_come_across_with_new_field_names_and_keep_changes_made_here(): void
     {
         $s = Schema::connection('legacy');
