@@ -58,9 +58,11 @@ export function SalesDetail({ document }: { document: SalesDocument }) {
       {document.discount_cents > 0 && <div><dt>Discount</dt><dd>−{usd(document.discount_cents)}</dd></div>}
       {(document.tax_breakdown ?? (document.tax_cents > 0 ? [{ name: "Tax", rate_milli: document.tax_basis_points * 10, cents: document.tax_cents }] : []))
         .map((row) => <div key={`${row.name}|${row.rate_milli}`}><dt>{row.name} ({formatRate(row.rate_milli)})</dt><dd>{usd(row.cents)}</dd></div>)}
+      {(document.adjustment_cents ?? 0) !== 0 && <div><dt>Adjustment</dt><dd>{(document.adjustment_cents ?? 0) < 0 ? "−" : ""}{usd(Math.abs(document.adjustment_cents ?? 0))}</dd></div>}
       <div className="grand"><dt>Total</dt><dd>{usd(document.total_cents)}</dd></div>
       {invoice && document.paid_cents > 0 && <div><dt>Paid</dt><dd>−{usd(document.paid_cents)}</dd></div>}
       {invoice && <div className="due"><dt>Balance due</dt><dd>{usd(document.balance_cents)}</dd></div>}
+      {invoice && (document.due_now_cents ?? 0) > 0 && (document.due_now_cents ?? 0) < document.balance_cents && <div className="due"><dt>Due now</dt><dd>{usd(document.due_now_cents ?? 0)}</dd></div>}
     </dl>
     {invoice && document.total_cents > 0 && <div className="paid-meter" role="img" aria-label={`${Math.round(document.paid_cents / document.total_cents * 100)}% paid`}>
       <span style={{ width: `${Math.min(100, document.paid_cents / document.total_cents * 100)}%` }} /></div>}
@@ -68,7 +70,7 @@ export function SalesDetail({ document }: { document: SalesDocument }) {
       <h2 id={`schedule-${document.id}`}>Payment schedule</h2>
       <DataTable label="Payment schedule"><thead><tr><th>Instalment</th><th>Due</th><th className="numeric">Amount</th>{invoice && <th>Status</th>}</tr></thead>
         <tbody>{document.schedule.map((step, index) => <tr key={index}>
-          <th scope="row">{step.label} <small className="muted">({step.percent_bp / 100}%)</small></th>
+          <th scope="row">{step.label} {step.percent_bp !== null && <small className="muted">({step.percent_bp / 100}%)</small>}</th>
           <td>{step.due_date ? formatDay(step.due_date) : step.due_days !== null ? `${step.due_days} days after issue` : "No date set"}</td>
           <td className="numeric">{usd(step.amount_cents)}</td>
           {invoice && <td><span className={`pill ${scheduleTone[step.status]}`}>{paymentLabels[step.status]}</span></td>}

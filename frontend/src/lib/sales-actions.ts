@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
-import { companyLogoMaxBytes, companyLogoTypes, parseCents, paymentMethods, type SalesDocument } from "./sales";
+import { companyLogoMaxBytes, companyLogoTypes, parseCents, parseSignedCents, paymentMethods, type SalesDocument } from "./sales";
 
 export type SalesState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
 
@@ -64,16 +64,23 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
   const taxRate = taxText ? Number(taxText) : 0;
   if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 50 || !/^\d{1,2}(\.\d{1,2})?$/.test(taxText || "0")) return { message: "Enter a tax rate between 0 and 50%.", fields: { tax_basis_points: ["Enter a rate between 0 and 50, like 8.25."] } };
   const recurrence = ["monthly", "quarterly", "yearly"].includes(text(data, "recurrence")) ? text(data, "recurrence") : null;
+  const adjustment = parseSignedCents(text(data, "adjustment"));
+  if (adjustment === null) return { message: "Enter the adjustment as an amount, like 25 or −25.", fields: { adjustment_cents: ["Enter an amount, like 25.00 or −25.00."] } };
   const scheduleLabels = data.getAll("schedule_label").map(String);
-  const schedulePercents = data.getAll("schedule_percent").map(String);
+  const scheduleTypes = data.getAll("schedule_type").map(String);
+  const scheduleValues = data.getAll("schedule_percent").map(String);
   const scheduleDays = data.getAll("schedule_days").map(String);
-  let schedule: { label: string; percent_bp: number; due_days: number | null }[] | null = null;
+  let schedule: { label: string; percent_bp?: number; amount_cents?: number; due_days: number | null }[] | null = null;
   if (data.get("split") === "on" && scheduleLabels.length) {
-    if (schedulePercents.some((value) => !/^\d{1,3}(\.\d{1,2})?$/.test(value.trim())) || scheduleDays.some((value) => value.trim() !== "" && !/^\d{1,4}$/.test(value.trim()))) {
-      return { message: "Give each instalment a percentage, like 30, and days after the issue date (or leave days blank).", fields: { schedule: ["Check the instalments."] } };
+    const fixed = (index: number) => scheduleTypes[index] === "amount";
+    const badValue = scheduleValues.some((value, index) => fixed(index) ? !(parseCents(value.trim()) ?? 0) : !/^\d{1,3}(\.\d{1,2})?$/.test(value.trim()));
+    if (badValue || scheduleDays.some((value) => value.trim() !== "" && !/^\d{1,4}$/.test(value.trim()))) {
+      return { message: "Give each instalment a percentage, like 30, or a fixed amount, like 2500, and days after the issue date (or leave days blank).", fields: { schedule: ["Check the instalments."] } };
     }
     schedule = scheduleLabels.map((label, index) => ({
-      label: label.trim(), percent_bp: Math.round(Number(schedulePercents[index]) * 100), due_days: scheduleDays[index]?.trim() ? Number(scheduleDays[index]) : null,
+      label: label.trim(),
+      ...(fixed(index) ? { amount_cents: parseCents(scheduleValues[index].trim()) ?? 0 } : { percent_bp: Math.round(Number(scheduleValues[index]) * 100) }),
+      due_days: scheduleDays[index]?.trim() ? Number(scheduleDays[index]) : null,
     }));
   }
   let result: { data: SalesDocument };
@@ -83,7 +90,7 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
       body: {
         title: data.get("title"), notes: data.get("notes"), items,
         issue_date: day(data, "issue_date"), due_date: day(data, "due_date"),
-        discount_cents: discount, discount_percent_bp: Math.round(discountPercent * 100), tax_basis_points: Math.round(taxRate * 100),
+        discount_cents: discount, discount_percent_bp: Math.round(discountPercent * 100), adjustment_cents: adjustment, tax_basis_points: Math.round(taxRate * 100),
         recurrence, recurrence_ends_on: recurrence ? day(data, "recurrence_ends_on") : null, schedule,
         ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind"), customer_account_id: Number(data.get("customer")) }),
       },

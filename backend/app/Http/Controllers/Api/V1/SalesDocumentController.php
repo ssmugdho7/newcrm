@@ -318,6 +318,7 @@ class SalesDocumentController extends Controller
             'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
             'discount_cents' => ['nullable', 'integer', 'between:0,100000000000'],
             'discount_percent_bp' => ['nullable', 'integer', 'between:0,10000'],
+            'adjustment_cents' => ['nullable', 'integer', 'between:-100000000000,100000000000'],
             'tax_basis_points' => ['nullable', 'integer', 'between:0,5000'],
             'recurrence' => ['nullable', 'string', Rule::in(array_keys(SalesDocument::RECURRENCES))],
             'recurrence_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
@@ -331,9 +332,10 @@ class SalesDocumentController extends Controller
             'items.*.taxes.*.name' => ['required', 'string', 'max:60'],
             'items.*.taxes.*.rate_milli' => ['required', 'integer', 'between:0,100000'],
             'schedule' => ['nullable', 'list', 'array', 'min:2', 'max:12'],
-            'schedule.*' => ['required', 'array:label,percent_bp,due_days'],
+            'schedule.*' => ['required', 'array:label,percent_bp,amount_cents,due_days'],
             'schedule.*.label' => ['required', 'string', 'max:60'],
-            'schedule.*.percent_bp' => ['required', 'integer', 'between:1,10000'],
+            'schedule.*.percent_bp' => ['required_without:schedule.*.amount_cents', 'nullable', 'integer', 'between:1,10000'],
+            'schedule.*.amount_cents' => ['required_without:schedule.*.percent_bp', 'nullable', 'integer', 'between:1,100000000000'],
             'schedule.*.due_days' => ['nullable', 'integer', 'between:0,3650'],
         ];
     }
@@ -363,19 +365,25 @@ class SalesDocumentController extends Controller
         $discount = $percent > 0
             ? SalesDocument::percentOf(SalesDocument::totals($items, 0, 0)['subtotal_cents'], $percent)
             : (int) ($input['discount_cents'] ?? 0);
-        $totals = SalesDocument::totals($items, $discount, (int) ($input['tax_basis_points'] ?? 0));
+        $totals = SalesDocument::totals($items, $discount, (int) ($input['tax_basis_points'] ?? 0), (int) ($input['adjustment_cents'] ?? 0));
         if ($totals['subtotal_cents'] > 100_000_000_000) {
             throw ValidationException::withMessages(['items' => 'The total exceeds the document limit.']);
         }
         if ($discount > $totals['subtotal_cents']) {
             throw ValidationException::withMessages(['discount_cents' => 'The discount can’t be more than the subtotal.']);
         }
+        if ($totals['total_cents'] < 0) {
+            throw ValidationException::withMessages(['adjustment_cents' => 'The adjustment can’t bring the total below zero.']);
+        }
         $recurrence = $kind === 'invoice' ? ($input['recurrence'] ?? null) : null;
-        $schedule = $kind === 'credit_note' || empty($input['schedule']) ? null : array_map(fn (array $step) => [
-            'label' => $step['label'], 'percent_bp' => (int) $step['percent_bp'], 'due_days' => isset($step['due_days']) ? (int) $step['due_days'] : null,
-        ], $input['schedule']);
-        if ($schedule !== null && array_sum(array_column($schedule, 'percent_bp')) !== 10000) {
-            throw ValidationException::withMessages(['schedule' => 'The payment schedule must add up to 100%.']);
+        $schedule = $kind === 'credit_note' || empty($input['schedule']) ? null : array_map(fn (array $step) => array_filter([
+            'label' => $step['label'],
+            'percent_bp' => isset($step['amount_cents']) ? null : (int) $step['percent_bp'],
+            'amount_cents' => isset($step['amount_cents']) ? (int) $step['amount_cents'] : null,
+            'due_days' => isset($step['due_days']) ? (int) $step['due_days'] : null,
+        ], fn ($value) => $value !== null) + ['due_days' => null], array_values($input['schedule']));
+        if ($schedule !== null) {
+            $this->checkSchedule($schedule, $totals['total_cents']);
         }
 
         return [
@@ -390,5 +398,29 @@ class SalesDocumentController extends Controller
             'recurrence' => $recurrence,
             'recurrence_ends_on' => $recurrence === null ? null : ($input['recurrence_ends_on'] ?? null),
         ] + $totals;
+    }
+
+    /**
+     * Fixed amounts come off the top; percentages split what is left and must add up to 100%.
+     * When every step is a fixed amount, they must add up to the total.
+     *
+     * @param  list<array<string, mixed>>  $schedule
+     */
+    private function checkSchedule(array $schedule, int $total): void
+    {
+        $fixed = array_sum(array_map(fn (array $step): int => (int) ($step['amount_cents'] ?? 0), $schedule));
+        $percent = array_filter($schedule, fn (array $step): bool => isset($step['percent_bp']));
+        $message = match (true) {
+            $fixed > $total => 'The fixed amounts in the payment schedule are more than the total.',
+            $percent === [] && $fixed !== $total => 'With only fixed amounts, the payment schedule must add up to the total.',
+            $percent !== [] && array_sum(array_column($percent, 'percent_bp')) !== 10000 => $fixed > 0
+                ? 'The percentages must add up to 100% of what is left after the fixed amounts.'
+                : 'The payment schedule must add up to 100%.',
+            $percent !== [] && $fixed === $total && $total > 0 => 'The fixed amounts already cover the total, so remove the percentage steps.',
+            default => null,
+        };
+        if ($message !== null) {
+            throw ValidationException::withMessages(['schedule' => $message]);
+        }
     }
 }

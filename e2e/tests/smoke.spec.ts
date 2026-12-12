@@ -784,7 +784,7 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   await page.locator('input[name="description"]').fill("Composite deck");
   await page.locator('input[name="price"]').fill("8000");
   await page.locator('input[name="split"]').check();
-  await expect(page.getByText("Shares add up to 100%.")).toBeVisible();
+  await expect(page.getByText("Percentages add up to 100%.")).toBeVisible();
   await assertNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
@@ -1859,5 +1859,37 @@ test("staff and the customer read an account statement for a chosen period", asy
   await assertNoHorizontalScroll(customer);
   await customerCrashes.assertHealthy();
   await customer.close();
+  await crashes.assertHealthy();
+});
+
+test("staff ask for a fixed down payment today and add an adjustment", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales/new");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.getByRole("radio", { name: "Invoice" }).check({ force: true });
+  await page.locator('input[name="title"]').fill("E2E roof replacement");
+  await page.locator('input[name="description"]').fill("Roof");
+  await page.locator('input[name="price"]').fill("10000");
+  await page.locator('input[name="adjustment"]').fill("-0.50");
+  await expect(page.locator(".sales-totals")).toContainText("Adjustment");
+  await expect(page.locator(".sales-totals")).toContainText("$9,999.50");
+  await page.locator('input[name="split"]').check();
+  await page.getByRole("button", { name: "Down payment today, then 50/50" }).click();
+  await page.locator('input[name="schedule_percent"]').first().fill("2500");
+  await expect(page.getByLabel("Instalment 1 amount")).toContainText("$2,500.00");
+  await expect(page.getByLabel("Instalment 2 amount")).toContainText("$3,749.75");
+  await expect(page.getByText(/Percentages share the remaining \$7,499\.50 and add up to 100%\./)).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await expect(page.getByRole("row", { name: /Down payment/ })).toContainText("$2,500.00");
+  await page.locator('input[name="notify"]').uncheck();
+  await page.getByRole("button", { name: "Publish to customer portal" }).click();
+  await expect(page.locator(".sales-totals").getByText("Due now")).toBeVisible();
+  await expect(page.locator(".sales-totals")).toContainText("$2,500.00");
+  await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });
