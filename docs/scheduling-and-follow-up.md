@@ -14,6 +14,19 @@ This group replaces the legacy `appointly`, `reminder`, `smartchoice_daily_remin
 
 Lead, customer and project pages have a **Book appointment** button that pre-fills the link.
 
+## Personal events
+
+Staff keep their own entries on the calendar, like the legacy CRM's personal events: a dentist visit, a day off, "office closed". Use **Add event** on the calendar (`/admin/calendar/events/new`).
+
+| Who | What |
+| --- | --- |
+| Any staff member | Add events. See their own events, and everyone's shared events. "Just mine" shows only their own. |
+| The owner, or an administrator | Edit or delete the event. Deleting needs typed confirmation and can't be undone. |
+| Customers | Never see these events. The API answers 403. |
+
+- An event has a title, a start, an optional end (up to 31 days later), optional details, a color, and "Show it on everyone's calendar".
+- Events are not appointments: they have no attendees, customer, emails or reminders, and nothing is sent when one is added.
+
 ## Online booking page
 
 The public booking page (`/forms/booking`, legacy Appointly's `/booking-link`) lets customers and visitors ask for a visit. It replaces the legacy addresses `/booking-link`, `/smart-choice-booking`, `/book-appointment`, `/schedule-appointment`, `/appointments` and the `/appointly/...` booking pages, which redirect to it, as does `/book`. Add `?embed=1` to put it in an iframe on the company website.

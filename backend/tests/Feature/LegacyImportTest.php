@@ -590,6 +590,15 @@ class LegacyImportTest extends TestCase
             $t->dateTime('acceptance_date')->nullable();
             $t->string('acceptance_ip')->nullable();
         });
+        foreach (['tblcontract_comments' => 'contract_id', 'tblproposal_comments' => 'proposalid'] as $table => $column) {
+            $s->create($table, function (Blueprint $t) use ($column) {
+                $t->increments('id');
+                $t->mediumText('content')->nullable();
+                $t->integer($column);
+                $t->integer('staffid')->default(0);
+                $t->dateTime('dateadded');
+            });
+        }
         $s->create('tblproposals', function (Blueprint $t) {
             $t->increments('id');
             $t->string('subject')->nullable();
@@ -1038,6 +1047,12 @@ class LegacyImportTest extends TestCase
         ]);
         $db->table('tblproposals')->insert(['id' => 3, 'subject' => 'Gutter proposal', 'content' => '<p>Offer</p>{proposal_items}', 'addedfrom' => 2, 'datecreated' => $when, 'total' => 450, 'open_till' => '2030-01-01', 'rel_id' => 5, 'rel_type' => 'lead', 'hash' => 'prohash0123456789abcdef', 'status' => 4]);
         $db->table('tblitemable')->insert(['rel_id' => 3, 'rel_type' => 'proposal', 'description' => 'Gutters', 'qty' => 3, 'rate' => 150]);
+        $db->table('tblcontract_comments')->insert([
+            ['id' => 1, 'content' => '<p>Signed copy attached</p>', 'contract_id' => 1, 'staffid' => 1, 'dateadded' => $when],
+            ['id' => 2, 'content' => 'Thanks!', 'contract_id' => 1, 'staffid' => 0, 'dateadded' => $when],
+            ['id' => 3, 'content' => 'On the trashed one', 'contract_id' => 2, 'staffid' => 1, 'dateadded' => $when],
+        ]);
+        $db->table('tblproposal_comments')->insert(['id' => 1, 'content' => 'Price holds until spring', 'proposalid' => 3, 'staffid' => 77, 'dateadded' => $when]);
         $db->table('tblsmartsource_subcontractors')->insert([
             ['id' => 4, 'company' => 'Ace Roofing LLC', 'contact_name' => 'Al Ace', 'email' => 'AL@ACE.TEST', 'phone' => '555-0300', 'trade' => 'Roofing', 'license_number' => 'CCC123', 'insurance_expiration' => '2030-06-30', 'address' => '9 Dock Rd', 'city' => 'Tampa', 'state' => 'FL', 'zip' => '33602', 'status' => 'approved', 'notes' => '<p>Good crew</p>', 'created_by' => 2, 'datecreated' => $when, 'dbpr_link' => 'https://dbpr.example/ccc123', 'category' => null, 'portal_enabled' => 1],
             ['id' => 5, 'company' => 'Bad Paint', 'contact_name' => null, 'email' => null, 'phone' => null, 'trade' => 'Painting', 'license_number' => null, 'insurance_expiration' => null, 'address' => null, 'city' => null, 'state' => null, 'zip' => null, 'status' => 'rejected', 'notes' => null, 'created_by' => null, 'datecreated' => $when, 'dbpr_link' => null, 'category' => null, 'portal_enabled' => 0],
@@ -1271,6 +1286,13 @@ class LegacyImportTest extends TestCase
         $this->assertSame('sent', $proposal->status);
         $this->assertSame($lead->id, $proposal->lead_id);
         $this->assertStringContainsString('- Gutters (3 × 150.00)', $proposal->content);
+        $comments = DB::table('agreement_comments')->orderBy('id')->get();
+        $this->assertSame(['Signed copy attached', 'Thanks!', 'Price holds until spring'], $comments->pluck('body')->all(), 'comments on skipped contracts are skipped');
+        $this->assertSame([false, true, false], $comments->map(fn ($c): bool => (bool) $c->from_customer)->all());
+        $this->assertNotNull($comments[0]->user_id);
+        $this->assertNull($comments[1]->user_id);
+        $this->assertSame('Former staff', $comments[2]->author_name);
+        $this->assertSame($proposal->id, $comments[2]->agreement_id);
 
         // The legacy email links keep working.
         $this->getJson('/api/v1/public/agreements/contract/'.$contract->id.'/conhash0123456789abcdef')->assertOk()->assertJsonPath('data.status', 'accepted');
@@ -1579,7 +1601,21 @@ class LegacyImportTest extends TestCase
         ] as $note) {
             $db->table('tblnotes')->insert($note);
         }
-        $make('events', ['title'], [['title' => 'Dentist']]);
+        $s->create('tblevents', function (Blueprint $t): void {
+            $t->increments('eventid');
+            $t->text('title');
+            $t->mediumText('description')->nullable();
+            $t->integer('userid');
+            $t->dateTime('start');
+            $t->dateTime('end')->nullable();
+            $t->integer('public')->default(0);
+            $t->string('color', 10)->nullable();
+        });
+        $db->table('tblevents')->insert([
+            ['eventid' => 1, 'title' => 'Dentist', 'description' => '<p>Bring <b>card</b></p>', 'userid' => 1, 'start' => $summer, 'end' => '2024-07-01 23:30:00', 'public' => 0, 'color' => '#28B8DA'],
+            ['eventid' => 2, 'title' => 'Office closed', 'description' => null, 'userid' => 2, 'start' => '2024-07-04 00:00:00', 'end' => null, 'public' => 1, 'color' => 'blue'],
+            ['eventid' => 3, 'title' => 'Gone', 'description' => null, 'userid' => 99, 'start' => $summer, 'end' => null, 'public' => 1, 'color' => null],
+        ]);
     }
 
     public function test_it_imports_project_files_task_history_visits_reminders_and_the_timeline(): void
@@ -1658,7 +1694,14 @@ class LegacyImportTest extends TestCase
         $importer = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads, true);
         $importer->run(['reminders']);
         $this->assertStringContainsString('1 legacy staff and personal notes', implode(' ', $importer->notImported));
-        $this->assertStringContainsString('1 legacy personal calendar events', implode(' ', $importer->notImported));
+        $this->assertStringNotContainsString('calendar events', implode(' ', $importer->notImported));
+
+        $events = DB::table('calendar_events')->orderBy('id')->get();
+        $this->assertSame(['Dentist', 'Office closed'], $events->pluck('title')->all(), 'events of staff who were not imported are skipped');
+        $this->assertSame('Bring card', $events[0]->description);
+        $this->assertSame('2024-07-02 02:30:00', (string) $events[0]->starts_at, 'legacy times are New York time');
+        $this->assertSame(['#28b8da', null], $events->pluck('color')->all());
+        $this->assertSame([false, true], $events->map(fn ($e): bool => (bool) $e->is_public)->all());
     }
 
     public function test_a_repeat_import_corrects_times_saved_before_the_time_zone_fix(): void

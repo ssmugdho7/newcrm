@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\BookingController;
+use App\Http\Controllers\Api\V1\CalendarEventController;
 use App\Http\Controllers\Api\V1\CallLogController;
 use App\Http\Controllers\Api\V1\CrewJobController;
 use App\Http\Controllers\Api\V1\NotificationController;
@@ -25,6 +26,12 @@ Route::get('appointment-options', [AppointmentController::class, 'options']);
 Route::get('portal/appointments', [AppointmentController::class, 'portal']);
 Route::get('my-jobs', [CrewJobController::class, 'index']);
 Route::post('appointments/{appointment}/updates', [CrewJobController::class, 'store'])->whereNumber('appointment')->middleware('throttle:20,1,crew-updates');
+
+Route::get('calendar-events', [CalendarEventController::class, 'index']);
+Route::post('calendar-events', [CalendarEventController::class, 'store']);
+Route::get('calendar-events/{event}', [CalendarEventController::class, 'show'])->whereNumber('event');
+Route::put('calendar-events/{event}', [CalendarEventController::class, 'update'])->whereNumber('event');
+Route::delete('calendar-events/{event}', [CalendarEventController::class, 'destroy'])->whereNumber('event');
 
 Route::get('reminders', [ReminderController::class, 'index']);
 Route::post('reminders', [ReminderController::class, 'store']);

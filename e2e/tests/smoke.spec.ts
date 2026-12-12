@@ -8,13 +8,13 @@ const adminPages = [
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
-  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
+  "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/custom-fields",
 ];
-const portalPages = ["/portal", "/portal/documents", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
+const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
 test("every administrator page renders", async ({ page }) => {
   const crashes = watchForCrashes(page);
@@ -175,7 +175,27 @@ test("staff send a contract and the customer signs it from the link", async ({ p
   await expect(visitor.getByRole("img", { name: "Signature of Jamie Morgan" })).toBeVisible();
   await visitor.reload();
   await expect(visitor.getByRole("button", { name: "Sign contract" })).toHaveCount(0);
+  const comments = visitor.getByRole("region", { name: "Comments" });
+  await comments.locator('input[name="author"]').fill("Jamie Morgan");
+  await comments.locator('textarea[name="body"]').fill("Can the crew start on Monday?");
+  await comments.getByRole("button", { name: "Send comment" }).click();
+  await expect(comments.getByText("Can the crew start on Monday?")).toBeVisible();
   await assertNoHorizontalScroll(visitor);
+
+  await page.reload();
+  const thread = page.getByRole("region", { name: "Comments" });
+  await expect(thread.getByText("Can the crew start on Monday?")).toBeVisible();
+  await expect(thread.getByText("Jamie Morgan")).toBeVisible();
+  await thread.locator('textarea[name="body"]').fill("Yes, Monday at 8.");
+  await thread.getByRole("button", { name: "Send comment" }).click();
+  await expect(thread.getByText("Yes, Monday at 8.")).toBeVisible();
+  await thread.getByRole("listitem").filter({ hasText: "Yes, Monday at 8." }).getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete this comment?" });
+  await dialog.locator('input[name="confirmation"]').fill("DELETE");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(thread.getByText("Yes, Monday at 8.")).toHaveCount(0);
+  await visitor.reload();
+  await expect(visitor.getByRole("region", { name: "Comments" }).getByText("Can the crew start on Monday?")).toBeVisible();
   await visitor.close();
   await crashes.assertHealthy();
 });
@@ -1621,5 +1641,82 @@ test("an administrator opens the booking page, a visitor books a time on a phone
   await expect(visitor.getByRole("link", { name: "Book another time" })).toBeVisible();
   await visitorCrashes.assertHealthy();
   await visitor.close();
+  await crashes.assertHealthy();
+});
+
+test("staff add a shared calendar event that colleagues see, then edit and delete it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const next = new Date();
+  next.setUTCMonth(next.getUTCMonth() + 1, 15);
+  const day = next.toISOString().slice(0, 10);
+  const title = `Office closed ${Date.now() % 100000}`;
+  await page.goto(`/admin/calendar/events/new?date=${day}`);
+  await page.locator('input[name="title"]').fill(title);
+  await page.locator('input[name="starts_at"]').fill(`${day}T08:00`);
+  await page.locator('input[name="ends_at"]').fill(`${day}T17:00`);
+  await page.getByText("Green", { exact: true }).click();
+  await page.locator('input[name="is_public"]').check();
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Add event" }).click();
+  await expect(page.getByText("Event added.")).toBeVisible();
+  const card = page.locator(".event-card");
+  await expect(card.getByRole("heading", { name: title })).toBeVisible();
+  await expect(card.getByText("Everyone on the team sees it")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  const colleague = await browser.newPage();
+  await signIn(colleague, "staff", accounts.staff);
+  await expect(colleague).toHaveURL(/\/admin$/);
+  await colleague.goto(`/admin/calendar?day=${day}`);
+  await colleague.getByRole("list", { name: "Events" }).getByRole("link", { name: new RegExp(title) }).click();
+  await expect(colleague.locator(".event-card").getByRole("link", { name: "Edit event" })).toHaveCount(0);
+  await colleague.close();
+
+  await card.getByRole("link", { name: "Edit event" }).click();
+  await page.locator('input[name="title"]').fill(`${title} (storm)`);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Event saved.")).toBeVisible();
+  await page.locator(".event-card").getByRole("link", { name: "Edit event" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete this event?" });
+  await dialog.locator('input[name="confirmation"]').fill("DELETE");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Event deleted.")).toBeVisible();
+  await expect(page.getByText(`${title} (storm)`)).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("staff and the customer read an account statement for a chosen period", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/customers");
+  await page.getByRole("link", { name: "Parker Household (Demo)" }).click();
+  await page.getByRole("link", { name: "Statement" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Account statement");
+  const from = new Date();
+  from.setUTCFullYear(from.getUTCFullYear() - 1);
+  await page.locator('input[name="from"]').fill(from.toISOString().slice(0, 10));
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page).toHaveURL(/\/statement\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
+  const table = page.getByRole("region", { name: /Statement lines/ });
+  await expect(table.getByRole("link", { name: /Exterior paint|Invoice/ }).first()).toBeVisible();
+  await expect(page.getByText(/Balance due on/)).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  const customer = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  const customerCrashes = watchForCrashes(customer);
+  await signIn(customer, "customer", accounts.customer);
+  await expect(customer).toHaveURL(/\/portal$/);
+  await customer.goto("/portal/documents");
+  await customer.getByRole("link", { name: "Account statement" }).click();
+  await expect(customer.getByRole("heading", { name: "Statement for Morgan Household (Demo)" })).toBeVisible();
+  await assertNoHorizontalScroll(customer);
+  await customerCrashes.assertHealthy();
+  await customer.close();
   await crashes.assertHealthy();
 });

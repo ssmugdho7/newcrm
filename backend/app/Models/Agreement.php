@@ -6,6 +6,7 @@ use App\Support\HasCrmTrash;
 use App\Support\PortalPermissions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /** A contract or a proposal. Customers open it by link or in the portal and accept it with a signature. */
@@ -53,6 +54,11 @@ class Agreement extends Model
     public function lead(): BelongsTo
     {
         return $this->belongsTo(Lead::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(AgreementComment::class);
     }
 
     public function creator(): BelongsTo

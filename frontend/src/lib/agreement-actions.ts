@@ -108,3 +108,43 @@ export async function answerPublicAgreement(kind: AgreementKind, id: number, has
   revalidatePath(`/${kind}/${id}/${hash}`);
   return answered(data);
 }
+
+export type CommentState = AgreementState;
+const commentBody = (data: FormData) => ({ body: text(data, "body") });
+
+export async function addAgreementComment(id: number, _: CommentState, data: FormData): Promise<CommentState> {
+  await requirePermission("sales.manage");
+  try {
+    await crmApi(`/agreements/${id}/comments`, { method: "POST", body: commentBody(data) });
+  } catch (error) { return failure(error, "The comment could not be sent. Try again."); }
+  revalidatePath(`/admin/agreements/${id}`);
+  return { saved: true };
+}
+
+export async function deleteAgreementComment(id: number, comment: number, _: CommentState, data: FormData): Promise<CommentState> {
+  await requirePermission("sales.manage");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/agreement-comments/${comment}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) { return failure(error, "The comment could not be deleted. Try again."); }
+  revalidatePath(`/admin/agreements/${id}`);
+  return { saved: true };
+}
+
+export async function addPortalAgreementComment(id: number, _: CommentState, data: FormData): Promise<CommentState> {
+  await requirePortal("contracts", "proposals");
+  try {
+    await crmApi(`/portal/agreements/${id}/comments`, { method: "POST", body: commentBody(data) });
+  } catch (error) { return failure(error, "We couldn't send your comment. Try again."); }
+  revalidatePath(`/portal/agreements/${id}`);
+  return { saved: true };
+}
+
+export async function addPublicAgreementComment(kind: AgreementKind, id: number, hash: string, _: CommentState, data: FormData): Promise<CommentState> {
+  if (!["contract", "proposal"].includes(kind) || !Number.isSafeInteger(id) || !/^[A-Za-z0-9]{8,64}$/.test(hash)) return { message: "This link is not valid." };
+  try {
+    await crmApi(`/public/agreements/${kind}/${id}/${hash}/comments`, { method: "POST", body: { ...commentBody(data), name: text(data, "author") || null }, authenticated: false });
+  } catch (error) { return failure(error, "We couldn't send your comment. Try again."); }
+  revalidatePath(`/${kind}/${id}/${hash}`);
+  return { saved: true };
+}

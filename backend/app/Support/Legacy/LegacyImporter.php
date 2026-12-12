@@ -152,6 +152,7 @@ class LegacyImporter
             'booking' => fn () => $this->bookingPage(),
             'visits' => fn () => $this->visits(),
             'reminders' => fn () => $this->reminders(),
+            'events' => fn () => $this->calendarEvents(),
             'timeline' => fn () => $this->timeline(),
             'notes' => fn () => $this->recordNotes(),
             'knowledge' => fn () => $this->knowledgeBase(),
@@ -1932,6 +1933,38 @@ class LegacyImporter
                 'updated_at' => $this->now,
             ]);
         }
+
+        $this->agreementComments('contract_comments', 'contract_id', 'contracts');
+        $this->agreementComments('proposal_comments', 'proposalid', 'proposals');
+    }
+
+    /** Legacy comments on contracts and proposals. A staff id of 0 marks a comment the customer wrote. */
+    private function agreementComments(string $table, string $column, string $source): void
+    {
+        if (! $this->hasTable($table)) {
+            return;
+        }
+        foreach ($this->rows($table, 'id') as $row) {
+            $agreement = $this->target($source, $row->{$column} ?? null);
+            $body = $this->plain($row->content ?? null);
+            if ($agreement === null || $body === null || $body === '') {
+                $this->skip($table, "comment #{$row->id} is empty or belongs to a {$source} record that was not imported");
+
+                continue;
+            }
+            $fromCustomer = (int) ($row->staffid ?? 0) === 0;
+            $staff = $fromCustomer ? null : $this->target('staff', $row->staffid);
+            $created = $this->date($row->dateadded ?? null) ?? $this->now;
+            $this->upsert($table, (int) $row->id, 'agreement_comments', [
+                'agreement_id' => $agreement,
+                'user_id' => $staff,
+                'author_name' => $fromCustomer || $staff !== null ? null : 'Former staff',
+                'from_customer' => $fromCustomer,
+                'body' => $body,
+                'created_at' => $created,
+                'updated_at' => $created,
+            ]);
+        }
     }
 
     /** The legacy CRM keeps signatures as PNG files in uploads/{contracts|proposals}/{id}/. */
@@ -2362,11 +2395,8 @@ class LegacyImporter
             'hrp_payslip_templates' => 'payslip templates',
             'payroll_table' => 'payroll runs',
             'sc_payment_notification_ledger' => 'payment notification log entries',
-            'events' => 'personal calendar events',
             'sales_activity' => 'sales document history entries',
             'lead_activity_log' => 'lead history entries',
-            'contract_comments' => 'contract comments',
-            'proposal_comments' => 'proposal comments',
             'call_logs' => 'call log entries',
             'sccc_calls' => 'call center calls',
         ];
@@ -3035,6 +3065,36 @@ class LegacyImporter
     }
 
     /** Reminders on a lead, customer, project or task. Past ones arrive as already sent, so nobody is notified again. */
+    /** Personal calendar events. Events of staff who were not imported have no calendar to go on. */
+    private function calendarEvents(): void
+    {
+        if (! $this->hasTable('events')) {
+            return;
+        }
+        foreach ($this->rows('events', 'eventid') as $row) {
+            $owner = $this->target('staff', $row->userid ?? null);
+            $starts = $this->date($row->start ?? null);
+            if ($owner === null || $starts === null) {
+                $this->skip('events', "calendar event #{$row->eventid} has no start date or belongs to staff who were not imported");
+
+                continue;
+            }
+            $ends = $this->date($row->end ?? null);
+            $color = is_string($row->color ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', trim($row->color)) ? strtolower(trim($row->color)) : null;
+            $this->upsert('events', (int) $row->eventid, 'calendar_events', [
+                'user_id' => $owner,
+                'title' => $this->clip($this->plain($row->title ?? null) ?: 'Event', 150),
+                'description' => $this->plain($row->description ?? null) ?: null,
+                'starts_at' => $starts,
+                'ends_at' => $ends !== null && $ends->greaterThanOrEqualTo($starts) ? $ends : null,
+                'is_public' => (int) ($row->public ?? 0) === 1,
+                'color' => $color,
+                'created_at' => $starts,
+                'updated_at' => $this->now,
+            ]);
+        }
+    }
+
     private function reminders(): void
     {
         $sources = ['lead' => 'leads', 'customer' => 'clients', 'project' => 'projects', 'task' => 'tasks'];

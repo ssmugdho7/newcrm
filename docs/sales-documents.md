@@ -137,6 +137,20 @@ Routes:
 
 Legacy item taxes aren't copied; only 2 of the 255 items had one. Pick taxes on the document as usual. In the dry run against the 2026-12-05 export, all 21 groups and 255 items were imported.
 
+## Account statements
+
+A statement shows one customer's account for a period, like the legacy CRM's customer statement. Staff open **Statement** on a customer (`/admin/customers/{id}/statement`); customers open **Account statement** on their Documents page (`/portal/statement`). The period defaults to this year so far.
+
+| Who | What |
+| --- | --- |
+| Staff with `sales.view` (or `sales.manage`) | Any customer's statement. API: `GET /api/v1/customers/{id}/statement?from=&to=`. |
+| Customer contacts with the Invoices right | Their own account's statement only. API: `GET /api/v1/portal/statement?from=&to=`. Other contacts get 403. |
+
+- **Balance carried in** is everything invoiced before the period, less payments and credit notes before it.
+- The lines are the period's invoices (amount owed), payments and credit notes (paid), by date, with a running balance. The last balance is the **balance due**.
+- Only published invoices and credit notes count. Drafts, void documents, estimates and anything in Trash are left out. A credit note counts once, on its date, so applying it to an invoice is not counted a second time.
+- Print or save it as PDF from the page. Statements are worked out from the records each time, so nothing is imported or stored. The range can be up to ten years.
+
 ## Still to port
 
 Refunds through Square (refund in Square, then remove the payment here), saved cards, Apple Pay and Google Pay, and multiple currencies. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).

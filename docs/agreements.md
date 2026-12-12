@@ -20,6 +20,21 @@ Contracts and proposals are text that a customer reads and then accepts with a t
 - **Void** withdraws a sent or accepted agreement. An accepted agreement can't be deleted, because it is the signed record. Everything else moves to Trash with typed confirmation, and an administrator can restore it.
 - Answer endpoints are limited to 10 a minute, and public reads to 60 a minute.
 
+## Comments
+
+Staff and the customer can talk about a contract or proposal on its page, like the legacy contract and proposal comments.
+
+| Who | What |
+| --- | --- |
+| Staff with `sales.view` | Read the comments on any agreement. |
+| Staff with `sales.manage` | Write comments, including notes on drafts. Delete their own comments with typed confirmation. Administrators can delete any comment. |
+| Customer contacts | Read and write comments on agreements they can open in the portal (not drafts, and only with the Contracts or Proposals right). |
+| Anyone with the link | Read and write comments on that one agreement, with an optional name. Without a name, a lead's comment shows the lead's name, and anyone else shows as "Customer". |
+
+- A staff comment on a sent, accepted, declined or void agreement emails the people who may see it (contacts with the right and email on, or the lead), with a link back to the page. Comments on drafts send nothing.
+- A customer comment sends a bell alert to the staff member who wrote the agreement.
+- Comments are plain text, at most 5,000 characters. Staff may post 30 a minute; customers 10 a minute from the portal or the link.
+
 ## Legacy import
 
 The `agreements` step of `crm:import-legacy` brings over contracts and proposals:
@@ -32,3 +47,4 @@ The `agreements` step of `crm:import-legacy` brings over contracts and proposals
   - Status 6 → draft, 2 → declined, 3 → accepted, others → sent.
   - `{proposal_items}` is replaced with the proposal's line items.
 - **Both:** the legacy `hash` is kept, so emailed links still open. Signature images are copied from `uploads/contracts/{id}/` and `uploads/proposals/{id}/` when the uploads copy has them.
+- **Comments:** `tblcontract_comments` and `tblproposal_comments` come across with their date. A staff id of 0 was the customer. A comment by staff who were not imported shows as "Former staff". Comments on contracts or proposals that were skipped are skipped too.

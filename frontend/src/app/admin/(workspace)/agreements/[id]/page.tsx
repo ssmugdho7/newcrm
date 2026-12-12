@@ -9,7 +9,9 @@ import { AgreementBody, AgreementStatusPill } from "@/components/agreements/agre
 import { PrintButton } from "@/components/print-button";
 import { buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
-import { agreementKinds, type Agreement } from "@/lib/agreements";
+import { agreementKinds, type Agreement, type AgreementComment } from "@/lib/agreements";
+import { AgreementComments } from "@/components/agreements/agreement-comments";
+import { addAgreementComment } from "@/lib/agreement-actions";
 
 export default async function AgreementDetail({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePermission("sales.view");
@@ -20,6 +22,7 @@ export default async function AgreementDetail({ params }: { params: Promise<{ id
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
+  const { data: comments } = await crmApi<{ data: AgreementComment[] }>(`/agreements/${data.id}/comments`);
   const party = data.customer ? <Link href={`/admin/customers/${data.customer.id}`}>{data.customer.name}</Link> : data.lead ? <><Link href={`/admin/leads/${data.lead.id}`}>{data.lead.name}</Link> (lead)</> : null;
   return <>
     <Link href="/admin/agreements" className="back-link no-print">Back to contracts and proposals</Link>
@@ -32,6 +35,7 @@ export default async function AgreementDetail({ params }: { params: Promise<{ id
     <RecordTags type={data.kind} id={data.id} />
     <CustomFields type={data.kind} id={data.id} />
     <RecordFiles type="agreement" id={data.id} shareable={Boolean(data.customer)} editable={editable} />
+    <AgreementComments comments={comments} audience="staff" action={editable ? addAgreementComment.bind(null, data.id) : undefined} removableFrom={editable ? data.id : undefined} />
     {data.status === "accepted" && (data.signer_ip || data.created_by) && <p className="field-hint">Signed from IP {data.signer_ip ?? "unknown"}. Written by {data.created_by ?? "a former staff member"}.</p>}
     {editable && <div className="no-print"><AgreementControls key={data.revision} agreement={data} /></div>}
     {editable && data.status === "draft" && <div className="no-print"><AgreementForm key={data.revision} kind={data.kind} agreement={data} /></div>}
