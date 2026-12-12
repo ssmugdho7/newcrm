@@ -23,17 +23,19 @@ export type PaymentStatus = "unpaid" | "partial" | "paid" | "overdue";
 export type Recurrence = "monthly" | "quarterly" | "yearly";
 export type SalesPayment = { id: number; amount_cents: number; paid_on: string; method: PaymentMethod | "credit"; reference: string | null; note: string | null; recorded_by: string | null; credit_note_id?: number | null };
 export type SalesKind = "estimate" | "invoice" | "credit_note";
-export type Installment = { label: string; percent_bp: number; due_days: number | null; due_date: string | null; amount_cents: number; paid_cents: number; status: "unpaid" | "partial" | "paid" | "overdue" };
+export type Installment = { label: string; percent_bp: number | null; fixed_cents?: number | null; due_days: number | null; due_date: string | null; amount_cents: number; paid_cents: number; status: "unpaid" | "partial" | "paid" | "overdue" };
 /** Common splits offered in the editor. */
-export const schedulePresets: { label: string; steps: { label: string; percent: string; days: string }[] }[] = [
+export type SchedulePresetStep = { label: string; type?: "percent" | "amount"; percent: string; days: string };
+export const schedulePresets: { label: string; steps: SchedulePresetStep[] }[] = [
   { label: "50% deposit, 50% on completion", steps: [{ label: "Deposit", percent: "50", days: "0" }, { label: "Balance on completion", percent: "50", days: "" }] },
+  { label: "Down payment today, then 50/50", steps: [{ label: "Down payment", type: "amount", percent: "", days: "0" }, { label: "Halfway", percent: "50", days: "30" }, { label: "Balance on completion", percent: "50", days: "" }] },
   { label: "Deposit, progress, balance (30/40/30)", steps: [{ label: "Deposit", percent: "30", days: "0" }, { label: "Progress payment", percent: "40", days: "30" }, { label: "Balance on completion", percent: "30", days: "" }] },
 ];
 export type SalesDocument = {
   id: number; number: string; kind: SalesKind; status: "draft" | "published" | "void";
   title: string; notes?: string | null; items?: SalesItem[]; schedule?: Installment[]; tax_breakdown?: TaxRow[];
-  subtotal_cents: number; discount_cents: number; discount_percent_bp?: number | null; tax_basis_points: number; tax_cents: number; total_cents: number;
-  paid_cents: number; balance_cents: number; payment_status: PaymentStatus | null;
+  subtotal_cents: number; discount_cents: number; discount_percent_bp?: number | null; tax_basis_points: number; tax_cents: number; adjustment_cents?: number; total_cents: number;
+  paid_cents: number; balance_cents: number; due_now_cents?: number; payment_status: PaymentStatus | null;
   issue_date: string | null; due_date: string | null;
   recurrence?: Recurrence | null; next_recurs_on?: string | null; recurrence_ends_on?: string | null;
   revision: number; customer?: { id: number; name: string }; public_path?: string | null;
@@ -78,7 +80,7 @@ export function parseCents(raw: string): number | null {
 }
 
 /** Mirrors the API's totals so the editor can preview them. Line taxes, when any line has them, replace the document rate. */
-export function previewTotals(lines: { quantity: number; unit_cents: number; taxes?: LineTax[] }[], discountCents: number, taxBasisPoints: number) {
+export function previewTotals(lines: { quantity: number; unit_cents: number; taxes?: LineTax[] }[], discountCents: number, taxBasisPoints: number, adjustmentCents = 0) {
   const amounts = lines.map((line) => lineCents(line.quantity, line.unit_cents));
   const subtotal = amounts.reduce((sum, amount) => sum + amount, 0);
   const discount = Math.min(Math.max(discountCents, 0), subtotal);
@@ -92,7 +94,32 @@ export function previewTotals(lines: { quantity: number; unit_cents: number; tax
   const share = subtotal > 0 ? (subtotal - discount) / subtotal : 0;
   const taxes = [...groups.values()].map((group) => ({ ...group, cents: Math.round(group.cents * share * group.rate_milli / 100000) }));
   const tax = groups.size ? taxes.reduce((sum, row) => sum + row.cents, 0) : Math.floor(((subtotal - discount) * taxBasisPoints + 5000) / 10000);
-  return { subtotal, discount, tax, taxes, total: subtotal - discount + tax };
+  return { subtotal, discount, tax, taxes, adjustment: adjustmentCents, total: subtotal - discount + tax + adjustmentCents };
+}
+
+/** Reads a signed amount like "-12.50" or "40" as cents, or null when it isn't one. */
+export function parseSignedCents(raw: string): number | null {
+  const value = raw.trim().replace(/[$,\s]/g, "").replace(/^\u2212/, "-");
+  if (value === "" || value === "-") return 0;
+  if (!/^-?\d{1,9}(\.\d{1,2})?$/.test(value)) return null;
+  const negative = value.startsWith("-");
+  const cents = parseCents(negative ? value.slice(1) : value);
+  return cents === null ? null : negative ? -cents : cents;
+}
+
+/** What each instalment comes to: fixed amounts first, percentages share the rest. Mirrors the API. */
+export function instalmentAmounts(steps: { type: "percent" | "amount"; cents: number; percent: number }[], total: number) {
+  const amounts = steps.map(() => 0);
+  let left = total;
+  steps.forEach((step, index) => { if (step.type === "amount") { amounts[index] = Math.min(step.cents, Math.max(left, 0)); left -= amounts[index]; } });
+  const percentSteps = steps.map((step, index) => step.type === "percent" ? index : -1).filter((index) => index >= 0);
+  if (!percentSteps.length) { if (steps.length) amounts[steps.length - 1] += left; return amounts; }
+  const remainder = left;
+  percentSteps.forEach((index, position) => {
+    amounts[index] = position === percentSteps.length - 1 ? left : Math.floor(remainder * Math.round(steps[index].percent * 100) / 10000);
+    left -= amounts[index];
+  });
+  return amounts;
 }
 
 export function todayInNewYork() {

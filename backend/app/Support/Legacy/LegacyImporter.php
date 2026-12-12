@@ -1138,12 +1138,6 @@ class LegacyImporter
             [$items, $extraSubtotal] = $this->items($kind, (int) $row->id);
             $adjustment = $this->cents($row->adjustment ?? 0, true) ?? 0;
             $discount = $this->cents($row->discount_total ?? 0) ?? 0;
-            if ($adjustment > 0) {
-                $items[] = ['description' => 'Adjustment', 'quantity' => 1, 'unit_cents' => $adjustment];
-                $extraSubtotal += $adjustment;
-            } elseif ($adjustment < 0) {
-                $discount += -$adjustment;
-            }
             $subtotal = ($this->cents($row->subtotal ?? 0) ?? 0) + $extraSubtotal;
             $tax = $this->cents($row->total_tax ?? 0) ?? 0;
             $base = max(0, $subtotal - $discount);
@@ -1175,6 +1169,8 @@ class LegacyImporter
                 'discount_cents' => min($discount, $subtotal),
                 'tax_basis_points' => SalesDocument::hasLineTaxes($items) || $base <= 0 ? 0 : min(5000, (int) round($tax * 10000 / $base)),
                 'tax_cents' => $tax,
+                // The legacy adjustment (added after tax, either sign) keeps its own line.
+                'adjustment_cents' => $adjustment,
                 'total_cents' => $this->cents($row->total ?? 0) ?? 0,
                 'revision' => 1,
                 'published_at' => $mapped === 'draft' ? null : ($this->date($row->datecreated ?? null) ?? $this->now),

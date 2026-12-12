@@ -71,15 +71,20 @@ Routes: `GET /api/v1/sales/documents/{id}/pdf` (`sales.manage`), `GET /api/v1/po
 
 ## Payment schedules
 
-An estimate or invoice can be split into 2 to 12 instalments, such as a deposit, progress payments and a balance on completion. Each instalment has a label, a share of the total and, optionally, a number of days after the issue date when it is due. Leave the days blank for a stage with no date, such as completion. Shares must add up to exactly 100%.
+An estimate or invoice can be split into 2 to 12 instalments, such as a down payment, progress payments and a balance on completion. Each instalment has a label, either a **fixed amount** (for example a $2,500 down payment) or a **percentage**, and, optionally, a number of days after the issue date when it is due. Use 0 days for an amount due on the issue date ("due today"), and leave the days blank for a stage with no date, such as completion.
 
-- Amounts are worked out from the total. Each instalment is rounded down to the cent, and the last one takes the remainder, so they always add up to the total.
+- **Fixed amounts** come off the top, in order. **Percentages** share what is left and must add up to exactly 100%. When every instalment is a fixed amount, they must add up to the total. Fixed amounts can't be more than the total.
+- Percentage instalments are rounded down to the cent, and the last one takes the remainder, so the instalments always add up to the total.
 - Payments cover instalments in order. Each instalment shows Paid, Partly paid, Unpaid or Overdue. A scheduled invoice is **Overdue** when an instalment whose date has passed isn't fully paid, instead of going by the invoice's own due date.
+- A published invoice shows **Due now**: the unpaid part of instalments due by today. Without a schedule, the whole balance is due once the due date arrives. Staff, the portal, the public link and the PDF show it when it is less than the balance.
 - Converting an estimate to an invoice, and recurring invoice drafts, keep the schedule. Credit notes have none.
-- Staff and the customer (portal and public link) both see the schedule under the line items.
 - The overdue reminder email still goes by the invoice's due date. Set the due date to the last dated instalment if you want reminders.
 
-The API field is `schedule`: a list of `{label, percent_bp, due_days}`, where `percent_bp` is in basis points (5000 = 50%). Responses add `due_date`, `amount_cents`, `paid_cents` and `status` to each instalment. Run `php artisan test --filter=PaymentScheduleTest` in `backend/`.
+The API field is `schedule`: a list of `{label, percent_bp | amount_cents, due_days}`, where `percent_bp` is in basis points (5000 = 50%). Responses add `due_date`, `amount_cents`, `fixed_cents`, `paid_cents` and `status` to each instalment, and `due_now_cents` to the invoice. Run `php artisan test --filter=PaymentScheduleTest` in `backend/`.
+
+## Adjustment
+
+An optional **adjustment** is added after tax, with either sign: a rounding fix, a one-off charge, or an amount taken off (enter it with a minus sign). It can't bring the total below zero. It shows as its own line on the document, the portal, the public link and the PDF, and it carries over when an estimate becomes an invoice. API field: `adjustment_cents` (signed). Legacy documents keep their adjustment on this line when imported.
 
 ## Online card payments (Square)
 

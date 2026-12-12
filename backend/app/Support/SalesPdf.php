@@ -89,12 +89,19 @@ class SalesPdf
         foreach ($document->taxBreakdown() as $tax) {
             $totals[] = [$tax['name'].' ('.rtrim(rtrim(number_format($tax['rate_milli'] / 1000, 3, '.', ''), '0'), '.').'%)', $money($tax['cents'])];
         }
+        if ($document->adjustment_cents !== 0) {
+            $totals[] = ['Adjustment', ($document->adjustment_cents < 0 ? '−' : '').$money(abs($document->adjustment_cents))];
+        }
         $totals[] = ['Total', $money($document->total_cents), 'grand'];
         if ($document->kind === 'invoice' && $document->status === 'published') {
             if ($document->paid_cents > 0) {
                 $totals[] = ['Paid', '−'.$money($document->paid_cents)];
             }
             $totals[] = ['Amount due', $money($document->balanceCents()), 'grand'];
+            $now = $document->dueNowCents();
+            if ($now > 0 && $now < $document->balanceCents()) {
+                $totals[] = ['Due now', $money($now)];
+            }
         }
         if ($document->kind === 'credit_note' && $document->status === 'published') {
             $totals[] = ['Credit left', $money(max(0, $document->total_cents - $document->paid_cents))];
@@ -105,7 +112,7 @@ class SalesPdf
             $schedule = '<h3>Payment schedule</h3><table class="items"><thead><tr><th>Instalment</th><th>Due</th><th class="r">Amount</th></tr></thead><tbody>';
             foreach ($document->installments() as $step) {
                 $due = $step['due_date'] ? date('M j, Y', strtotime($step['due_date'])) : ($step['due_days'] !== null ? $step['due_days'].' days after issue' : 'No date set');
-                $schedule .= '<tr><td>'.e($step['label']).' ('.($step['percent_bp'] / 100).'%)</td><td>'.e($due).'</td><td class="r">'.$money($step['amount_cents']).'</td></tr>';
+                $schedule .= '<tr><td>'.e($step['label']).($step['percent_bp'] !== null ? ' ('.($step['percent_bp'] / 100).'%)' : '').'</td><td>'.e($due).'</td><td class="r">'.$money($step['amount_cents']).'</td></tr>';
             }
             $schedule .= '</tbody></table>';
         }
