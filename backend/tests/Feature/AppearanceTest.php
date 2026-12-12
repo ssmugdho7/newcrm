@@ -90,6 +90,31 @@ class AppearanceTest extends TestCase
         Storage::disk('local')->assertMissing('appearance/'.$id);
     }
 
+    public function test_logos_and_browser_icon_are_published_and_removed_like_the_other_images(): void
+    {
+        Storage::fake('local');
+        $this->authenticate(UserRole::Admin);
+        $this->post('/api/v1/appearance', $this->theme() + ['favicon_file' => UploadedFile::fake()->image('icon.png', 8, 8)])
+            ->assertUnprocessable()->assertJsonValidationErrors('favicon_file');
+
+        $data = $this->post('/api/v1/appearance', $this->theme() + [
+            'logo_file' => UploadedFile::fake()->image('logo.png', 200, 60),
+            'logo_dark_file' => UploadedFile::fake()->image('logo-dark.png', 200, 60),
+            'contract_logo_file' => UploadedFile::fake()->image('contract.jpg', 400, 120),
+            'favicon_file' => UploadedFile::fake()->image('icon.png', 64, 64),
+        ])->assertOk()->json('data');
+        foreach (['logo', 'logo_dark', 'contract_logo', 'favicon'] as $slot) {
+            $this->assertIsString($data[$slot.'_image']);
+            $this->get('/api/v1/public/appearance/media/'.$data[$slot.'_image'])->assertOk();
+        }
+        $this->assertNull($data['background_image']);
+
+        $this->deleteJson('/api/v1/appearance/images/contract_logo', ['confirmation' => 'DELETE'])->assertNoContent();
+        $this->getJson('/api/v1/public/appearance')->assertJsonPath('data.contract_logo_image', null)
+            ->assertJsonPath('data.logo_dark_image', $data['logo_dark_image']);
+        $this->deleteJson('/api/v1/appearance/images/unknown', ['confirmation' => 'DELETE'])->assertNotFound();
+    }
+
     private function authenticate(UserRole $role): void
     {
         $this->app['auth']->forgetGuards();

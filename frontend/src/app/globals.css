@@ -173,6 +173,18 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .brand strong, .brand small { display: block; }
 .brand strong { font-family: "Manrope Variable", system-ui, sans-serif; font-size: 15px; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .brand small { font-size: 10.5px; margin-top: 2px; color: currentColor; opacity: .7; }
+/* An uploaded logo replaces the mark and name; the mark comes back only in the collapsed sidebar. */
+.brand.has-logo > .brand-mark { display: none; }
+.workspace[data-collapsed="true"] .brand.has-logo > .brand-mark { display: grid; }
+.brand-logo { display: flex; align-items: center; min-width: 0; }
+.brand-logo img { display: block; max-width: 168px; max-height: 40px; width: auto; height: auto; object-fit: contain; }
+.brand-logo-dark { display: none !important; }
+:root[data-theme="dark"] .brand-logo-light { display: none !important; }
+:root[data-theme="dark"] .brand-logo-dark { display: block !important; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-logo-light { display: none !important; }
+  :root:not([data-theme="light"]) .brand-logo-dark { display: block !important; }
+}
 
 /* ---------- Staff workspace shell ---------- */
 .workspace { --sidebar-width: 248px; display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100dvh; transition: grid-template-columns var(--dur-3) var(--ease); }
@@ -1628,3 +1640,12 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .todo-edit { display: grid; gap: 8px; }
 .todo-hidden { padding: 8px 4px 0; }
 @media (max-width: 520px) { .todo-new { grid-template-columns: 1fr; } }
+
+/* Contract logo above a contract or proposal. */
+.agreement-logo { display: flex; justify-content: flex-start; margin: 4px 0 4px; }
+.agreement-logo img { display: block; max-width: min(280px, 70%); max-height: 96px; width: auto; height: auto; object-fit: contain; }
+
+/* File upload types (administration). */
+.upload-type-group { border: 0; padding: 0; margin: 0; }
+.upload-type-group legend { font-weight: 700; margin-bottom: 8px; }
+.upload-type-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px 12px; }

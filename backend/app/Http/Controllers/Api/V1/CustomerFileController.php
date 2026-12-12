@@ -8,6 +8,7 @@ use App\Models\CustomerAccount;
 use App\Models\CustomerFile;
 use App\Models\User;
 use App\Support\Permissions;
+use App\Support\UploadTypes;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,6 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\File;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -59,7 +59,7 @@ class CustomerFileController extends Controller
         $user = $this->viewer($request);
         $administrator = $user->hasPermission(Permissions::FILES_MANAGE);
         $input = $request->validate([
-            'file' => ['required', File::types(CustomerFile::TYPES)->max(CustomerFile::MAX_KB)],
+            'file' => ['required', UploadTypes::rule()],
             'customer_account_id' => $administrator ? ['required', 'integer', Rule::exists('customer_accounts', 'id')] : ['prohibited'],
             'customer_visible' => $administrator ? ['sometimes', 'boolean'] : ['prohibited'],
         ]);

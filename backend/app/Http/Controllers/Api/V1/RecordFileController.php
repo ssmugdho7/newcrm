@@ -8,6 +8,7 @@ use App\Models\CustomerFile;
 use App\Models\Expense;
 use App\Models\SalesDocument;
 use App\Support\Permissions;
+use App\Support\UploadTypes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -42,7 +43,7 @@ class RecordFileController extends Controller
         $owner = $this->record($type, $id);
         $account = $owner->getAttribute('customer_account_id');
         $input = $request->validate([
-            'file' => ['required', File::types(CustomerFile::TYPES)->max(CustomerFile::MAX_KB)],
+            'file' => ['required', UploadTypes::rule()],
             // Sharing needs a customer to share with; an overhead expense has none.
             'customer_visible' => $account === null ? ['sometimes', 'boolean', 'declined'] : ['sometimes', 'boolean'],
         ], ['customer_visible.declined' => 'This record has no customer to share the file with.']);

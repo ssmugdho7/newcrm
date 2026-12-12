@@ -3,7 +3,7 @@
 import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { createTicket, sendTicketReply, updateTicket } from "@/lib/support-actions";
-import { fileAccept } from "@/lib/customer-files";
+import { useUploadTypes } from "@/components/upload-types-context";
 import { attachmentLimits, ticketPriorities, ticketStatuses, type DepartmentOption, type SupportContact, type Ticket, type TicketActionState } from "@/lib/support";
 import type { Area, StaffMember } from "@/lib/crm";
 import { fillMergeFields, type ReplyContext } from "@/lib/saved-replies";
@@ -17,9 +17,10 @@ function Result({ state, saved }: { state: TicketActionState; saved?: string }) 
 }
 
 function AttachmentsField({ id, disabled }: { id: string; disabled?: boolean }) {
+  const { accept, hint } = useUploadTypes();
   return <label className="field">Attachments (optional)
-    <input type="file" name="attachments" multiple accept={fileAccept} disabled={disabled} aria-describedby={id} />
-    <small id={id} className="field-hint">Up to {attachmentLimits.files} files, 10 MB together: PDF, photos, Word, Excel or text.</small>
+    <input type="file" name="attachments" multiple accept={accept} disabled={disabled} aria-describedby={id} />
+    <small id={id} className="field-hint">Up to {attachmentLimits.files} files, 10 MB together. {hint}</small>
   </label>;
 }
 

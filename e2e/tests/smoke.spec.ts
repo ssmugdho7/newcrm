@@ -6,7 +6,7 @@ import { accounts, assertNoHorizontalScroll, demoTotpSecret, signIn, totp, watch
 const adminPages = [
   "/admin", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
-  "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
+  "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
@@ -1949,5 +1949,50 @@ test("staff ask for a fixed down payment today and add an adjustment", async ({ 
   await expect(page.locator(".sales-totals").getByText("Due now")).toBeVisible();
   await expect(page.locator(".sales-totals")).toContainText("$2,500.00");
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("an administrator sets the logo and the allowed file types", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+  await page.goto("/admin/appearance");
+  await page.locator('input[name="logo_file"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+  await page.getByRole("button", { name: "Publish appearance" }).click();
+  await expect(page.getByText("Appearance published.")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".brand-logo img").first()).toBeVisible();
+  // The logo also heads contracts (there is no separate contract logo here, so the main one is used).
+  await page.goto("/admin/agreements/new?kind=contract");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.locator('input[name="title"]').fill("E2E contract with logo");
+  await page.locator('textarea[name="content"]').fill("Scope of work.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/agreements\/\d+$/);
+  await expect(page.locator(".agreement-logo img")).toBeVisible();
+  await page.goto("/admin/appearance");
+  await page.getByRole("listitem").filter({ has: page.getByText("Logo", { exact: true }) }).getByRole("button", { name: "Remove" }).click();
+  const dialog = page.getByRole("dialog", { name: "Remove logo?" });
+  await dialog.locator('input[name="confirmation"]').fill("DELETE");
+  await dialog.getByRole("button", { name: "Remove image" }).click();
+  await page.reload();
+  await expect(page.locator(".brand-logo")).toHaveCount(0);
+
+  await page.goto("/admin/upload-types");
+  await expect(page.getByRole("heading", { name: "File uploads" })).toBeVisible();
+  const zip = page.getByRole("checkbox", { name: ".zip" });
+  await expect(zip).not.toBeChecked();
+  await zip.check();
+  await page.getByRole("button", { name: "Save file types" }).click();
+  await expect(page.getByText("File types saved.")).toBeVisible();
+  await page.goto("/admin/support/new");
+  await expect(page.locator('input[type="file"][name="attachments"]')).toHaveAttribute("accept", /\.zip/);
+  await expect(page.getByText(/or ZIP, up to 10 MB\./)).toBeVisible();
+  await page.goto("/admin/upload-types");
+  await page.getByRole("checkbox", { name: ".zip" }).uncheck();
+  await page.getByRole("button", { name: "Save file types" }).click();
+  await expect(page.getByText("File types saved.")).toBeVisible();
   await crashes.assertHealthy();
 });

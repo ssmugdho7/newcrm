@@ -13,11 +13,9 @@ export const appearanceDefaults = {
 };
 
 type AppearanceFields = typeof appearanceDefaults;
-export type Appearance = AppearanceFields & {
-  background_image: string | null;
-  foreground_image: string | null;
-};
-export type AppearanceSlot = "background" | "foreground";
+export const appearanceSlots = ["background", "foreground", "logo", "logo_dark", "contract_logo", "favicon"] as const;
+export type AppearanceSlot = (typeof appearanceSlots)[number];
+export type Appearance = AppearanceFields & Record<`${AppearanceSlot}_image`, string | null>;
 export type AppearanceState = {
   message?: string;
   saved?: boolean;

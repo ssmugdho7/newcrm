@@ -25,4 +25,3 @@ export function filePage(value: unknown) {
   return Math.max(1, Number(value));
 }
 
-export const fileAccept = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.txt,.csv,.doc,.docx,.xls,.xlsx";

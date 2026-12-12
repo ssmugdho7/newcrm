@@ -14,7 +14,6 @@ export type ChatMessageState = ChatActionState & { sent?: ChatMessage };
 
 export const chatReactions = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
 export const chatFileLimit = 10 * 1024 * 1024;
-export const chatFileTypes = ".pdf,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.txt,.csv,.doc,.docx,.xls,.xlsx";
 export const chatIdPattern = /^[1-9]\d{0,14}$/;
 
 /** Fired in the browser after messages are read or sent, so the list and the top bar count catch up at once. */

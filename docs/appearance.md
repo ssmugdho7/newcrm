@@ -4,6 +4,15 @@ Open **Admin → Appearance**. The editor previews brand text, staff and custome
 
 The background image appears in sign-in introductions and the staff and customer overview banners. The foreground image appears above the sign-in form and can have alternative text. Both are public brand assets. Use JPEG, PNG or WebP, up to 1.5 MiB and 4096 pixels in each dimension per image. Laravel checks file content and theme contrast before publishing.
 
-The CMS stores a single version of the theme in MySQL. Image bytes are on the backend Laravel local disk outside the web root. Keep that storage persistent across deployments and back it up with the database. Next.js serves published images through a same-origin route. Set PHP upload and post limits to handle two 1.5 MiB images in one request. The Next.js action limit is 4 MB.
+**Logos and browser icon** (from the legacy company logo, dark logo and favicon settings):
+
+- **Logo** replaces the brand name at the top of the workspace and the portal (and on the public signing page). The brand name stays as hidden text for screen readers; the collapsed sidebar shows the usual mark.
+- **Logo for dark mode** is shown instead when someone uses dark mode (the theme toggle or their device setting). Without it, the logo is used in both.
+- **Contract logo** heads every contract and proposal: the staff page, the portal, the customer's signing page and the printout. Without it, the logo is used; with neither, nothing is shown.
+- **Browser icon** (favicon) is used for browser tabs and bookmarks. It must be 16 to 1024 pixels on each side; a square PNG of 64 pixels or more works best.
+
+Each can be removed in **Published images** with the confirmation `DELETE`.
+
+The CMS stores a single version of the theme in MySQL. Image bytes are on the backend Laravel local disk outside the web root. Keep that storage persistent across deployments and back it up with the database. Next.js serves published images through a same-origin route. Set PHP upload and post limits to handle six 1.5 MiB images in one request (`post_max_size` 12M, as for file uploads). The Next.js action limit is 11 MB.
 
 Use the shared `Button`, `Panel`, and `DataTable` components from `frontend/src/components/ui.tsx`. Button variants, sizes and labels are component props or content. Color, background, borders and table spacing come from the tokens and shared styles in `frontend/src/app/globals.css`. Primary button text and background, page and panel colors, and body text are editable from Appearance. Reuse the shared primitives and the `DeleteDialog` instead of adding separate per-page copies.

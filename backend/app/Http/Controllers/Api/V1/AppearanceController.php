@@ -41,9 +41,9 @@ class AppearanceController extends Controller
             'surface_color' => $color,
             'text_color' => $color,
             'foreground_alt' => ['nullable', 'string', 'max:120'],
-            'background_file' => $image,
-            'foreground_file' => $image,
-        ]);
+            ...array_fill_keys(array_map(fn (string $slot): string => $slot.'_file', AppearanceService::SLOTS), $image),
+            'favicon_file' => [...$image, 'dimensions:min_width=16,min_height=16,max_width=1024,max_height=1024'],
+        ], ['favicon_file.dimensions' => 'Use a square image between 16 and 1024 pixels for the browser icon.']);
 
         $fields = Arr::only($validated, array_keys(AppearanceService::DEFAULTS));
         $fields['foreground_alt'] ??= '';

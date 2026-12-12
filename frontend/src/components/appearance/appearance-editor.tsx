@@ -17,6 +17,13 @@ const slots = [
   { id: "background", name: "Background image", hint: "Behind the sign-in introduction and overview banners. Use a wide image." },
   { id: "foreground", name: "Foreground image", hint: "Displayed on the sign-in page. Use a logo or a small illustration." },
 ] as const;
+const logoSlots = [
+  { id: "logo", name: "Logo", hint: "Shown at the top of the workspace and portal instead of the brand name. A wide PNG with a clear background works best." },
+  { id: "logo_dark", name: "Logo for dark mode", hint: "Used when someone has dark mode on. Leave it empty to use the logo above." },
+  { id: "contract_logo", name: "Contract logo", hint: "Printed at the top of contracts and proposals, on screen and when printed. Leave it empty to use the logo." },
+  { id: "favicon", name: "Browser icon", hint: "The small icon on browser tabs and bookmarks. A square PNG, at least 32 × 32 pixels." },
+] as const;
+const allSlots = [...logoSlots, ...slots];
 const copyFields = [
   ["brand_name", "Brand name", 48],
   ["staff_headline", "Staff sign-in headline", 110],
@@ -30,10 +37,12 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
   const [staffPreview, setStaffPreview] = useState(true);
   const [background, setBackground] = useState<ImagePreview | null>(null);
   const [foreground, setForeground] = useState<ImagePreview | null>(null);
+  const [logoPreview, setLogoPreview] = useState<Partial<Record<AppearanceSlot, string>>>({});
   const [fileErrors, setFileErrors] = useState<Partial<Record<AppearanceSlot, string>>>({});
 
   useEffect(() => () => { if (background) URL.revokeObjectURL(background.url); }, [background]);
   useEffect(() => () => { if (foreground) URL.revokeObjectURL(foreground.url); }, [foreground]);
+  useEffect(() => () => { Object.values(logoPreview).forEach((url) => url && URL.revokeObjectURL(url)); }, [logoPreview]);
 
   function previewFile(slot: AppearanceSlot, input: HTMLInputElement) {
     const file = input.files?.[0];
@@ -42,6 +51,10 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
       : undefined;
     setFileErrors((previous) => ({ ...previous, [slot]: error }));
     if (error) input.value = "";
+    if (slot !== "background" && slot !== "foreground") {
+      setLogoPreview((previous) => ({ ...previous, [slot]: file && !error ? URL.createObjectURL(file) : undefined }));
+      return;
+    }
     const preview = file && !error ? { url: URL.createObjectURL(file), previous: appearance[`${slot}_image`] } : null;
     if (slot === "background") setBackground(preview);
     else setForeground(preview);
@@ -97,6 +110,25 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
               aria-invalid={Boolean(formState.fields?.[key])} aria-describedby={formState.fields?.[key] ? `${key}_error` : undefined}
               onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })} />
             {errorText(key)}
+          </label>)}
+        </div>
+      </Panel>
+
+      <Panel className={styles.block}>
+        <h2>Logos and browser icon</h2>
+        <p className={styles.description}>Use JPEG, PNG, or WebP files up to 1.5 MB each. Logos are visible to visitors.</p>
+        <div className={styles.stack}>
+          {logoSlots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{name}
+            <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
+              aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
+              aria-describedby={`${id}_hint ${id}_file_error`}
+              onChange={(event) => previewFile(id, event.currentTarget)} />
+            {(logoPreview[id] ?? appearance[`${id}_image`]) && <span className={`${styles.logoPreview} ${id === "logo_dark" ? styles.logoPreviewDark : ""}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file */}
+              <img src={logoPreview[id] ?? appearance[`${id}_image`] ?? ""} alt="" />
+            </span>}
+            <small className={styles.description} id={`${id}_hint`}>{hint}</small>
+            {errorText(`${id}_file`, fileErrors[id])}
           </label>)}
         </div>
       </Panel>
@@ -161,12 +193,12 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
       <Panel className={styles.block}>
         <h2>Published images</h2>
         <ul className={styles.mediaList}>
-          {slots.map(({ id, name }) => <li key={id}>
+          {allSlots.map(({ id, name }) => <li key={id}>
             <span>{appearance[`${id}_image`] ? <Check size={17} /> : <ImagePlus size={17} />} {name}</span>
             {appearance[`${id}_image`] ? <DeleteDialog
               label="Remove"
               title={`Remove ${name.toLowerCase()}?`}
-              description="The image will be removed from sign-in and the default appearance will return."
+              description={id === "background" || id === "foreground" ? "The image will be removed from sign-in and the default appearance will return." : "The image will be removed and the default will return."}
               action={removeAppearanceImage.bind(null, id)}
               submitLabel="Remove image"
               quiet
