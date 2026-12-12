@@ -38,22 +38,34 @@ function datesLine(item: Agreement) {
 }
 
 /** The agreement text as people wrote it: paragraphs and line breaks, never HTML. */
+/**
+ * Who signed, when, and (for staff) from which IP, with the signature. Shown first, so it is the
+ * first thing seen on a phone and prints with the agreement.
+ */
+function SigningRecord({ agreement }: { agreement: Agreement }) {
+  const when = agreement.accepted_at ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York", timeZoneName: "short" }).format(new Date(agreement.accepted_at)) : null;
+  return <Panel className="agreement-signed">
+    <div className="agreement-signed-facts">
+      <h2>Signed{when && <> on {when}</>}</h2>
+      {agreement.signer_name && <p>Signed by <strong>{agreement.signer_name}</strong>{agreement.signer_email && <> ({agreement.signer_email})</>}</p>}
+      {agreement.signer_ip && <p>From IP address <strong>{agreement.signer_ip}</strong></p>}
+    </div>
+    {/* eslint-disable-next-line @next/next/no-img-element -- a stored data: URL, not an optimisable asset */}
+    {agreement.signature && <img className="signature-image" src={agreement.signature} alt={`Signature of ${agreement.signer_name ?? "the signer"}`} />}
+  </Panel>;
+}
+
 export function AgreementBody({ agreement }: { agreement: Agreement }) {
   const facts: [string, string][] = [];
   if (agreement.value_cents) facts.push([agreement.kind === "contract" ? "Contract value" : "Total", usd(agreement.value_cents)]);
   const dates = datesLine(agreement);
   if (dates) facts.push([agreement.kind === "contract" ? "Term" : "Valid", dates]);
   return <>
+    {agreement.status === "accepted" && <SigningRecord agreement={agreement} />}
     {facts.length > 0 && <dl className="sales-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     <Panel className="agreement-text">
       {(agreement.content ?? "").split(/\n{2,}/).map((block, index) => <p key={index}>{block.split("\n").map((line, at) => <span key={at}>{at > 0 && <br />}{line}</span>)}</p>)}
     </Panel>
-    {agreement.status === "accepted" && <Panel className="agreement-signed">
-      <h2>Accepted{agreement.accepted_at && <> on {formatDay(agreement.accepted_at.slice(0, 10))}</>}</h2>
-      {agreement.signer_name && <p>Signed by <strong>{agreement.signer_name}</strong>{agreement.signer_email && <> ({agreement.signer_email})</>}</p>}
-      {/* eslint-disable-next-line @next/next/no-img-element -- a stored data: URL, not an optimisable asset */}
-      {agreement.signature && <img className="signature-image" src={agreement.signature} alt={`Signature of ${agreement.signer_name ?? "the signer"}`} />}
-    </Panel>}
     {agreement.status === "declined" && <p className="notice info">Declined{agreement.declined_at && <> on {formatDay(agreement.declined_at.slice(0, 10))}</>}.</p>}
     {agreement.status === "void" && <p className="notice info">This {agreement.kind} was withdrawn.</p>}
     {agreement.expired && <p className="notice info">This proposal expired on {formatDay(agreement.valid_until)}. Ask us for an updated one.</p>}

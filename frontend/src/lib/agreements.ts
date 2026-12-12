@@ -19,3 +19,11 @@ export type AgreementComment = { id: number; body: string; author: string; from_
 export function commentTime(iso: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(new Date(iso));
 }
+
+export type AgreementTemplate = { id: number; kind: AgreementKind; name: string; excerpt: string; content: string | null; updated_at: string | null; updated_by: string | null };
+export type MergeField = { key: string; label: string };
+
+/** A template id from a URL segment, or null. */
+export function templateId(value: unknown) {
+  return typeof value === "string" && /^\d{1,15}$/.test(value) ? Number(value) : null;
+}

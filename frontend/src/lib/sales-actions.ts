@@ -53,8 +53,12 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
   const lineTaxes = data.getAll("line_taxes").map(String);
   if (quantities.some((value) => !/^\d{1,6}(\.\d{1,2})?$/.test(String(value).trim()))) return { message: "Enter each quantity as a number with up to two decimals, like 2.5." };
   const items = cents.map((unit, index) => ({ description: descriptions[index], quantity: Number(quantities[index]), unit_cents: unit, taxes: parseLineTaxes(lineTaxes[index]) }));
-  const discount = text(data, "discount") ? parseCents(text(data, "discount")) : 0;
+  const percentDiscount = text(data, "discount_type") === "percent";
+  const discountText = text(data, "discount");
+  const discount = percentDiscount ? 0 : discountText ? parseCents(discountText) : 0;
   if (discount === null) return { message: "Enter the discount as an amount, like 250 or 250.00.", fields: { discount_cents: ["Enter an amount, like 250.00."] } };
+  const discountPercent = percentDiscount && discountText ? Number(discountText) : 0;
+  if (percentDiscount && (!/^\d{1,3}(\.\d{1,2})?$/.test(discountText || "0") || discountPercent > 100)) return { message: "Enter the discount as a percentage between 0 and 100, like 10.", fields: { discount_percent_bp: ["Enter a percentage between 0 and 100, like 10."] } };
   const hasLineTaxes = items.some((item) => item.taxes.length > 0);
   const taxText = hasLineTaxes ? "" : text(data, "tax_rate");
   const taxRate = taxText ? Number(taxText) : 0;
@@ -79,7 +83,7 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
       body: {
         title: data.get("title"), notes: data.get("notes"), items,
         issue_date: day(data, "issue_date"), due_date: day(data, "due_date"),
-        discount_cents: discount, tax_basis_points: Math.round(taxRate * 100),
+        discount_cents: discount, discount_percent_bp: Math.round(discountPercent * 100), tax_basis_points: Math.round(taxRate * 100),
         recurrence, recurrence_ends_on: recurrence ? day(data, "recurrence_ends_on") : null, schedule,
         ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind"), customer_account_id: Number(data.get("customer")) }),
       },

@@ -1926,6 +1926,38 @@ class LegacyImportTest extends TestCase
         $this->assertSame(4, RecordTag::count());
     }
 
+    public function test_contract_templates_come_across_with_new_field_names_and_keep_changes_made_here(): void
+    {
+        $s = Schema::connection('legacy');
+        $s->table('tblcustomfields', fn (Blueprint $t) => $t->string('slug')->nullable());
+        $s->create('tbltemplates', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->string('type');
+            $t->integer('addedfrom')->default(0);
+            $t->longText('content')->nullable();
+        });
+        $db = DB::connection('legacy');
+        $db->table('tblcustomfields')->insert(['id' => 30, 'fieldto' => 'contracts', 'name' => '% Down of total', 'slug' => 'contracts_down']);
+        $db->table('tbltemplates')->insert([
+            ['id' => 1, 'name' => 'Roof contract', 'type' => 'contracts', 'addedfrom' => 1, 'content' => '<p>Between {companyname} and {client_company}.</p><p>Down: {contracts_down}</p><p>Initials {customer_initials}</p>'],
+            ['id' => 2, 'name' => 'E-invoice', 'type' => 'einvoice', 'addedfrom' => 1, 'content' => '<p>x</p>'],
+        ]);
+
+        $importer = new LegacyImporter($db, 'tbl', $this->uploads);
+        $importer->run(['templates']);
+
+        $template = DB::table('agreement_templates')->sole();
+        $this->assertSame(['contract', 'Roof contract'], [$template->kind, $template->name]);
+        $this->assertSame("Between {companyname} and {client_company}.\nDown: {contract_down_of_total}\nInitials {customer_initials}", $template->content);
+        $this->assertSame(['read' => 2, 'created' => 1, 'updated' => 0, 'skipped' => 1], $importer->report['templates']);
+
+        // Staff changed it here: a repeat import leaves it alone.
+        DB::table('agreement_templates')->update(['content' => 'Changed here']);
+        $this->import(['--only' => ['templates']]);
+        $this->assertSame('Changed here', DB::table('agreement_templates')->value('content'));
+    }
+
     public function test_lead_and_sales_history_comes_across_in_plain_words(): void
     {
         $s = Schema::connection('legacy');

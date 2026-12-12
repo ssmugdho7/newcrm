@@ -17,8 +17,32 @@ Contracts and proposals are text that a customer reads and then accepts with a t
 - Only drafts can be edited. Each edit sends the `revision` it started from, and a stale one answers 409.
 - **Send** (draft → sent) can email everyone who may see it: account contacts with the right, portal access and email turned on, or the lead's email address. **Email again** resends it and answers 409 when nobody can receive it.
 - **Accept** needs a typed name, a drawn signature and the "I agree" box. The signature must be a real PNG of at most 2000×1000. **Decline** needs nothing. The API saves the name, email, IP, time and signature. Either answer works only once, only while it is sent, and for proposals only until "open until" has passed. The author gets a bell alert and an email.
+- **Clear signature** (administrators only, typed `DELETE`) puts an accepted agreement back to draft. It removes the signer's name, email, IP, time and signature so the text can be changed and sent for signature again, as the legacy CRM allowed. A staff comment keeps who signed, when and from which IP, and who cleared it. Route: `POST /api/v1/agreements/{id}/clear-signature` with `revision` and `confirmation`.
+- The signing record (time with time zone, signer, email and IP for staff, and the signature) shows first on the page, above the text, so it is seen at once on a phone and prints with the agreement.
 - **Void** withdraws a sent or accepted agreement. An accepted agreement can't be deleted, because it is the signed record. Everything else moves to Trash with typed confirmation, and an administrator can restore it.
 - Answer endpoints are limited to 10 a minute, and public reads to 60 a minute.
+
+## Templates
+
+**Contracts → Templates** (`/admin/agreements/templates`) keeps reusable contract and proposal text, like the legacy contract templates.
+
+| Who | What |
+| --- | --- |
+| Staff with `sales.view` | List, search (name and text), open and preview templates, and insert them while writing. |
+| Staff with `sales.manage` | Add, edit and delete templates (typed `DELETE`), and **Save as template** from the contract editor. |
+
+- In the editor, **Templates** opens a search. Choosing one previews the full text; **Insert at cursor** or **Replace the text** puts it in the terms box, where it can still be edited. A contract keeps its own copy: changing or deleting a template never changes a contract written from it.
+- Text is plain text, at most 60,000 characters.
+- Routes: `GET` and `POST /api/v1/agreement-templates` (`?kind=`, `?q=`; returns `can_manage`), `GET`, `PATCH` and `DELETE /api/v1/agreement-templates/{id}`.
+- Import: `crm:import-legacy --only=templates` brings `tbltemplates` rows of type `contracts` and `proposals` across as plain text, renaming legacy custom field placeholders (such as `{contracts_down}`) to the new names. A template already imported is never overwritten. In the dry run against the 2026-12-05 export, 32 contract templates came across; the one e-invoice template was skipped.
+
+## Merge fields
+
+**Insert field** in the editor lists the fields that can go in the text, with a search box: the customer's company, contact first, last and full name, email, phone, street, city, state, ZIP, full and service address; the agreement's number, title, value and dates; our company name; today's date; and the signer's initials. Custom fields on contracts, proposals and customers are listed too, as `{contract_<name>}` and `{customer_<name>}` (for example an EIN field on customers is `{customer_ein}`); administrators add more under **Custom fields**. Sensitive and hidden custom fields are never offered or filled in.
+
+- Fields are filled in when the agreement is **sent**, so the customer reads and signs the final text. The names follow the legacy CRM (`{client_company}`, `{contact_firstname}`, `{contract_datestart}`…), so imported templates work.
+- `{customer_initials}`, `{contacts_initials}` and `{initials}` are filled in with the initials of the name the customer types when they **accept**.
+- An unknown field is left as typed. The code is `App\Support\AgreementMerge`; the list comes from `GET /api/v1/agreement-templates/fields?kind=`.
 
 ## Comments
 

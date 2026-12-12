@@ -3,6 +3,7 @@ import { CustomFields } from "@/components/custom-fields/custom-fields";
 import { can } from "@/lib/crm";
 import { RecordFiles } from "@/components/record-files";
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { AgreementControls, AgreementForm } from "@/components/agreements/agreement-form";
 import { AgreementBody, AgreementStatusPill } from "@/components/agreements/agreement-view";
@@ -29,6 +30,7 @@ export default async function AgreementDetail({ params }: { params: Promise<{ id
     <div className="page-heading sales-heading">
       <div><p className="eyebrow">{agreementKinds[data.kind]} {data.number}</p><h1>{data.title}</h1><p>{party}</p><AgreementStatusPill agreement={data} /></div>
       {data.status !== "draft" && <PrintButton />}
+      {editable && <Link className={buttonClass()} href={`/admin/agreements/new?kind=${data.kind}${data.customer ? `&customer=${data.customer.id}` : ""}`}><Plus size={16} aria-hidden="true" />New {data.kind}</Link>}
       {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Signing link<span className="visually-hidden"> (opens the page the customer sees without signing in)</span></a>}
     </div>
     <AgreementBody agreement={data} />
@@ -36,8 +38,8 @@ export default async function AgreementDetail({ params }: { params: Promise<{ id
     <CustomFields type={data.kind} id={data.id} />
     <RecordFiles type="agreement" id={data.id} shareable={Boolean(data.customer)} editable={editable} />
     <AgreementComments comments={comments} audience="staff" action={editable ? addAgreementComment.bind(null, data.id) : undefined} removableFrom={editable ? data.id : undefined} />
-    {data.status === "accepted" && (data.signer_ip || data.created_by) && <p className="field-hint">Signed from IP {data.signer_ip ?? "unknown"}. Written by {data.created_by ?? "a former staff member"}.</p>}
-    {editable && <div className="no-print"><AgreementControls key={data.revision} agreement={data} /></div>}
+    {data.created_by && <p className="field-hint">Written by {data.created_by}.</p>}
+    {editable && <div className="no-print"><AgreementControls key={data.revision} agreement={data} admin={user.role === "admin"} /></div>}
     {editable && data.status === "draft" && <div className="no-print"><AgreementForm key={data.revision} kind={data.kind} agreement={data} /></div>}
   </>;
 }

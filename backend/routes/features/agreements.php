@@ -11,6 +11,7 @@ Route::prefix('agreements')->controller(AgreementController::class)->group(funct
     Route::patch('{agreement}', 'update')->whereNumber('agreement')->name('agreements.update');
     Route::post('{agreement}/transition', 'transition')->whereNumber('agreement')->name('agreements.transition');
     Route::post('{agreement}/send', 'send')->whereNumber('agreement')->middleware('throttle:20,1');
+    Route::post('{agreement}/clear-signature', 'clearSignature')->whereNumber('agreement')->name('agreements.clear-signature');
     Route::delete('{agreement}', 'destroy')->whereNumber('agreement');
 });
 

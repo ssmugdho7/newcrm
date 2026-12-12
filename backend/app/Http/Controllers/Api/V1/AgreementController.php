@@ -6,10 +6,12 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AgreementResource;
 use App\Models\Agreement;
+use App\Models\AgreementComment;
 use App\Models\CrmNotification;
 use App\Models\RecordTag;
 use App\Models\User;
 use App\Notifications\AgreementMail;
+use App\Support\AgreementMerge;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\SignatureImage;
@@ -103,6 +105,10 @@ class AgreementController extends Controller
             $send = $input['action'] === 'send';
             abort_unless($send ? $record->status === 'draft' : in_array($record->status, ['sent', 'accepted'], true), 409, 'This agreement cannot make that change.');
             abort_if($send && $record->customer_account_id === null && $record->lead_id === null, 409, 'Choose a customer or lead first.');
+            if ($send) {
+                // Merge fields such as {client_company} are filled in now, so the customer reads (and signs) the final text.
+                $record->content = AgreementMerge::fill($record);
+            }
             $record->forceFill([
                 'status' => $send ? 'sent' : 'void',
                 $send ? 'sent_at' : 'voided_at' => now(),
@@ -127,6 +133,33 @@ class AgreementController extends Controller
         abort_if($sent === 0, 409, 'Nobody can receive it. Check the contacts\' portal rights, or the lead\'s email.');
 
         return response()->json(['data' => ['sent' => $sent]]);
+    }
+
+    /**
+     * Administrators can clear the signature on an accepted contract so it can be changed and signed
+     * again, as in the legacy CRM. It goes back to draft; a comment keeps who signed, when and from where.
+     */
+    public function clearSignature(Request $request, int $agreement): AgreementResource
+    {
+        Gate::authorize('manage-crm');
+        $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
+        if ($request->input('confirmation') !== 'DELETE') {
+            throw ValidationException::withMessages(['confirmation' => 'Type DELETE exactly to clear the signature.']);
+        }
+        DB::transaction(function () use ($request, $agreement, $input): void {
+            $record = $this->lockRevision($agreement, (int) $input['revision']);
+            abort_unless($record->status === 'accepted', 409, 'Only an accepted agreement has a signature to clear.');
+            $signed = $record->accepted_at?->setTimezone('America/New_York')->format('M j, Y g:i A');
+            $note = new AgreementComment(['body' => 'Signature cleared by '.$request->user()->name.'. It was signed by '.($record->signer_name ?: 'the customer')
+                .($record->signer_email ? ' ('.$record->signer_email.')' : '').($signed ? ' on '.$signed.' Eastern' : '').($record->signer_ip ? ' from IP '.$record->signer_ip : '').'.']);
+            $note->forceFill(['agreement_id' => $record->id, 'user_id' => $request->user()->id, 'from_customer' => false])->save();
+            $record->forceFill([
+                'status' => 'draft', 'accepted_at' => null, 'sent_at' => null, 'signer_name' => null, 'signer_email' => null,
+                'signer_ip' => null, 'signature' => null, 'revision' => $record->revision + 1,
+            ])->save();
+        }, 3);
+
+        return new AgreementResource($this->detailQuery()->findOrFail($agreement));
     }
 
     public function destroy(Request $request, int $agreement): Response
@@ -203,6 +236,7 @@ class AgreementController extends Controller
             $locked = Agreement::query()->lockForUpdate()->findOrFail($record->id);
             abort_unless($locked->awaitsAnswer(), 409, $locked->isExpired() && $locked->status === 'sent' ? 'This proposal has expired. Ask us for a new one.' : 'This was already answered or withdrawn.');
             $locked->forceFill($accept ? [
+                'content' => AgreementMerge::initials((string) $locked->content, trim((string) $input['name'])),
                 'status' => 'accepted', 'accepted_at' => now(), 'signer_name' => trim((string) $input['name']),
                 'signer_email' => $knownEmail ?? ($input['email'] ?? null), 'signer_ip' => $request->ip(), 'signature' => $input['signature'],
                 'revision' => $locked->revision + 1,

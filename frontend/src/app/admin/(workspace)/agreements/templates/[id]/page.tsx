@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Plus } from "lucide-react";
+import { DeleteTemplate, TemplateForm } from "@/components/agreements/template-form";
+import { Panel, buttonClass } from "@/components/ui";
+import { ApiError, crmApi, requirePermission } from "@/lib/api";
+import { can } from "@/lib/crm";
+import { templateId, type AgreementTemplate } from "@/lib/agreements";
+
+export const metadata = { title: "Template" };
+
+export default async function AgreementTemplatePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; edit?: string }> }) {
+  const user = await requirePermission("sales.view");
+  const id = templateId((await params).id);
+  if (id === null) notFound();
+  const { done, edit } = await searchParams;
+  const { data } = await crmApi<{ data: AgreementTemplate }>(`/agreement-templates/${id}`).catch((error) => {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  });
+  const manage = can(user, "sales.manage");
+  const editing = manage && edit === "1";
+  return <>
+    <Link href={`/admin/agreements/templates?kind=${data.kind}`} className="back-link">Back to templates</Link>
+    <div className="page-heading"><div><p className="eyebrow">{data.kind === "contract" ? "Contract" : "Proposal"} template</p><h1>{data.name}</h1>
+      {data.updated_by && <p>Last changed by {data.updated_by}</p>}</div>
+      {manage && !editing && <span className="heading-actions">
+        <Link href={`/admin/agreements/templates/${data.id}?edit=1`} className={buttonClass()}>Edit</Link>
+        <Link href={`/admin/agreements/new?kind=${data.kind}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New {data.kind}</Link>
+      </span>}</div>
+    {done === "saved" && <p className="notice success" role="status">Template saved.</p>}
+    {editing ? <TemplateForm template={data} kind={data.kind} /> : <Panel className="agreement-text template-text">{data.content}</Panel>}
+    {manage && <div className="form-actions"><DeleteTemplate template={data} /></div>}
+  </>;
+}

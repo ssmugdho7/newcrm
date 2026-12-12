@@ -30,6 +30,7 @@ class SalesDocument extends Model
             'schedule' => 'array',
             'subtotal_cents' => 'integer',
             'discount_cents' => 'integer',
+            'discount_percent_bp' => 'integer',
             'tax_basis_points' => 'integer',
             'tax_cents' => 'integer',
             'total_cents' => 'integer',
@@ -214,6 +215,12 @@ class SalesDocument extends Model
         return false;
     }
 
+    /** A share of an amount in basis points (1000 = 10%), rounded half up to the cent. */
+    public static function percentOf(int $cents, int $basisPoints): int
+    {
+        return intdiv($cents * $basisPoints + 5000, 10000);
+    }
+
     /**
      * Server-side totals. Lines with their own taxes use those; otherwise the single document tax rate
      * (basis points) applies to the discounted subtotal.
@@ -288,6 +295,7 @@ class SalesDocument extends Model
             'schedule' => $this->schedule,
             'subtotal_cents' => $this->subtotal_cents,
             'discount_cents' => $this->discount_cents,
+            'discount_percent_bp' => $this->discount_percent_bp,
             'tax_basis_points' => $this->tax_basis_points,
             'tax_cents' => $this->tax_cents,
             'total_cents' => $this->total_cents,

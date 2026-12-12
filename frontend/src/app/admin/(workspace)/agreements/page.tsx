@@ -1,7 +1,7 @@
 import { TagFilter } from "@/components/tags/tag-filter";
 import { tagParam } from "@/lib/record-tags";
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { FileText, Plus, Search } from "lucide-react";
 import { AgreementList } from "@/components/agreements/agreement-view";
 import { Button, buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
@@ -41,10 +41,12 @@ export default async function Agreements({ searchParams }: { searchParams: Promi
   };
   return <>
     <div className="page-heading"><div><h1>Contracts and proposals</h1><p>Write them, send them, and see who has signed.</p></div>
-      {can(user, "sales.manage") && <span className="heading-actions">
+      <span className="heading-actions">
+        <Link href="/admin/agreements/templates" className={buttonClass()}><FileText size={16} aria-hidden="true" />Templates</Link>
+      {can(user, "sales.manage") && <>
         <Link href="/admin/agreements/new?kind=proposal" className={buttonClass()}><Plus size={16} aria-hidden="true" />New proposal</Link>
         <Link href="/admin/agreements/new?kind=contract" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New contract</Link>
-      </span>}</div>
+      </>}</span></div>
     <div className="filter-bar sales-filters">
       <nav className="segmented scroll-x" aria-label="Agreement views">
         {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>{views[key].label}</Link>)}
