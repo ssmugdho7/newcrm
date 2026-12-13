@@ -160,6 +160,9 @@ class AccountingTest extends TestCase
         $sheet = $this->getJson('/api/v1/accounting/reports/balance-sheet?to=2026-12-31&basis=accrual')->json('data');
         $this->assertSame(80000, $sheet['total_assets_cents']);
         $this->assertSame(10000, $sheet['total_liabilities_cents']);
+        // Entries dated on the last day of the range count.
+        $this->getJson('/api/v1/accounting/reports/balance-sheet?to=2026-12-03&basis=accrual')->assertJsonPath('data.total_assets_cents', 80000);
+        $this->getJson('/api/v1/accounting/entries?from=2026-12-03&to=2026-12-03')->assertJsonCount(1, 'data');
 
         $receivable = LedgerSettings::system('receivable');
         $this->getJson("/api/v1/accounting/reports/general-ledger?from=2026-12-01&to=2026-12-31&account={$receivable}")->assertOk()

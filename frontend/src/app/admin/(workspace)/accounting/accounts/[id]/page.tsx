@@ -19,6 +19,6 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     <div className="page-heading"><div><h1>{accountLabel(account)}</h1><p>{type?.label}{account.detail_type ? ` · ${account.detail_type}` : ""} · Balance today {money(account.balance_cents ?? 0)}</p></div>
       <div className="heading-actions"><Link href={`/admin/accounting/reports?report=general-ledger&account=${account.id}`} className={buttonClass()}>See its history</Link></div></div>
     {can(user, "accounting.manage") ? <AccountForm account={account} accounts={data} types={meta.types} groups={meta.groups} />
-      : <Panel><p>{account.description ?? "No description."}</p></Panel>}
+        : <Panel className="lead-form"><p>{account.description ?? "No description."}</p></Panel>}
   </>;
 }

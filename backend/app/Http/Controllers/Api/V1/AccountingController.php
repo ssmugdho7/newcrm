@@ -100,7 +100,7 @@ class AccountingController extends Controller
         ]);
         $page = LedgerEntry::query()
             ->when($input['from'] ?? null, fn ($query, $from) => $query->where('entry_date', '>=', $from))
-            ->when($input['to'] ?? null, fn ($query, $to) => $query->where('entry_date', '<=', $to))
+            ->when($input['to'] ?? null, fn ($query, $to) => $query->where('entry_date', '<', CarbonImmutable::parse($to)->addDay()->toDateString()))
             ->when($input['source'] ?? null, fn ($query, $source) => $query->where('source_type', $source))
             ->when($input['account'] ?? null, fn ($query, $account) => $query->whereHas('lines', fn ($lines) => $lines->where('ledger_account_id', $account)))
             ->when(filled($input['q'] ?? null), function ($query) use ($input): void {

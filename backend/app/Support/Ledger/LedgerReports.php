@@ -37,7 +37,7 @@ final class LedgerReports
         $rows = DB::table('ledger_lines')
             ->join('ledger_entries', 'ledger_entries.id', '=', 'ledger_lines.ledger_entry_id')
             ->when($from !== null, fn ($query) => $query->where('ledger_entries.entry_date', '>=', $from))
-            ->when($to !== null, fn ($query) => $query->where('ledger_entries.entry_date', '<=', $to))
+            ->when($to !== null, fn ($query) => $query->where('ledger_entries.entry_date', '<', self::dayAfter($to)))
             ->when($basis === 'cash', fn ($query) => $query->whereNotIn('ledger_entries.source_type', ['invoice', 'credit_note']))
             ->groupBy('ledger_lines.ledger_account_id', 'ledger_entries.source_type')
             ->selectRaw('ledger_lines.ledger_account_id as account_id, ledger_entries.source_type as source_type, SUM(ledger_lines.debit_cents) as debit, SUM(ledger_lines.credit_cents) as credit')
@@ -160,7 +160,7 @@ final class LedgerReports
         $opening = self::netByAccount(null, CarbonImmutable::parse($from)->subDay()->toDateString());
         $lines = DB::table('ledger_lines')
             ->join('ledger_entries', 'ledger_entries.id', '=', 'ledger_lines.ledger_entry_id')
-            ->whereBetween('ledger_entries.entry_date', [$from, $to])
+            ->where('ledger_entries.entry_date', '>=', $from)->where('ledger_entries.entry_date', '<', self::dayAfter($to))
             ->when($accountId !== null, fn ($query) => $query->where('ledger_lines.ledger_account_id', $accountId))
             ->orderBy('ledger_entries.entry_date')->orderBy('ledger_entries.id')->orderBy('ledger_lines.position')
             ->limit(self::LINE_LIMIT + 1)
@@ -195,6 +195,12 @@ final class LedgerReports
         })->values()->all();
 
         return ['from' => $from, 'to' => $to, 'account_id' => $accountId, 'accounts' => $sections, 'truncated' => $truncated];
+    }
+
+    /** Upper bounds compare with the next day, so a date stored with a midnight time (SQLite) still counts. */
+    private static function dayAfter(string $day): string
+    {
+        return CarbonImmutable::parse($day)->addDay()->toDateString();
     }
 
     /** @return array{id: int, name: string, number: ?string, type: string, amount_cents: int} */

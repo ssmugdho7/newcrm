@@ -21,7 +21,7 @@ export default async function ChartOfAccountsPage({ searchParams }: { searchPara
   const row = (account: LedgerAccount, child = false) => <tr key={account.id} className={account.active ? undefined : "muted-row"}>
     <th scope="row" className={child ? "indent" : undefined}><Link href={`/admin/accounting/accounts/${account.id}`}>{accountLabel(account)}</Link>
       {account.built_in && <small className="pill">Built-in</small>}{!account.active && <small className="pill">Inactive</small>}
-      {account.detail_type && <div><small>{account.detail_type}</small></div>}</th>
+      {account.detail_type && ![account.name, typeLabel[account.type]].some((label) => label?.toLowerCase() === account.detail_type?.toLowerCase()) && <div><small>{account.detail_type}</small></div>}</th>
     <td>{typeLabel[account.type] ?? account.type}</td>
     <td className="numeric"><Link href={`/admin/accounting/reports?report=general-ledger&account=${account.id}`} aria-label={`${account.name} history`}>{money(account.balance_cents ?? 0)}</Link></td>
   </tr>;
@@ -36,11 +36,11 @@ export default async function ChartOfAccountsPage({ searchParams }: { searchPara
     {(Object.keys(meta.groups) as AccountGroup[]).map((group) => {
       const top = accounts.filter((account) => account.group === group && (account.parent_id === null || !accounts.some((parent) => parent.id === account.parent_id)));
       if (!top.length) return null;
-      return <Panel key={group} className="ledger-group">
-        <h2>{meta.groups[group]}</h2>
-        <DataTable label={meta.groups[group]}><thead><tr><th>Account</th><th>Type</th><th className="numeric">Balance today</th></tr></thead>
-          <tbody>{top.flatMap((account) => [row(account), ...children(account).map((child) => row(child, true))])}</tbody></DataTable>
-      </Panel>;
+      return <section key={group} className="ledger-group" aria-labelledby={`group-${group}`}>
+        <h2 id={`group-${group}`}>{meta.groups[group]}</h2>
+        <Panel><DataTable label={meta.groups[group]}><thead><tr><th>Account</th><th>Type</th><th className="numeric">Balance today</th></tr></thead>
+          <tbody>{top.flatMap((account) => [row(account), ...children(account).map((child) => row(child, true))])}</tbody></DataTable></Panel>
+      </section>;
     })}
     {inactiveCount > 0 && <p className="muted">{showInactive ? <Link href="/admin/accounting">Hide inactive accounts</Link> : <Link href="/admin/accounting?show=all">Show {inactiveCount} inactive {inactiveCount === 1 ? "account" : "accounts"}</Link>}</p>}
   </>;
