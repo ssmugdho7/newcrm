@@ -16,8 +16,22 @@ final class DashboardLayout
         'my_tasks' => 'My open tasks',
         'coming_up' => 'Coming up this week',
         'unpaid_invoices' => 'Unpaid invoices',
+        'world_clocks' => 'World clocks',
         'recent_leads' => 'Recent leads',
     ];
+
+    /** Clocks shown until the person picks their own: the business's time zone and the West Coast. */
+    public const DEFAULT_CLOCKS = ['America/New_York', 'America/Los_Angeles'];
+
+    public const MAX_CLOCKS = 6;
+
+    /** @return list<string> */
+    public static function clocks(User $user): array
+    {
+        $saved = is_array($user->world_clocks) ? array_values(array_filter($user->world_clocks, fn ($zone) => is_string($zone) && in_array($zone, timezone_identifiers_list(), true))) : [];
+
+        return $saved === [] ? self::DEFAULT_CLOCKS : array_slice($saved, 0, self::MAX_CLOCKS);
+    }
 
     /** @return list<string> */
     public static function available(User $user): array

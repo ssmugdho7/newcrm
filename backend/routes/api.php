@@ -42,6 +42,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('dashboard', DashboardController::class);
         Route::put('dashboard/layout', [DashboardController::class, 'saveLayout']);
+        Route::put('dashboard/clocks', [DashboardController::class, 'saveClocks']);
         Route::get('staff', DirectoryController::class);
         Route::get('leads', [LeadController::class, 'index']);
         Route::post('leads', [LeadController::class, 'store']);
