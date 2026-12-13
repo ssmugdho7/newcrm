@@ -5,13 +5,16 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Agreement;
 use App\Models\AgreementTemplate;
+use App\Models\ContentImage;
 use App\Support\AgreementMerge;
 use App\Support\Permissions;
+use App\Support\SafeHtml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -55,7 +58,7 @@ class AgreementTemplateController extends Controller
     {
         Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->rules() + ['kind' => ['required', Rule::in(Agreement::KINDS)]]);
-        $template = new AgreementTemplate(['kind' => $input['kind'], 'name' => trim($input['name']), 'content' => $this->text($input['content'])]);
+        $template = new AgreementTemplate(['kind' => $input['kind'], 'name' => trim($input['name']), ...AgreementMerge::content($input['content'], $input['content_format'] ?? 'text')]);
         $template->forceFill(['created_by' => $request->user()->id, 'updated_by' => $request->user()->id])->save();
 
         return response()->json(['data' => $this->present($template->load('editor:id,name'), true)], 201);
@@ -66,7 +69,7 @@ class AgreementTemplateController extends Controller
         Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->rules());
         $record = AgreementTemplate::query()->findOrFail($template);
-        $record->fill(['name' => trim($input['name']), 'content' => $this->text($input['content'])])->forceFill(['updated_by' => $request->user()->id])->save();
+        $record->fill(['name' => trim($input['name']), ...AgreementMerge::content($input['content'], $input['content_format'] ?? 'text')])->forceFill(['updated_by' => $request->user()->id])->save();
 
         return response()->json(['data' => $this->present($record->load('editor:id,name'), true)]);
     }
@@ -92,17 +95,33 @@ class AgreementTemplateController extends Controller
         return response()->json(['data' => AgreementMerge::catalog($input['kind'])]);
     }
 
+    /**
+     * An image for formatted contract text (a logo or a diagram). It is stored once and served at
+     * /content-images/{hash}, like help article images, so the customer's signing page can show it.
+     */
+    public function image(Request $request): JsonResponse
+    {
+        Gate::authorize(Permissions::SALES_MANAGE);
+        $request->validate(['image' => ['required', 'file', 'max:'.intdiv(ContentImage::MAX_BYTES, 1024), 'mimetypes:'.implode(',', ContentImage::TYPES)]]);
+        $file = $request->file('image');
+        $mime = @getimagesize($file->getRealPath())['mime'] ?? null;
+        if (! in_array($mime, ContentImage::TYPES, true)) {
+            throw ValidationException::withMessages(['image' => 'Choose a JPEG, PNG, GIF or WebP image.']);
+        }
+        $hash = Str::random(40);
+        Storage::disk('local')->putFileAs('content-images', $file, $hash);
+        $image = new ContentImage;
+        $image->forceFill(['hash' => $hash, 'mime' => $mime, 'size' => (int) $file->getSize(), 'created_at' => now()])->save();
+
+        return response()->json(['data' => ['url' => $image->publicPath()]], 201);
+    }
+
     private function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:180'],
-            'content' => ['required', 'string', 'max:60000'],
+            ...AgreementMerge::rules(),
         ];
-    }
-
-    private function text(string $content): string
-    {
-        return str_replace("\r\n", "\n", $content);
     }
 
     /** @return array<string, mixed> */
@@ -112,8 +131,9 @@ class AgreementTemplateController extends Controller
             'id' => $template->id,
             'kind' => $template->kind,
             'name' => $template->name,
-            'excerpt' => Str::limit(preg_replace('/\s+/u', ' ', $template->content) ?? '', 220),
+            'excerpt' => Str::limit(preg_replace('/\s+/u', ' ', $template->content_format === 'html' ? SafeHtml::text($template->content) : $template->content) ?? '', 220),
             'content' => $full ? $template->content : null,
+            'content_format' => $template->content_format,
             'updated_at' => $template->updated_at?->toISOString(),
             'updated_by' => $template->editor?->name,
         ];

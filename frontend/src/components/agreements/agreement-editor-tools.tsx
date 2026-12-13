@@ -1,45 +1,37 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition, type RefObject } from "react";
+import type { ContractEditorApi } from "./contract-text-editor";
 import { createPortal } from "react-dom";
 import { Braces, FileText, Save, Search, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { loadTemplate, mergeFields, saveAsTemplate, searchTemplates, type TemplateState } from "@/lib/agreement-template-actions";
-import type { AgreementKind, AgreementTemplate, MergeField } from "@/lib/agreements";
+import type { AgreementKind, AgreementTemplate, ContentFormat, MergeField } from "@/lib/agreements";
 
-type Box = RefObject<HTMLTextAreaElement | null>;
-
-/** Puts text where the cursor is in the terms box (or replaces the whole text), then moves the cursor after it. */
-function insertAt(box: HTMLTextAreaElement, text: string, replace = false) {
-  const start = replace ? 0 : box.selectionStart ?? box.value.length;
-  const end = replace ? box.value.length : box.selectionEnd ?? box.value.length;
-  box.setRangeText(text, start, end, "end");
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-  box.focus();
-}
+type Editor = RefObject<ContractEditorApi | null>;
 
 /**
- * Tools above the terms box: insert a template (after previewing it), insert a merge field such as
+ * Tools above the terms: insert a template (after previewing it), insert a merge field such as
  * {client_company}, and save what is written as a new template.
  */
-export function AgreementEditorTools({ kind, box, title }: { kind: AgreementKind; box: Box; title: () => string }) {
+export function AgreementEditorTools({ kind, editor, title }: { kind: AgreementKind; editor: Editor; title: () => string }) {
   const [open, setOpen] = useState<"templates" | "fields" | null>(null);
   const [saved, setSaved] = useState<TemplateState>({});
   const [busy, start] = useTransition();
   const save = () => {
-    const content = box.current?.value.trim() ?? "";
-    if (!content) { setSaved({ message: "Write the terms first, then save them as a template." }); return; }
+    const current = editor.current?.value();
+    if (!current?.content.trim()) { setSaved({ message: "Write the terms first, then save them as a template." }); return; }
     const name = window.prompt("Name this template", title().slice(0, 180));
     if (!name?.trim()) return;
-    start(async () => setSaved(await saveAsTemplate(kind, name, content)));
+    start(async () => setSaved(await saveAsTemplate(kind, name, current.content, current.format)));
   };
   return <div className="editor-tools">
     <Button type="button" size="compact" onClick={() => setOpen("templates")}><FileText size={15} aria-hidden="true" /> Templates</Button>
     <Button type="button" size="compact" onClick={() => setOpen("fields")}><Braces size={15} aria-hidden="true" /> Insert field</Button>
     <Button type="button" size="compact" disabled={busy} onClick={save}><Save size={15} aria-hidden="true" /> {busy ? "Saving…" : "Save as template"}</Button>
     {saved.message && <p role={saved.saved ? "status" : "alert"} className={saved.saved ? "field-hint" : "field-error"}>{saved.message}</p>}
-    {open === "templates" && createPortal(<TemplateDialog kind={kind} onClose={() => setOpen(null)} onPick={(text, replace) => { if (box.current) insertAt(box.current, text, replace); setOpen(null); }} />, document.body)}
-    {open === "fields" && createPortal(<FieldDialog kind={kind} onClose={() => setOpen(null)} onPick={(key) => { if (box.current) insertAt(box.current, `{${key}}`); setOpen(null); }} />, document.body)}
+    {open === "templates" && createPortal(<TemplateDialog kind={kind} onClose={() => setOpen(null)} onPick={(text, format, replace) => { setOpen(null); editor.current?.insertTemplate(text, format, replace); }} />, document.body)}
+    {open === "fields" && createPortal(<FieldDialog kind={kind} onClose={() => setOpen(null)} onPick={(key) => { setOpen(null); editor.current?.insertField(key); }} />, document.body)}
   </div>;
 }
 
@@ -57,13 +49,13 @@ function DialogHead({ id, title, close }: { id: string; title: string; close: ()
     <button type="button" className="icon-button" aria-label="Close" onClick={close}><X size={18} aria-hidden="true" /></button></div>;
 }
 
-function TemplateDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClose: () => void; onPick: (text: string, replace: boolean) => void }) {
+function TemplateDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClose: () => void; onPick: (text: string, format: ContentFormat, replace: boolean) => void }) {
   const modal = useModal();
   const titleId = useId();
   const [query, setQuery] = useState("");
   const [templates, setTemplates] = useState<AgreementTemplate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ id: number; content: string } | null>(null);
+  const [preview, setPreview] = useState<{ id: number; content: string; format: ContentFormat } | null>(null);
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -81,7 +73,7 @@ function TemplateDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClos
     start(async () => {
       const result = await loadTemplate(id);
       if (result.message) setError(result.message);
-      else setPreview({ id, content: result.content ?? "" });
+      else setPreview({ id, content: result.content ?? "", format: result.format ?? "text" });
     });
   };
 
@@ -99,10 +91,12 @@ function TemplateDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClos
           </button>
         </div>
         {preview?.id === template.id && <>
-          <p className="saved-reply-preview template-preview">{preview.content}</p>
+          {preview.format === "html"
+            ? <div className="saved-reply-preview template-preview agreement-html" dangerouslySetInnerHTML={{ __html: preview.content }} />
+            : <p className="saved-reply-preview template-preview">{preview.content}</p>}
           <div className="form-actions template-insert">
-            <Button type="button" size="compact" onClick={() => onPick(preview.content, false)}>Insert at cursor</Button>
-            <Button type="button" size="compact" variant="primary" onClick={() => onPick(preview.content, true)}>Replace the text</Button>
+            <Button type="button" size="compact" onClick={() => onPick(preview.content, preview.format, false)}>Insert at cursor</Button>
+            <Button type="button" size="compact" variant="primary" onClick={() => onPick(preview.content, preview.format, true)}>Replace the text</Button>
           </div>
         </>}
       </li>)}

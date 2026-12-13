@@ -43,7 +43,7 @@ export async function saveAgreement(id: number | null, _: AgreementState, data: 
     result = await crmApi(id ? `/agreements/${id}` : "/agreements", {
       method: id ? "PATCH" : "POST",
       body: {
-        title: text(data, "title"), content: data.get("content"), value_cents: value,
+        title: text(data, "title"), content: data.get("content"), content_format: data.get("content_format") === "html" ? "html" : "text", value_cents: value,
         customer_account_id: customer, lead_id: customer ? null : lead,
         starts_on: day(data, "starts_on"), ends_on: day(data, "ends_on"), valid_until: day(data, "valid_until"),
         ...(id ? { revision: Number(data.get("revision")) } : { kind: text(data, "kind") }),
