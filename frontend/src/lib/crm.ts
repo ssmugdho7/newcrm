@@ -36,9 +36,16 @@ export type Lead = {
   custom_fields?: Record<string, string>; is_public?: boolean; last_contacted_at?: string | null;
 };
 export type Page<T> = { data: T[]; meta: { current_page: number; last_page: number; total: number } };
+export type DashboardWidget = "announcements" | "lead_totals" | "pipeline_mix" | "my_todos" | "my_tasks" | "coming_up" | "unpaid_invoices" | "recent_leads";
+export type DashboardLayout = { order: DashboardWidget[]; hidden: DashboardWidget[]; labels: Partial<Record<DashboardWidget, string>> };
 export type Dashboard = {
   metrics: Record<"leads" | "new_leads" | "qualified_leads" | "won_leads", number>;
   recent_leads: Lead[];
+  layout: DashboardLayout;
+  my_todos: { open: number; items: { id: number; body: string; status: "todo" | "doing" }[] } | null;
+  my_tasks: { open: number; overdue: number; items: { id: number; name: string; status: string; due_on: string | null; project: { id: number; name: string } | null }[] } | null;
+  coming_up: { items: { kind: "appointment" | "event"; id: number; title: string; starts_at: string; ends_at: string | null }[] } | null;
+  unpaid_invoices: { count: number; balance_cents: number; overdue_count: number; overdue_cents: number } | null;
 };
 export type Project = { id: number; name: string; status: string; summary: string | null; updated_at: string };
 

@@ -43,6 +43,24 @@ Every staff member has a private to-do list at **My to-dos** (`/admin/todos`), l
 - The page shows every open item and the latest 100 finished ones. Older finished items stay saved, and the count says how many there are.
 - Deleting an item needs typed confirmation and can't be undone. A list holds up to 5,000 items.
 
+## Your overview
+
+The staff overview (`/admin`) is made of widgets. **Customize** on the banner opens a short list where each person ticks the widgets they want and drags them (or uses the arrows) into their own order. **Save layout** keeps it on their account; **Reset to standard** goes back to the default. Like the legacy dashboard options, the layout is per person and nobody else's overview changes.
+
+| Widget | Shows | Who has it |
+| --- | --- | --- |
+| Announcements | Current staff announcements | All staff |
+| Lead totals, Pipeline mix, Recent leads | Leads the person can see | All staff |
+| My to-dos | Open items from [My to-do list](#my-to-do-list), in progress first | All staff |
+| My open tasks | Unfinished tasks assigned to the person, soonest due first, with the overdue count | All staff |
+| Coming up this week | The person's appointments and their own or shared calendar events over the next 7 days | All staff |
+| Unpaid invoices | Money owed on published invoices, and how much is overdue | Staff with "See sales and finance" |
+
+- `PUT /api/v1/dashboard/layout` takes `order` and `hidden` lists of widget keys. Keys the person may not have are refused. Empty lists reset the layout.
+- A widget the person never placed (a new one, or one they were just granted) appears in its standard position. One they lose access to disappears.
+- Hidden widgets aren't worked out at all, so a person who hides everything gets a quick page with a link back to Customize.
+- The legacy CRM made you drag full-size widgets down a long page. Here the list is compact, so the whole order fits on a phone screen while dragging.
+
 ## Online booking page
 
 The public booking page (`/forms/booking`, legacy Appointly's `/booking-link`) lets customers and visitors ask for a visit. It replaces the legacy addresses `/booking-link`, `/smart-choice-booking`, `/book-appointment`, `/schedule-appointment`, `/appointments` and the `/appointly/...` booking pages, which redirect to it, as does `/book`. Add `?embed=1` to put it in an iframe on the company website.

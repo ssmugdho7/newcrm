@@ -1685,6 +1685,38 @@ test("a staff member keeps a private to-do list on a phone and drags items on th
   await crashes.assertHealthy();
 });
 
+test("a staff member picks and orders their overview widgets on a phone", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.bookkeeper);
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("heading", { name: "Recent leads" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Unpaid invoices" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "My to-dos" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Customize" }).click();
+  const picker = page.getByRole("region", { name: "Customize your overview" });
+  await expect(picker).toBeVisible();
+  await picker.getByRole("checkbox", { name: "Recent leads" }).uncheck();
+  for (let step = 0; step < 3; step += 1) await picker.getByRole("button", { name: "Move Unpaid invoices up" }).click();
+  await assertNoHorizontalScroll(page);
+  await picker.getByRole("button", { name: "Save layout" }).click();
+  await expect(picker.getByText("Your overview is saved.")).toBeVisible();
+  await picker.getByRole("link", { name: "Done" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("heading", { name: "Recent leads" })).toHaveCount(0);
+  const order = await page.locator(".dash-grid .dash-widget").evaluateAll((panels) => panels.map((panel) => panel.getAttribute("aria-label")));
+  expect(order.indexOf("Unpaid invoices")).toBeLessThan(order.indexOf("My to-dos"));
+  await assertNoHorizontalScroll(page);
+
+  await page.goto("/admin?customize=1");
+  await page.getByRole("button", { name: "Reset to standard" }).click();
+  await expect(page.getByText("Back to the standard overview.")).toBeVisible();
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Recent leads" })).toBeVisible();
+  await crashes.assertHealthy();
+});
+
 test("an administrator adds a custom field, staff fill it in on a phone and the customer sees it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const stamp = Date.now() % 100000;
