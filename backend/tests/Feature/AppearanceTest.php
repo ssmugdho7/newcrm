@@ -140,6 +140,25 @@ class AppearanceTest extends TestCase
             ->assertJsonPath('data.brand_tagline', '')->assertJsonPath('data.brand_layout', 'two_lines');
     }
 
+    public function test_the_sign_in_pages_say_powered_by_smartchoice_unless_changed(): void
+    {
+        $this->getJson('/api/v1/public/appearance')->assertOk()
+            ->assertJsonPath('data.powered_by', 'SmartChoice')->assertJsonPath('data.powered_by_url', 'https://justsmartchoice.com');
+
+        $this->authenticate(UserRole::Admin);
+        $this->postJson('/api/v1/appearance', $this->theme() + ['powered_by' => 'SmartChoice', 'powered_by_url' => 'http://justsmartchoice.com'])
+            ->assertUnprocessable()->assertJsonValidationErrors('powered_by_url');
+        $this->postJson('/api/v1/appearance', $this->theme() + ['powered_by' => 'SmartChoice', 'powered_by_url' => 'javascript:alert(1)'])
+            ->assertUnprocessable()->assertJsonValidationErrors('powered_by_url');
+        $this->postJson('/api/v1/appearance', $this->theme() + ['powered_by' => 'SmartChoice Tech', 'powered_by_url' => 'https://justsmartchoice.com/about'])->assertOk();
+        $this->getJson('/api/v1/public/appearance')
+            ->assertJsonPath('data.powered_by', 'SmartChoice Tech')->assertJsonPath('data.powered_by_url', 'https://justsmartchoice.com/about');
+
+        // An empty name hides the line.
+        $this->postJson('/api/v1/appearance', $this->theme() + ['powered_by' => '', 'powered_by_url' => ''])->assertOk()
+            ->assertJsonPath('data.powered_by', '')->assertJsonPath('data.powered_by_url', '');
+    }
+
     private function theme(): array
     {
         return [

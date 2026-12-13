@@ -27,6 +27,14 @@ const copy: Record<Area, { badge: string; title: string; lede: string; points: [
   },
 };
 
+/** "Powered by SmartChoice" under the form, set in Appearance. No name hides it; only an https address becomes a link. */
+function PoweredBy({ name, url }: { name: string; url: string }) {
+  const label = name.trim();
+  if (!label) return null;
+  const href = /^https:\/\/[^\s"<>]+$/.test(url.trim()) ? url.trim() : null;
+  return <p className="sign-in-powered">Powered by {href ? <a href={href} target="_blank" rel="noopener noreferrer">{label}<span className="visually-hidden"> (opens in a new tab)</span></a> : <strong>{label}</strong>}</p>;
+}
+
 export async function AuthShell({ area, title, lede, children, footer }: { area: Area; title: string; lede: string; children: ReactNode; footer?: ReactNode }) {
   const [appearance, theme] = await Promise.all([getAppearance(), currentTheme()]);
   const text = copy[area];
@@ -58,6 +66,7 @@ export async function AuthShell({ area, title, lede, children, footer }: { area:
         {children}
         {footer}
         <p className="sign-in-secure"><LockKeyhole size={13} aria-hidden="true" /> Encrypted connection. Sessions end after 8 hours unless you choose to stay signed in.</p>
+        <PoweredBy name={appearance.powered_by} url={appearance.powered_by_url} />
       </div>
     </div>
   </main>;

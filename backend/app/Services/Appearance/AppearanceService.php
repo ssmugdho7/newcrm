@@ -19,6 +19,9 @@ class AppearanceService
         // The line under (or beside) the brand name, and whether it sits on one line or two.
         'brand_tagline' => 'Contractors USA',
         'brand_layout' => 'two_lines',
+        // The "Powered by" link under the sign-in form; an empty name hides it.
+        'powered_by' => 'SmartChoice',
+        'powered_by_url' => 'https://justsmartchoice.com',
         'staff_headline' => 'Manage your leads in one place',
         'customer_headline' => 'See where your project stands',
         'primary_color' => '#245ba0',
