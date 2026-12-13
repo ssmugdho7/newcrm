@@ -226,6 +226,24 @@ export async function saveCompany(_: SalesState, data: FormData): Promise<SalesS
   return { saved: true, message: "Company details saved. New PDFs use them." };
 }
 
+/** Paper, type size, heading colour, status, page numbers, footer and signing record placement for every PDF. */
+export async function savePdfLayout(_: SalesState, data: FormData): Promise<SalesState> {
+  await requireAdmin();
+  const color = text(data, "heading_color");
+  if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) return { message: "Pick a colour like #245BA0, or leave it empty for the brand colour.", fields: { heading_color: ["Enter a colour like #245BA0."] } };
+  const footer = String(data.get("footer") ?? "").trim();
+  if (footer.length > 300) return { message: "Keep the footer to 300 characters.", fields: { footer: ["Keep it to 300 characters."] } };
+  const body = {
+    paper: text(data, "paper"), orientation: text(data, "orientation"), font_size: text(data, "font_size"), heading_color: color || null,
+    show_status: data.get("show_status") === "on", page_numbers: data.get("page_numbers") === "on", footer: footer || null, signing_record: text(data, "signing_record"),
+  };
+  try {
+    await crmApi("/sales/settings/pdf-layout", { method: "PUT", body });
+  } catch (error) { return settingsError(error); }
+  revalidatePath("/admin/sales/settings");
+  return { saved: true, message: "PDF layout saved. Every PDF downloaded from now on uses it." };
+}
+
 export async function saveNumbering(_: SalesState, data: FormData): Promise<SalesState> {
   await requireAdmin();
   const numbering: Record<string, { prefix: string; next_number: number; padding: number; format: string }> = {};

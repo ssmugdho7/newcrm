@@ -173,6 +173,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .brand strong, .brand small { display: block; }
 .brand strong { font-family: "Manrope Variable", system-ui, sans-serif; font-size: 15px; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .brand small { font-size: 10.5px; margin-top: 2px; color: currentColor; opacity: .7; }
+.brand-tagline-inline { font-weight: 600; opacity: .75; }
 /* An uploaded logo replaces the mark and name; the mark comes back only in the collapsed sidebar. */
 .brand.has-logo > .brand-mark { display: none; }
 .workspace[data-collapsed="true"] .brand.has-logo > .brand-mark { display: grid; }
@@ -1729,3 +1730,21 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .clock-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .clock-picks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .clock-picks select { width: 100%; }
+
+/* Job estimating calculators. */
+.calculators { display: grid; gap: 12px; min-width: 0; }
+.calc-tabs { flex-wrap: wrap; max-width: 100%; }
+.calc-tabs label { padding: 0 12px; }
+.calc-fields { align-items: start; }
+.calc-result { padding: 14px 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
+.calc-result ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 2px; }
+.calc-headline { margin: 0; font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.calc-result .customize-actions { padding: 12px 0 0; align-items: center; }
+.calc-dialog { width: min(720px, calc(100% - 24px)); overflow: auto; }
+.calc-panel { padding: 20px; }
+.calc-fields .money-input > span { white-space: nowrap; }
+
+/* PDF layout: colour picker beside the hex field, wrapping on phones. */
+.pdf-color-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pdf-color-row input[type=color] { inline-size: 44px; block-size: 38px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--paper); cursor: pointer; }
+.pdf-color-row input:not([type=color]) { flex: 1 1 160px; min-inline-size: 0; max-inline-size: 240px; }

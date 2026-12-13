@@ -5,7 +5,13 @@ export type TaxRate = LineTax & { id: number; archived: boolean };
 export type NumberingFormat = "number" | "year_number" | "number_yy" | "number_mm_yy";
 export type Numbering = { prefix: string; next_number: number; padding: number; format: NumberingFormat; preview: string };
 export type CompanyProfile = { name: string | null; address: string | null; phone: string | null; email: string | null; website: string | null; tax_id: string | null; logo: string | null };
-export type SalesSettings = { company: CompanyProfile; taxes: TaxRate[]; numbering: Record<SalesKind, Numbering> };
+export type PdfLayout = {
+  paper: "letter" | "a4" | "legal"; orientation: "portrait" | "landscape"; font_size: "small" | "normal" | "large";
+  heading_color: string; show_status: boolean; page_numbers: boolean; footer: string; signing_record: "top" | "bottom";
+};
+export type SalesSettings = { company: CompanyProfile; pdf_layout: PdfLayout; taxes: TaxRate[]; numbering: Record<SalesKind, Numbering> };
+export const pdfPapers: Record<PdfLayout["paper"], string> = { letter: "US Letter (8.5 × 11 in)", a4: "A4 (210 × 297 mm)", legal: "US Legal (8.5 × 14 in)" };
+export const pdfFontSizes: Record<PdfLayout["font_size"], string> = { small: "Small", normal: "Normal", large: "Large" };
 export const companyLogoTypes = ["image/png", "image/jpeg"];
 export const companyLogoMaxBytes = 300 * 1024;
 export const numberingFormats: Record<NumberingFormat, string> = { number: "Number (INV-000123)", year_number: "Year and number (INV-2026/000123)", number_yy: "Number and year (INV-000123-26)", number_mm_yy: "Number, month and year (INV-000123-12-26)" };

@@ -35,6 +35,7 @@ Route::get('portal/statement', [AccountStatementController::class, 'portal']);
 Route::prefix('sales/settings')->controller(SalesSettingsController::class)->group(function (): void {
     Route::get('/', 'show');
     Route::put('numbering', 'updateNumbering');
+    Route::put('pdf-layout', 'updatePdfLayout');
     Route::post('company', 'updateCompany');
     Route::post('taxes', 'storeTax');
     Route::patch('taxes/{tax}', 'updateTax')->whereNumber('tax');

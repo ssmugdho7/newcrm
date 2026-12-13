@@ -4,6 +4,8 @@ Open **Admin → Appearance**. The editor previews brand text, staff and custome
 
 The background image appears in sign-in introductions and the staff and customer overview banners. The foreground image appears above the sign-in form and can have alternative text. Both are public brand assets. Use JPEG, PNG or WebP, up to 1.5 MiB and 4096 pixels in each dimension per image. Laravel checks file content and theme contrast before publishing.
 
+**Brand name and tagline**: without a logo, the brand shows as the name plus an optional **Tagline** (standard: "Contractors USA"), up to 48 characters each. **Two lines** puts the tagline under the name, and **One line** shows them side by side, for example "Smart Choice Contractors USA". The choice applies to the workspace, the portal and the sign-in pages, and the live preview shows it. An empty tagline shows only the name. The sign-in footer repeats the tagline.
+
 **Logos and browser icon** (from the legacy company logo, dark logo and favicon settings):
 
 - **Logo** replaces the brand name at the top of the workspace and the portal (and on the public signing page). The brand name stays as hidden text for screen readers; the collapsed sidebar shows the usual mark.

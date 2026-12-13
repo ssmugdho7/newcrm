@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { PrintButton } from "@/components/print-button";
+import { PdfButton } from "@/components/sales/pdf-button";
 import { buttonClass } from "@/components/ui";
 import { ApiError, crmApi } from "@/lib/api";
 import { addPublicAgreementComment, answerPublicAgreement } from "@/lib/agreement-actions";
@@ -25,7 +26,7 @@ export async function PublicAgreement({ kind, params }: { kind: AgreementKind; p
     <header className="portal-header no-print"><Brand /><div className="portal-header-actions"><Link className={buttonClass({ size: "compact" })} href="/sign-in">Customer sign in</Link></div></header>
     <main className="portal-main" id="main-content">
       <div className="page-heading sales-heading"><div><p className="eyebrow">{agreementKinds[data.kind]} {data.number}</p><h1>{data.title}</h1><AgreementStatusPill agreement={data} />
-        {data.customer && <p>For {data.customer.name}</p>}</div><PrintButton /></div>
+        {data.customer && <p>For {data.customer.name}</p>}</div><div className="heading-actions"><PdfButton href={`/agreement-pdf/link/${kind}/${id}/${hash}`} variant="primary" /><PrintButton label="Print" /></div></div>
       <AgreementBody agreement={data} />
       {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askEmail action={answerPublicAgreement.bind(null, data.kind, data.id, hash)} /></div>}
       <AgreementComments comments={comments} audience="customer" askName action={addPublicAgreementComment.bind(null, data.kind, data.id, hash)} />

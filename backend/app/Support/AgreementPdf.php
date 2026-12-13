@@ -1,0 +1,238 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Agreement;
+use App\Models\AppearanceSetting;
+use App\Models\CompanyProfile;
+use App\Models\ContentImage;
+use App\Services\Appearance\AppearanceService;
+use DOMDocument;
+use DOMElement;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * A printable PDF of a contract or proposal in the PDF layout: logo and company details, number,
+ * who it is for, value and dates, the text (plain or formatted), and the signing record at the top
+ * or the bottom. Formatted text was cleaned by SafeHtml before it was stored; images the CRM keeps
+ * are embedded, and images on other sites are left out because dompdf may not reach the network.
+ */
+class AgreementPdf
+{
+    private const TITLES = ['contract' => 'Contract', 'proposal' => 'Proposal'];
+
+    private const STATUSES = ['draft' => 'Draft', 'sent' => 'Awaiting signature', 'accepted' => 'Signed', 'declined' => 'Declined', 'void' => 'Withdrawn'];
+
+    /** Largest embedded image, so one huge photo can't exhaust memory. */
+    private const IMAGE_MAX_BYTES = 3 * 1024 * 1024;
+
+    public static function filename(Agreement $agreement): string
+    {
+        $name = Str::slug(self::TITLES[$agreement->kind].' '.$agreement->number(), '-');
+
+        return ($name !== '' ? $name : 'agreement').'.pdf';
+    }
+
+    /** $staff adds the signer's email and IP address, which only staff see on screen too. */
+    public static function render(Agreement $agreement, bool $staff): string
+    {
+        return PdfLayout::current()->render(self::html($agreement, $staff));
+    }
+
+    public static function html(Agreement $agreement, bool $staff): string
+    {
+        try {
+            $brand = app(AppearanceService::class)->published();
+        } catch (Throwable) {
+            $brand = AppearanceService::DEFAULTS;
+        }
+        $layout = PdfLayout::current();
+        $color = $layout->headingColor((string) ($brand['primary_color'] ?? ''));
+        $money = fn (int $cents): string => '$'.number_format($cents / 100, 2);
+        $day = fn ($date): string => $date ? $date->format('M j, Y') : '…';
+        $title = self::TITLES[$agreement->kind];
+        $account = $agreement->customerAccount;
+
+        $facts = [];
+        if ($agreement->value_cents > 0) {
+            $facts[] = [$agreement->kind === 'contract' ? 'Contract value' : 'Total', $money($agreement->value_cents)];
+        }
+        if ($agreement->kind === 'contract' && ($agreement->starts_on || $agreement->ends_on)) {
+            $facts[] = ['Term', $day($agreement->starts_on).' – '.$day($agreement->ends_on)];
+        }
+        if ($agreement->kind === 'proposal' && $agreement->valid_until) {
+            $facts[] = ['Open until', $day($agreement->valid_until)];
+        }
+        if ($agreement->sent_at) {
+            $facts[] = ['Sent', $agreement->sent_at->timezone('America/New_York')->format('M j, Y')];
+        }
+        $expired = $agreement->status === 'sent' && $agreement->isExpired();
+        if ($layout->showStatus() || in_array($agreement->status, ['void', 'draft'], true)) {
+            $facts[] = ['Status', $expired ? 'Expired' : self::STATUSES[$agreement->status]];
+        }
+
+        if ($account !== null) {
+            $party = '<strong>'.e($account->name).'</strong>';
+            $address = trim((string) $account->billing_address);
+            $party .= $address !== '' ? '<br>'.nl2br(e($address)) : '';
+            $party .= filled($account->phone) ? '<br>'.e($account->phone) : '';
+        } else {
+            $party = '<strong>'.e($agreement->lead?->name ?? '').'</strong>';
+        }
+
+        $body = ($agreement->content_format ?? 'text') === 'html'
+            ? '<div class="body html">'.self::printableHtml((string) $agreement->content).'</div>'
+            : '<div class="body">'.implode('', array_map(fn (string $block): string => '<p>'.nl2br(e($block)).'</p>', preg_split('/\n{2,}/', str_replace("\r\n", "\n", (string) $agreement->content)) ?: [])).'</div>';
+
+        $signed = $agreement->status === 'accepted' ? self::signingRecord($agreement, $staff) : '';
+        $closing = match (true) {
+            $agreement->status === 'declined' => '<p class="note">Declined'.($agreement->declined_at ? ' on '.e($agreement->declined_at->timezone('America/New_York')->format('M j, Y')) : '').'.</p>',
+            $agreement->status === 'void' => '<p class="note">This '.e($agreement->kind).' was withdrawn.</p>',
+            $expired => '<p class="note">This proposal expired on '.e($day($agreement->valid_until)).'.</p>',
+            default => '',
+        };
+        $stamp = match ($agreement->status) {
+            'void' => '<div class="stamp">VOID</div>',
+            'draft' => '<div class="stamp">DRAFT</div>',
+            default => '',
+        };
+        $factRows = implode('', array_map(fn (array $fact): string => '<tr><th>'.e($fact[0]).'</th><td>'.e($fact[1]).'</td></tr>', $facts));
+        $from = SalesPdf::companyBlock(self::company(), (string) ($brand['brand_name'] ?? 'Smart Choice'));
+
+        return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>'.e($title.' '.$agreement->number()).'</title><style>
+'.$layout->baseCss().'
+.head { width: 100%; border-bottom: 3px solid '.$color.'; padding-bottom: 14px; margin-bottom: 18px; }
+.head td { vertical-align: top; }
+.brand { font-size: 20px; font-weight: bold; color: '.PdfLayout::inkFor($color).'; }
+.logo { max-height: 64px; max-width: 220px; margin-bottom: 6px; }
+.company { font-size: .9em; color: #4a5568; margin-top: 4px; }
+.kind { text-align: right; font-size: 22px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
+.number { text-align: right; font-size: 12px; color: #4a5568; }
+.meta { width: 100%; margin-bottom: 16px; }
+.meta td { vertical-align: top; width: 50%; }
+.label { font-size: .86em; text-transform: uppercase; letter-spacing: .6px; color: #4a5568; margin-bottom: 3px; }
+.facts { margin-left: auto; border-collapse: collapse; }
+.facts th { text-align: left; font-weight: normal; color: #4a5568; padding: 2px 14px 2px 0; }
+.facts td { text-align: right; padding: 2px 0; }
+h1.title { font-size: 15px; margin: 0 0 12px; }
+.body p { margin: 0 0 9px; }
+.body.html img { max-width: 100%; }
+.body.html table { border-collapse: collapse; max-width: 100%; }
+.body.html th, .body.html td { padding: 3px 10px 3px 0; text-align: left; vertical-align: top; }
+.body.html h2 { font-size: 1.35em; } .body.html h3 { font-size: 1.2em; } .body.html h4 { font-size: 1.05em; }
+.signed { border: 1px solid #cbd5e0; border-left: 4px solid '.$color.'; padding: 10px 12px; margin: 14px 0 18px; page-break-inside: avoid; }
+.signed h2 { font-size: 12px; margin: 0 0 4px; }
+.signed p { margin: 2px 0; }
+.signature { max-height: 80px; max-width: 260px; margin-top: 6px; }
+.note { color: #4a5568; font-style: italic; margin-top: 14px; }
+.stamp { position: fixed; top: 300px; left: 110px; font-size: 100px; color: rgba(200, 30, 30, .13); transform: rotate(-25deg); }
+</style></head><body>'.$layout->footerHtml().$stamp.'
+<table class="head"><tr><td>'.$from.'</td>
+<td><div class="kind">'.e($title).'</div><div class="number">'.e($agreement->number()).'</div></td></tr></table>
+<table class="meta"><tr><td><div class="label">'.($agreement->kind === 'contract' ? 'Between us and' : 'Prepared for').'</div>'.$party.'</td>
+<td><table class="facts">'.$factRows.'</table></td></tr></table>
+'.($layout->signingRecordFirst() ? $signed : '').'
+<h1 class="title">'.e($agreement->title).'</h1>
+'.$body.$closing.($layout->signingRecordFirst() ? '' : $signed).'
+</body></html>';
+    }
+
+    /** Who signed and when (Eastern time), the signature, and for staff the email and IP address. */
+    private static function signingRecord(Agreement $agreement, bool $staff): string
+    {
+        $when = $agreement->accepted_at?->timezone('America/New_York')->format('M j, Y g:i A T');
+        $html = '<div class="signed"><h2>Signed'.($when ? ' on '.e($when) : '').'</h2>';
+        if (filled($agreement->signer_name)) {
+            $html .= '<p>Signed by <strong>'.e($agreement->signer_name).'</strong>'.($staff && filled($agreement->signer_email) ? ' ('.e($agreement->signer_email).')' : '').'</p>';
+        }
+        if ($staff && filled($agreement->signer_ip)) {
+            $html .= '<p>From IP address <strong>'.e($agreement->signer_ip).'</strong></p>';
+        }
+        $signature = (string) $agreement->signature;
+        // dompdf decodes PNG through GD; without it the signature is described instead of failing the PDF.
+        if (preg_match('#\Adata:image/png;base64,[A-Za-z0-9+/=]+\z#', $signature) && function_exists('imagecreatefrompng')) {
+            $html .= '<img class="signature" src="'.e($signature).'" alt="Signature">';
+        } elseif ($signature !== '') {
+            $html .= '<p class="note">Signed electronically.</p>';
+        }
+
+        return $html.'</div>';
+    }
+
+    /** The company details with the contract logo, when one is set, in place of the PDF logo. */
+    private static function company(): CompanyProfile
+    {
+        $company = CompanyProfile::current();
+        try {
+            $media = AppearanceSetting::query()->find(AppearanceSetting::SINGLETON_ID)?->media['contract_logo'] ?? null;
+            if (is_array($media) && in_array($media['mime'] ?? null, CompanyProfile::LOGO_TYPES, true) && is_string($media['id'] ?? null)) {
+                $path = 'appearance/'.basename($media['id']);
+                $disk = Storage::disk('local');
+                if ($disk->exists($path) && $disk->size($path) <= self::IMAGE_MAX_BYTES) {
+                    $company = (clone $company)->forceFill(['logo_mime' => $media['mime'], 'logo_data' => base64_encode((string) $disk->get($path))]);
+                }
+            }
+        } catch (Throwable) {
+            // Keep the PDF logo.
+        }
+
+        return $company;
+    }
+
+    /**
+     * Embeds images the CRM keeps (/content-images/…) as data URIs and keeps inline PNG, JPEG and GIF
+     * images. Other images become their alt text, since the PDF can't fetch them.
+     */
+    private static function printableHtml(string $html): string
+    {
+        if (trim($html) === '' || ! str_contains($html, '<img')) {
+            return $html;
+        }
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8"?><!DOCTYPE html><html><body><div id="pdf-root">'.$html.'</div></body></html>', LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $root = $document->getElementById('pdf-root');
+        if (! $root instanceof DOMElement) {
+            return '';
+        }
+        $gd = function_exists('imagecreatefrompng');
+        foreach (iterator_to_array($root->getElementsByTagName('img')) as $image) {
+            $src = trim($image->getAttribute('src'));
+            $embedded = null;
+            if (preg_match('#\Adata:image/(png|jpeg|gif);base64,#', $src, $match)) {
+                $embedded = $gd || $match[1] === 'jpeg' ? $src : null;
+            } elseif (preg_match('#\A/content-images/([A-Za-z0-9]{40})\z#', $src, $match)) {
+                $embedded = self::contentImage($match[1], $gd);
+            }
+            if ($embedded !== null) {
+                $image->setAttribute('src', $embedded);
+
+                continue;
+            }
+            $alt = trim($image->getAttribute('alt'));
+            $image->parentNode?->replaceChild($document->createTextNode($alt !== '' ? '['.$alt.']' : ''), $image);
+        }
+        $out = '';
+        foreach ($root->childNodes as $child) {
+            $out .= $document->saveHTML($child);
+        }
+
+        return $out;
+    }
+
+    private static function contentImage(string $hash, bool $gd): ?string
+    {
+        $image = ContentImage::query()->where('hash', $hash)->first();
+        $types = $gd ? ['image/png', 'image/jpeg', 'image/gif'] : ['image/jpeg'];
+        if ($image === null || ! in_array($image->mime, $types, true) || $image->size > self::IMAGE_MAX_BYTES) {
+            return null;
+        }
+        $bytes = Storage::disk('local')->get($image->storagePath());
+
+        return is_string($bytes) && $bytes !== '' ? 'data:'.$image->mime.';base64,'.base64_encode($bytes) : null;
+    }
+}

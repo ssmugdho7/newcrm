@@ -15,7 +15,7 @@ Contracts and proposals are text that a customer reads and then accepts with a t
 - A **contract** needs a customer. A **proposal** goes to a customer or a lead. Contracts have a start and end date, and proposals have an "open until" date.
 - Text is **plain text** (paragraphs) or **formatted** (`content_format` `text` or `html`). Plain text is shown as text, never as HTML.
 - **Formatted** text keeps the layout of a pasted contract: headings, bold and underline, lists, tables with widths and borders, alignment, colours, and images. The editor has a Formatted switch, a toolbar, **Insert image** (JPEG, PNG, GIF or WebP up to 5 MB, stored once and served at `/content-images/{hash}`), and **Edit HTML** for pasting a contract's source. On every save the API cleans the HTML with an allow-list (`SafeHtml::document`): scripts, event handlers, embeds, forms and unsafe styles (`url()`, positioning, anything outside a fixed list of properties) are removed, and images must be https, a CRM image or a small inline image. Formatted text can be up to 250,000 characters of HTML; plain text up to 60,000.
-- The staff page, the portal and the customer's signing page show formatted text the same way. Wide tables scroll inside the text, not the page, so it reads on a phone. To keep a PDF, use Print and save as PDF.
+- The staff page, the portal and the customer's signing page show formatted text the same way. Wide tables scroll inside the text, not the page, so it reads on a phone. **Download PDF** gives a copy (see below); **Print** still works.
 - Merge field values are HTML-escaped when they go into formatted text.
 - Only drafts can be edited. Each edit sends the `revision` it started from, and a stale one answers 409.
 - **Send** (draft → sent) can email everyone who may see it: account contacts with the right, portal access and email turned on, or the lead's email address. **Email again** resends it and answers 409 when nobody can receive it.
@@ -24,6 +24,14 @@ Contracts and proposals are text that a customer reads and then accepts with a t
 - The signing record (time with time zone, signer, email and IP for staff, and the signature) shows first on the page, above the text, so it is seen at once on a phone and prints with the agreement.
 - **Void** withdraws a sent or accepted agreement. An accepted agreement can't be deleted, because it is the signed record. Everything else moves to Trash with typed confirmation, and an administrator can restore it.
 - Answer endpoints are limited to 10 a minute, and public reads to 60 a minute.
+
+## PDF downloads
+
+Every contract and proposal has **Download PDF**: staff with **See sales** get any of them, drafts too (stamped DRAFT); contacts with the contracts or proposals right get their account's sent, signed, declined or withdrawn ones in the portal; and the emailed link offers it without signing in. It follows the [PDF layout](sales-documents.md#pdf-layout): the contract logo (or the PDF logo) with the company details, kind and number, who it is for (customer with billing address, or the lead), value, term or "open until", sent date and status, the title and the text, and the signing record. The signing record prints at the top or at the end, as the layout says. Staff copies show the signer's email and IP address; customer copies, like the screen, show the name, time and signature only.
+
+Plain text prints as escaped paragraphs. Formatted text prints as stored (already cleaned by `SafeHtml::document`). Images the CRM keeps (`/content-images/…`) and inline images are embedded; images on other sites, such as old contract logos still on the old CRM, print as their description in brackets, because the PDF builder may not reach the network. Re-upload those images to print them.
+
+Routes: `GET /api/v1/agreements/{id}/pdf` (`sales.view`), `GET /api/v1/portal/agreements/{id}/pdf` (own account and right, not drafts), `GET /api/v1/public/agreements/{kind}/{id}/{hash}/pdf` (not drafts, 20 a minute). The frontend streams them through `/agreement-pdf/…` so the session token stays on the server. Run `php artisan test --filter=PdfLayoutTest` in `backend/`.
 
 ## Templates
 

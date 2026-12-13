@@ -67,6 +67,20 @@ Every estimate, invoice and credit note has **Download PDF**: on the staff page 
 
 The PDF is built only from escaped text; dompdf may not load remote files or run PHP, and its font cache lives in `storage/framework/cache/dompdf`. The server needs PHP's `dom` and `mbstring` extensions (Bluehost has both). A PNG logo also needs `gd`; without it the PDF prints the business name instead of failing. The browser **Print** button still works.
 
+### PDF layout
+
+**Sales settings → PDF layout** (legacy Settings → PDF) sets how every PDF looks: estimates, invoices, credit notes, [contracts and proposals](agreements.md#pdf-downloads) and project closeouts. Sales staff can see it; administrators change it.
+
+- **Paper size**: US Letter (default), A4 or US Legal; **orientation** portrait or landscape.
+- **Text size**: small, normal (default) or large.
+- **Heading colour** for the line under the header and the table headings, as `#RRGGBB`; empty uses the brand colour from Appearance. Heading text turns white or dark, whichever reads better, and a light colour doesn't wash out the business name.
+- **Show the status** (Unpaid, Paid, Signed…). Void and draft always show.
+- **Number the pages** ("Page 1 of 2", on by default).
+- **Footer**: up to 300 characters printed at the bottom of every page, such as a licence number.
+- **Signature on contracts and proposals**: at the top, before the text (default, as on screen), or at the end.
+
+Route: `PUT /api/v1/sales/settings/pdf-layout` (administrators) with `paper`, `orientation`, `font_size`, `heading_color` (nullable), `show_status`, `page_numbers`, `footer` (nullable) and `signing_record`. The settings response includes `pdf_layout`. Stored as JSON on the company profile (migration `2027_02_03_090000`); nothing to import, since the old CRM's PDF settings were per template.
+
 Routes: `GET /api/v1/sales/documents/{id}/pdf` (`sales.manage`), `GET /api/v1/portal/documents/{id}/pdf` (the contact's own account and rights), `GET /api/v1/public/documents/{kind}/{id}/{hash}/pdf` (published or void documents, rate limited). The frontend streams them through `/document-pdf/…` so the session token stays on the server. Run `php artisan test --filter=SalesPdfTest` in `backend/`.
 
 ## Payment schedules
@@ -109,6 +123,21 @@ Customers can pay a published invoice by card on its sign-in free link (`/invoic
 | `SQUARE_WEBHOOK_SIGNATURE_KEY` | From the webhook subscription (events `payment.created`, `payment.updated`) |
 
 Then run `php artisan config:cache`. Routes: `GET`/`POST /api/v1/public/documents/invoice/{id}/{hash}/payment` (public, 6 payments a minute), `GET`/`POST /api/v1/portal/documents/{id}/payment`, `POST /api/v1/public/webhooks/square`. Run `php artisan test --filter=OnlinePaymentTest` in `backend/` (Square is faked; no network).
+
+## Calculators
+
+**Calculators** (`/admin/calculators`, every staff member) work out materials for a job. In the estimate and invoice editor, the **Calculators** button under the lines opens the same calculators, and **Add as a line** adds the result as a new line. The line's description says what was measured, its quantity is the result, and its price is left for you to fill in. Everything is worked out in the browser; nothing is saved until the document is.
+
+| Calculator | Takes | Gives |
+| --- | --- | --- |
+| Area | Length and width in ft, openings to subtract, waste % (10) | Square feet |
+| Roofing | Footprint in sq ft, pitch as rise per 12 in (6), waste % (10) | Squares (100 sq ft of roof surface), and bundles at 3 per square |
+| Concrete | Length and width in ft, thickness in inches (4), waste % (5) | Cubic yards, and 80 lb bags at 0.6 cu ft each |
+| Paint | Room perimeter and wall height in ft, doors (21 sq ft each), windows (15 sq ft each), coats (2), coverage per gallon (350 sq ft) | Whole gallons, rounded up |
+| Drywall | Area in sq ft, sheet length (4 ft wide), waste % (10) | Whole sheets, rounded up |
+
+- Numbers can have commas and up to two decimals. A bad entry shows a message under its box, and no result appears until every box makes sense.
+- A line holds a quantity from 0.01 to 100,000, so **Add as a line** is turned off for results outside that range.
 
 ## Price list
 
