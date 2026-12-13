@@ -305,7 +305,7 @@ class AgreementController extends Controller
     {
         return [
             'title' => ['required', 'string', 'max:180'],
-            'content' => ['required', 'string', 'max:60000'],
+            ...AgreementMerge::rules(),
             'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id', 'required_without:lead_id'],
             'lead_id' => ['nullable', 'integer', 'exists:leads,id'],
             'value_cents' => ['nullable', 'integer', 'between:0,100000000000'],
@@ -325,7 +325,7 @@ class AgreementController extends Controller
 
         return [
             'title' => $input['title'],
-            'content' => str_replace("\r\n", "\n", $input['content']),
+            ...AgreementMerge::content($input['content'], $input['content_format'] ?? 'text'),
             'customer_account_id' => $input['customer_account_id'] ?? null,
             'lead_id' => ! empty($input['customer_account_id']) ? null : ($input['lead_id'] ?? null),
             'value_cents' => (int) ($input['value_cents'] ?? 0),

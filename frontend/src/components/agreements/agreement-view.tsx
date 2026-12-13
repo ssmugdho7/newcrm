@@ -63,9 +63,12 @@ export function AgreementBody({ agreement }: { agreement: Agreement }) {
   return <>
     {agreement.status === "accepted" && <SigningRecord agreement={agreement} />}
     {facts.length > 0 && <dl className="sales-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-    <Panel className="agreement-text">
-      {(agreement.content ?? "").split(/\n{2,}/).map((block, index) => <p key={index}>{block.split("\n").map((line, at) => <span key={at}>{at > 0 && <br />}{line}</span>)}</p>)}
-    </Panel>
+    {agreement.content_format === "html"
+      // Cleaned by the API with an allow-list (SafeHtml::document) before it was stored.
+      ? <Panel className="agreement-text agreement-html"><div dangerouslySetInnerHTML={{ __html: agreement.content ?? "" }} /></Panel>
+      : <Panel className="agreement-text">
+        {(agreement.content ?? "").split(/\n{2,}/).map((block, index) => <p key={index}>{block.split("\n").map((line, at) => <span key={at}>{at > 0 && <br />}{line}</span>)}</p>)}
+      </Panel>}
     {agreement.status === "declined" && <p className="notice info">Declined{agreement.declined_at && <> on {formatDay(agreement.declined_at.slice(0, 10))}</>}.</p>}
     {agreement.status === "void" && <p className="notice info">This {agreement.kind} was withdrawn.</p>}
     {agreement.expired && <p className="notice info">This proposal expired on {formatDay(agreement.valid_until)}. Ask us for an updated one.</p>}

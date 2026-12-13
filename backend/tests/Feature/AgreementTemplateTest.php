@@ -13,7 +13,9 @@ use App\Models\User;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** Contract templates, merge fields filled in on send and on signing, and clearing a signature. */
@@ -155,5 +157,62 @@ class AgreementTemplateTest extends TestCase
         // A draft can be changed again; clearing twice is refused.
         $this->patchJson("/api/v1/agreements/{$agreement->id}", ['revision' => 4, 'title' => 'Roof v2', 'content' => 'New terms', 'customer_account_id' => $account->id])->assertOk();
         $this->postJson("/api/v1/agreements/{$agreement->id}/clear-signature", ['revision' => 5, 'confirmation' => 'DELETE'])->assertConflict();
+    }
+
+    public function test_formatted_text_is_cleaned_fields_are_escaped_and_plain_text_still_works(): void
+    {
+        Notification::fake();
+        $account = CustomerAccount::factory()->create(['name' => 'Bad <b>Co</b> & Sons']);
+        $this->as($this->staff([Permissions::SALES_MANAGE]));
+
+        $html = '<h1 style="text-align:center">Agreement</h1><table border="1" style="width:100%"><tr><td style="color:#333;background:url(x)">{client_company}</td></tr></table>'
+            .'<img src="https://example.test/logo.png" onerror="alert(1)" width="120"><script>alert(1)</script><iframe src="https://www.youtube.com/embed/x"></iframe>';
+        $data = $this->postJson('/api/v1/agreements', ['kind' => 'contract', 'title' => 'Roof', 'content' => $html, 'content_format' => 'html', 'customer_account_id' => $account->id])
+            ->assertCreated()->assertJsonPath('data.content_format', 'html')->json('data');
+        $this->assertStringContainsString('<h2>Agreement</h2>', $data['content']);
+        $this->assertStringContainsString('<table border="1" style="width: 100%">', $data['content']);
+        $this->assertStringContainsString('<td style="color: #333">{client_company}</td>', $data['content']);
+        $this->assertStringContainsString('<img src="https://example.test/logo.png" width="120"', $data['content']);
+        foreach (['script', 'onerror', 'iframe', 'url('] as $bad) {
+            $this->assertStringNotContainsString($bad, $data['content']);
+        }
+
+        $sent = $this->postJson("/api/v1/agreements/{$data['id']}/transition", ['revision' => 1, 'action' => 'send'])->assertOk()->json('data.content');
+        $this->assertStringContainsString('<td style="color: #333">Bad &lt;b&gt;Co&lt;/b&gt; &amp; Sons</td>', $sent);
+
+        // Nothing readable left is refused; plain text stays plain.
+        $this->postJson('/api/v1/agreements', ['kind' => 'contract', 'title' => 'X', 'content' => '<script>x</script>', 'content_format' => 'html', 'customer_account_id' => $account->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('content');
+        $this->postJson('/api/v1/agreements', ['kind' => 'contract', 'title' => 'X', 'content' => '<b>not html</b>', 'customer_account_id' => $account->id])
+            ->assertCreated()->assertJsonPath('data.content_format', 'text')->assertJsonPath('data.content', '<b>not html</b>');
+        $this->postJson('/api/v1/agreements', ['kind' => 'contract', 'title' => 'X', 'content' => str_repeat('a', 60001), 'customer_account_id' => $account->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('content');
+        $this->postJson('/api/v1/agreements', ['kind' => 'contract', 'title' => 'X', 'content' => 'x', 'content_format' => 'pdf', 'customer_account_id' => $account->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('content_format');
+
+        $template = $this->postJson('/api/v1/agreement-templates', ['kind' => 'contract', 'name' => 'Formatted', 'content' => '<p onclick="x">Hi <u>there</u></p>', 'content_format' => 'html'])
+            ->assertCreated()->assertJsonPath('data.content', '<p>Hi <u>there</u></p>')->assertJsonPath('data.content_format', 'html')->json('data.id');
+        $this->getJson('/api/v1/agreement-templates')->assertJsonPath('data.0.excerpt', 'Hi there');
+        $this->assertSame('html', AgreementTemplate::findOrFail($template)->content_format);
+    }
+
+    public function test_sales_managers_upload_images_for_formatted_text(): void
+    {
+        Storage::fake('local');
+        $this->as($this->staff([Permissions::SALES_VIEW]));
+        $this->postJson('/api/v1/agreement-templates/images', ['image' => UploadedFile::fake()->image('logo.png', 40, 20)])->assertForbidden();
+
+        $this->as($this->staff([Permissions::SALES_MANAGE]));
+        $this->postJson('/api/v1/agreement-templates/images', ['image' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')])->assertUnprocessable()->assertJsonValidationErrors('image');
+        $this->postJson('/api/v1/agreement-templates/images', ['image' => UploadedFile::fake()->createWithContent('fake.png', 'not really an image')])->assertUnprocessable()->assertJsonValidationErrors('image');
+        $url = $this->postJson('/api/v1/agreement-templates/images', ['image' => UploadedFile::fake()->image('logo.png', 40, 20)])->assertCreated()->json('data.url');
+        $this->assertMatchesRegularExpression('#^/content-images/[A-Za-z0-9]{40}$#', $url);
+        $hash = substr($url, strlen('/content-images/'));
+        Storage::disk('local')->assertExists('content-images/'.$hash);
+        $this->getJson('/api/v1/public/content-images/'.$hash)->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        // The image can go in formatted text.
+        $this->postJson('/api/v1/agreement-templates', ['kind' => 'contract', 'name' => 'With logo', 'content' => '<p><img src="'.$url.'" alt="Logo"></p>', 'content_format' => 'html'])
+            ->assertCreated()->assertJsonPath('data.content', '<p><img src="'.$url.'" alt="Logo" loading="lazy"></p>');
     }
 }

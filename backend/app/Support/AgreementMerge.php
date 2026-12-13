@@ -10,6 +10,7 @@ use App\Models\CustomFieldValue;
 use App\Models\User;
 use App\Services\Appearance\AppearanceService;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -83,10 +84,54 @@ final class AgreementMerge
         return $type.'_'.(Str::slug($name, '_') ?: 'field');
     }
 
-    /** Replaces every known field except the initials. Unknown fields are left as typed. */
+    /** Longest text, and longest formatted HTML (which carries markup and may hold small inline images). */
+    public const TEXT_MAX = 60000;
+
+    public const HTML_MAX = 250000;
+
+    /**
+     * Stored content for a contract, proposal or template: plain text with Unix line breaks, or
+     * formatted HTML cleaned by SafeHtml::document. Throws a validation error when nothing is left.
+     *
+     * @return array{content: string, content_format: string}
+     */
+    public static function content(string $content, string $format): array
+    {
+        if ($format === 'html') {
+            $clean = SafeHtml::document($content);
+            if (trim(SafeHtml::text($clean)) === '' && ! str_contains($clean, '<img')) {
+                throw ValidationException::withMessages(['content' => 'Write the text first.']);
+            }
+            if (strlen($clean) > self::HTML_MAX) {
+                throw ValidationException::withMessages(['content' => 'The formatted text is too long. Use smaller images, or link to them.']);
+            }
+
+            return ['content' => $clean, 'content_format' => 'html'];
+        }
+        $text = str_replace("\r\n", "\n", $content);
+        if (mb_strlen($text) > self::TEXT_MAX) {
+            throw ValidationException::withMessages(['content' => 'The text can be at most 60,000 characters.']);
+        }
+
+        return ['content' => $text, 'content_format' => 'text'];
+    }
+
+    /** Validation for the content fields of a contract, proposal or template. */
+    public static function rules(): array
+    {
+        return [
+            'content' => ['required', 'string', 'max:'.(self::HTML_MAX * 2)],
+            'content_format' => ['nullable', 'string', 'in:text,html'],
+        ];
+    }
+
+    /** Replaces every known field except the initials. Unknown fields are left as typed. In HTML the values are escaped. */
     public static function fill(Agreement $agreement): string
     {
         $values = self::values($agreement);
+        if ($agreement->content_format === 'html') {
+            $values = array_map(fn (string $value): string => e($value), $values);
+        }
 
         return (string) preg_replace_callback('/\{([a-z0-9_]{1,80})\}/', function (array $match) use ($values): string {
             $key = self::ALIASES[$match[1]] ?? $match[1];
@@ -100,7 +145,7 @@ final class AgreementMerge
     {
         $initials = collect(preg_split('/\s+/u', trim($signer)) ?: [])->filter()->map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
 
-        return (string) preg_replace('/\{(?:'.implode('|', self::INITIALS).')\}/', $initials !== '' ? $initials : '—', $content);
+        return (string) preg_replace('/\{(?:'.implode('|', self::INITIALS).')\}/', $initials !== '' ? e($initials) : '—', $content);
     }
 
     /** @return array<string, string> */

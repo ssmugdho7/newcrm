@@ -29,10 +29,37 @@ final class SafeHtml
     /** Tags removed together with their content. */
     private const DROP = ['script', 'style', 'noscript', 'template', 'object', 'embed', 'form', 'input', 'button', 'select', 'textarea', 'svg', 'math', 'head', 'title', 'meta', 'link', 'base', 'video', 'audio', 'canvas'];
 
+    /**
+     * Extra tags and attributes for formatted contracts and proposals ("document" mode), so pasted
+     * contracts keep their layout: spans and divs, alignment, table widths and a safe set of inline
+     * styles. Embeds are not allowed in documents.
+     */
+    private const DOCUMENT_TAGS = ['span' => [], 'div' => [], 'colgroup' => [], 'col' => ['span', 'width'], 'tfoot' => [], 'caption' => []];
+
+    private const DOCUMENT_ATTRIBUTES = ['style', 'align', 'width', 'height', 'valign', 'border', 'cellpadding', 'cellspacing'];
+
+    /** Inline style properties kept in documents. Values must match DOCUMENT_STYLE_VALUE. */
+    private const DOCUMENT_STYLES = [
+        'text-align', 'vertical-align', 'font-weight', 'font-style', 'font-size', 'font-family', 'text-decoration', 'text-transform', 'line-height', 'letter-spacing',
+        'color', 'background-color', 'width', 'max-width', 'min-width', 'height', 'max-height', 'display', 'float', 'clear', 'white-space',
+        'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+        'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-color', 'border-style', 'border-width', 'border-collapse', 'border-spacing', 'border-radius',
+        'list-style-type', 'page-break-before', 'page-break-after', 'page-break-inside', 'break-before', 'break-after', 'break-inside',
+    ];
+
+    /** Plain CSS values only: words, numbers with units, #colours and rgb()/rgba(); never url(), expression() or escapes. */
+    private const DOCUMENT_STYLE_VALUE = '/^(?:[a-z-]+|#[0-9a-f]{3,8}|-?\d{1,4}(?:\.\d{1,3})?(?:px|pt|em|rem|%|cm|mm|in|vw)?|rgba?\(\s*\d{1,3}%?\s*,\s*\d{1,3}%?\s*,\s*\d{1,3}%?\s*(?:,\s*(?:0|1|0?\.\d{1,3})\s*)?\)|"[a-z0-9 -]{1,40}"|\x27[a-z0-9 -]{1,40}\x27|,|\s)+$/i';
+
     /** Video players that may be embedded. */
     private const EMBED_HOSTS = ['www.youtube.com', 'youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com'];
 
-    public static function clean(?string $html): string
+    /** Contract and proposal HTML: the article rules plus layout (see DOCUMENT_TAGS) and inline data: images. */
+    public static function document(?string $html): string
+    {
+        return self::clean($html, true);
+    }
+
+    public static function clean(?string $html, bool $layout = false): string
     {
         $html = trim((string) $html);
         if ($html === '') {
@@ -49,7 +76,7 @@ final class SafeHtml
         if (! $root instanceof DOMElement) {
             return '';
         }
-        self::cleanChildren($root);
+        self::cleanChildren($root, $layout);
 
         $out = '';
         foreach ($root->childNodes as $child) {
@@ -92,7 +119,7 @@ final class SafeHtml
         return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '');
     }
 
-    private static function cleanChildren(DOMNode $parent): void
+    private static function cleanChildren(DOMNode $parent, bool $layout = false): void
     {
         foreach (iterator_to_array($parent->childNodes) as $node) {
             if ($node->nodeType === XML_TEXT_NODE) {
@@ -114,24 +141,36 @@ final class SafeHtml
                 $node = self::rename($node, self::RENAME[$tag]);
                 $tag = $node->tagName;
             }
-            if (! isset(self::TAGS[$tag])) {
-                self::cleanChildren($node);
+            $allowed = self::TAGS[$tag] ?? ($layout ? (self::DOCUMENT_TAGS[$tag] ?? null) : null);
+            if ($layout && $tag === 'iframe') {
+                $parent->removeChild($node);
+
+                continue;
+            }
+            if ($allowed === null) {
+                self::cleanChildren($node, $layout);
                 self::unwrap($node);
 
                 continue;
             }
+            if ($layout) {
+                $allowed = [...$allowed, ...self::DOCUMENT_ATTRIBUTES];
+            }
 
             foreach (iterator_to_array($node->attributes) as $attribute) {
-                if (! in_array(strtolower($attribute->name), self::TAGS[$tag], true)) {
+                if (! in_array(strtolower($attribute->name), $allowed, true)) {
                     $node->removeAttribute($attribute->name);
                 }
             }
+            if ($layout) {
+                self::documentAttributes($node);
+            }
 
-            if (! self::keepElement($node, $tag)) {
+            if (! self::keepElement($node, $tag, $layout)) {
                 if ($tag === 'iframe' || $tag === 'img') {
                     $parent->removeChild($node);
                 } else {
-                    self::cleanChildren($node);
+                    self::cleanChildren($node, $layout);
                     self::unwrap($node);
                 }
 
@@ -145,15 +184,40 @@ final class SafeHtml
 
                 continue;
             }
-            self::cleanChildren($node);
+            self::cleanChildren($node, $layout);
         }
     }
 
+    /** Keeps only safe layout attributes and inline style declarations on a document element. */
+    private static function documentAttributes(DOMElement $node): void
+    {
+        foreach (['align' => '/^(left|center|right|justify)$/i', 'valign' => '/^(top|middle|bottom|baseline)$/i',
+            'width' => '/^\d{1,4}%?$/', 'height' => '/^\d{1,4}%?$/', 'border' => '/^\d{1,2}$/', 'cellpadding' => '/^\d{1,2}$/', 'cellspacing' => '/^\d{1,2}$/', 'span' => '/^\d{1,2}$/'] as $name => $pattern) {
+            if ($node->hasAttribute($name) && ! preg_match($pattern, trim($node->getAttribute($name)))) {
+                $node->removeAttribute($name);
+            }
+        }
+        if (! $node->hasAttribute('style')) {
+            return;
+        }
+        $kept = [];
+        foreach (explode(';', html_entity_decode($node->getAttribute('style'), ENT_QUOTES | ENT_HTML5)) as $declaration) {
+            [$property, $value] = array_pad(explode(':', $declaration, 2), 2, '');
+            $property = strtolower(trim($property));
+            $value = trim(preg_replace('/\s*!important\s*$/i', '', $value) ?? '');
+            if ($value !== '' && strlen($value) <= 120 && in_array($property, self::DOCUMENT_STYLES, true) && preg_match(self::DOCUMENT_STYLE_VALUE, $value)
+                && ! preg_match('/(position|fixed|absolute)/i', $value)) {
+                $kept[] = $property.': '.$value;
+            }
+        }
+        $kept === [] ? $node->removeAttribute('style') : $node->setAttribute('style', implode('; ', $kept));
+    }
+
     /** Checks and normalizes the URL-bearing attributes. False means the element can't stay as it is. */
-    private static function keepElement(DOMElement $node, string $tag): bool
+    private static function keepElement(DOMElement $node, string $tag, bool $layout = false): bool
     {
         foreach (['width', 'height', 'colspan', 'rowspan'] as $number) {
-            if ($node->hasAttribute($number) && ! preg_match('/^\d{1,4}$/', $node->getAttribute($number))) {
+            if ($node->hasAttribute($number) && ! preg_match($layout ? '/^\d{1,4}%?$/' : '/^\d{1,4}$/', $node->getAttribute($number))) {
                 $node->removeAttribute($number);
             }
         }
@@ -172,7 +236,8 @@ final class SafeHtml
         if ($tag === 'img') {
             $src = trim($node->getAttribute('src'));
             // Remote images over https, or images the CRM serves itself (see ContentImage).
-            if (! preg_match('#^https://[^\s"<>]+$#i', $src) && ! preg_match('#^/content-images/[A-Za-z0-9]{40}$#', $src)) {
+            $inline = $layout && preg_match('#^data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+$#', $src);
+            if (! preg_match('#^https://[^\s"<>]+$#i', $src) && ! preg_match('#^/content-images/[A-Za-z0-9]{40}$#', $src) && ! $inline) {
                 return false;
             }
             $node->setAttribute('loading', 'lazy');

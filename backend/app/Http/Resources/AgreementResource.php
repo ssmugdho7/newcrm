@@ -21,6 +21,7 @@ class AgreementResource extends JsonResource
             'status' => $this->status,
             'title' => $this->title,
             'content' => $this->when($detail, fn () => $this->content),
+            'content_format' => $this->content_format ?? 'text',
             'value_cents' => $this->value_cents,
             'starts_on' => $this->starts_on?->toDateString(),
             'ends_on' => $this->ends_on?->toDateString(),

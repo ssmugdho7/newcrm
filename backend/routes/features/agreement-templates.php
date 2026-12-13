@@ -8,6 +8,7 @@ Route::prefix('agreement-templates')->controller(AgreementTemplateController::cl
     Route::get('/', 'index');
     Route::post('/', 'store');
     Route::get('fields', 'fields');
+    Route::post('images', 'image')->middleware('throttle:30,1,agreement-images');
     Route::get('{template}', 'show')->whereNumber('template');
     Route::patch('{template}', 'update')->whereNumber('template');
     Route::delete('{template}', 'destroy')->whereNumber('template');

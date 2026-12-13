@@ -3,9 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Bold, Heading2, Heading3, Italic, Link2, List, ListOrdered, Quote, RemoveFormatting, Unlink } from "lucide-react";
 
-type Command = { label: string; icon: typeof Bold; command: string; value?: string; shortcut?: string };
+export type Command = { label: string; icon: typeof Bold; command: string; value?: string; shortcut?: string };
 
-const commands: Command[] = [
+export const commands: Command[] = [
   { label: "Bold", icon: Bold, command: "bold", shortcut: "Ctrl+B" },
   { label: "Italic", icon: Italic, command: "italic", shortcut: "Ctrl+I" },
   { label: "Heading", icon: Heading2, command: "formatBlock", value: "<h2>" },
@@ -17,6 +17,17 @@ const commands: Command[] = [
   { label: "Remove link", icon: Unlink, command: "unlink" },
   { label: "Clear formatting", icon: RemoveFormatting, command: "removeFormat" },
 ];
+
+/** Runs one toolbar command. Links ask for an address and accept only https, mailto: and tel:. */
+export function applyCommand({ command, value }: Command, exec: (command: string, value?: string) => void) {
+  if (command === "createLink") {
+    const url = window.prompt("Link address (https://…, mailto: or tel:)", "https://")?.trim();
+    if (url && /^(https?:\/\/|mailto:|tel:)\S+$/i.test(url)) exec("createLink", url);
+    return;
+  }
+  exec(command, value);
+  if (command === "removeFormat") exec("formatBlock", "<p>");
+}
 
 /**
  * A small rich-text editor for help articles. It writes HTML into a hidden input named `name`.
@@ -40,15 +51,7 @@ export function RichTextEditor({ name, label, defaultValue = "", invalid, descri
     sync();
   };
 
-  const apply = ({ command, value }: Command) => {
-    if (command === "createLink") {
-      const url = window.prompt("Link address (https://…, mailto: or tel:)", "https://")?.trim();
-      if (url && /^(https?:\/\/|mailto:|tel:)\S+$/i.test(url)) exec("createLink", url);
-      return;
-    }
-    exec(command, value);
-    if (command === "removeFormat") exec("formatBlock", "<p>");
-  };
+  const apply = (item: Command) => applyCommand(item, exec);
 
   return <div className="rich-text">
     <span className="field-label" id={labelId}>{label}</span>

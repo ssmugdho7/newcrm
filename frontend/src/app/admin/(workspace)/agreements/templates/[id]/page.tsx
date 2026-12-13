@@ -29,7 +29,9 @@ export default async function AgreementTemplatePage({ params, searchParams }: { 
         <Link href={`/admin/agreements/new?kind=${data.kind}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New {data.kind}</Link>
       </span>}</div>
     {done === "saved" && <p className="notice success" role="status">Template saved.</p>}
-    {editing ? <TemplateForm template={data} kind={data.kind} /> : <Panel className="agreement-text template-text">{data.content}</Panel>}
+    {editing ? <TemplateForm template={data} kind={data.kind} /> : data.content_format === "html"
+      ? <Panel className="agreement-text agreement-html"><div dangerouslySetInnerHTML={{ __html: data.content ?? "" }} /></Panel>
+      : <Panel className="agreement-text template-text">{data.content}</Panel>}
     {manage && <div className="form-actions"><DeleteTemplate template={data} /></div>}
   </>;
 }
