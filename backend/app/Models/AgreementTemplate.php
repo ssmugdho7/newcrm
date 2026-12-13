@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Reusable text for a contract or a proposal. Staff view, edit and insert it into a draft. */
 class AgreementTemplate extends Model
 {
-    protected $fillable = ['kind', 'name', 'content'];
+    protected $fillable = ['kind', 'name', 'content', 'content_format'];
 
     public function editor(): BelongsTo
     {

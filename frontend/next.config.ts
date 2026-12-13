@@ -30,6 +30,10 @@ const articlePolicy = contentSecurityPolicy
   .replace("object-src 'none'", "frame-src https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'");
 const articlePaths = ["/knowledge-base/:path*", "/portal/help/:path*", "/admin/knowledge-base/:path*"];
 
+// Formatted contracts and proposals may show images from other https sites (logos in pasted contracts). No embeds.
+const agreementPolicy = contentSecurityPolicy.replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https:");
+const agreementPaths = ["/admin/agreements/:path*", "/portal/agreements/:path*", "/contract/:path*", "/proposal/:path*"];
+
 // Public lead forms may be embedded on the company's own websites in an iframe.
 const embeddablePolicy = contentSecurityPolicy.replace("frame-ancestors 'none'", "frame-ancestors *");
 
@@ -56,7 +60,11 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/((?!forms/|invoice/|portal/documents/|knowledge-base|portal/help|admin/knowledge-base).*)", headers: securityHeaders },
+      { source: "/((?!forms/|invoice/|portal/documents/|knowledge-base|portal/help|admin/knowledge-base|admin/agreements|portal/agreements|contract/|proposal/).*)", headers: securityHeaders },
+      ...agreementPaths.map((source) => ({
+        source,
+        headers: securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: agreementPolicy } : header),
+      })),
       ...articlePaths.map((source) => ({
         source,
         headers: securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: articlePolicy } : header),

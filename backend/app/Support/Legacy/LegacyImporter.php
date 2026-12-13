@@ -1959,16 +1959,20 @@ class LegacyImporter
 
                 continue;
             }
-            if ($this->target('templates', $row->id) !== null && DB::table('agreement_templates')->where('id', $this->target('templates', $row->id))->exists()) {
+            // A template someone has saved here is theirs now; an untouched one is refreshed (and upgraded to formatted text).
+            $existing = $this->target('templates', $row->id);
+            if ($existing !== null && DB::table('agreement_templates')->where('id', $existing)->whereNotNull('updated_by')->exists()) {
                 $this->count('templates', 'skipped');
 
                 continue;
             }
-            $content = preg_replace("/\n{3,}/", "\n\n", strtr($this->plain($row->content ?? null) ?? '', $renames)) ?? '';
+            $source = strtr((string) ($row->content ?? ''), $renames);
+            $text = preg_replace("/\n{3,}/", "\n\n", $this->plain($source) ?? '') ?? '';
+            $formatted = $this->documentHtml($source, "template #{$row->id}");
             $this->upsert('templates', (int) $row->id, 'agreement_templates', [
                 'kind' => $kind,
                 'name' => $this->clip($this->plain($row->name ?? null), 180) ?: 'Template '.$row->id,
-                'content' => $this->clip($content, 60000) ?: '(empty template)',
+                ...($formatted ?? ['content' => $this->clip($text, 60000) ?: '(empty template)', 'content_format' => 'text']),
                 'created_by' => $this->target('staff', $row->addedfrom ?? null),
                 'updated_by' => null,
                 'created_at' => $this->now,
@@ -1995,12 +1999,13 @@ class LegacyImporter
             $hidden = (int) ($row->not_visible_to_client ?? 0) === 1;
             $created = $this->date($row->dateadded ?? null) ?? $this->now;
             $content = $this->plain($row->content ?? null);
+            $formatted = $this->documentHtml($row->content ?? null, "contract #{$row->id}");
             $this->upsert('contracts', (int) $row->id, 'agreements', [
                 'kind' => 'contract',
                 'customer_account_id' => $account,
                 'created_by' => $this->staffId($row->addedfrom ?? null),
                 'title' => $this->clip($this->plain($row->subject ?? null) ?: "Contract {$row->id}", 180),
-                'content' => $content !== null && $content !== '' ? $content : ($this->plain($row->description ?? null) ?: 'Imported from the legacy CRM.'),
+                ...($formatted ?? ['content' => $content !== null && $content !== '' ? $content : ($this->plain($row->description ?? null) ?: 'Imported from the legacy CRM.'), 'content_format' => 'text']),
                 'value_cents' => $this->cents($row->contract_value ?? 0) ?? 0,
                 'starts_on' => $this->day($row->datestart ?? null),
                 'ends_on' => $this->day($row->dateend ?? null),
@@ -2039,6 +2044,12 @@ class LegacyImporter
             if (! str_contains((string) ($row->content ?? ''), '{proposal_items}') && $list !== '') {
                 $content = trim($content."\n\nItems\n".$list);
             }
+            $listHtml = $list === '' ? '' : '<p>'.nl2br(e($list)).'</p>';
+            $source = str_ireplace('{proposal_items}', $listHtml, (string) ($row->content ?? ''));
+            if (! str_contains((string) ($row->content ?? ''), '{proposal_items}') && $listHtml !== '') {
+                $source .= '<h3>Items</h3>'.$listHtml;
+            }
+            $formatted = $this->documentHtml($source, "proposal #{$row->id}");
             $created = $this->date($row->datecreated ?? null) ?? $this->now;
             $answered = $this->date($row->acceptance_date ?? null) ?? $created;
             $this->upsert('proposals', (int) $row->id, 'agreements', [
@@ -2047,7 +2058,7 @@ class LegacyImporter
                 'lead_id' => $lead,
                 'created_by' => $this->staffId($row->addedfrom ?? null),
                 'title' => $this->clip($this->plain($row->subject ?? null) ?: "Proposal {$row->id}", 180),
-                'content' => $content !== '' ? $content : 'Imported from the legacy CRM.',
+                ...($formatted ?? ['content' => $content !== '' ? $content : 'Imported from the legacy CRM.', 'content_format' => 'text']),
                 'value_cents' => $this->cents($row->total ?? 0) ?? 0,
                 'valid_until' => $this->day($row->open_till ?? null),
                 'status' => $status,
@@ -3723,6 +3734,22 @@ class LegacyImporter
         $text = trim((string) $value);
 
         return $text === '' ? null : Str::limit($text, $max, '');
+    }
+
+    /**
+     * Legacy contract, proposal or template HTML as formatted content: cleaned with SafeHtml::document,
+     * images from the old uploads folder copied across. Null when nothing readable is left.
+     *
+     * @return array{content: string, content_format: string}|null
+     */
+    private function documentHtml(?string $html, string $where): ?array
+    {
+        $clean = SafeHtml::document($this->localImages((string) $html, $where));
+        if ($clean === '' || (trim(SafeHtml::text($clean)) === '' && ! str_contains($clean, '<img')) || strlen($clean) > AgreementMerge::HTML_MAX) {
+            return null;
+        }
+
+        return ['content' => $clean, 'content_format' => 'html'];
     }
 
     private function plain(mixed $html): ?string

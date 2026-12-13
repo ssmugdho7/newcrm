@@ -13,7 +13,10 @@ Contracts and proposals are text that a customer reads and then accepts with a t
 ## Rules
 
 - A **contract** needs a customer. A **proposal** goes to a customer or a lead. Contracts have a start and end date, and proposals have an "open until" date.
-- Text is plain text with paragraphs. It is shown as text, never as HTML. Imported legacy HTML is converted to text.
+- Text is **plain text** (paragraphs) or **formatted** (`content_format` `text` or `html`). Plain text is shown as text, never as HTML.
+- **Formatted** text keeps the layout of a pasted contract: headings, bold and underline, lists, tables with widths and borders, alignment, colours, and images. The editor has a Formatted switch, a toolbar, **Insert image** (JPEG, PNG, GIF or WebP up to 5 MB, stored once and served at `/content-images/{hash}`), and **Edit HTML** for pasting a contract's source. On every save the API cleans the HTML with an allow-list (`SafeHtml::document`): scripts, event handlers, embeds, forms and unsafe styles (`url()`, positioning, anything outside a fixed list of properties) are removed, and images must be https, a CRM image or a small inline image. Formatted text can be up to 250,000 characters of HTML; plain text up to 60,000.
+- The staff page, the portal and the customer's signing page show formatted text the same way. Wide tables scroll inside the text, not the page, so it reads on a phone. To keep a PDF, use Print and save as PDF.
+- Merge field values are HTML-escaped when they go into formatted text.
 - Only drafts can be edited. Each edit sends the `revision` it started from, and a stale one answers 409.
 - **Send** (draft → sent) can email everyone who may see it: account contacts with the right, portal access and email turned on, or the lead's email address. **Email again** resends it and answers 409 when nobody can receive it.
 - **Accept** needs a typed name, a drawn signature and the "I agree" box. The signature must be a real PNG of at most 2000×1000. **Decline** needs nothing. The API saves the name, email, IP, time and signature. Either answer works only once, only while it is sent, and for proposals only until "open until" has passed. The author gets a bell alert and an email.
@@ -32,9 +35,9 @@ Contracts and proposals are text that a customer reads and then accepts with a t
 | Staff with `sales.manage` | Add, edit and delete templates (typed `DELETE`), and **Save as template** from the contract editor. |
 
 - In the editor, **Templates** opens a search. Choosing one previews the full text; **Insert at cursor** or **Replace the text** puts it in the terms box, where it can still be edited. A contract keeps its own copy: changing or deleting a template never changes a contract written from it.
-- Text is plain text, at most 60,000 characters.
+- Templates can be plain or formatted, like contracts. Inserting a formatted template switches the contract to formatted text.
 - Routes: `GET` and `POST /api/v1/agreement-templates` (`?kind=`, `?q=`; returns `can_manage`), `GET`, `PATCH` and `DELETE /api/v1/agreement-templates/{id}`.
-- Import: `crm:import-legacy --only=templates` brings `tbltemplates` rows of type `contracts` and `proposals` across as plain text, renaming legacy custom field placeholders (such as `{contracts_down}`) to the new names. A template already imported is never overwritten. In the dry run against the 2026-12-05 export, 32 contract templates came across; the one e-invoice template was skipped.
+- Import: `crm:import-legacy --only=templates` brings `tbltemplates` rows of type `contracts` and `proposals` across as formatted text, renaming legacy custom field placeholders (such as `{contracts_down}`) to the new names. A template someone has saved here is never overwritten; an untouched one is refreshed on the next run. In the dry run against the 2026-12-05 export, 32 contract templates came across; the one e-invoice template was skipped.
 
 ## Merge fields
 
@@ -60,6 +63,8 @@ Staff and the customer can talk about a contract or proposal on its page, like t
 - Comments are plain text, at most 5,000 characters. Staff may post 30 a minute; customers 10 a minute from the portal or the link.
 
 ## Legacy import
+
+Contract and proposal text keeps its legacy layout as formatted text (cleaned with `SafeHtml::document`); images from the old uploads folder are copied across, and images on other sites (such as the old CRM's `/media/` logos) keep their address, so they need the old site, or a re-upload, after switch-over. In the dry run against the 2026-12-05 export, 21 of 24 contracts and all 24 proposals came across formatted; 3 contracts had no text and use their description.
 
 The `agreements` step of `crm:import-legacy` brings over contracts and proposals:
 - **Contracts:**

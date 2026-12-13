@@ -41,6 +41,7 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('staff-members/{member}/two-factor', [TwoFactorController::class, 'reset'])->whereNumber('member');
 
         Route::get('dashboard', DashboardController::class);
+        Route::put('dashboard/layout', [DashboardController::class, 'saveLayout']);
         Route::get('staff', DirectoryController::class);
         Route::get('leads', [LeadController::class, 'index']);
         Route::post('leads', [LeadController::class, 'store']);
