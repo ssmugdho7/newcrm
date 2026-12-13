@@ -2151,6 +2151,9 @@ test("an administrator shows the brand and tagline on one line on the sign-in pa
 
   const visitor = await browser.newPage({ viewport: { width: 375, height: 800 } });
   await visitor.goto("/sign-in");
+  const powered = visitor.locator(".sign-in-powered");
+  await expect(powered).toContainText("Powered by SmartChoice");
+  await expect(powered.getByRole("link", { name: /SmartChoice/ })).toHaveAttribute("href", "https://justsmartchoice.com");
   const brand = visitor.locator(".brand.one-line:visible").first();
   await expect(brand).toContainText("Smart Choice Roofing & Remodeling");
   const box = await brand.locator("strong").boundingBox();

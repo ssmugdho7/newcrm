@@ -31,7 +31,10 @@ const copyFields = [
   ["staff_headline", "Staff sign-in headline", 110],
   ["customer_headline", "Customer sign-in headline", 110],
   ["foreground_alt", "Foreground image alt text", 120],
+  ["powered_by", "Powered by (optional, under the sign-in form)", 48],
+  ["powered_by_url", "Powered by link (https://…)", 200],
 ] as const;
+const optionalCopy: string[] = ["foreground_alt", "brand_tagline", "powered_by", "powered_by_url"];
 
 export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
   const [formState, dispatch, busy] = useActionState(saveAppearance, {});
@@ -108,7 +111,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>Brand and welcome text</h2>
         <div className={styles.stack}>
           {copyFields.map(([key, label, max]) => <label className="field" key={key}>{label}
-            <input type="text" name={key} value={draft[key]} maxLength={max} required={key !== "foreground_alt" && key !== "brand_tagline"}
+            <input type="text" name={key} value={draft[key]} maxLength={max} required={!optionalCopy.includes(key)}
               aria-invalid={Boolean(formState.fields?.[key])} aria-describedby={formState.fields?.[key] ? `${key}_error` : undefined}
               onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })} />
             {errorText(key)}
