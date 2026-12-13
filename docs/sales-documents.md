@@ -110,6 +110,21 @@ Customers can pay a published invoice by card on its sign-in free link (`/invoic
 
 Then run `php artisan config:cache`. Routes: `GET`/`POST /api/v1/public/documents/invoice/{id}/{hash}/payment` (public, 6 payments a minute), `GET`/`POST /api/v1/portal/documents/{id}/payment`, `POST /api/v1/public/webhooks/square`. Run `php artisan test --filter=OnlinePaymentTest` in `backend/` (Square is faked; no network).
 
+## Calculators
+
+**Calculators** (`/admin/calculators`, every staff member) work out materials for a job. In the estimate and invoice editor, the **Calculators** button under the lines opens the same calculators, and **Add as a line** adds the result as a new line. The line's description says what was measured, its quantity is the result, and its price is left for you to fill in. Everything is worked out in the browser; nothing is saved until the document is.
+
+| Calculator | Takes | Gives |
+| --- | --- | --- |
+| Area | Length and width in ft, openings to subtract, waste % (10) | Square feet |
+| Roofing | Footprint in sq ft, pitch as rise per 12 in (6), waste % (10) | Squares (100 sq ft of roof surface), and bundles at 3 per square |
+| Concrete | Length and width in ft, thickness in inches (4), waste % (5) | Cubic yards, and 80 lb bags at 0.6 cu ft each |
+| Paint | Room perimeter and wall height in ft, doors (21 sq ft each), windows (15 sq ft each), coats (2), coverage per gallon (350 sq ft) | Whole gallons, rounded up |
+| Drywall | Area in sq ft, sheet length (4 ft wide), waste % (10) | Whole sheets, rounded up |
+
+- Numbers can have commas and up to two decimals. A bad entry shows a message under its box, and no result appears until every box makes sense.
+- A line holds a quantity from 0.01 to 100,000, so **Add as a line** is turned off for results outside that range.
+
 ## Price list
 
 **Sales → Price list** (`/admin/sales/items`) keeps saved items, the legacy CRM's "Items". Each item has:
