@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState, startTransition, type FormEvent } from "react";
 import { Check, ImagePlus, RotateCcw, Save } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
+import { BrandText } from "@/components/brand-text";
 import { DeleteDialog } from "@/components/delete-dialog";
 import {
   appearanceColorFields, appearanceColorPattern, appearanceDefaults, appearanceImageMaxBytes, appearanceImageTypes,
@@ -26,6 +27,7 @@ const logoSlots = [
 const allSlots = [...logoSlots, ...slots];
 const copyFields = [
   ["brand_name", "Brand name", 48],
+  ["brand_tagline", "Tagline (optional)", 48],
   ["staff_headline", "Staff sign-in headline", 110],
   ["customer_headline", "Customer sign-in headline", 110],
   ["foreground_alt", "Foreground image alt text", 120],
@@ -106,12 +108,18 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>Brand and welcome text</h2>
         <div className={styles.stack}>
           {copyFields.map(([key, label, max]) => <label className="field" key={key}>{label}
-            <input type="text" name={key} value={draft[key]} maxLength={max} required={key !== "foreground_alt"}
+            <input type="text" name={key} value={draft[key]} maxLength={max} required={key !== "foreground_alt" && key !== "brand_tagline"}
               aria-invalid={Boolean(formState.fields?.[key])} aria-describedby={formState.fields?.[key] ? `${key}_error` : undefined}
               onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })} />
             {errorText(key)}
           </label>)}
         </div>
+        <fieldset className="segmented-choice">
+          <legend>Brand name and tagline</legend>
+          {([["two_lines", "Two lines"], ["one_line", "One line"]] as const).map(([value, label]) => <label key={value} className={draft.brand_layout === value ? "selected" : undefined}>
+            <input type="radio" name="brand_layout" value={value} checked={draft.brand_layout === value} onChange={() => setDraft({ ...draft, brand_layout: value })} />{label}</label>)}
+        </fieldset>
+        <p className="field-hint">Two lines puts the tagline under the name; one line shows them side by side, like &ldquo;{draft.brand_name} {draft.brand_tagline}&rdquo;. A logo, when set, replaces both.</p>
       </Panel>
 
       <Panel className={styles.block}>
@@ -174,7 +182,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         </div>
         <div className={`theme-scope ${styles.preview}`} style={themeStyle(preview)}>
           <div className={`${styles.cover} ${preview.background_image ? styles.withImage : ""}`}>
-            <span className={styles.previewBrand}>{preview.brand_name}</span>
+            <span className={`brand ${styles.previewBrand}${preview.brand_layout === "one_line" ? " one-line" : ""}`}><BrandText name={preview.brand_name} tagline={preview.brand_tagline} oneLine={preview.brand_layout === "one_line"} /></span>
             {preview.foreground_image && <div className={styles.art}>
               <AppearanceImage src={preview.foreground_image} alt={preview.foreground_alt} />
             </div>}

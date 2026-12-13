@@ -2098,6 +2098,34 @@ test("staff ask for a fixed down payment today and add an adjustment", async ({ 
   await crashes.assertHealthy();
 });
 
+test("an administrator shows the brand and tagline on one line on the sign-in page", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/appearance");
+  await page.locator('input[name="brand_tagline"]').fill("Roofing & Remodeling");
+  await page.getByText("One line", { exact: true }).click();
+  await expect(page.locator(".brand.one-line").first()).toContainText("Smart Choice Roofing & Remodeling");
+  await page.getByRole("button", { name: "Publish appearance" }).click();
+  await expect(page.getByText("Appearance published.")).toBeVisible();
+
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  await visitor.goto("/sign-in");
+  const brand = visitor.locator(".brand.one-line:visible").first();
+  await expect(brand).toContainText("Smart Choice Roofing & Remodeling");
+  const box = await brand.locator("strong").boundingBox();
+  expect(box?.height ?? 99).toBeLessThan(30);
+  await visitor.close();
+
+  // Back to the standard brand, so other checks see the defaults.
+  await page.reload();
+  await page.locator('input[name="brand_tagline"]').fill("Contractors USA");
+  await page.getByText("Two lines", { exact: true }).click();
+  await page.getByRole("button", { name: "Publish appearance" }).click();
+  await expect(page.getByText("Appearance published.")).toBeVisible();
+  await crashes.assertHealthy();
+});
+
 test("an administrator sets the logo and the allowed file types", async ({ page }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);

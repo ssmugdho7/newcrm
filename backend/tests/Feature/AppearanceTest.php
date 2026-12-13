@@ -123,6 +123,23 @@ class AppearanceTest extends TestCase
             ->withHeader('Accept', 'application/json');
     }
 
+    public function test_the_brand_tagline_shows_on_one_line_or_two(): void
+    {
+        $this->getJson('/api/v1/public/appearance')->assertOk()
+            ->assertJsonPath('data.brand_tagline', 'Contractors USA')->assertJsonPath('data.brand_layout', 'two_lines');
+
+        $this->authenticate(UserRole::Admin);
+        $this->postJson('/api/v1/appearance', $this->theme() + ['brand_layout' => 'sideways'])->assertUnprocessable()->assertJsonValidationErrors('brand_layout');
+        $this->postJson('/api/v1/appearance', $this->theme() + ['brand_tagline' => str_repeat('x', 49)])->assertUnprocessable()->assertJsonValidationErrors('brand_tagline');
+        $this->postJson('/api/v1/appearance', $this->theme() + ['brand_tagline' => 'Roofing & Remodeling', 'brand_layout' => 'one_line'])->assertOk();
+        $this->getJson('/api/v1/public/appearance')
+            ->assertJsonPath('data.brand_tagline', 'Roofing & Remodeling')->assertJsonPath('data.brand_layout', 'one_line');
+
+        // An empty tagline means just the name; leaving the layout out keeps two lines.
+        $this->postJson('/api/v1/appearance', $this->theme() + ['brand_tagline' => ''])->assertOk()
+            ->assertJsonPath('data.brand_tagline', '')->assertJsonPath('data.brand_layout', 'two_lines');
+    }
+
     private function theme(): array
     {
         return [

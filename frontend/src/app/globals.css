@@ -173,6 +173,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .brand strong, .brand small { display: block; }
 .brand strong { font-family: "Manrope Variable", system-ui, sans-serif; font-size: 15px; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .brand small { font-size: 10.5px; margin-top: 2px; color: currentColor; opacity: .7; }
+.brand-tagline-inline { font-weight: 600; opacity: .75; }
 /* An uploaded logo replaces the mark and name; the mark comes back only in the collapsed sidebar. */
 .brand.has-logo > .brand-mark { display: none; }
 .workspace[data-collapsed="true"] .brand.has-logo > .brand-mark { display: grid; }
