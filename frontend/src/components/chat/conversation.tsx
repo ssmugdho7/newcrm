@@ -5,8 +5,9 @@ import Link from "next/link";
 import { Download, Paperclip, Pencil, SendHorizontal, Settings, SmilePlus, X } from "lucide-react";
 import { Button, IconButton } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
+import { useUploadTypes } from "@/components/upload-types-context";
 import { editMessage, markRead, reactToMessage, removeMessage, sendMessage } from "@/lib/chat-actions";
-import { chatChangedEvent, chatDay, chatDayLabel, chatFileLimit, chatFileTypes, chatReactions, linkParts, type ChatFeed, type ChatMessage, type ChatMessageState } from "@/lib/chat";
+import { chatChangedEvent, chatDay, chatDayLabel, chatFileLimit, chatReactions, linkParts, type ChatFeed, type ChatMessage, type ChatMessageState } from "@/lib/chat";
 import { fileSize } from "@/lib/support";
 import { clock } from "@/lib/work";
 
@@ -77,6 +78,7 @@ function Message({ message, showAuthor, onUpdate, onError }: { message: ChatMess
 /** One conversation. Checks for new messages every 5 seconds while the page is visible. */
 export function Conversation({ initial }: { initial: ChatFeed }) {
   const id = initial.data.id;
+  const uploadTypes = useUploadTypes(["gif"]);
   const [room, setRoom] = useState(initial.data);
   const [messages, setMessages] = useState(initial.messages);
   const [more, setMore] = useState(initial.has_more);
@@ -207,7 +209,7 @@ export function Conversation({ initial }: { initial: ChatFeed }) {
         : <form className="chat-compose" onSubmit={submit}>
           {file && <p className="chat-attached"><Paperclip size={14} aria-hidden="true" /><span>{file.name} ({fileSize(file.size)})</span>
             <IconButton type="button" aria-label="Take the file off" onClick={() => attach(null)}><X size={14} /></IconButton></p>}
-          <input ref={picker} type="file" name="file" accept={chatFileTypes} className="visually-hidden" tabIndex={-1} aria-label="Choose a file" onChange={(event) => { const next = event.target.files?.[0]; if (next) attach(next); }} />
+          <input ref={picker} type="file" name="file" accept={uploadTypes.accept} className="visually-hidden" tabIndex={-1} aria-label="Choose a file" onChange={(event) => { const next = event.target.files?.[0]; if (next) attach(next); }} />
           <IconButton type="button" aria-label="Attach a file" onClick={() => picker.current?.click()}><Paperclip size={18} /></IconButton>
           <label><span className="visually-hidden">Message</span>
             <textarea ref={text} name="message" rows={1} maxLength={10000} placeholder={`Message ${room.name}`} onKeyDown={onKey} onPaste={onPaste} /></label>

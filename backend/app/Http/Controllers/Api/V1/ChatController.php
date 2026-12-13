@@ -6,8 +6,8 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\ChatMessage;
 use App\Models\ChatRoom;
-use App\Models\CustomerFile;
 use App\Models\User;
+use App\Support\UploadTypes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -167,7 +167,7 @@ class ChatController extends Controller
         $record = $this->room($user, $room)->load('members:id,name,disabled_at');
         $input = $request->validate([
             'message' => ['required_without:file', 'nullable', 'string', 'max:10000'],
-            'file' => ['sometimes', File::types([...CustomerFile::TYPES, 'gif'])->max(CustomerFile::MAX_KB)],
+            'file' => ['sometimes', UploadTypes::rule(['gif'])],
         ]);
         if ($this->closed($record, $user)) {
             throw ValidationException::withMessages(['message' => 'Nobody else in this conversation can sign in any more.']);

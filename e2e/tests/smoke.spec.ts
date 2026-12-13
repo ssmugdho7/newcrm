@@ -6,7 +6,7 @@ import { accounts, assertNoHorizontalScroll, demoTotpSecret, signIn, totp, watch
 const adminPages = [
   "/admin", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
-  "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/trash",
+  "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
   "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
@@ -1717,6 +1717,30 @@ test("a staff member picks and orders their overview widgets on a phone", async 
   await crashes.assertHealthy();
 });
 
+test("a sales manager checks and imports price list items from a CSV on a phone", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E siding repair ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales/items");
+  await page.getByRole("link", { name: "Import from a file" }).click();
+  await expect(page.getByRole("heading", { name: "Import price list items" })).toBeVisible();
+  const csv = { name: "items.csv", mimeType: "text/csv", buffer: Buffer.from(`Description,Rate,Unit,Group\n${name},"1,200.00",Job,E2E Siding\n,5,,\n`) };
+  await page.locator('input[name="file"]').setInputFiles(csv);
+  await page.getByRole("button", { name: "Check file" }).click();
+  await expect(page.getByText("Ready: 1 new item, 0 updates.")).toBeVisible();
+  await expect(page.getByText(/Row 3: The description is empty/)).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await page.locator('input[name="file"]').setInputFiles(csv);
+  await page.getByRole("button", { name: "Import items" }).click();
+  await expect(page.getByText("Imported 1 new item and updated 0 items.")).toBeVisible();
+  await page.goto(`/admin/sales/items?q=${encodeURIComponent(name)}`);
+  await expect(page.getByText(name)).toBeVisible();
+  await expect(page.getByText("$1,200.00").first()).toBeVisible();
+  await crashes.assertHealthy();
+});
+
 test("an administrator adds a custom field, staff fill it in on a phone and the customer sees it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const stamp = Date.now() % 100000;
@@ -2045,4 +2069,49 @@ test("staff add their personal details and HR sees them on the team page", async
   await admin.getByRole("link", { name: /Jordan Ellis/ }).first().click();
   await expect(admin.locator('select[name="marital_status"]')).toHaveValue("married");
   await expect(admin.locator('input[name="child_name"]')).toHaveValue("Joselin");
+});
+
+test("an administrator sets the logo and the allowed file types", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+  await page.goto("/admin/appearance");
+  await page.locator('input[name="logo_file"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+  await page.getByRole("button", { name: "Publish appearance" }).click();
+  await expect(page.getByText("Appearance published.")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".brand-logo img").first()).toBeVisible();
+  // The logo also heads contracts (there is no separate contract logo here, so the main one is used).
+  await page.goto("/admin/agreements/new?kind=contract");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.locator('input[name="title"]').fill("E2E contract with logo");
+  await page.locator('textarea[name="content"]').fill("Scope of work.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/agreements\/\d+$/);
+  await expect(page.locator(".agreement-logo img")).toBeVisible();
+  await page.goto("/admin/appearance");
+  await page.getByRole("listitem").filter({ has: page.getByText("Logo", { exact: true }) }).getByRole("button", { name: "Remove" }).click();
+  const dialog = page.getByRole("dialog", { name: "Remove logo?" });
+  await dialog.locator('input[name="confirmation"]').fill("DELETE");
+  await dialog.getByRole("button", { name: "Remove image" }).click();
+  await page.reload();
+  await expect(page.locator(".brand-logo")).toHaveCount(0);
+
+  await page.goto("/admin/upload-types");
+  await expect(page.getByRole("heading", { name: "File uploads" })).toBeVisible();
+  const zip = page.getByRole("checkbox", { name: ".zip" });
+  await expect(zip).not.toBeChecked();
+  await zip.check();
+  await page.getByRole("button", { name: "Save file types" }).click();
+  await expect(page.getByText("File types saved.")).toBeVisible();
+  await page.goto("/admin/support/new");
+  await expect(page.locator('input[type="file"][name="attachments"]')).toHaveAttribute("accept", /\.zip/);
+  await expect(page.getByText(/or ZIP, up to 10 MB\./)).toBeVisible();
+  await page.goto("/admin/upload-types");
+  await page.getByRole("checkbox", { name: ".zip" }).uncheck();
+  await page.getByRole("button", { name: "Save file types" }).click();
+  await expect(page.getByText("File types saved.")).toBeVisible();
+  await crashes.assertHealthy();
 });

@@ -6,14 +6,15 @@ import { DeleteDialog } from "@/components/delete-dialog";
 import { Button } from "@/components/ui";
 import { deleteRecordFile, uploadRecordFile, type RecordFileType } from "@/lib/record-file-actions";
 
-const accept = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.txt,.csv,.doc,.docx,.xls,.xlsx";
+import { useUploadTypes } from "@/components/upload-types-context";
 
 export function RecordFileUpload({ type, id, shareable }: { type: RecordFileType; id: number; shareable: boolean }) {
   const [state, action, pending] = useActionState(uploadRecordFile.bind(null, type, id), {});
   const hint = `record-file-types-${type}-${id}`;
+  const { accept, hint: types } = useUploadTypes();
   return <form action={action} className="form-stack" key={state.saved ? state.message : undefined}>
     <label className="field">Add a file<input type="file" name="file" required accept={accept} aria-describedby={hint} /></label>
-    <small id={hint} className="field-hint">PDF, photo (including iPhone HEIC), Word, Excel or text file. Up to 10 MB.</small>
+    <small id={hint} className="field-hint">{types}</small>
     {shareable && <label className="checkbox-row"><input type="checkbox" name="customer_visible" /> Share with the customer (shows in their Files)</label>}
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
     <div><Button disabled={pending}><Upload size={16} aria-hidden="true" />{pending ? "Uploading…" : "Upload"}</Button></div>
