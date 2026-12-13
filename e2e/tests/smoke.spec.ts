@@ -1765,6 +1765,42 @@ test("a staff member keeps world clocks for the cities they work with", async ({
   await crashes.assertHealthy();
 });
 
+test("staff work out materials with the calculators and add the result to an estimate", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/calculators");
+  await page.getByText("Concrete", { exact: true }).click();
+  await page.locator('input[name="calc_length"]').fill("12");
+  await page.locator('input[name="calc_width"]').fill("10");
+  await expect(page.locator(".calc-headline")).toContainText("1.56 cu yd");
+  await expect(page.getByText("Or 70 bags of 80 lb mix")).toBeVisible();
+  await page.getByText("Roofing", { exact: true }).click();
+  await page.locator('input[name="calc_footprint"]').fill("2,000");
+  await expect(page.locator(".calc-headline")).toContainText("24.6 squares");
+  await expect(page.getByText(/About 74 bundles/)).toBeVisible();
+  await page.locator('input[name="calc_pitch"]').fill("six");
+  await expect(page.getByText("Pitch (rise per 12 in) must be a number like 12 or 12.5.")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  await page.goto("/admin/sales/new");
+  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await page.getByRole("button", { name: "Calculators" }).click();
+  const dialog = page.getByRole("dialog", { name: "Calculators" });
+  await dialog.getByText("Paint", { exact: true }).click();
+  await dialog.locator('input[name="calc_perimeter"]').fill("48");
+  await expect(dialog.locator(".calc-headline")).toContainText("2 gallons");
+  await dialog.getByRole("button", { name: "Add as a line" }).click();
+  await expect(dialog.getByText(/Added 2 gallons/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator('input[name="description"]').first()).toHaveValue("Paint: 333 sq ft of wall, 2 coats (gal)");
+  await expect(page.locator('input[name="quantity"]').first()).toHaveValue("2");
+  await expect(page.locator('input[name="price"]').first()).toHaveValue("");
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
 test("an administrator adds a custom field, staff fill it in on a phone and the customer sees it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const stamp = Date.now() % 100000;
