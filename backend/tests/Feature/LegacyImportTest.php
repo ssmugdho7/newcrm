@@ -2117,13 +2117,15 @@ class LegacyImportTest extends TestCase
         $db->table('tblacc_accounts')->insert([
             $account(1, '', 'acc_accounts_receivable', 1, 1),
             $account(13, '', 'acc_cash_and_cash_equivalents', 3, 15),
-            $account(19, '', 'acc_discounts_given', 13),
-            $account(29, 'Income tax payable', '', 8),
+            $account(19, '', 'acc_discounts_given_cos', 13, 100),
+            $account(29, '', 'acc_income_tax_payable', 8, 50),
             $account(66, '', 'acc_sales', 11),
             $account(80, '', 'acc_uncategorised_expense', 14),
-            $account(100, 'Building Materials Costs', '', 14, 88),
-            $account(101, 'Labor Costs', '', 14, 88, 1, 100),
+            $account(90, 'Employee Material Reimbursements', 'employee_material_reimbursements', 14, 88),
+            $account(103, 'Materials and Supplies', 'materials_and_supplies', 14, 88),
+            $account(104, 'Labor Costs', 'labor_costs', 14, 88, 1, 103),
             $account(102, 'Old deposits', '', 2, 0, 0),
+            ['description' => 'Created by Accounting Hub Finance Setup Sync'] + $account(148, 'Cash', 'cash', 11, 84),
         ]);
         $db->table('tblacc_account_history')->insert(['account' => 1, 'debit' => 1070, 'credit' => 0, 'rel_type' => 'invoice', 'rel_id' => 70]);
         $db->table('tbloptions')->insert([
@@ -2141,22 +2143,25 @@ class LegacyImportTest extends TestCase
         $new = fn (int $legacy): int => (int) DB::table('legacy_records')->where('source', 'acc_accounts')->where('source_id', $legacy)->value('target_id');
 
         $receivable = LedgerAccount::query()->findOrFail($new(1));
-        $this->assertSame(['Accounts receivable', 'accounts_receivable', 'receivable'], [$receivable->name, $receivable->type, $receivable->system_key]);
-        $materials = LedgerAccount::query()->findOrFail($new(100));
-        $this->assertSame(['Building Materials Costs', 'expenses', null], [$materials->name, $materials->type, $materials->detail_type]);
-        $this->assertSame($new(100), LedgerAccount::query()->findOrFail($new(101))->parent_id);
+        $this->assertSame(['Accounts Receivable (A/R)', 'accounts_receivable', 'Accounts Receivable (A/R)', 'receivable'], [$receivable->name, $receivable->type, $receivable->detail_type, $receivable->system_key]);
+        $materials = LedgerAccount::query()->findOrFail($new(103));
+        $this->assertSame(['Materials and Supplies', 'expenses', null], [$materials->name, $materials->type, $materials->detail_type]);
+        $this->assertSame($new(103), LedgerAccount::query()->findOrFail($new(104))->parent_id);
+        $cash = LedgerAccount::query()->findOrFail($new(148));
+        $this->assertSame(['Cash', 'bank', 'Bank', null], [$cash->name, $cash->type, $cash->detail_type, $cash->description]);
+        $this->assertSame('Income tax payable', LedgerAccount::query()->where('system_key', 'sales_tax')->value('name'));
         $this->assertFalse(LedgerAccount::query()->findOrFail($new(102))->active);
 
         $settings = LedgerSettings::current();
         $this->assertSame(['cash', 4], [$settings['basis'], $settings['year_start_month']]);
         $this->assertSame([$new(1), $new(66), $new(19), $new(29), $new(13), $new(80), $new(13)], array_values($settings['accounts']));
-        $this->assertSame([$new(100), $new(101)], [$settings['expense_categories']['materials'], $settings['expense_categories']['labor']]);
+        $this->assertSame([$new(103), $new(104)], [$settings['expense_categories']['materials'], $settings['expense_categories']['labor']]);
         $this->assertFalse($settings['auto']['credit_note']);
 
         // Every imported invoice, payment and expense is posted; credit notes were switched off in the old CRM.
         $this->assertSame(['expense' => 2, 'invoice' => 1, 'payment' => 1], LedgerEntry::query()->groupBy('source_type')->selectRaw('source_type, count(*) as n')->orderBy('source_type')->pluck('n', 'source_type')->map(fn ($n): int => (int) $n)->all());
         $expense = LedgerEntry::query()->where('source_type', 'expense')->where('source_id', DB::table('expenses')->where('title', 'Home Depot run')->value('id'))->sole();
-        $this->assertSame([$new(100), $new(13)], $expense->lines->pluck('ledger_account_id')->all());
+        $this->assertSame([$new(103), $new(13)], $expense->lines->pluck('ledger_account_id')->all());
         $this->assertContains('1 legacy accounting postings were not copied: the ledger posts every imported invoice, credit note, payment and expense again with the same rules.', $importer->notImported);
         $this->assertContains(Permissions::ACCOUNTING_VIEW, User::query()->where('email', 'crew@example.test')->sole()->permissions);
 

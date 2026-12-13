@@ -36,12 +36,12 @@ final class LedgerSettings
 
     /** @var array<string, array{name: string, type: string, detail: string}> */
     public const SYSTEM_ACCOUNTS = [
-        'receivable' => ['name' => 'Accounts receivable', 'type' => 'accounts_receivable', 'detail' => 'Accounts receivable (A/R)'],
-        'sales' => ['name' => 'Sales', 'type' => 'income', 'detail' => 'Sales of product income'],
-        'discounts' => ['name' => 'Discounts given', 'type' => 'income', 'detail' => 'Discounts/refunds given'],
-        'sales_tax' => ['name' => 'Sales tax payable', 'type' => 'current_liabilities', 'detail' => 'Sales tax payable'],
+        'receivable' => ['name' => 'Accounts receivable', 'type' => 'accounts_receivable', 'detail' => 'Accounts Receivable (A/R)'],
+        'sales' => ['name' => 'Sales', 'type' => 'income', 'detail' => 'Sales of Product Income'],
+        'discounts' => ['name' => 'Discounts given', 'type' => 'income', 'detail' => 'Discounts/Refunds Given'],
+        'sales_tax' => ['name' => 'Sales tax payable', 'type' => 'current_liabilities', 'detail' => 'Sales and service tax payable'],
         'cash' => ['name' => 'Cash and cash equivalents', 'type' => 'cash', 'detail' => 'Cash and cash equivalents'],
-        'uncategorised_expense' => ['name' => 'Uncategorised expense', 'type' => 'expenses', 'detail' => 'Other miscellaneous service cost'],
+        'uncategorised_expense' => ['name' => 'Uncategorised expense', 'type' => 'expenses', 'detail' => 'Other Miscellaneous Service Cost'],
     ];
 
     /**

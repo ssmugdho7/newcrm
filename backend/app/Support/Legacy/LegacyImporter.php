@@ -177,16 +177,246 @@ class LegacyImporter
     private const ACCOUNT_KEYS = [
         'acc_accounts_receivable' => 'receivable',
         'acc_sales' => 'sales',
-        'acc_discounts_given' => 'discounts',
+        'acc_discounts_given_cos' => 'discounts',
+        'acc_income_tax_payable' => 'sales_tax',
         'acc_cash_and_cash_equivalents' => 'cash',
         'acc_uncategorised_expense' => 'uncategorised_expense',
     ];
 
     /** English names of legacy accounting accounts that were stored as language keys (filled from the module's language file). */
-    private const ACCOUNT_LABELS = [];
+    private const ACCOUNT_LABELS = [
+        'acc_accounts_receivable' => 'Accounts Receivable (A/R)',
+        'acc_accrued_holiday_payable' => 'Accrued holiday payable',
+        'acc_accrued_liabilities' => 'Accrued liabilities',
+        'acc_accrued_non_current_liabilities' => 'Accrued non-current liabilities',
+        'acc_accumulated_depreciation_on_property_plant_and_equipment' => 'Accumulated depreciation on property, plant and equipment',
+        'acc_allowance_for_bad_debts' => 'Allowance for bad debts',
+        'acc_amortisation_expense' => 'Amortisation expense',
+        'acc_assets_held_for_sale' => 'Assets held for sale',
+        'acc_available_for_sale_assets_short_term' => 'Available for sale assets (short-term)',
+        'acc_bad_debts' => 'Bad debts',
+        'acc_bank_charges' => 'Bank charges',
+        'acc_billable_expense_income' => 'Billable Expense Income',
+        'acc_cash_and_cash_equivalents' => 'Cash and cash equivalents',
+        'acc_change_in_inventory_cos' => 'Change in inventory - COS',
+        'acc_commissions_and_fees' => 'Commissions and fees',
+        'acc_cost_of_sales' => 'Cost of sales',
+        'acc_deferred_tax_assets' => 'Deferred tax assets',
+        'acc_direct_labour_cos' => 'Direct labour - COS',
+        'acc_discounts_given_cos' => 'Discounts given - COS',
+        'acc_dividend_disbursed' => 'Dividend disbursed',
+        'acc_dividend_income' => 'Dividend income',
+        'acc_dividends_payable' => 'Dividends payable',
+        'acc_dues_and_subscriptions' => 'Dues and Subscriptions',
+        'acc_equipment_rental' => 'Equipment rental',
+        'acc_equity_in_earnings_of_subsidiaries' => 'Equity in earnings of subsidiaries',
+        'acc_freight_and_delivery_cos' => 'Freight and delivery - COS',
+        'acc_goodwill' => 'Goodwill',
+        'acc_income_tax_expense' => 'Income tax expense',
+        'acc_income_tax_payable' => 'Income tax payable',
+        'acc_insurance_disability' => 'Insurance - Disability',
+        'acc_insurance_general' => 'Insurance - General',
+        'acc_insurance_liability' => 'Insurance - Liability',
+        'acc_intangibles' => 'Intangibles',
+        'acc_interest_expense' => 'Interest expense',
+        'acc_interest_income' => 'Interest income',
+        'acc_inventory' => 'Inventory',
+        'acc_inventory_asset' => 'Inventory Asset',
+        'acc_legal_and_professional_fees' => 'Legal and professional fees',
+        'acc_liabilities_related_to_assets_held_for_sale' => 'Liabilities related to assets held for sale',
+        'acc_long_term_debt' => 'Long-term debt',
+        'acc_long_term_investments' => 'Long-term investments',
+        'acc_loss_on_discontinued_operations_net_of_tax' => 'Loss on discontinued operations, net of tax',
+        'acc_loss_on_disposal_of_assets' => 'Loss on disposal of assets',
+        'acc_management_compensation' => 'Management compensation',
+        'acc_materials_cos' => 'Materials - COS',
+        'acc_meals_and_entertainment' => 'Meals and entertainment',
+        'acc_office_expenses' => 'Office expenses',
+        'acc_other_cos' => 'Other - COS',
+        'acc_other_comprehensive_income' => 'Other comprehensive income',
+        'acc_other_general_and_administrative_expenses' => 'Other general and administrative expenses',
+        'acc_other_operating_income_expenses' => 'Other operating income (expenses)',
+        'acc_other_selling_expenses' => 'Other selling expenses',
+        'acc_other_type_of_expenses_advertising_expenses' => 'Other Types of Expenses-Advertising Expenses',
+        'acc_overhead_cos' => 'Overhead - COS',
+        'acc_payroll_clearing' => 'Payroll Clearing',
+        'acc_payroll_expenses' => 'Payroll Expenses',
+        'acc_payroll_liabilities' => 'Payroll liabilities',
+        'acc_prepaid_expenses' => 'Prepaid Expenses',
+        'acc_property_plant_and_equipment' => 'Property, plant and equipment',
+        'acc_purchases' => 'Purchases',
+        'acc_reconciliation_discrepancies' => 'Reconciliation Discrepancies',
+        'acc_rent_or_lease_payments' => 'Rent or lease payments',
+        'acc_repair_and_maintenance' => 'Repair and maintenance',
+        'acc_retained_earnings' => 'Retained Earnings',
+        'acc_revenue_general' => 'Revenue - General',
+        'acc_sales' => 'Sales',
+        'acc_sales_retail' => 'Sales - retail',
+        'acc_sales_wholesale' => 'Sales - wholesale',
+        'acc_sales_of_product_income' => 'Sales of Product Income',
+        'acc_share_capital' => 'Share capital',
+        'acc_shipping_and_delivery_expense' => 'Shipping and delivery expense',
+        'acc_short_term_debit' => 'Short-term debit',
+        'acc_stationery_and_printing' => 'Stationery and printing',
+        'acc_subcontractors_cos' => 'Subcontractors - COS',
+        'acc_supplies' => 'Supplies',
+        'acc_travel_expenses_general_and_admin_expenses' => 'Travel expenses - general and admin expenses',
+        'acc_travel_expenses_selling_expense' => 'Travel expenses - selling expense',
+        'acc_unapplied_cash_payment_income' => 'Unapplied Cash Payment Income',
+        'acc_uncategorised_asset' => 'Uncategorised Asset',
+        'acc_uncategorised_expense' => 'Uncategorised Expense',
+        'acc_uncategorised_income' => 'Uncategorised Income',
+        'acc_undeposited_funds' => 'Undeposited Funds',
+        'acc_unrealised_loss_on_securities_net_of_tax' => 'Unrealised loss on securities, net of tax',
+        'acc_utilities' => 'Utilities',
+        'acc_wage_expenses' => 'Wage expenses',
+        'acc_credit_card' => 'Credit Card',
+        'acc_accounts_payable' => 'Accounts Payable (A/P)',
+        'acc_opening_balance_equity' => 'Opening Balance Equity',
+    ];
 
     /** Legacy account_detail_type_id => [type here, detail type name] (from Accounting_model::get_account_type_details). */
-    private const ACCOUNT_DETAILS = [];
+    private const ACCOUNT_DETAILS = [
+        1 => ['accounts_receivable', 'Accounts Receivable (A/R)'],
+        2 => ['current_assets', 'Allowance for bad debts'],
+        3 => ['current_assets', 'Assets available for sale'],
+        4 => ['current_assets', 'Development Costs'],
+        5 => ['current_assets', 'Inventory'],
+        6 => ['current_assets', 'Investments - Other'],
+        7 => ['current_assets', 'Loans To Officers'],
+        8 => ['current_assets', 'Loans To Others'],
+        9 => ['current_assets', 'Loans To Shareholders'],
+        10 => ['current_assets', 'Other current assets'],
+        11 => ['current_assets', 'Prepaid Expenses'],
+        12 => ['current_assets', 'Retainage'],
+        13 => ['current_assets', 'Undeposited Funds'],
+        14 => ['bank', 'Bank'],
+        15 => ['cash', 'Cash and cash equivalents'],
+        16 => ['cash', 'Cash on hand'],
+        17 => ['cash', 'Client trust account'],
+        18 => ['cash', 'Money Market'],
+        19 => ['cash', 'Rents Held in Trust'],
+        20 => ['cash', 'Savings'],
+        21 => ['fixed_assets', 'Accumulated depletion'],
+        22 => ['fixed_assets', 'Accumulated depreciation on property, plant and equipment'],
+        23 => ['fixed_assets', 'Buildings'],
+        24 => ['fixed_assets', 'Depletable Assets'],
+        25 => ['fixed_assets', 'Furniture and Fixtures'],
+        26 => ['fixed_assets', 'Land'],
+        27 => ['fixed_assets', 'Leasehold Improvements'],
+        28 => ['fixed_assets', 'Machinery and equipment'],
+        29 => ['fixed_assets', 'Other fixed assets'],
+        30 => ['fixed_assets', 'Vehicles'],
+        31 => ['non_current_assets', 'Accumulated amortisation of non-current assets'],
+        32 => ['non_current_assets', 'Assets held for sale'],
+        33 => ['non_current_assets', 'Deferred tax'],
+        34 => ['non_current_assets', 'Goodwill'],
+        35 => ['non_current_assets', 'Intangible Assets'],
+        36 => ['non_current_assets', 'Lease Buyout'],
+        37 => ['non_current_assets', 'Licences'],
+        38 => ['non_current_assets', 'Long-term investments'],
+        39 => ['non_current_assets', 'Organisational Costs'],
+        40 => ['non_current_assets', 'Other non-current assets'],
+        41 => ['non_current_assets', 'Security Deposits'],
+        42 => ['accounts_payable', 'Accounts Payable (A/P)'],
+        43 => ['credit_card', 'Credit Card'],
+        44 => ['current_liabilities', 'Accrued liabilities'],
+        45 => ['current_liabilities', 'Client Trust Accounts - Liabilities'],
+        46 => ['current_liabilities', 'Current Tax Liability'],
+        47 => ['current_liabilities', 'Current portion of obligations under finance leases'],
+        48 => ['current_liabilities', 'Dividends payable'],
+        50 => ['current_liabilities', 'Income tax payable'],
+        51 => ['current_liabilities', 'Insurance payable'],
+        52 => ['current_liabilities', 'Line of Credit'],
+        53 => ['current_liabilities', 'Loan Payable'],
+        54 => ['current_liabilities', 'Other current liabilities'],
+        55 => ['current_liabilities', 'Payroll Clearing'],
+        56 => ['current_liabilities', 'Payroll liabilities'],
+        58 => ['current_liabilities', 'Prepaid Expenses Payable'],
+        59 => ['current_liabilities', 'Rents in trust - Liability'],
+        60 => ['current_liabilities', 'Sales and service tax payable'],
+        61 => ['non_current_liabilities', 'Accrued holiday payable'],
+        62 => ['non_current_liabilities', 'Accrued non-current liabilities'],
+        63 => ['non_current_liabilities', 'Liabilities related to assets held for sale'],
+        64 => ['non_current_liabilities', 'Long-term debt'],
+        65 => ['non_current_liabilities', 'Notes Payable'],
+        66 => ['non_current_liabilities', 'Other non-current liabilities'],
+        67 => ['non_current_liabilities', 'Shareholder Notes Payable'],
+        68 => ['equity', 'Accumulated adjustment'],
+        69 => ['equity', 'Dividend disbursed'],
+        70 => ['equity', 'Equity in earnings of subsidiaries'],
+        71 => ['equity', 'Opening Balance Equity'],
+        72 => ['equity', 'Ordinary shares'],
+        73 => ['equity', 'Other comprehensive income'],
+        74 => ['equity', 'Owner\'s Equity'],
+        75 => ['equity', 'Paid-in capital or surplus'],
+        76 => ['equity', 'Partner Contributions'],
+        77 => ['equity', 'Partner Distributions'],
+        78 => ['equity', 'Partner\'s Equity'],
+        79 => ['equity', 'Preferred shares'],
+        80 => ['equity', 'Retained Earnings'],
+        81 => ['equity', 'Share capital'],
+        82 => ['equity', 'Treasury Shares'],
+        83 => ['income', 'Discounts/Refunds Given'],
+        84 => ['income', 'Non-Profit Income'],
+        85 => ['income', 'Other Primary Income'],
+        86 => ['income', 'Revenue - General'],
+        87 => ['income', 'Sales - retail'],
+        88 => ['income', 'Sales - wholesale'],
+        89 => ['income', 'Sales of Product Income'],
+        90 => ['income', 'Service/Fee Income'],
+        91 => ['income', 'Unapplied Cash Payment Income'],
+        92 => ['other_income', 'Dividend income'],
+        93 => ['other_income', 'Interest earned'],
+        94 => ['other_income', 'Loss on disposal of assets'],
+        95 => ['other_income', 'Other Investment Income'],
+        96 => ['other_income', 'Other Miscellaneous Income'],
+        97 => ['other_income', 'Other operating income'],
+        98 => ['other_income', 'Tax-Exempt Interest'],
+        99 => ['other_income', 'Unrealised loss on securities, net of tax'],
+        100 => ['cost_of_sales', 'Cost of labour - COS'],
+        101 => ['cost_of_sales', 'Equipment rental - COS'],
+        102 => ['cost_of_sales', 'Freight and delivery - COS'],
+        103 => ['cost_of_sales', 'Other costs of sales - COS'],
+        104 => ['cost_of_sales', 'Supplies and materials - COS'],
+        105 => ['expenses', 'Advertising/Promotional'],
+        106 => ['expenses', 'Amortisation expense'],
+        107 => ['expenses', 'Auto'],
+        108 => ['expenses', 'Bad debts'],
+        109 => ['expenses', 'Bank charges'],
+        110 => ['expenses', 'Charitable Contributions'],
+        111 => ['expenses', 'Commissions and fees'],
+        112 => ['expenses', 'Cost of Labour'],
+        113 => ['expenses', 'Dues and Subscriptions'],
+        114 => ['expenses', 'Equipment rental'],
+        115 => ['expenses', 'Finance costs'],
+        116 => ['expenses', 'Income tax expense'],
+        117 => ['expenses', 'Insurance'],
+        118 => ['expenses', 'Interest paid'],
+        119 => ['expenses', 'Legal and professional fees'],
+        120 => ['expenses', 'Loss on discontinued operations, net of tax'],
+        121 => ['expenses', 'Management compensation'],
+        122 => ['expenses', 'Meals and entertainment'],
+        123 => ['expenses', 'Office/General Administrative Expenses'],
+        124 => ['expenses', 'Other Miscellaneous Service Cost'],
+        125 => ['expenses', 'Other selling expenses'],
+        126 => ['expenses', 'Payroll Expenses'],
+        127 => ['expenses', 'Rent or Lease of Buildings'],
+        128 => ['expenses', 'Repair and maintenance'],
+        129 => ['expenses', 'Shipping and delivery expense'],
+        130 => ['expenses', 'Supplies and materials'],
+        131 => ['expenses', 'Taxes Paid'],
+        132 => ['expenses', 'Travel expenses - general and admin expenses'],
+        133 => ['expenses', 'Travel expenses - selling expense'],
+        134 => ['expenses', 'Unapplied Cash Bill Payment Expense'],
+        135 => ['expenses', 'Utilities'],
+        136 => ['other_expense', 'Amortisation'],
+        137 => ['other_expense', 'Depreciation'],
+        138 => ['other_expense', 'Exchange Gain or Loss'],
+        139 => ['other_expense', 'Other Expense'],
+        140 => ['other_expense', 'Penalties and settlements'],
+        141 => ['current_assets', 'Employee Cash Advances'],
+    ];
 
     /** Posting role here => legacy tbloptions name holding the account id. payment_account is credited, deposit_to debited. */
     private const ACCOUNT_OPTIONS = [
@@ -206,18 +436,21 @@ class LegacyImporter
         'expense' => 'acc_expense_automatic_conversion',
     ];
 
-    /** Expense category here => words in the name of the legacy expense account it should post to. */
+    /**
+     * Expense category here => patterns for the name of the legacy expense account it should post
+     * to, best first. Accounts Smart Choice named itself are tried before the module's stock ones.
+     */
     private const CATEGORY_WORDS = [
-        'materials' => '/material|supplies/i',
-        'labor' => '/labou?r/i',
-        'subcontractor' => '/subcontract/i',
-        'equipment' => '/equipment|tool/i',
-        'permits' => '/permit|inspection/i',
-        'vehicle' => '/vehicle|fuel|gas\b|auto/i',
-        'travel' => '/travel|parking|toll|meal/i',
-        'office' => '/office/i',
-        'marketing' => '/marketing|advertis/i',
-        'software' => '/software|subscription/i',
+        'materials' => ['/^materials/i', '/material|supplies/i'],
+        'labor' => ['/^labou?r/i', '/labou?r|wage/i'],
+        'subcontractor' => ['/subcontract/i'],
+        'equipment' => ['/^equipment/i', '/tools?\b.*equipment|equipment/i'],
+        'permits' => ['/^permit/i', '/permit|inspection/i'],
+        'vehicle' => ['/^vehicle/i', '/vehicle|fuel|mileage/i'],
+        'travel' => ['/^travel/i', '/travel|lodging|parking/i'],
+        'office' => ['/^general office/i', '/office/i'],
+        'marketing' => ['/marketing|advertis/i', '/lead generation/i'],
+        'software' => ['/^software/i', '/software|subscription|cloud/i'],
     ];
 
     public function __construct(
@@ -3568,6 +3801,9 @@ class LegacyImporter
      * the old module never posted. Accounts are matched by legacy id, then by built-in role, then by
      * name, so a re-run updates them. Settings already chosen in the new CRM are kept.
      */
+    /** @var array<int, true> accounts that came from the legacy module's stock list rather than Smart Choice's own names */
+    private array $stockAccounts = [];
+
     private function accountingChart(): void
     {
         if (! $this->hasTable('acc_accounts')) {
@@ -3586,6 +3822,10 @@ class LegacyImporter
                 continue;
             }
             [$detailType, $detail] = self::ACCOUNT_DETAILS[(int) ($row->account_detail_type_id ?? 0)] ?? [null, null];
+            // The Finance Setup Sync filed payment methods (Cash, Zelle, ACH…) as income; they are where money lands.
+            if ($type === 'income' && (int) ($row->account_detail_type_id ?? 0) === 84 && str_contains((string) ($row->description ?? ''), 'Finance Setup Sync')) {
+                [$type, $detailType, $detail] = ['bank', 'bank', 'Bank'];
+            }
             $systemKey = self::ACCOUNT_KEYS[$keyName] ?? null;
             $target = $this->target('acc_accounts', $row->id);
             if ($target === null) {
@@ -3610,7 +3850,7 @@ class LegacyImporter
                 'type' => $type,
                 // The legacy Finance Setup Sync filed Smart Choice's own expense accounts under an income detail type; those keep none.
                 'detail_type' => $detailType === $type ? $detail : null,
-                'description' => $this->clip($this->plain($row->description ?? null), 500),
+                'description' => str_contains((string) ($row->description ?? ''), 'Finance Setup Sync') ? null : $this->clip($this->plain($row->description ?? null), 500),
                 'active' => (int) ($row->active ?? 1) === 1,
                 'updated_at' => $this->now,
             ];
@@ -3619,7 +3859,10 @@ class LegacyImporter
             } else {
                 unset($values['type']); // Built-in accounts keep their type.
             }
-            $this->upsert('acc_accounts', (int) $row->id, 'ledger_accounts', $values + ['created_at' => $this->now]);
+            $newId = $this->upsert('acc_accounts', (int) $row->id, 'ledger_accounts', $values + ['created_at' => $this->now]);
+            if (blank($row->name ?? null)) {
+                $this->stockAccounts[$newId] = true;
+            }
         }
         $this->loadMap();
         foreach ($rows as $row) {
@@ -3664,14 +3907,16 @@ class LegacyImporter
         }
         // Expense categories go to the imported expense account whose name fits, unless one is chosen already.
         $expenseAccounts = DB::table('ledger_accounts')->whereIn('id', array_values($this->map['acc_accounts'] ?? []))
-            ->whereIn('type', AccountTypes::typesIn('expense'))->where('active', true)->orderBy('id')->pluck('name', 'id')->all();
-        foreach (self::CATEGORY_WORDS as $category => $pattern) {
+            ->whereIn('type', AccountTypes::typesIn('expense'))->where('active', true)->orderByRaw('system_key is not null')->orderBy('id')->get(['id', 'name', 'detail_type']);
+        $named = $expenseAccounts->filter(fn (object $account): bool => ! isset($this->stockAccounts[(int) $account->id]))->concat($expenseAccounts->filter(fn (object $account): bool => isset($this->stockAccounts[(int) $account->id])));
+        foreach (self::CATEGORY_WORDS as $category => $patterns) {
             if ($settings['expense_categories'][$category] !== null) {
                 continue;
             }
-            foreach ($expenseAccounts as $id => $name) {
-                if (preg_match($pattern, $name) === 1) {
-                    $settings['expense_categories'][$category] = (int) $id;
+            foreach ($patterns as $pattern) {
+                $match = $named->first(fn (object $account): bool => preg_match($pattern, $account->name) === 1);
+                if ($match !== null) {
+                    $settings['expense_categories'][$category] = (int) $match->id;
 
                     break;
                 }
