@@ -9,6 +9,7 @@ use App\Models\SalesItemGroup;
 use App\Models\User;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 class SalesItemTest extends TestCase
@@ -65,5 +66,40 @@ class SalesItemTest extends TestCase
         $this->assertNull($faucet->fresh()->sales_item_group_id);
         $this->deleteJson("/api/v1/sales/items/{$id}", ['confirmation' => 'DELETE'])->assertNoContent();
         $this->assertDatabaseMissing('sales_items', ['id' => $id]);
+    }
+
+    public function test_sales_managers_import_items_from_a_csv_after_checking_it(): void
+    {
+        $roofing = SalesItemGroup::query()->create(['name' => 'Roofing']);
+        $existing = SalesItem::query()->create(['description' => 'Gutter cleaning', 'long_description' => 'Front and back', 'unit' => 'Visit', 'rate_cents' => 15000]);
+        $viewer = User::factory()->create(['role' => UserRole::Staff, 'permissions' => [Permissions::SALES_VIEW]]);
+        $manager = User::factory()->create(['role' => UserRole::Staff, 'permissions' => [Permissions::SALES_MANAGE]]);
+        // Excel's BOM, semicolons, a dollar sign and a thousands separator, a new group, a repeated row and bad rows.
+        $csv = fn () => UploadedFile::fake()->createWithContent('items.csv', "\xEF\xBB\xBFItem;Long description;Price;Unit;Category\n"
+            ."Shingle repair;Up to 10 shingles;\$1,250.50;Job;roofing\n"
+            ."Gutter cleaning;;175;;\n"
+            ."Deck stain;Per square foot;3.25;sq ft;Decks\n"
+            ."Deck stain;again;4;;\n"
+            .";No name;10;;\n"
+            ."Free estimate;;free;;\n");
+
+        $this->as($viewer);
+        $this->post('/api/v1/sales/items/import', ['file' => $csv(), 'existing' => 'skip'], ['Accept' => 'application/json'])->assertForbidden();
+
+        $this->as($manager);
+        $this->post('/api/v1/sales/items/import', ['file' => UploadedFile::fake()->createWithContent('x.csv', "Name,Notes\nA,b\n"), 'existing' => 'skip'], ['Accept' => 'application/json'])
+            ->assertUnprocessable();
+        $check = $this->post('/api/v1/sales/items/import', ['file' => $csv(), 'existing' => 'skip', 'dry_run' => 1], ['Accept' => 'application/json'])->assertOk()->json('data');
+        $this->assertSame([true, 2, 0, ['Decks'], 4], [$check['dry_run'], $check['new'], $check['updated'], $check['new_groups'], $check['skipped_count']]);
+        $this->assertSame(['This item is already in the price list.', 'The same item is on row 4 too.', 'The description is empty.', 'Rate must be an amount like 125 or 1,250.50.'], array_column($check['skipped'], 'reason'));
+        $this->assertSame([1, 1], [SalesItem::query()->count(), SalesItemGroup::query()->count()], 'a check saves nothing');
+
+        $this->post('/api/v1/sales/items/import', ['file' => $csv(), 'existing' => 'update'], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.new', 2)->assertJsonPath('data.updated', 1)->assertJsonPath('data.skipped_count', 3);
+        $shingle = SalesItem::query()->where('description', 'Shingle repair')->sole();
+        $this->assertSame([125050, 'Job', $roofing->id, 'Up to 10 shingles'], [$shingle->rate_cents, $shingle->unit, $shingle->sales_item_group_id, $shingle->long_description]);
+        $this->assertSame('Decks', SalesItem::query()->where('description', 'Deck stain')->sole()->group->name);
+        // An update changes the price and keeps details the file left blank.
+        $this->assertSame([17500, 'Front and back', 'Visit'], [$existing->fresh()->rate_cents, $existing->fresh()->long_description, $existing->fresh()->unit]);
     }
 }

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AccountStatementController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use App\Http\Controllers\Api\V1\SalesItemController;
+use App\Http\Controllers\Api\V1\SalesItemImportController;
 use App\Http\Controllers\Api\V1\SalesSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +40,7 @@ Route::prefix('sales/settings')->controller(SalesSettingsController::class)->gro
     Route::patch('taxes/{tax}', 'updateTax')->whereNumber('tax');
 });
 
+Route::post('sales/items/import', [SalesItemImportController::class, 'store'])->middleware('throttle:20,1,item-import');
 Route::prefix('sales/items')->controller(SalesItemController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::post('/', 'store');
