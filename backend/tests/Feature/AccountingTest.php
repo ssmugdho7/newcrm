@@ -99,7 +99,8 @@ class AccountingTest extends TestCase
     public function test_journal_entries_and_transfers_must_balance_and_use_active_accounts(): void
     {
         $this->authenticate($this->admin);
-        $this->getJson('/api/v1/accounting/accounts')->assertOk();
+        // Automatic entries don't use up journal numbers.
+        $this->publishedInvoice();
         $cash = LedgerSettings::system('cash');
         $bank = $this->postJson('/api/v1/accounting/accounts', ['name' => 'Checking', 'type' => 'bank'])->json('data.id');
         $loan = $this->postJson('/api/v1/accounting/accounts', ['name' => 'Truck loan', 'type' => 'non_current_liabilities'])->json('data.id');
@@ -118,7 +119,7 @@ class AccountingTest extends TestCase
         $this->putJson("/api/v1/accounting/entries/{$id}", $this->journal($bank, $loan, 450000))->assertOk()->assertJsonPath('data.total_cents', 450000)->assertJsonPath('data.number', 'JE-00001');
 
         $transfer = $this->postJson('/api/v1/accounting/entries', ['kind' => 'transfer', 'entry_date' => '2026-12-02', 'from_account_id' => $bank, 'to_account_id' => $cash, 'amount_cents' => 20000])
-            ->assertCreated()->assertJsonPath('data.source_type', 'transfer')->assertJsonPath('data.lines.0.account.id', $cash)->assertJsonPath('data.lines.0.debit_cents', 20000)->json('data.id');
+            ->assertCreated()->assertJsonPath('data.source_type', 'transfer')->assertJsonPath('data.number', 'TR-00001')->assertJsonPath('data.lines.0.account.id', $cash)->assertJsonPath('data.lines.0.debit_cents', 20000)->json('data.id');
         $this->postJson('/api/v1/accounting/entries', ['kind' => 'transfer', 'entry_date' => '2026-12-02', 'from_account_id' => $bank, 'to_account_id' => $bank, 'amount_cents' => 1])->assertUnprocessable()->assertJsonValidationErrors('to_account_id');
 
         // Inactive accounts can't take new lines; accounts with entries can't be deleted.

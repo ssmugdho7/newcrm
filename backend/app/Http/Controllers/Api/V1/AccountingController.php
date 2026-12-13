@@ -132,7 +132,7 @@ class AccountingController extends Controller
         $entry = DB::transaction(function () use ($request, $values, $lines): LedgerEntry {
             $entry = LedgerEntry::query()->create($values + ['created_by' => $request->user()->id]);
             if (blank($entry->number)) {
-                $entry->forceFill(['number' => ($entry->source_type === 'transfer' ? 'TR-' : 'JE-').str_pad((string) $entry->id, 5, '0', STR_PAD_LEFT)])->save();
+                $entry->forceFill(['number' => $this->nextNumber($entry->source_type)])->save();
             }
             $this->writeLines($entry, $lines);
 
@@ -337,6 +337,16 @@ class AccountingController extends Controller
             'number' => filled($input['number'] ?? null) ? trim($input['number']) : null,
             'memo' => filled($input['memo'] ?? null) ? trim($input['memo']) : null,
         ], $lines];
+    }
+
+    /** JE-00001 and up for journal entries, TR-00001 and up for transfers, counting only that kind. */
+    private function nextNumber(string $kind): string
+    {
+        $prefix = $kind === 'transfer' ? 'TR-' : 'JE-';
+        $last = LedgerEntry::query()->where('source_type', $kind)->where('number', 'like', $prefix.'%')->lockForUpdate()->pluck('number')
+            ->map(fn (string $number): int => (int) substr($number, strlen($prefix)))->max() ?? 0;
+
+        return $prefix.str_pad((string) ($last + 1), 5, '0', STR_PAD_LEFT);
     }
 
     /** @param list<array{account: int, debit: int, credit: int, description: ?string}> $lines */
