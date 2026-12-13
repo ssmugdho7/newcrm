@@ -283,6 +283,7 @@ class AccessMatrixTest extends TestCase
         // Price list: reading needs sales.view, changes need sales.manage.
         'GET api/v1/sales/items',
         'POST api/v1/sales/items',
+        'POST api/v1/sales/items/import',
         'PATCH api/v1/sales/items/{item}',
         'DELETE api/v1/sales/items/{item}',
         'POST api/v1/sales/items/groups',

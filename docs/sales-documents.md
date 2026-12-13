@@ -125,6 +125,10 @@ Retiring an item takes it out of the picker without deleting it.
 - Lines can be added at the top or the bottom, inserted below any line, and moved up or down. **Save to price list** on a line adds its text and price as a new price list item for next time.
 - An item is copied into the document, never linked. Changing or deleting it later never changes an estimate or invoice that already used it.
 - Deleting an item or a group asks for typed `DELETE`. A deleted group's items stay in the price list, with no group.
+- **Import from a file** (`/admin/sales/items/import`, `sales.manage`) reads a spreadsheet saved as CSV, like the legacy CRM's item import. The first row names the columns. **Description** (or Item or Name) and **Rate** (or Price) are required. **Long description**, **Unit** and **Group** (or Category) are optional. Commas or semicolons both work, and prices may have `$` and thousands separators.
+  - **Check file** shows how many items are new, how many would be updated, which groups would be created, and every skipped row with its reason: empty description, a bad price, or the same item twice in the file. **Import items** does it for real, in one transaction.
+  - An item whose description matches one already in the price list (ignoring case) is either skipped (the default) or updated. An update sets the price, makes the item offered again, and changes details, unit or group only where the file fills them in.
+  - Up to 2,000 rows and 2 MB per file. A template is at `/price-list-import-template.csv`. `POST /api/v1/sales/items/import` (`file`, `existing` = `skip` or `update`, `dry_run`).
 
 Access:
 - `sales.view` reads the price list.

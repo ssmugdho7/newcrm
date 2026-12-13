@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, Upload } from "lucide-react";
 import { PriceGroups, PriceItems } from "@/components/sales/price-list";
 import { buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
@@ -29,7 +29,8 @@ export default async function PriceList({ searchParams }: { searchParams: Promis
   const href = (next: number) => `/admin/sales/items?${query(next)}`;
   return <>
     <Link href="/admin/sales" className="back-link">Back to sales</Link>
-    <div className="page-heading"><div><h1>Price list</h1><p>Saved items to add to estimates and invoices. Adding one copies its text and price into the document, so later changes here never alter sent documents.</p></div></div>
+    <div className="page-heading"><div><h1>Price list</h1><p>Saved items to add to estimates and invoices. Adding one copies its text and price into the document, so later changes here never alter sent documents.</p></div>
+      {result.can_manage && <div className="page-actions"><Link className={buttonClass()} href="/admin/sales/items/import"><Upload size={16} aria-hidden="true" /> Import from a file</Link></div>}</div>
     <form className="kb-search price-list-filters" role="search" action="/admin/sales/items">
       <label className="search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">Search the price list</span>
         <input name="q" type="search" defaultValue={search} placeholder="Search the price list" maxLength={100} /></label>

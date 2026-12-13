@@ -1717,6 +1717,30 @@ test("a staff member picks and orders their overview widgets on a phone", async 
   await crashes.assertHealthy();
 });
 
+test("a sales manager checks and imports price list items from a CSV on a phone", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E siding repair ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales/items");
+  await page.getByRole("link", { name: "Import from a file" }).click();
+  await expect(page.getByRole("heading", { name: "Import price list items" })).toBeVisible();
+  const csv = { name: "items.csv", mimeType: "text/csv", buffer: Buffer.from(`Description,Rate,Unit,Group\n${name},"1,200.00",Job,E2E Siding\n,5,,\n`) };
+  await page.locator('input[name="file"]').setInputFiles(csv);
+  await page.getByRole("button", { name: "Check file" }).click();
+  await expect(page.getByText("Ready: 1 new item, 0 updates.")).toBeVisible();
+  await expect(page.getByText(/Row 3: The description is empty/)).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await page.locator('input[name="file"]').setInputFiles(csv);
+  await page.getByRole("button", { name: "Import items" }).click();
+  await expect(page.getByText("Imported 1 new item and updated 0 items.")).toBeVisible();
+  await page.goto(`/admin/sales/items?q=${encodeURIComponent(name)}`);
+  await expect(page.getByText(name)).toBeVisible();
+  await expect(page.getByText("$1,200.00").first()).toBeVisible();
+  await crashes.assertHealthy();
+});
+
 test("an administrator adds a custom field, staff fill it in on a phone and the customer sees it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const stamp = Date.now() % 100000;

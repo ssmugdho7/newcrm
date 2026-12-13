@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
 use App\Models\Lead;
+use App\Support\CsvTable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,7 @@ class LeadImportController extends Controller
             'dry_run' => ['sometimes', 'boolean'],
         ]);
 
-        [$columns, $rows] = $this->read($request->file('file')->getRealPath());
+        [$columns, $rows] = CsvTable::read($request->file('file')->getRealPath(), self::HEADINGS, self::MAX_ROWS);
         abort_if(! in_array('name', $columns, true), 422, 'The file needs a "Name" column.');
         abort_if(count($rows) > self::MAX_ROWS, 422, 'Import up to '.self::MAX_ROWS.' leads at a time.');
 
@@ -58,12 +59,7 @@ class LeadImportController extends Controller
         $ready = [];
         $skipped = [];
         foreach ($rows as $line => $cells) {
-            $values = [];
-            foreach ($columns as $index => $field) {
-                if ($field !== null && trim((string) ($cells[$index] ?? '')) !== '') {
-                    $values[$field] = trim((string) $cells[$index]);
-                }
-            }
+            $values = CsvTable::values($columns, $cells);
             if ($values === []) {
                 continue;
             }
@@ -107,34 +103,6 @@ class LeadImportController extends Controller
             'skipped_count' => count($skipped),
             'columns' => array_values(array_unique(array_filter($columns))),
         ]]);
-    }
-
-    /** @return array{0: list<?string>, 1: array<int, list<string>>} lead field per column, and rows keyed by their line number */
-    private function read(string $path): array
-    {
-        $handle = fopen($path, 'r');
-        $first = (string) fgets($handle);
-        rewind($handle);
-        // Spreadsheets saved for Europe often use semicolons.
-        $delimiter = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
-        $heading = fgetcsv($handle, 0, $delimiter, '"', '') ?: [];
-        $columns = array_map(function ($title) {
-            $key = Str::lower(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string) $title)));
-
-            return self::HEADINGS[$key] ?? null;
-        }, $heading);
-        $rows = [];
-        $line = 1;
-        while (($cells = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
-            $line++;
-            if (count($rows) > self::MAX_ROWS) {
-                break;
-            }
-            $rows[$line] = array_map(fn ($cell) => mb_check_encoding((string) $cell, 'UTF-8') ? (string) $cell : mb_convert_encoding((string) $cell, 'UTF-8', 'Windows-1252'), $cells);
-        }
-        fclose($handle);
-
-        return [$columns, $rows];
     }
 
     /** @return array{0: array<string, mixed>, 1: ?string} */

@@ -1686,3 +1686,7 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .dashboard-customize { margin-top: 18px; }
 @media (max-width: 860px) { .dash-grid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .widget-head { flex-wrap: wrap; } .widget-when { flex-basis: 76px; } .banner-actions { width: 100%; } }
+
+/* Radio choices inside a form, with the question as a visible legend. */
+.choice-list { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.choice-list legend { margin-bottom: 4px; padding: 0; font-weight: 650; }
