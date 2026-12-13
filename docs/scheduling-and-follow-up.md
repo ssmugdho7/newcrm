@@ -55,10 +55,12 @@ The staff overview (`/admin`) is made of widgets. **Customize** on the banner op
 | My open tasks | Unfinished tasks assigned to the person, soonest due first, with the overdue count | All staff |
 | Coming up this week | The person's appointments and their own or shared calendar events over the next 7 days | All staff |
 | Unpaid invoices | Money owed on published invoices, and how much is overdue | Staff with "See sales and finance" |
+| World clocks | The current time in the person's chosen cities (New York and Los Angeles until they pick), with today or tomorrow and the difference from their own clock | All staff |
 
 - `PUT /api/v1/dashboard/layout` takes `order` and `hidden` lists of widget keys. Keys the person may not have are refused. Empty lists reset the layout.
 - A widget the person never placed (a new one, or one they were just granted) appears in its standard position. One they lose access to disappears.
 - Hidden widgets aren't worked out at all, so a person who hides everything gets a quick page with a link back to Customize.
+- **World clocks** (the legacy bottom-bar clocks): **Change cities** picks up to 6 time zones, saved on the person's account (`PUT /api/v1/dashboard/clocks` with `zones`; an empty list goes back to the standard clocks). The times tick in the browser.
 - The legacy CRM made you drag full-size widgets down a long page. Here the list is compact, so the whole order fits on a phone screen while dragging.
 
 ## Online booking page

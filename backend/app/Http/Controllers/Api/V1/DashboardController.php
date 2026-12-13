@@ -53,6 +53,7 @@ class DashboardController extends Controller
             'my_tasks' => $wants('my_tasks') ? $this->tasks($user) : null,
             'coming_up' => $wants('coming_up') ? $this->comingUp($user) : null,
             'unpaid_invoices' => $wants('unpaid_invoices') ? $this->unpaid() : null,
+            'world_clocks' => $wants('world_clocks') ? ['zones' => DashboardLayout::clocks($user)] : null,
         ]]);
     }
 
@@ -72,6 +73,21 @@ class DashboardController extends Controller
         $user->save();
 
         return response()->json(['data' => DashboardLayout::for($user)]);
+    }
+
+    /** Saves the cities on the person's World clocks widget, in order. An empty list goes back to the default. */
+    public function saveClocks(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isStaff(), 403);
+        $input = $request->validate([
+            'zones' => ['present', 'array', 'max:'.DashboardLayout::MAX_CLOCKS],
+            'zones.*' => ['string', 'distinct', Rule::in(timezone_identifiers_list())],
+        ]);
+        $user->world_clocks = $input['zones'] === [] ? null : array_values($input['zones']);
+        $user->save();
+
+        return response()->json(['data' => ['zones' => DashboardLayout::clocks($user)]]);
     }
 
     private function todos(User $user): array

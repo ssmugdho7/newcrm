@@ -1690,3 +1690,15 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 /* Radio choices inside a form, with the question as a visible legend. */
 .choice-list { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .choice-list legend { margin-bottom: 4px; padding: 0; font-weight: 650; }
+
+/* World clocks widget. */
+.world-clocks { list-style: none; margin: 0; padding: 0 20px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.world-clocks li { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
+.clock-city { display: grid; font-weight: 650; }
+.clock-city small, .clock-note { color: var(--muted); font-size: 12px; font-weight: 500; }
+.clock-time { font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.clock-editor { display: grid; gap: 10px; padding: 0 20px 4px; }
+.clock-editor .customize-actions { padding: 4px 0 16px; }
+.clock-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.clock-picks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.clock-picks select { width: 100%; }

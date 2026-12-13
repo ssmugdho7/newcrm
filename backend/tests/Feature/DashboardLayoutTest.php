@@ -29,7 +29,7 @@ class DashboardLayoutTest extends TestCase
         // Without the sales grant there is no invoice widget, and it can't be saved either.
         $this->authenticate($crew);
         $default = $this->getJson('/api/v1/dashboard')->assertOk()->json('data.layout');
-        $this->assertSame(['announcements', 'lead_totals', 'pipeline_mix', 'my_todos', 'my_tasks', 'coming_up', 'recent_leads'], $default['order']);
+        $this->assertSame(['announcements', 'lead_totals', 'pipeline_mix', 'my_todos', 'my_tasks', 'coming_up', 'world_clocks', 'recent_leads'], $default['order']);
         $this->assertSame([], $default['hidden']);
         $this->assertSame('My to-dos', $default['labels']['my_todos']);
         $this->putJson('/api/v1/dashboard/layout', ['order' => ['unpaid_invoices'], 'hidden' => []])->assertUnprocessable()->assertJsonValidationErrors('order.0');
@@ -38,7 +38,7 @@ class DashboardLayoutTest extends TestCase
 
         $this->putJson('/api/v1/dashboard/layout', ['order' => ['my_tasks', 'my_todos', 'recent_leads'], 'hidden' => ['recent_leads', 'pipeline_mix']])->assertOk()
             // Widgets left out of the order keep their default place around the ones that were placed.
-            ->assertJsonPath('data.order', ['announcements', 'lead_totals', 'pipeline_mix', 'my_tasks', 'my_todos', 'coming_up', 'recent_leads'])
+            ->assertJsonPath('data.order', ['announcements', 'lead_totals', 'pipeline_mix', 'my_tasks', 'my_todos', 'coming_up', 'world_clocks', 'recent_leads'])
             ->assertJsonPath('data.hidden', ['recent_leads', 'pipeline_mix']);
         $this->getJson('/api/v1/dashboard')->assertOk()->assertJsonPath('data.layout.hidden', ['recent_leads', 'pipeline_mix'])
             ->assertJsonPath('data.recent_leads', [])->assertJsonPath('data.my_todos.open', 0);
@@ -87,5 +87,30 @@ class DashboardLayoutTest extends TestCase
         $this->assertSame([1, 1, 'Measure kitchen'], [$data['my_tasks']['open'], $data['my_tasks']['overdue'], $data['my_tasks']['items'][0]['name']]);
         $this->assertEqualsCanonicalizing(['Estimate visit', 'Office closed'], array_column($data['coming_up']['items'], 'title'));
         $this->assertNull($data['unpaid_invoices'], 'no invoice totals without the sales grant');
+    }
+
+    public function test_each_person_picks_their_own_world_clocks(): void
+    {
+        $crew = User::factory()->create(['role' => UserRole::Staff]);
+        $other = User::factory()->create(['role' => UserRole::Staff]);
+
+        $this->authenticate($crew);
+        $this->getJson('/api/v1/dashboard')->assertOk()->assertJsonPath('data.world_clocks.zones', ['America/New_York', 'America/Los_Angeles']);
+        $this->putJson('/api/v1/dashboard/clocks', ['zones' => ['Mars/Olympus']])->assertUnprocessable()->assertJsonValidationErrors('zones.0');
+        $this->putJson('/api/v1/dashboard/clocks', ['zones' => ['Asia/Dhaka', 'Asia/Dhaka']])->assertUnprocessable();
+        $this->putJson('/api/v1/dashboard/clocks', ['zones' => array_fill(0, 7, 'UTC')])->assertUnprocessable();
+        $this->putJson('/api/v1/dashboard/clocks', ['zones' => ['Asia/Dhaka', 'Europe/London', 'America/New_York']])->assertOk()
+            ->assertJsonPath('data.zones', ['Asia/Dhaka', 'Europe/London', 'America/New_York']);
+        $this->getJson('/api/v1/dashboard')->assertJsonPath('data.world_clocks.zones.0', 'Asia/Dhaka');
+
+        // Hiding the widget skips it; other people keep the default; an empty list resets.
+        $this->putJson('/api/v1/dashboard/layout', ['order' => [], 'hidden' => ['world_clocks']])->assertOk();
+        $this->getJson('/api/v1/dashboard')->assertJsonPath('data.world_clocks', null);
+        $this->authenticate($other);
+        $this->getJson('/api/v1/dashboard')->assertJsonPath('data.world_clocks.zones', ['America/New_York', 'America/Los_Angeles']);
+        $this->authenticate($crew);
+        $this->putJson('/api/v1/dashboard/clocks', ['zones' => []])->assertOk()->assertJsonPath('data.zones', ['America/New_York', 'America/Los_Angeles']);
+        $this->authenticate(User::factory()->create(['role' => UserRole::Customer]));
+        $this->putJson('/api/v1/dashboard/clocks', ['zones' => []])->assertForbidden();
     }
 }
