@@ -1741,6 +1741,30 @@ test("a sales manager checks and imports price list items from a CSV on a phone"
   await crashes.assertHealthy();
 });
 
+test("a staff member keeps world clocks for the cities they work with", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  const clocks = page.getByRole("region", { name: "World clocks" });
+  await expect(clocks.locator(".clock-city", { hasText: "New York" })).toBeVisible();
+  await expect(clocks.getByText(/\d{1,2}:\d{2}\s?[AP]M/).first()).toBeVisible();
+  await clocks.getByRole("button", { name: "Change cities" }).click();
+  await clocks.getByRole("button", { name: "Add a city" }).click();
+  await clocks.getByLabel("City 3").selectOption("Asia/Dhaka");
+  await clocks.getByRole("button", { name: "Remove Los Angeles" }).click();
+  await clocks.getByRole("button", { name: "Save clocks" }).click();
+  await expect(clocks.locator(".clock-city", { hasText: "Dhaka" })).toBeVisible();
+  await expect(clocks.locator(".clock-city", { hasText: "Los Angeles" })).toHaveCount(0);
+  await assertNoHorizontalScroll(page);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "World clocks" }).locator(".clock-city", { hasText: "Dhaka" })).toBeVisible();
+  await page.getByRole("region", { name: "World clocks" }).getByRole("button", { name: "Change cities" }).click();
+  await page.getByRole("region", { name: "World clocks" }).getByRole("button", { name: "Use the standard clocks" }).click();
+  await expect(page.getByRole("region", { name: "World clocks" }).locator(".clock-city", { hasText: "Los Angeles" })).toBeVisible();
+  await crashes.assertHealthy();
+});
+
 test("an administrator adds a custom field, staff fill it in on a phone and the customer sees it", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const stamp = Date.now() % 100000;

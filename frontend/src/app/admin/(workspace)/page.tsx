@@ -6,6 +6,7 @@ import { CountUp } from "@/components/count-up";
 import { AnnouncementFeed } from "@/components/announcements/feed";
 import { DashboardCustomizer } from "@/components/dashboard/customize";
 import { ComingUpWidget, InvoicesWidget, TasksWidget, TodosWidget } from "@/components/dashboard/widgets";
+import { WorldClocksWidget } from "@/components/dashboard/world-clocks";
 import { crmApi, requireUser } from "@/lib/api";
 import type { Dashboard, DashboardWidget } from "@/lib/crm";
 import { leadCatalog } from "@/lib/leads-server";
@@ -47,6 +48,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     my_tasks: { wide: false, render: () => data.my_tasks && <TasksWidget data={data.my_tasks} today={today} /> },
     coming_up: { wide: false, render: () => data.coming_up && <ComingUpWidget data={data.coming_up} /> },
     unpaid_invoices: { wide: false, render: () => data.unpaid_invoices && <InvoicesWidget data={data.unpaid_invoices} /> },
+    world_clocks: { wide: false, render: () => data.world_clocks && <WorldClocksWidget zones={data.world_clocks.zones} /> },
     recent_leads: { wide: true, render: () => <Panel>
       <div className="panel-heading"><div><h2>Recent leads</h2><p>Latest inquiries in your workspace</p></div>
         <Link href="/admin/leads" className={buttonClass()}>View all <ArrowRight size={16} /></Link></div>
