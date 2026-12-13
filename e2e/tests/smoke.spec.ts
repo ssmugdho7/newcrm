@@ -12,7 +12,7 @@ const adminPages = [
   "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
-  "/admin/chat", "/admin/chat/new", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
+  "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -2216,5 +2216,91 @@ test("an administrator sets the PDF layout and PDFs come out on A4 with the foot
   await form.locator('textarea[name="footer"]').fill("");
   await form.getByRole("button", { name: "Save PDF layout" }).click();
   await expect(form.getByText("PDF layout saved.")).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("staff share files from a public media folder, rename and move them from the right-click menu", async ({ page, browser, context }) => {
+  const crashes = watchForCrashes(page);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const folderName = `E2E brand ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("navigation", { name: "Staff navigation" }).getByRole("link", { name: "Media" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Media" })).toBeVisible();
+
+  await page.getByRole("button", { name: "New folder" }).click();
+  const create = page.getByRole("dialog", { name: "New folder" });
+  await create.locator('input[name="name"]').fill(folderName);
+  await create.getByText("Public links").click();
+  await create.getByRole("button", { name: "Add folder" }).click();
+  await expect(create).toHaveCount(0);
+  await page.getByRole("link", { name: new RegExp(folderName) }).click();
+  await expect(page.getByRole("heading", { level: 1, name: folderName })).toBeVisible();
+  await expect(page.locator(".media-folder-note")).toContainText("Public links");
+
+  await page.locator('.media-actions input[type="file"]').setInputFiles([
+    { name: "logo mark.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") },
+    { name: "brochure.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 e2e") },
+  ]);
+  await expect(page.getByText("2 files uploaded.").first()).toBeVisible();
+  const logo = page.locator(".media-tile").filter({ hasText: "logo mark.png" });
+  await expect(logo.locator("img")).toBeVisible();
+
+  // Right-click opens the menu: rename keeps the file type.
+  await logo.click({ button: "right" });
+  await page.getByRole("menu").getByRole("menuitem", { name: "Rename…" }).click();
+  const rename = page.getByRole("dialog", { name: /Rename/ });
+  await rename.locator('input[name="name"]').fill("Smart Choice logo");
+  await rename.getByRole("button", { name: "Rename" }).click();
+  const renamed = page.locator(".media-tile").filter({ hasText: "Smart Choice logo.png" });
+  await expect(renamed).toBeVisible();
+
+  // The public link works for someone who isn't signed in.
+  await renamed.getByRole("button", { name: /More actions/ }).click();
+  await page.getByRole("menuitem", { name: "Copy public link" }).click();
+  await expect(page.getByText("Link copied.").first()).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/\/media\/[A-Za-z0-9]{40}\/smart-choice-logo\.png$/);
+  const visitor = await browser.newContext();
+  const response = await visitor.request.get(link);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toBe("image/png");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await assertNoHorizontalScroll(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Keyboard: the menu opens from the button and moves with the arrow keys.
+  const brochure = page.locator(".media-tile").filter({ hasText: "brochure.pdf" });
+  await brochure.getByRole("button", { name: /More actions/ }).click();
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  // Move the logo to My files: its public link stops working.
+  await renamed.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to…" }).click();
+  const move = page.getByRole("dialog", { name: /Move/ });
+  await move.locator('select[name="folder_id"]').selectOption("");
+  await move.getByRole("button", { name: "Move" }).click();
+  await expect(renamed).toHaveCount(0);
+  expect((await visitor.request.get(link)).status()).toBe(404);
+  await visitor.close();
+
+  // A folder with files in it can't be deleted; the file goes to Trash with typed DELETE.
+  await page.getByRole("link", { name: "Media", exact: true }).first().click();
+  await page.locator(".media-tile").filter({ hasText: folderName }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  let confirm = page.getByRole("dialog", { name: "Delete this folder?" });
+  await confirm.locator('input[name="confirmation"]').fill("DELETE");
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(confirm.getByText("Empty the folder first")).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("link", { name: new RegExp(folderName) }).click();
+  await brochure.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  confirm = page.getByRole("dialog", { name: "Delete this file?" });
+  await confirm.locator('input[name="confirmation"]').fill("DELETE");
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(brochure).toHaveCount(0);
   await crashes.assertHealthy();
 });

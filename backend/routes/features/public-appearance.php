@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\ContentImageController;
 use App\Http\Controllers\Api\V1\FacebookLeadWebhookController;
 use App\Http\Controllers\Api\V1\LeadFormController;
+use App\Http\Controllers\Api\V1\MediaLibraryController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
 use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
@@ -89,6 +90,9 @@ Route::get('public/knowledge-base/articles/{slug}', [PublicKnowledgeBaseControll
     ->where('slug', '[A-Za-z0-9-]{1,191}')->middleware('throttle:120,1');
 
 Route::get('public/content-images/{hash}', [ContentImageController::class, 'show'])->where('hash', '[A-Za-z0-9]{40}')->middleware('throttle:600,1,content-images');
+
+// Files in public media library folders, by their random key (/media/{key}/{name} on the site).
+Route::get('public/media/{key}', [MediaLibraryController::class, 'publicShow'])->where('key', '[A-Za-z0-9]{40}')->middleware('throttle:300,1,public-media');
 
 // The public booking page (legacy Appointly) and each booking's private link.
 Route::get('public/booking', [BookingController::class, 'publicShow'])->middleware(['throttle:60,1']);

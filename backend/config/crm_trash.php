@@ -6,6 +6,7 @@ use App\Models\CallLog;
 use App\Models\CustomerFile;
 use App\Models\Expense;
 use App\Models\Lead;
+use App\Models\MediaFile;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\PurchaseOrder;
@@ -23,6 +24,7 @@ return [
         'expense' => ['model' => Expense::class, 'label' => 'Expenses', 'title_column' => 'title'],
         'lead' => ['model' => Lead::class, 'label' => 'Leads', 'title_column' => 'name'],
         'customer-file' => ['model' => CustomerFile::class, 'label' => 'Customer files', 'title_column' => 'name'],
+        'media-file' => ['model' => MediaFile::class, 'label' => 'Media library files', 'title_column' => 'name'],
         'milestone' => ['model' => ProjectMilestone::class, 'label' => 'Milestones', 'title_column' => 'name'],
         'note' => ['model' => RecordNote::class, 'label' => 'Notes', 'title_column' => 'trash_title'],
         'project' => ['model' => Project::class, 'label' => 'Projects', 'title_column' => 'name'],

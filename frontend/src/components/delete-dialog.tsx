@@ -15,7 +15,7 @@ type DeleteDialogProps = {
   quiet?: boolean;
 };
 
-function DeletePrompt({ title, description, action, submitLabel, onClose }: Omit<DeleteDialogProps, "label" | "quiet"> & { onClose: () => void }) {
+export function DeletePrompt({ title, description, action, submitLabel, onClose }: Omit<DeleteDialogProps, "label" | "quiet"> & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState("");
   const [state, formAction, pending] = useActionState(action, {});
