@@ -22,6 +22,9 @@ use App\Models\TimeEntry;
 use App\Models\TimeOffRequest;
 use App\Support\AgreementMerge;
 use App\Support\Auth\Totp;
+use App\Support\Ledger\AccountTypes;
+use App\Support\Ledger\LedgerPosting;
+use App\Support\Ledger\LedgerSettings;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use App\Support\ProjectScope;
@@ -170,6 +173,53 @@ class LegacyImporter
         'multiselect' => 'multiselect', 'checkbox' => 'multiselect', 'link' => 'link',
     ];
 
+    /** Legacy accounting key_name => built-in account here. */
+    private const ACCOUNT_KEYS = [
+        'acc_accounts_receivable' => 'receivable',
+        'acc_sales' => 'sales',
+        'acc_discounts_given' => 'discounts',
+        'acc_cash_and_cash_equivalents' => 'cash',
+        'acc_uncategorised_expense' => 'uncategorised_expense',
+    ];
+
+    /** English names of legacy accounting accounts that were stored as language keys (filled from the module's language file). */
+    private const ACCOUNT_LABELS = [];
+
+    /** Legacy account_detail_type_id => [type here, detail type name] (from Accounting_model::get_account_type_details). */
+    private const ACCOUNT_DETAILS = [];
+
+    /** Posting role here => legacy tbloptions name holding the account id. payment_account is credited, deposit_to debited. */
+    private const ACCOUNT_OPTIONS = [
+        'receivable' => 'acc_invoice_deposit_to',
+        'sales' => 'acc_invoice_payment_account',
+        'discounts' => 'acc_invoice_discount_deposit_to',
+        'sales_tax' => 'acc_tax_payment_account',
+        'deposit' => 'acc_payment_deposit_to',
+        'expense' => 'acc_expense_deposit_to',
+        'paid_from' => 'acc_expense_payment_account',
+    ];
+
+    private const AUTO_OPTIONS = [
+        'invoice' => 'acc_invoice_automatic_conversion',
+        'credit_note' => 'acc_credit_note_automatic_conversion',
+        'payment' => 'acc_payment_automatic_conversion',
+        'expense' => 'acc_expense_automatic_conversion',
+    ];
+
+    /** Expense category here => words in the name of the legacy expense account it should post to. */
+    private const CATEGORY_WORDS = [
+        'materials' => '/material|supplies/i',
+        'labor' => '/labou?r/i',
+        'subcontractor' => '/subcontract/i',
+        'equipment' => '/equipment|tool/i',
+        'permits' => '/permit|inspection/i',
+        'vehicle' => '/vehicle|fuel|gas\b|auto/i',
+        'travel' => '/travel|parking|toll|meal/i',
+        'office' => '/office/i',
+        'marketing' => '/marketing|advertis/i',
+        'software' => '/software|subscription/i',
+    ];
+
     public function __construct(
         private ConnectionInterface $legacy,
         private string $prefix = 'tbl',
@@ -219,12 +269,20 @@ class LegacyImporter
             'customfields' => fn () => $this->customFieldValues(),
             'tags' => fn () => $this->recordTags(),
             'history' => fn () => $this->history(),
+            'accounting' => fn () => $this->accountingChart(),
         ];
 
         foreach ($steps as $name => $step) {
             $this->loadMap();
             if ($only === null || in_array($name, $only, true)) {
                 $step();
+            }
+        }
+
+        // Invoices, payments and expenses arrive without model events, so their ledger entries are posted here.
+        if ($only === null || array_intersect($only, ['sales', 'expenses', 'accounting']) !== []) {
+            foreach (LedgerPosting::rebuild() as $kind => $entries) {
+                $this->report['ledger entries: '.$kind] = ['read' => 0, 'created' => $entries, 'updated' => 0, 'skipped' => 0];
             }
         }
 
@@ -241,7 +299,9 @@ class LegacyImporter
             foreach ($this->rowsWhere('staff_permissions', 'staff_id', $row->staffid) as $permission) {
                 $feature = (string) ($permission->feature ?? '');
                 $capability = (string) ($permission->capability ?? '');
-                if ($feature === 'leads' && $capability === 'delete') {
+                if (str_starts_with($feature, 'accounting')) {
+                    $grants[] = $capability === 'view' ? Permissions::ACCOUNTING_VIEW : Permissions::ACCOUNTING_MANAGE;
+                } elseif ($feature === 'leads' && $capability === 'delete') {
                     $grants[] = Permissions::LEADS_DELETE;
                 } elseif ($feature === 'leads' ? $capability === 'view' : (isset(self::STAFF_GRANTS[$feature]) && in_array($capability, ['create', 'edit', 'delete'], true))) {
                     // Legacy "view own" rights need no grant here: staff already see their own records.
@@ -2539,10 +2599,22 @@ class LegacyImporter
             'sc_payment_notification_ledger' => 'payment notification log entries',
             'call_logs' => 'call log entries',
             'sccc_calls' => 'call center calls',
+            'acc_banking_rules' => 'accounting bank-feed rules',
+            'acc_reconciles' => 'bank reconciliations',
+            'acc_budgets' => 'accounting budgets',
+            'acc_checks' => 'printed checks',
         ];
         foreach ($later as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
                 $this->notImported[] = "{$count} legacy {$label} are not imported yet (no matching feature in the new CRM).";
+            }
+        }
+        if ($this->hasTable('acc_account_history') && ($count = $this->legacy->table($this->prefix.'acc_account_history')->count()) > 0) {
+            $this->notImported[] = "{$count} legacy accounting postings were not copied: the ledger posts every imported invoice, credit note, payment and expense again with the same rules.";
+        }
+        foreach (['acc_journal_entries' => 'journal entries', 'acc_transfers' => 'transfers'] as $table => $label) {
+            if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
+                $this->notImported[] = "{$count} legacy accounting {$label} are not imported yet; add them as journal entries.";
             }
         }
         // Notes on leads, customers and projects come across; notes on staff and personal notes have no home yet.
@@ -3485,6 +3557,128 @@ class LegacyImporter
         }
 
         return $names;
+    }
+
+    // ----- Accounting ---------------------------------------------------------------------
+
+    /**
+     * The legacy accounting module's chart of accounts (tblacc_accounts) and its automatic posting
+     * settings. Its postings (tblacc_account_history) are not copied: every imported invoice, credit
+     * note, payment and expense is posted again with the same rules, which also covers the records
+     * the old module never posted. Accounts are matched by legacy id, then by built-in role, then by
+     * name, so a re-run updates them. Settings already chosen in the new CRM are kept.
+     */
+    private function accountingChart(): void
+    {
+        if (! $this->hasTable('acc_accounts')) {
+            return;
+        }
+        $types = array_flip(array_map(fn (array $type): int => $type['legacy'], AccountTypes::TYPES));
+        $rows = iterator_to_array($this->rows('acc_accounts', 'id'), false);
+        foreach ($rows as $row) {
+            $type = $types[(int) ($row->account_type_id ?? 0)] ?? null;
+            $keyName = trim((string) ($row->key_name ?? ''));
+            $name = $this->clip($this->plain($row->name ?? null), 120) ?: (self::ACCOUNT_LABELS[$keyName] ?? null)
+                ?: $this->clip(Str::ucfirst(str_replace('_', ' ', preg_replace('/^acc_/', '', $keyName))), 120);
+            if ($type === null || blank($name)) {
+                $this->skip('acc_accounts', "account #{$row->id} has no known type or no name");
+
+                continue;
+            }
+            [$detailType, $detail] = self::ACCOUNT_DETAILS[(int) ($row->account_detail_type_id ?? 0)] ?? [null, null];
+            $systemKey = self::ACCOUNT_KEYS[$keyName] ?? null;
+            $target = $this->target('acc_accounts', $row->id);
+            if ($target === null) {
+                $match = ($systemKey !== null ? DB::table('ledger_accounts')->where('system_key', $systemKey)->value('id') : null)
+                    ?? DB::table('ledger_accounts')->whereRaw('lower(name) = ?', [mb_strtolower($name)])->whereNotIn('id', array_values($this->map['acc_accounts'] ?? []))->value('id');
+                if ($match !== null) {
+                    $this->remember('acc_accounts', (int) $row->id, 'ledger_accounts', (int) $match);
+                    $target = (int) $match;
+                }
+            }
+            // Names are unique here; a repeated legacy name gets its legacy number or id.
+            if (DB::table('ledger_accounts')->whereRaw('lower(name) = ?', [mb_strtolower($name)])->where('id', '!=', $target ?? 0)->exists()) {
+                $name = $this->clip($name, 100).' ('.(filled($row->number ?? null) ? trim((string) $row->number) : '#'.$row->id).')';
+            }
+            $number = $this->clip(preg_replace('/[^A-Za-z0-9.\-]/', '', (string) ($row->number ?? '')), 20) ?: null;
+            if ($number !== null && DB::table('ledger_accounts')->where('number', $number)->where('id', '!=', $target ?? 0)->exists()) {
+                $number = null;
+            }
+            $values = [
+                'name' => $name,
+                'number' => $number,
+                'type' => $type,
+                // The legacy Finance Setup Sync filed Smart Choice's own expense accounts under an income detail type; those keep none.
+                'detail_type' => $detailType === $type ? $detail : null,
+                'description' => $this->clip($this->plain($row->description ?? null), 500),
+                'active' => (int) ($row->active ?? 1) === 1,
+                'updated_at' => $this->now,
+            ];
+            if ($target === null || ! DB::table('ledger_accounts')->where('id', $target)->whereNotNull('system_key')->exists()) {
+                $values['system_key'] = $systemKey !== null && ! DB::table('ledger_accounts')->where('system_key', $systemKey)->exists() ? $systemKey : null;
+            } else {
+                unset($values['type']); // Built-in accounts keep their type.
+            }
+            $this->upsert('acc_accounts', (int) $row->id, 'ledger_accounts', $values + ['created_at' => $this->now]);
+        }
+        $this->loadMap();
+        foreach ($rows as $row) {
+            $id = $this->target('acc_accounts', $row->id);
+            $parent = $this->target('acc_accounts', $row->parent_account ?? null);
+            if ($id !== null && $parent !== null && $parent !== $id) {
+                DB::table('ledger_accounts')->where('id', $id)->update(['parent_id' => $parent]);
+            }
+        }
+        $this->accountingSettings();
+    }
+
+    /** Legacy tbloptions automatic-conversion settings => the new posting settings, filling only what is not chosen yet. */
+    private function accountingSettings(): void
+    {
+        $options = $this->hasTable('options')
+            ? $this->legacy->table($this->prefix.'options')->where('name', 'like', 'acc_%')->pluck('value', 'name')->map(fn ($value) => trim((string) $value))->all()
+            : [];
+        $settings = LedgerSettings::current();
+        $stored = DB::table('crm_settings')->where('key', LedgerSettings::KEY)->exists();
+        $groups = ['receivable' => ['asset'], 'sales' => ['income'], 'discounts' => ['income', 'expense'], 'sales_tax' => ['liability'], 'deposit' => ['asset'], 'expense' => ['expense'], 'paid_from' => ['asset', 'liability']];
+        $types = DB::table('ledger_accounts')->pluck('type', 'id')->all();
+        foreach (self::ACCOUNT_OPTIONS as $role => $option) {
+            $id = $this->target('acc_accounts', $options[$option] ?? null);
+            if ($settings['accounts'][$role] === null && $id !== null) {
+                if (in_array(AccountTypes::group($types[$id] ?? ''), $groups[$role], true)) {
+                    $settings['accounts'][$role] = $id;
+                } else {
+                    $this->warnings[] = "Legacy accounting setting {$option} points at an account of the wrong kind; choose the {$role} account in Accounting settings.";
+                }
+            }
+        }
+        if (! $stored) {
+            foreach (self::AUTO_OPTIONS as $kind => $option) {
+                if (isset($options[$option])) {
+                    $settings['auto'][$kind] = $options[$option] === '1';
+                }
+            }
+            $settings['basis'] = ($options['acc_accounting_method'] ?? '') === 'cash' ? 'cash' : 'accrual';
+            $month = array_search(strtolower($options['acc_first_month_of_financial_year'] ?? ''), ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'], true);
+            $settings['year_start_month'] = $month === false ? 1 : $month + 1;
+        }
+        // Expense categories go to the imported expense account whose name fits, unless one is chosen already.
+        $expenseAccounts = DB::table('ledger_accounts')->whereIn('id', array_values($this->map['acc_accounts'] ?? []))
+            ->whereIn('type', AccountTypes::typesIn('expense'))->where('active', true)->orderBy('id')->pluck('name', 'id')->all();
+        foreach (self::CATEGORY_WORDS as $category => $pattern) {
+            if ($settings['expense_categories'][$category] !== null) {
+                continue;
+            }
+            foreach ($expenseAccounts as $id => $name) {
+                if (preg_match($pattern, $name) === 1) {
+                    $settings['expense_categories'][$category] = (int) $id;
+
+                    break;
+                }
+            }
+        }
+        LedgerSettings::save($settings, null);
+        $this->count('acc_settings', 'updated');
     }
 
     // ----- Helpers ------------------------------------------------------------------------

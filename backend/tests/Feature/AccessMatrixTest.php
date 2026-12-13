@@ -514,6 +514,20 @@ class AccessMatrixTest extends TestCase
         'PATCH api/v1/staff-members/{member}',
         'POST api/v1/staff-members/{member}/invite',
         'DELETE api/v1/staff-members/{member}/two-factor',
+        // Accounting ledger: reading needs accounting.view, changes need accounting.manage.
+        'GET api/v1/accounting/accounts',
+        'POST api/v1/accounting/accounts',
+        'PATCH api/v1/accounting/accounts/{account}',
+        'DELETE api/v1/accounting/accounts/{account}',
+        'GET api/v1/accounting/entries',
+        'POST api/v1/accounting/entries',
+        'GET api/v1/accounting/entries/{entry}',
+        'PUT api/v1/accounting/entries/{entry}',
+        'DELETE api/v1/accounting/entries/{entry}',
+        'GET api/v1/accounting/reports/{report}',
+        'GET api/v1/accounting/settings',
+        'PUT api/v1/accounting/settings',
+        'POST api/v1/accounting/rebuild',
     ];
 
     public function test_every_api_route_has_an_access_decision(): void

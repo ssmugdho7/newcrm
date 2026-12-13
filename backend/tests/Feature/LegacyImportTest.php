@@ -8,11 +8,14 @@ use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\EmployeeRecord;
 use App\Models\LeadForm;
+use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
 use App\Models\TimeOffRequest;
 use App\Models\User;
 use App\Support\Auth\Totp;
+use App\Support\Ledger\LedgerSettings;
 use App\Support\Legacy\LegacyImporter;
 use App\Support\Legacy\LegacyPassword;
 use App\Support\Permissions;
@@ -2085,5 +2088,85 @@ class LegacyImportTest extends TestCase
 
         $this->import(['--only' => ['history']]);
         $this->assertSame(6, DB::table('record_activities')->where('action', 'legacy')->count());
+    }
+
+    public function test_the_accounting_chart_and_settings_come_across_and_every_record_is_posted(): void
+    {
+        $s = Schema::connection('legacy');
+        $s->create('tblacc_accounts', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name')->nullable();
+            $t->string('key_name')->nullable();
+            $t->string('number')->nullable();
+            $t->integer('parent_account')->nullable();
+            $t->integer('account_type_id');
+            $t->integer('account_detail_type_id')->nullable();
+            $t->text('description')->nullable();
+            $t->integer('active')->default(1);
+        });
+        $s->create('tblacc_account_history', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('account');
+            $t->decimal('debit', 15, 2)->default(0);
+            $t->decimal('credit', 15, 2)->default(0);
+            $t->string('rel_type')->nullable();
+            $t->integer('rel_id')->nullable();
+        });
+        $db = DB::connection('legacy');
+        $account = fn (int $id, string $name, string $key, int $type, int $detail = 0, int $active = 1, ?int $parent = null): array => ['id' => $id, 'name' => $name, 'key_name' => $key, 'number' => null, 'parent_account' => $parent, 'account_type_id' => $type, 'account_detail_type_id' => $detail, 'description' => null, 'active' => $active];
+        $db->table('tblacc_accounts')->insert([
+            $account(1, '', 'acc_accounts_receivable', 1, 1),
+            $account(13, '', 'acc_cash_and_cash_equivalents', 3, 15),
+            $account(19, '', 'acc_discounts_given', 13),
+            $account(29, 'Income tax payable', '', 8),
+            $account(66, '', 'acc_sales', 11),
+            $account(80, '', 'acc_uncategorised_expense', 14),
+            $account(100, 'Building Materials Costs', '', 14, 88),
+            $account(101, 'Labor Costs', '', 14, 88, 1, 100),
+            $account(102, 'Old deposits', '', 2, 0, 0),
+        ]);
+        $db->table('tblacc_account_history')->insert(['account' => 1, 'debit' => 1070, 'credit' => 0, 'rel_type' => 'invoice', 'rel_id' => 70]);
+        $db->table('tbloptions')->insert([
+            ['name' => 'acc_invoice_payment_account', 'value' => '66'], ['name' => 'acc_invoice_deposit_to', 'value' => '1'],
+            ['name' => 'acc_payment_deposit_to', 'value' => '13'], ['name' => 'acc_expense_payment_account', 'value' => '13'],
+            ['name' => 'acc_expense_deposit_to', 'value' => '80'], ['name' => 'acc_tax_payment_account', 'value' => '29'],
+            ['name' => 'acc_invoice_discount_deposit_to', 'value' => '19'], ['name' => 'acc_accounting_method', 'value' => 'cash'],
+            ['name' => 'acc_first_month_of_financial_year', 'value' => 'April'], ['name' => 'acc_credit_note_automatic_conversion', 'value' => '0'],
+            ['name' => 'acc_expense_automatic_conversion', 'value' => '1'],
+        ]);
+        $db->table('tblstaff_permissions')->insert(['staff_id' => 2, 'feature' => 'accounting_report', 'capability' => 'view']);
+
+        $importer = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads);
+        DB::transaction(fn () => $importer->run());
+        $new = fn (int $legacy): int => (int) DB::table('legacy_records')->where('source', 'acc_accounts')->where('source_id', $legacy)->value('target_id');
+
+        $receivable = LedgerAccount::query()->findOrFail($new(1));
+        $this->assertSame(['Accounts receivable', 'accounts_receivable', 'receivable'], [$receivable->name, $receivable->type, $receivable->system_key]);
+        $materials = LedgerAccount::query()->findOrFail($new(100));
+        $this->assertSame(['Building Materials Costs', 'expenses', null], [$materials->name, $materials->type, $materials->detail_type]);
+        $this->assertSame($new(100), LedgerAccount::query()->findOrFail($new(101))->parent_id);
+        $this->assertFalse(LedgerAccount::query()->findOrFail($new(102))->active);
+
+        $settings = LedgerSettings::current();
+        $this->assertSame(['cash', 4], [$settings['basis'], $settings['year_start_month']]);
+        $this->assertSame([$new(1), $new(66), $new(19), $new(29), $new(13), $new(80), $new(13)], array_values($settings['accounts']));
+        $this->assertSame([$new(100), $new(101)], [$settings['expense_categories']['materials'], $settings['expense_categories']['labor']]);
+        $this->assertFalse($settings['auto']['credit_note']);
+
+        // Every imported invoice, payment and expense is posted; credit notes were switched off in the old CRM.
+        $this->assertSame(['expense' => 2, 'invoice' => 1, 'payment' => 1], LedgerEntry::query()->groupBy('source_type')->selectRaw('source_type, count(*) as n')->orderBy('source_type')->pluck('n', 'source_type')->map(fn ($n): int => (int) $n)->all());
+        $expense = LedgerEntry::query()->where('source_type', 'expense')->where('source_id', DB::table('expenses')->where('title', 'Home Depot run')->value('id'))->sole();
+        $this->assertSame([$new(100), $new(13)], $expense->lines->pluck('ledger_account_id')->all());
+        $this->assertContains('1 legacy accounting postings were not copied: the ledger posts every imported invoice, credit note, payment and expense again with the same rules.', $importer->notImported);
+        $this->assertContains(Permissions::ACCOUNTING_VIEW, User::query()->where('email', 'crew@example.test')->sole()->permissions);
+
+        // A repeat run keeps choices made here and adds nothing twice.
+        LedgerSettings::save(['basis' => 'accrual', 'accounts' => ['sales_tax' => $new(102)]] + $settings, null);
+        $accounts = LedgerAccount::query()->count();
+        $again = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads);
+        DB::transaction(fn () => $again->run());
+        $this->assertSame($accounts, LedgerAccount::query()->count());
+        $this->assertSame(['accrual', $new(102)], [LedgerSettings::current()['basis'], LedgerSettings::current()['accounts']['sales_tax']]);
+        $this->assertSame(4, LedgerEntry::query()->count());
     }
 }
