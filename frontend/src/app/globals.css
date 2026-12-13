@@ -1737,3 +1737,8 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .calc-dialog { width: min(720px, calc(100% - 24px)); overflow: auto; }
 .calc-panel { padding: 20px; }
 .calc-fields .money-input > span { white-space: nowrap; }
+
+/* PDF layout: colour picker beside the hex field, wrapping on phones. */
+.pdf-color-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pdf-color-row input[type=color] { inline-size: 44px; block-size: 38px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--paper); cursor: pointer; }
+.pdf-color-row input:not([type=color]) { flex: 1 1 160px; min-inline-size: 0; max-inline-size: 240px; }

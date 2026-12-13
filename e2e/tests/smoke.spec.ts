@@ -175,6 +175,10 @@ test("staff send a contract and the customer signs it from the link", async ({ p
   await expect(visitor.getByRole("img", { name: "Signature of Jamie Morgan" })).toBeVisible();
   await visitor.reload();
   await expect(visitor.getByRole("button", { name: "Sign contract" })).toHaveCount(0);
+  // The customer keeps a PDF copy of the signed contract from the same link.
+  const visitorPdf = visitor.waitForEvent("download");
+  await visitor.getByRole("link", { name: "Download PDF" }).click();
+  expect((await visitorPdf).suggestedFilename()).toMatch(/^contract-.+\.pdf$/);
   const comments = visitor.getByRole("region", { name: "Comments" });
   await comments.locator('input[name="author"]').fill("Jamie Morgan");
   await comments.locator('textarea[name="body"]').fill("Can the crew start on Monday?");
@@ -183,6 +187,9 @@ test("staff send a contract and the customer signs it from the link", async ({ p
   await assertNoHorizontalScroll(visitor);
 
   await page.reload();
+  const staffPdf = await page.request.get(await page.getByRole("link", { name: "Download PDF" }).getAttribute("href") ?? "");
+  expect(staffPdf.status()).toBe(200);
+  expect(staffPdf.headers()["content-type"]).toBe("application/pdf");
   const thread = page.getByRole("region", { name: "Comments" });
   await expect(thread.getByText("Can the crew start on Monday?")).toBeVisible();
   await expect(thread.getByText("Jamie Morgan")).toBeVisible();
@@ -2168,5 +2175,46 @@ test("an administrator sets the logo and the allowed file types", async ({ page 
   await page.getByRole("checkbox", { name: ".zip" }).uncheck();
   await page.getByRole("button", { name: "Save file types" }).click();
   await expect(page.getByText("File types saved.")).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("an administrator sets the PDF layout and PDFs come out on A4 with the footer", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/sales/settings");
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Save PDF layout" }) });
+  await form.locator('select[name="paper"]').selectOption("a4");
+  await form.locator('select[name="signing_record"]').selectOption("bottom");
+  await form.locator('input[name="heading_color"]').fill("not a colour");
+  // The browser holds back a colour that isn't #RRGGBB.
+  expect(await form.locator('input[name="heading_color"]').evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
+  await form.locator('input[name="heading_color"]').fill("#1F6F43");
+  await form.locator('textarea[name="footer"]').fill("Licensed and insured · Thank you for your business");
+  await form.getByRole("button", { name: "Save PDF layout" }).click();
+  await expect(form.getByText("PDF layout saved.")).toBeVisible();
+  await page.reload();
+  await expect(form.locator('select[name="paper"]')).toHaveValue("a4");
+  await expect(form.locator('input[name="heading_color"]')).toHaveValue("#1f6f43");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await assertNoHorizontalScroll(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // An invoice PDF is now A4 (595 × 842 points).
+  await page.goto("/admin/sales");
+  await page.locator("tbody th a").first().click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  const pdf = await page.request.get(await page.getByRole("link", { name: "Download PDF" }).getAttribute("href") ?? "");
+  expect(pdf.status()).toBe(200);
+  expect((await pdf.body()).toString("latin1")).toContain("/MediaBox [0.000 0.000 595.280 841.890]");
+
+  // Put the defaults back for the other checks.
+  await page.goto("/admin/sales/settings");
+  await form.locator('select[name="paper"]').selectOption("letter");
+  await form.locator('select[name="signing_record"]').selectOption("top");
+  await form.getByRole("button", { name: "Use the brand colour" }).click();
+  await form.locator('textarea[name="footer"]').fill("");
+  await form.getByRole("button", { name: "Save PDF layout" }).click();
+  await expect(form.getByText("PDF layout saved.")).toBeVisible();
   await crashes.assertHealthy();
 });

@@ -12,6 +12,7 @@ use App\Models\RecordTag;
 use App\Models\User;
 use App\Notifications\AgreementMail;
 use App\Support\AgreementMerge;
+use App\Support\AgreementPdf;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\SignatureImage;
@@ -64,6 +65,34 @@ class AgreementController extends Controller
         Gate::authorize(Permissions::SALES_VIEW);
 
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
+    }
+
+    /** Staff download any contract or proposal as a PDF, drafts included (stamped DRAFT). */
+    public function pdf(int $agreement): Response
+    {
+        Gate::authorize(Permissions::SALES_VIEW);
+
+        return $this->pdfResponse($this->detailQuery()->findOrFail($agreement), true);
+    }
+
+    public function portalPdf(Request $request, int $agreement): Response
+    {
+        return $this->pdfResponse($this->customerScope($this->detailQuery(), $request->user())->findOrFail($agreement), false);
+    }
+
+    public function publicPdf(string $kind, int $agreement, string $hash): Response
+    {
+        return $this->pdfResponse($this->publicRecord($kind, $agreement, $hash), false);
+    }
+
+    private function pdfResponse(Agreement $record, bool $staff): Response
+    {
+        return response(AgreementPdf::render($record, $staff), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.AgreementPdf::filename($record).'"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function store(Request $request): JsonResponse

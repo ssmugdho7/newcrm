@@ -7,6 +7,7 @@ use App\Models\CompanyProfile;
 use App\Models\DocumentNumberSequence;
 use App\Models\SalesDocument;
 use App\Models\TaxRate;
+use App\Support\PdfLayout;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,6 +49,18 @@ class SalesSettingsController extends Controller
                 ]);
             }
         });
+
+        return response()->json(['data' => $this->settings()]);
+    }
+
+    /** Paper, type size, heading colour, status, page numbers, footer and signing record placement for every PDF. */
+    public function updatePdfLayout(Request $request): JsonResponse
+    {
+        Gate::authorize('manage-crm');
+        PdfLayout::store($request->validate(PdfLayout::rules(), [
+            'heading_color.regex' => 'Pick a colour like #245BA0, or leave it empty for the brand colour.',
+            'footer.max' => 'Keep the footer to 300 characters.',
+        ]));
 
         return response()->json(['data' => $this->settings()]);
     }
@@ -117,7 +130,7 @@ class SalesSettingsController extends Controller
         return ['name' => $name, 'rate_milli' => (int) $input['rate_milli']];
     }
 
-    /** @return array{company: array<string, mixed>, taxes: list<array<string, mixed>>, numbering: array<string, array<string, mixed>>} */
+    /** @return array{company: array<string, mixed>, pdf_layout: array<string, mixed>, taxes: list<array<string, mixed>>, numbering: array<string, array<string, mixed>>} */
     private function settings(): array
     {
         $numbering = [];
@@ -131,6 +144,7 @@ class SalesSettingsController extends Controller
 
         return [
             'company' => CompanyProfile::current()->present(),
+            'pdf_layout' => PdfLayout::current()->values,
             'taxes' => TaxRate::query()->orderByRaw('archived_at is not null')->orderBy('name')->orderBy('rate_milli')->get()->map->present()->all(),
             'numbering' => $numbering,
         ];

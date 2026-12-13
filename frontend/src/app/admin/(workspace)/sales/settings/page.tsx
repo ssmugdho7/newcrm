@@ -1,20 +1,22 @@
 import Link from "next/link";
-import { CompanyPanel, NumberingPanel, TaxRatesPanel } from "@/components/sales/sales-settings";
+import { CompanyPanel, NumberingPanel, PdfLayoutPanel, TaxRatesPanel } from "@/components/sales/sales-settings";
+import { getAppearance } from "@/lib/appearance-server";
 import { crmApi, requirePermission } from "@/lib/api";
 import type { SalesSettings } from "@/lib/sales";
 
 export const metadata = { title: "Sales settings" };
 
-/** Sales staff can see company details, the tax list and numbering; administrators change them. */
+/** Sales staff can see company details, the PDF layout, the tax list and numbering; administrators change them. */
 export default async function SalesSettingsPage() {
   const user = await requirePermission("sales.view");
-  const { data } = await crmApi<{ data: SalesSettings }>("/sales/settings");
+  const [{ data }, appearance] = await Promise.all([crmApi<{ data: SalesSettings }>("/sales/settings"), getAppearance()]);
   const editable = user.role === "admin";
   return <>
     <Link href="/admin/sales" className="back-link">Back to sales</Link>
-    <div className="page-heading"><div><h1>Sales settings</h1><p>Your company details on PDFs, the tax rates offered on estimate and invoice lines, and how new documents are numbered.</p></div></div>
+    <div className="page-heading"><div><h1>Sales settings</h1><p>Your company details and how PDFs look, the tax rates offered on estimate and invoice lines, and how new documents are numbered.</p></div></div>
     <div className="sales-settings-stack">
       <CompanyPanel company={data.company} editable={editable} />
+      <PdfLayoutPanel layout={data.pdf_layout} brandColor={appearance.primary_color} editable={editable} />
       <TaxRatesPanel taxes={data.taxes} editable={editable} />
       <NumberingPanel numbering={data.numbering} editable={editable} />
     </div>

@@ -41,6 +41,9 @@ Route::post('public/webhooks/facebook-leads', [FacebookLeadWebhookController::cl
 Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::class, 'publicShow'])
     ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:60,1', 'cache.headers:private;no_store'])->name('public.agreements.show');
+Route::get('public/agreements/{kind}/{agreement}/{hash}/pdf', [AgreementController::class, 'publicPdf'])
+    ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:20,1,public-agreement-pdf', 'cache.headers:private;no_store']);
 Route::post('public/agreements/{kind}/{agreement}/{hash}/answer', [AgreementController::class, 'publicAnswer'])
     ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:10,1', 'cache.headers:private;no_store'])->name('public.agreements.answer');

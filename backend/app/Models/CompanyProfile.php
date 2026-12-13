@@ -22,6 +22,11 @@ class CompanyProfile extends Model
 
     protected $hidden = ['logo_data'];
 
+    protected function casts(): array
+    {
+        return ['pdf_layout' => 'array'];
+    }
+
     public static function current(): self
     {
         return self::query()->find(self::SINGLETON_ID) ?? new self(['name' => null]);

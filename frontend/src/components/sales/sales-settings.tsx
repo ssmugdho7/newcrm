@@ -1,9 +1,9 @@
 "use client";
-import { useActionState } from "react";
-import { Building2, Hash, Percent, Plus } from "lucide-react";
+import { useActionState, useState } from "react";
+import { Building2, FileText, Hash, Percent, Plus } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
-import { saveCompany, saveNumbering, saveTaxRate } from "@/lib/sales-actions";
-import { formatRate, numberingFormats, salesLabels, type CompanyProfile, type SalesKind, type SalesSettings, type TaxRate } from "@/lib/sales";
+import { saveCompany, saveNumbering, savePdfLayout, saveTaxRate } from "@/lib/sales-actions";
+import { formatRate, numberingFormats, pdfFontSizes, pdfPapers, salesLabels, type CompanyProfile, type PdfLayout, type SalesKind, type SalesSettings, type TaxRate } from "@/lib/sales";
 
 function Notice({ state }: { state: { message?: string; saved?: boolean } }) {
   return state.message ? <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p> : null;
@@ -58,6 +58,46 @@ export function CompanyPanel({ company, editable }: { company: CompanyProfile; e
       <Notice state={state} />
       {editable ? <div><Button variant="primary" disabled={pending}>{pending ? "Saving…" : "Save company details"}</Button></div>
         : <p className="field-hint">Only administrators can change company details.</p>}
+    </form>
+  </Panel>;
+}
+
+/** How every PDF looks: estimates, invoices, credit notes, contracts, proposals and project closeouts. */
+export function PdfLayoutPanel({ layout, brandColor, editable }: { layout: PdfLayout; brandColor: string; editable: boolean }) {
+  const [state, action, pending] = useActionState(savePdfLayout, {});
+  const [color, setColor] = useState(layout.heading_color);
+  const invalid = (name: string) => state.fields?.[name] ? { "aria-invalid": true, "aria-describedby": `${name}-error` } as const : {};
+  return <Panel className="sales-settings">
+    <h2><FileText size={17} aria-hidden="true" /> PDF layout</h2>
+    <p className="field-hint">Used for every PDF: estimates, invoices, credit notes, contracts, proposals and project closeouts.</p>
+    <form action={action} className="form-stack">
+      <fieldset disabled={!editable} className="form-stack">
+        <legend className="visually-hidden">PDF layout</legend>
+        <div className="form-grid">
+          <label className="field">Paper size<select name="paper" defaultValue={layout.paper}>{Object.entries(pdfPapers).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label className="field">Orientation<select name="orientation" defaultValue={layout.orientation}><option value="portrait">Portrait (tall)</option><option value="landscape">Landscape (wide)</option></select></label>
+          <label className="field">Text size<select name="font_size" defaultValue={layout.font_size}>{Object.entries(pdfFontSizes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label className="field">Signature on contracts and proposals<select name="signing_record" defaultValue={layout.signing_record}><option value="top">At the top, before the text</option><option value="bottom">At the end, after the text</option></select></label>
+        </div>
+        <div className="field">
+          <label htmlFor="pdf-heading-color">Heading colour</label>
+          <div className="pdf-color-row">
+            <input type="color" aria-label="Choose the heading colour" value={color || brandColor} onChange={(event) => setColor(event.currentTarget.value)} />
+            <input id="pdf-heading-color" name="heading_color" value={color} onChange={(event) => setColor(event.currentTarget.value.trim())} placeholder={`Brand colour (${brandColor})`}
+              pattern="#[0-9a-fA-F]{6}" maxLength={7} spellCheck={false} autoComplete="off" {...invalid("heading_color")} />
+            {color && <Button type="button" size="compact" onClick={() => setColor("")}>Use the brand colour</Button>}
+          </div>
+          <span className="field-hint">The line under the header and the table headings. Their text turns white or dark, whichever reads better.</span>
+          <FieldError state={state} name="heading_color" />
+        </div>
+        <label className="checkbox-row"><input type="checkbox" name="show_status" defaultChecked={layout.show_status} /> Show the status (Unpaid, Paid, Signed…) <span className="muted">Void and draft always show.</span></label>
+        <label className="checkbox-row"><input type="checkbox" name="page_numbers" defaultChecked={layout.page_numbers} /> Number the pages (Page 1 of 2)</label>
+        <label className="field">Footer (optional)<textarea name="footer" rows={2} maxLength={300} defaultValue={layout.footer} placeholder="Licensed and insured · License CGC1234567 · Thank you for your business" {...invalid("footer")} />
+          <span className="field-hint">Printed at the bottom of every page, up to 300 characters.</span><FieldError state={state} name="footer" /></label>
+      </fieldset>
+      <Notice state={state} />
+      {editable ? <div><Button variant="primary" disabled={pending}>{pending ? "Saving…" : "Save PDF layout"}</Button></div>
+        : <p className="field-hint">Only administrators can change the PDF layout.</p>}
     </form>
   </Panel>;
 }
