@@ -12,8 +12,9 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { brand_name: brand } = await getAppearance();
+  const { brand_name: brand, favicon_image: favicon } = await getAppearance();
   return {
+    ...(favicon ? { icons: { icon: favicon, apple: favicon } } : {}),
     title: { default: `${brand} CRM`, template: `%s | ${brand} CRM` },
     description: `The ${brand} workspace and customer portal.`,
     robots: { index: false, follow: false },

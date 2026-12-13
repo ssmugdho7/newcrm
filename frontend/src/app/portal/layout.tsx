@@ -7,9 +7,11 @@ import { requireUser } from "@/lib/api";
 import { signOut } from "@/lib/actions";
 import { initials, portalCan } from "@/lib/crm";
 import { currentTheme } from "@/lib/theme-server";
+import { UploadTypesProvider } from "@/components/upload-types-context";
+import { getUploadTypes } from "@/lib/upload-types-server";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
-  const [user, theme] = await Promise.all([requireUser("customer"), currentTheme()]);
+  const [user, theme, uploads] = await Promise.all([requireUser("customer"), currentTheme(), getUploadTypes()]);
   const allowed: PortalLink[] = ["/portal", "/portal/files"];
   if (portalCan(user, "invoices") || portalCan(user, "estimates")) allowed.splice(1, 0, "/portal/documents");
   if (portalCan(user, "contracts") || portalCan(user, "proposals")) allowed.splice(allowed.indexOf("/portal/files"), 0, "/portal/agreements");
@@ -28,7 +30,7 @@ export default async function PortalLayout({ children }: { children: React.React
         </form>
       </div>
     </header>
-    <main className="portal-main" id="main-content">{children}</main>
+    <main className="portal-main" id="main-content"><UploadTypesProvider value={uploads}>{children}</UploadTypesProvider></main>
     <PortalNav variant="tabbar" allowed={allowed} />
   </div>;
 }

@@ -7,7 +7,6 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
-use App\Models\CustomerFile;
 use App\Models\RecordTag;
 use App\Models\SupportAttachment;
 use App\Models\SupportReply;
@@ -17,6 +16,7 @@ use App\Notifications\TicketAnswered;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
+use App\Support\UploadTypes;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,7 +27,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
-use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -317,7 +316,7 @@ class SupportTicketController extends Controller
     {
         return [
             'attachments' => ['sometimes', 'array', 'max:'.SupportAttachment::MAX_FILES],
-            'attachments.*' => [File::types(CustomerFile::TYPES)->max(CustomerFile::MAX_KB)],
+            'attachments.*' => [UploadTypes::rule()],
         ];
     }
 

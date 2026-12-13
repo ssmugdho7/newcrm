@@ -26,7 +26,7 @@ class AppearanceService
         'foreground_alt' => '',
     ];
 
-    public const SLOTS = ['background', 'foreground'];
+    public const SLOTS = ['background', 'foreground', 'logo', 'logo_dark', 'contract_logo', 'favicon'];
 
     public const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
@@ -38,8 +38,10 @@ class AppearanceService
     private function presentation(AppearanceSetting $setting): array
     {
         return array_replace(self::DEFAULTS, Arr::only($setting->theme, array_keys(self::DEFAULTS))) + [
-            'background_image' => $setting->media['background']['id'] ?? null,
-            'foreground_image' => $setting->media['foreground']['id'] ?? null,
+            ...array_combine(
+                array_map(fn (string $slot): string => $slot.'_image', self::SLOTS),
+                array_map(fn (string $slot): ?string => $setting->media[$slot]['id'] ?? null, self::SLOTS),
+            ),
         ];
     }
 

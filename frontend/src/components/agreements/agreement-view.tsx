@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FileSignature } from "lucide-react";
+import { getAppearance } from "@/lib/appearance-server";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { agreementKinds, agreementStatuses, agreementTone, type Agreement } from "@/lib/agreements";
 import type { Page } from "@/lib/crm";
@@ -55,6 +56,15 @@ function SigningRecord({ agreement }: { agreement: Agreement }) {
   </Panel>;
 }
 
+/** The contract logo (or the main logo) above the text, on screen and in print. */
+async function AgreementLogo() {
+  const { contract_logo_image, logo_image, brand_name } = await getAppearance();
+  const logo = contract_logo_image ?? logo_image;
+  if (!logo) return null;
+  // eslint-disable-next-line @next/next/no-img-element -- small uploaded logo served from this site
+  return <div className="agreement-logo"><img src={logo} alt={brand_name} /></div>;
+}
+
 export function AgreementBody({ agreement }: { agreement: Agreement }) {
   const facts: [string, string][] = [];
   if (agreement.value_cents) facts.push([agreement.kind === "contract" ? "Contract value" : "Total", usd(agreement.value_cents)]);
@@ -62,6 +72,7 @@ export function AgreementBody({ agreement }: { agreement: Agreement }) {
   if (dates) facts.push([agreement.kind === "contract" ? "Term" : "Valid", dates]);
   return <>
     {agreement.status === "accepted" && <SigningRecord agreement={agreement} />}
+    <AgreementLogo />
     {facts.length > 0 && <dl className="sales-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     {agreement.content_format === "html"
       // Cleaned by the API with an allow-list (SafeHtml::document) before it was stored.

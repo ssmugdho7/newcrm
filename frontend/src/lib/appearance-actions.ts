@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { ApiError, crmApi } from "./api";
-import { appearanceDefaults, appearanceImageMaxBytes, appearanceImageTypes, type AppearanceSlot, type AppearanceState } from "./appearance";
+import { appearanceDefaults, appearanceImageMaxBytes, appearanceImageTypes, appearanceSlots, type AppearanceSlot, type AppearanceState } from "./appearance";
 
 export async function saveAppearance(_: AppearanceState, data: FormData): Promise<AppearanceState> {
   const input = new FormData();
@@ -10,7 +10,7 @@ export async function saveAppearance(_: AppearanceState, data: FormData): Promis
     const value = data.get(key);
     if (typeof value === "string") input.set(key, value);
   }
-  for (const key of ["background_file", "foreground_file"]) {
+  for (const key of appearanceSlots.map((slot) => `${slot}_file`)) {
     const file = data.get(key);
     if (file instanceof File && file.size > 0) {
       if (!appearanceImageTypes.includes(file.type) || file.size > appearanceImageMaxBytes) {
@@ -34,7 +34,7 @@ export async function saveAppearance(_: AppearanceState, data: FormData): Promis
 
 export async function removeAppearanceImage(slot: AppearanceSlot, _: AppearanceState, data: FormData): Promise<AppearanceState> {
   const confirmation = data.get("confirmation");
-  if ((slot !== "background" && slot !== "foreground") || confirmation !== "DELETE") {
+  if (!appearanceSlots.includes(slot) || confirmation !== "DELETE") {
     return { message: "Type DELETE exactly to remove the image." };
   }
   try {

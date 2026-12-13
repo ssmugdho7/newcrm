@@ -25,7 +25,7 @@ test.describe("signed-out visitors", () => {
 test("staff members are kept out of administrator pages", async ({ page }) => {
   await signIn(page, "staff", accounts.staff);
   await expect(page).toHaveURL(/\/admin$/);
-  for (const path of ["/admin/customers", "/admin/sales", "/admin/addons", "/admin/appearance", "/admin/trash"]) {
+  for (const path of ["/admin/customers", "/admin/sales", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash"]) {
     await page.goto(path);
     await expect(page, `${path} should send staff back to the overview`).toHaveURL(/\/admin\?denied=[a-z._]+$/);
     await expect(page.getByRole("alert").filter({ hasText: "You don't have access to" })).toBeVisible();

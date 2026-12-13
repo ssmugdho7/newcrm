@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CustomerFile;
 use App\Models\Project;
 use App\Models\ProjectActivity;
+use App\Support\UploadTypes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -38,7 +39,7 @@ class ProjectFileController extends Controller
         $user = $request->user();
         $record = Project::query()->forStaff($user)->findOrFail($project);
         $input = $request->validate([
-            'file' => ['required', File::types(CustomerFile::TYPES)->max(CustomerFile::MAX_KB)],
+            'file' => ['required', UploadTypes::rule()],
             'customer_visible' => ['sometimes', 'boolean'],
         ]);
         $upload = $input['file'];

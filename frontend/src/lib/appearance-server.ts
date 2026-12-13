@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { crmApi } from "./api";
-import { appearanceColorFields, appearanceColorPattern, appearanceDefaults, appearanceIdPattern, type Appearance } from "./appearance";
+import { appearanceColorFields, appearanceColorPattern, appearanceDefaults, appearanceIdPattern, appearanceSlots, type Appearance } from "./appearance";
 
 function mediaPath(value: unknown) {
   return typeof value === "string" && appearanceIdPattern.test(value) ? `/appearance-media/${value}` : null;
@@ -17,7 +17,8 @@ function fromApi(data: Partial<Appearance>): Appearance {
     if (!appearanceColorPattern.test(fields[key])) fields[key] = appearanceDefaults[key];
   }
 
-  return { ...fields, background_image: mediaPath(data.background_image), foreground_image: mediaPath(data.foreground_image) };
+  const images = Object.fromEntries(appearanceSlots.map((slot) => [`${slot}_image`, mediaPath(data[`${slot}_image`])])) as Pick<Appearance, `${(typeof appearanceSlots)[number]}_image`>;
+  return { ...fields, ...images };
 }
 
 export const getAppearance = cache(async (): Promise<Appearance> => {

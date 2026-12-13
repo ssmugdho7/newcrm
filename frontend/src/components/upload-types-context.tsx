@@ -1,0 +1,17 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import { defaultUploadTypes, uploadAccept, uploadHint, type UploadTypes } from "@/lib/upload-types";
+
+const UploadTypesContext = createContext<UploadTypes>(defaultUploadTypes);
+
+/** The workspace and portal layouts pass the allowed upload types down to every file picker. */
+export function UploadTypesProvider({ value, children }: { value: UploadTypes; children: React.ReactNode }) {
+  return <UploadTypesContext.Provider value={value}>{children}</UploadTypesContext.Provider>;
+}
+
+/** `accept` for a file input and a matching hint, such as "PDF, PNG or ZIP, up to 10 MB." */
+export function useUploadTypes(extra: string[] = []) {
+  const upload = useContext(UploadTypesContext);
+  return { accept: uploadAccept(upload.types, extra), hint: uploadHint(upload, extra) };
+}
