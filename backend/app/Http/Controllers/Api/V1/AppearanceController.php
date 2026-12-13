@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class AppearanceController extends Controller
 {
@@ -33,6 +34,8 @@ class AppearanceController extends Controller
         $image = ['nullable', 'file', 'image', 'mimetypes:'.implode(',', AppearanceService::TYPES), 'max:1536', 'dimensions:max_width=4096,max_height=4096'];
         $validated = $request->validate([
             'brand_name' => ['required', 'string', 'max:48'],
+            'brand_tagline' => ['nullable', 'string', 'max:48'],
+            'brand_layout' => ['nullable', 'string', Rule::in(['one_line', 'two_lines'])],
             'staff_headline' => ['required', 'string', 'max:110'],
             'customer_headline' => ['required', 'string', 'max:110'],
             'primary_color' => $color,
@@ -47,6 +50,8 @@ class AppearanceController extends Controller
 
         $fields = Arr::only($validated, array_keys(AppearanceService::DEFAULTS));
         $fields['foreground_alt'] ??= '';
+        $fields['brand_tagline'] ??= '';
+        $fields['brand_layout'] ??= 'two_lines';
         $uploads = [];
         foreach (AppearanceService::SLOTS as $slot) {
             if ($request->hasFile($slot.'_file')) {

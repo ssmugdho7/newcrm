@@ -8,6 +8,7 @@ import { notFound } from "next/navigation";
 import { AgreementControls, AgreementForm } from "@/components/agreements/agreement-form";
 import { AgreementBody, AgreementStatusPill } from "@/components/agreements/agreement-view";
 import { PrintButton } from "@/components/print-button";
+import { PdfButton } from "@/components/sales/pdf-button";
 import { buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { agreementKinds, type Agreement, type AgreementComment } from "@/lib/agreements";
@@ -29,7 +30,8 @@ export default async function AgreementDetail({ params }: { params: Promise<{ id
     <Link href="/admin/agreements" className="back-link no-print">Back to contracts and proposals</Link>
     <div className="page-heading sales-heading">
       <div><p className="eyebrow">{agreementKinds[data.kind]} {data.number}</p><h1>{data.title}</h1><p>{party}</p><AgreementStatusPill agreement={data} /></div>
-      {data.status !== "draft" && <PrintButton />}
+      <PdfButton href={`/agreement-pdf/staff/${data.id}`} />
+      {data.status !== "draft" && <PrintButton label="Print" />}
       {editable && <Link className={buttonClass()} href={`/admin/agreements/new?kind=${data.kind}${data.customer ? `&customer=${data.customer.id}` : ""}`}><Plus size={16} aria-hidden="true" />New {data.kind}</Link>}
       {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Signing link<span className="visually-hidden"> (opens the page the customer sees without signing in)</span></a>}
     </div>

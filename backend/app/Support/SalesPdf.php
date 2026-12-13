@@ -5,9 +5,6 @@ namespace App\Support;
 use App\Models\CompanyProfile;
 use App\Models\SalesDocument;
 use App\Services\Appearance\AppearanceService;
-use Dompdf\Dompdf;
-use Dompdf\Options;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -29,24 +26,7 @@ class SalesPdf
 
     public static function render(SalesDocument $document): string
     {
-        $cache = storage_path('framework/cache/dompdf');
-        File::ensureDirectoryExists($cache);
-        $options = new Options([
-            'isRemoteEnabled' => false,
-            'isPhpEnabled' => false,
-            'isJavascriptEnabled' => false,
-            'isHtml5ParserEnabled' => true,
-            'defaultFont' => 'DejaVu Sans',
-            'fontCache' => $cache,
-            'tempDir' => $cache,
-            'chroot' => [$cache],
-        ]);
-        $pdf = new Dompdf($options);
-        $pdf->setPaper('letter');
-        $pdf->loadHtml(self::html($document), 'UTF-8');
-        $pdf->render();
-
-        return (string) $pdf->output();
+        return PdfLayout::current()->render(self::html($document));
     }
 
     public static function html(SalesDocument $document): string
@@ -56,7 +36,9 @@ class SalesPdf
         } catch (Throwable) {
             $brand = AppearanceService::DEFAULTS;
         }
-        $color = preg_match('/\A#[0-9a-fA-F]{6}\z/', (string) ($brand['primary_color'] ?? '')) ? $brand['primary_color'] : '#245ba0';
+        $layout = PdfLayout::current();
+        $color = $layout->headingColor((string) ($brand['primary_color'] ?? ''));
+        $onColor = PdfLayout::textOn($color);
         $money = fn (int $cents): string => ($cents < 0 ? '−' : '').'$'.number_format(abs($cents) / 100, 2);
         $day = fn ($date): string => $date ? $date->format('M j, Y') : '';
         $account = $document->customerAccount;
@@ -70,7 +52,7 @@ class SalesPdf
             $facts[] = [$document->kind === 'invoice' ? 'Due date' : 'Valid until', $day($document->due_date)];
         }
         $status = $document->status === 'void' ? 'Void' : ($document->kind === 'invoice' ? ['paid' => 'Paid', 'partial' => 'Partly paid', 'overdue' => 'Overdue', 'unpaid' => 'Unpaid'][$document->paymentStatus()] ?? null : null);
-        if ($status) {
+        if ($status && ($layout->showStatus() || $document->status === 'void')) {
             $facts[] = ['Status', $status];
         }
 
@@ -132,35 +114,34 @@ class SalesPdf
         $void = $document->status === 'void' ? '<div class="void">VOID</div>' : '';
 
         return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>'.e($title.' '.$document->number()).'</title><style>
-@page { margin: 48px 48px 56px; }
-body { font-family: "DejaVu Sans", sans-serif; font-size: 10.5px; color: #16243a; line-height: 1.45; }
+'.$layout->baseCss().'
 .head { width: 100%; border-bottom: 3px solid '.$color.'; padding-bottom: 14px; margin-bottom: 18px; }
 .head td { vertical-align: top; }
-.brand { font-size: 20px; font-weight: bold; color: '.$color.'; }
+.brand { font-size: 20px; font-weight: bold; color: '.PdfLayout::inkFor($color).'; }
 .logo { max-height: 64px; max-width: 220px; margin-bottom: 6px; }
-.company { font-size: 9.5px; color: #4a5568; margin-top: 4px; }
+.company { font-size: .9em; color: #4a5568; margin-top: 4px; }
 .kind { text-align: right; font-size: 22px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
 .number { text-align: right; font-size: 12px; color: #4a5568; }
 .meta { width: 100%; margin-bottom: 20px; }
 .meta td { vertical-align: top; width: 50%; }
-.label { font-size: 9px; text-transform: uppercase; letter-spacing: .6px; color: #4a5568; margin-bottom: 3px; }
+.label { font-size: .86em; text-transform: uppercase; letter-spacing: .6px; color: #4a5568; margin-bottom: 3px; }
 .facts { margin-left: auto; border-collapse: collapse; }
 .facts th { text-align: left; font-weight: normal; color: #4a5568; padding: 2px 14px 2px 0; }
 .facts td { text-align: right; padding: 2px 0; }
 h2 { font-size: 14px; margin: 0 0 12px; }
 h3 { font-size: 11px; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .6px; color: #4a5568; }
 .items { width: 100%; border-collapse: collapse; }
-.items th { background: '.$color.'; color: #fff; text-align: left; padding: 6px 8px; font-size: 9.5px; }
+.items th { background: '.$color.'; color: '.$onColor.'; text-align: left; padding: 6px 8px; font-size: .9em; }
 .items td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
 .items .r, .items th.r { text-align: right; white-space: nowrap; }
 .items .n { width: 18px; color: #4a5568; }
-.muted { color: #4a5568; font-size: 9px; margin-top: 2px; }
+.muted { color: #4a5568; font-size: .86em; margin-top: 2px; }
 .totals { width: 46%; margin: 12px 0 0 auto; border-collapse: collapse; }
 .totals th { text-align: left; font-weight: normal; padding: 4px 8px; }
 .totals td { text-align: right; padding: 4px 8px; white-space: nowrap; }
 .totals .grand th, .totals .grand td { font-weight: bold; border-top: 1px solid #16243a; }
 .void { position: fixed; top: 300px; left: 120px; font-size: 110px; color: rgba(200, 30, 30, .15); transform: rotate(-25deg); }
-</style></head><body>'.$void.'
+</style></head><body>'.$layout->footerHtml().$void.'
 <table class="head"><tr><td>'.$from.'</td>
 <td><div class="kind">'.e($title).'</div><div class="number">'.e($document->number()).'</div></td></tr></table>
 <table class="meta"><tr><td><div class="label">'.($document->kind === 'estimate' ? 'Prepared for' : 'Bill to').'</div>'.$billTo.'</td>

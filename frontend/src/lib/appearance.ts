@@ -2,6 +2,8 @@ import type { CSSProperties } from "react";
 
 export const appearanceDefaults = {
   brand_name: "Smart Choice",
+  brand_tagline: "Contractors USA",
+  brand_layout: "two_lines",
   staff_headline: "Manage your leads in one place",
   customer_headline: "See where your project stands",
   primary_color: "#245ba0",

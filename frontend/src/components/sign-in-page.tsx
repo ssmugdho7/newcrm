@@ -43,7 +43,7 @@ export async function AuthShell({ area, title, lede, children, footer }: { area:
           {text.points.map(([Icon, point]) => <li key={point}><Icon aria-hidden="true" />{point}</li>)}
         </ul>
       </div>
-      <p className="sign-in-footer"><span>© {new Date().getFullYear()} {appearance.brand_name}</span><span>Contractors USA</span></p>
+      <p className="sign-in-footer"><span>© {new Date().getFullYear()} {appearance.brand_name}</span>{appearance.brand_tagline.trim() && <span>{appearance.brand_tagline}</span>}</p>
     </aside>
     <div className="sign-in-content">
       <div className="sign-in-tools"><ThemeToggle initial={theme} /></div>
