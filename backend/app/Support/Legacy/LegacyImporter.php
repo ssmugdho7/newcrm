@@ -16,6 +16,7 @@ use App\Models\ProjectPhoto;
 use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
+use App\Models\StaffPersonalDetail;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TimeOffRequest;
@@ -1857,6 +1858,44 @@ class LegacyImporter
                 continue;
             }
             $this->upsert('hrp_employees_value', $staff, 'employee_records', $values + ['user_id' => $user, 'employment_type' => 'employee', 'pay_type' => 'hourly', 'revision' => 1, 'created_at' => $this->now]);
+        }
+
+        // Date of birth, marital status, children and social profiles from the staff record.
+        foreach ($this->rows('staff', 'staffid') as $row) {
+            $user = $this->target('staff', $row->staffid);
+            if ($user === null) {
+                continue;
+            }
+            $children = [];
+            foreach ((array) json_decode((string) ($row->children_json ?? ''), true) as $child) {
+                $name = is_array($child) ? $this->clip($child['name'] ?? null, 80) : null;
+                $born = is_array($child) ? $this->day($child['dob'] ?? null) : null;
+                if ($name !== null || $born !== null) {
+                    $children[] = ['name' => $name, 'birth_date' => $born];
+                }
+            }
+            $marital = strtolower(trim((string) ($row->marital_status ?? '')));
+            $values = [
+                'birth_date' => $this->day($row->birthday ?? null) ?? $this->day($row->smart_choice_date_of_birth ?? null),
+                'marital_status' => in_array($marital, StaffPersonalDetail::MARITAL, true) ? $marital : null,
+                'children' => $children === [] ? null : Crypt::encryptString(json_encode(array_slice($children, 0, StaffPersonalDetail::MAX_CHILDREN))),
+                'facebook_url' => StaffPersonalDetail::socialUrl('facebook', $this->plain($row->facebook ?? null) ?? $this->plain($row->smart_choice_facebook ?? null)),
+                'linkedin_url' => StaffPersonalDetail::socialUrl('linkedin', $this->plain($row->linkedin ?? null) ?? $this->plain($row->smart_choice_linkedin ?? null)),
+                'instagram_url' => StaffPersonalDetail::socialUrl('instagram', $this->plain($row->instagram ?? null) ?? $this->plain($row->smart_choice_instagram ?? null)),
+                'updated_at' => $this->now,
+            ];
+            if ($values['birth_date'] === null && $values['marital_status'] === null && $values['children'] === null
+                && $values['facebook_url'] === null && $values['linkedin_url'] === null && $values['instagram_url'] === null) {
+                continue;
+            }
+            $existing = DB::table('staff_personal_details')->where('user_id', $user)->first(['id', 'updated_by']);
+            if ($existing !== null && ($existing->updated_by !== null || $this->target('staff_personal', $row->staffid) === null)) {
+                // The person or HR already saved details here; keep theirs.
+                $this->skip('staff_personal', "staff #{$row->staffid} already has personal details in the new CRM");
+
+                continue;
+            }
+            $this->upsert('staff_personal', (int) $row->staffid, 'staff_personal_details', $values + ['user_id' => $user, 'revision' => 1, 'created_at' => $this->now]);
         }
 
         // Employee Tracker job assignments become calendar visits with the crew member attending.

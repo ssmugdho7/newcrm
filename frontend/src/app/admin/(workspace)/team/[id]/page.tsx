@@ -2,6 +2,8 @@ import { CustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EmployeeForm } from "@/components/team/employee-form";
+import { PersonalDetailsForm } from "@/components/account/personal-details-form";
+import type { PersonalDetails } from "@/lib/personal-details";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import type { TeamMember } from "@/lib/team";
 
@@ -15,10 +17,12 @@ export default async function TeamMemberPage({ params }: { params: Promise<{ id:
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
+  const { data: personal } = await crmApi<{ data: PersonalDetails | null }>(`/team/${data.id}/personal-details`);
   return <>
     <Link href="/admin/team" className="back-link">Back to team and payroll</Link>
     <div className="page-heading"><div><h1>{data.name}</h1><p>{data.email}{data.disabled ? " · Disabled" : ""}</p></div></div>
     <EmployeeForm key={data.record?.revision ?? 0} member={data.id} record={data.record} />
+    <PersonalDetailsForm member={data.id} details={personal} own={false} />
     <CustomFields type="staff" id={data.id} />
   </>;
 }

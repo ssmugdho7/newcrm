@@ -270,6 +270,9 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/record-activity',
         'GET api/v1/notifications',
         'POST api/v1/notifications/read',
+        // Each staff member's own personal details.
+        'GET api/v1/profile/personal-details',
+        'PUT api/v1/profile/personal-details',
     ];
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
@@ -333,6 +336,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/team/{member}',
         'PUT api/v1/team/{member}',
         'POST api/v1/team/{member}/reveal',
+        'GET api/v1/team/{member}/personal-details',
+        'PUT api/v1/team/{member}/personal-details',
         'GET api/v1/vendors',
         'POST api/v1/vendors',
         'GET api/v1/vendors/{vendor}',
