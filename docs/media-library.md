@@ -50,4 +50,4 @@ Migration `2027_02_03_100000_create_media_library`. Run `php artisan test --filt
 
 ## Legacy import
 
-Not imported. The old CRM's media folder lives under its document root and wasn't in the uploads copy used for the import. If the team needs those files, upload them here before the old CRM is shut off.
+The old CRM's media folder as a whole is not imported. Files that imported text links to (a typed path in chat, a link in a training article) are copied into a top-level team folder named **Old CRM files** when the import runs with `--media` and `--old-host`, and the text is relinked to them (see [links to the old CRM](legacy-import.md#links-to-the-old-crm); migration `2027_02_05_090000_add_source_key_to_media_files`). Upload anything else the team needs before the old CRM is shut off.

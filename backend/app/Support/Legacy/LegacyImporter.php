@@ -458,6 +458,8 @@ class LegacyImporter
         private string $prefix = 'tbl',
         private ?string $uploads = null,
         private bool $dryRun = false,
+        private ?string $media = null,
+        private ?string $oldHost = null,
     ) {
         $this->now = CarbonImmutable::now();
     }
@@ -519,7 +521,24 @@ class LegacyImporter
             }
         }
 
+        // Last, so it also covers text the steps above just wrote.
+        if ($this->oldHost !== null && trim($this->oldHost) !== '' && ($only === null || in_array('links', $only, true))) {
+            $this->oldLinks();
+        }
+
         $this->notImported();
+    }
+
+    /** Moves imported text off the old CRM's address (see OldLinks). */
+    private function oldLinks(): void
+    {
+        $this->loadMap();
+        $links = new OldLinks((string) $this->oldHost, $this->uploads, $this->media, $this->dryRun,
+            fn (string $source, int $id): ?int => $this->target($source, $id), fn (): int => $this->fallbackStaff());
+        $links->run();
+        $this->report['old CRM links'] = ['read' => $links->counts['rows checked'], 'created' => $links->counts['images copied'] + $links->counts['files copied'],
+            'updated' => $links->counts['rows changed'], 'skipped' => $links->counts['dropped']];
+        array_push($this->warnings, ...$links->warnings);
     }
 
     // ----- Staff and identity -------------------------------------------------------------
