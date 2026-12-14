@@ -29,6 +29,16 @@ export function PhoneSettingsForm({ settings }: { settings: PhoneSettings }) {
       <small className="field-hint">Some states need everyone on a call to agree to a recording. Say so in the greeting if you turn this on.</small>
     </Panel>
     <Panel className="lead-form">
+      <h2>Direct lines</h2>
+      <p className="muted">A Twilio number of a person&apos;s own. Calls to it ring only that person&apos;s phone, without the greeting, then go to voicemail. Leave empty for none.</p>
+      <div className="direct-lines">{settings.staff.map((person) => <label key={person.id} className="field">{person.name}
+        <input name={`direct_${person.id}`} type="tel" inputMode="tel" maxLength={30} defaultValue={person.direct_number ?? ""} placeholder="(555) 123-4567"
+          aria-invalid={Boolean(error(`direct_numbers.${person.id}`))} />
+        {error(`direct_numbers.${person.id}`) && <small className="field-error">{error(`direct_numbers.${person.id}`)}</small>}
+      </label>)}</div>
+      {error("direct_numbers") && <small className="field-error">{error("direct_numbers")}</small>}
+    </Panel>
+    <Panel className="lead-form">
       <h2>Call results</h2>
       <label className="field">Results staff choose after a call<textarea name="dispositions" rows={8} required defaultValue={settings.dispositions.join("\n")} aria-describedby="dispositions-hint" /></label>
       <small id="dispositions-hint" className="field-hint">One per line, up to 40.</small>

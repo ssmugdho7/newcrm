@@ -55,6 +55,19 @@ A failed automatic text never stops the email or the record from saving.
 - **Recording:** when turned on, answered calls are recorded. Recordings and voicemails play on the Phone page and on the record's Calls panel. The audio is fetched from Twilio through the API, so it stays private.
 - **Call results:** after a call, staff pick a result (the list is on Phone settings) and add notes.
 - Calls appear on the record's Calls panel next to hand-logged calls.
+- **Direct lines:** an administrator can give a staff member a Twilio number of their own (Phone settings, Direct lines). Calls to it ring only that person's phone, without the greeting, then go to voicemail, and the voicemail notice also goes to them. Each number can belong to one person and can't be the business number. Buy the number in the same Twilio account and point its voice webhook at the same "A call comes in" URL.
+
+## Import from the old CRM
+
+`crm:import-legacy --only=phone` (also part of a full run) brings across:
+
+- The active call results (`tblsccc_dispositions`, in their order) and the main text-to-speech greeting and "record calls" choice, but only while nobody has saved Phone settings by hand. A greeting that was an uploaded audio file is listed: type its words in Phone settings.
+- Staff direct lines from the staff custom field `staff_twilio_phone_number`.
+- Every call in `tblsccc_calls` with its direction, number, status, length, result, notes, subject and the turns of AI agent calls (the agent's instructions are left out), linked to the lead or customer (by the call's own link, otherwise by phone number) and the staff member.
+- Recordings (`tblsccc_recordings`): the audio lives at Twilio, so with the Twilio keys set the import copies each one into private storage (`call-recordings/`), and it keeps playing after the old account closes. Without the keys (or in a dry run) only the recording id is kept and the audio plays from Twilio once the keys are set. Run the import with the keys set before closing any Twilio account.
+- Texts sent from lead pages by the lead manager add-on (`tbllead_manager_conversation`), marked read.
+
+Missed-call alerts from the lead manager are listed as not imported.
 
 ## Not built
 
@@ -65,6 +78,6 @@ Calling from the browser (the old add-on's Voice SDK softphone), the old add-on'
 - `text_messages` stores direction, number, body, status, error, trigger, Twilio SID, read time and the lead or customer.
 - `phone_opt_outs` stores the numbers that replied STOP.
 - `call_logs` gains `provider_sid`, `status`, `duration_seconds`, `disposition`, `recording_sid`, `recording_seconds` and `recording_path` (for imported recordings). Subject and user are now optional, for calls nobody has been linked to yet.
-- `users.call_phone` holds each staff member's own number.
+- `users.call_phone` holds each staff member's own number, and `users.direct_number` their direct line (migration `2027_02_10_090000`).
 - `appointments.reminder_texted_at` records when the reminder text went out.
 - Settings are stored in `crm_settings` under the key `phone`. The migration is `2027_02_08_090000`.

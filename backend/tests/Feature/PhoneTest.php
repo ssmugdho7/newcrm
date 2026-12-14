@@ -193,6 +193,39 @@ class PhoneTest extends TestCase
         $this->get("/api/v1/phone/calls/{$call->id}/recording")->assertNotFound();
     }
 
+    public function test_a_direct_line_rings_only_its_staff_member(): void
+    {
+        $this->configure();
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $dana = User::factory()->create(['role' => UserRole::Staff, 'call_phone' => '+15557771111', 'name' => 'Dana']);
+        $sam = User::factory()->create(['role' => UserRole::Staff, 'call_phone' => '+15557772222', 'name' => 'Sam']);
+        PhoneSettings::write([...PhoneSettings::read(), 'ring_user_ids' => [$sam->id], 'greeting' => 'Thanks for calling.'], null);
+
+        Sanctum::actingAs($admin);
+        $settings = $this->getJson('/api/v1/phone/settings')->assertOk()->json('data');
+        $body = fn (array $direct): array => [...collect($settings)->only(['ring_user_ids', 'greeting', 'ring_seconds', 'voicemail', 'voicemail_prompt', 'record_calls', 'dispositions', 'texts'])->all(), 'direct_numbers' => $direct];
+        $this->putJson('/api/v1/phone/settings', $body([$dana->id => '555-010-0000']))->assertUnprocessable()->assertJsonValidationErrors("direct_numbers.{$dana->id}");
+        $this->putJson('/api/v1/phone/settings', $body([$dana->id => '(555) 303-4040', $sam->id => '555 303 4040']))->assertUnprocessable();
+        $this->putJson('/api/v1/phone/settings', $body([$dana->id => '(555) 303-4040']))->assertOk()
+            ->assertJsonPath('data.staff.0.direct_number', '(555) 303-4040');
+        $this->assertSame('+15553034040', $dana->fresh()->direct_number);
+
+        $xml = $this->twilio('voice/incoming', ['From' => '+15558889999', 'To' => '+15553034040', 'CallSid' => 'CA'.str_repeat('d', 32)])->assertOk()->getContent();
+        $this->assertStringContainsString('<Number>+15557771111</Number>', $xml);
+        $this->assertStringNotContainsString('+15557772222', $xml);
+        $this->assertStringNotContainsString('Thanks for calling.', $xml);
+        $this->assertSame($dana->id, CallLog::query()->where('provider_sid', 'CA'.str_repeat('d', 32))->value('user_id'));
+
+        // The business number still rings the usual people with the greeting.
+        $xml = $this->twilio('voice/incoming', ['From' => '+15558889999', 'To' => '+15550100000', 'CallSid' => 'CA'.str_repeat('e', 32)])->assertOk()->getContent();
+        $this->assertStringContainsString('<Number>+15557772222</Number>', $xml);
+        $this->assertStringContainsString('Thanks for calling.', $xml);
+
+        // Clearing the field frees the line.
+        $this->putJson('/api/v1/phone/settings', $body([$dana->id => '']))->assertOk();
+        $this->assertNull($dana->fresh()->direct_number);
+    }
+
     public function test_placing_a_call_rings_the_staff_phone_then_dials_the_customer(): void
     {
         $this->configure();

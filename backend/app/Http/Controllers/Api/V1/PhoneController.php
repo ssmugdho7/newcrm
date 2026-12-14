@@ -288,7 +288,10 @@ class PhoneController extends Controller
             'texts' => ['required', 'array:'.implode(',', $triggers)],
             'texts.*.enabled' => ['required', 'boolean'],
             'texts.*.body' => ['required', 'string', 'max:640'],
+            'direct_numbers' => ['sometimes', 'array', 'max:200'],
+            'direct_numbers.*' => ['nullable', 'string', 'max:30'],
         ]);
+        $direct = $this->directNumbers($input['direct_numbers'] ?? []);
         $settings = PhoneSettings::read();
         foreach (['ring_user_ids', 'ring_seconds', 'voicemail', 'record_calls'] as $key) {
             $settings[$key] = $input[$key];
@@ -301,8 +304,47 @@ class PhoneController extends Controller
             $settings['texts'][$key] = ['enabled' => (bool) $text['enabled'], 'body' => trim($text['body'])];
         }
         PhoneSettings::write($settings, $request->user());
+        DB::transaction(function () use ($direct): void {
+            // Clear first, so two people can swap numbers in one save.
+            User::query()->whereKey(array_keys($direct))->update(['direct_number' => null]);
+            foreach ($direct as $id => $number) {
+                if ($number !== null) {
+                    User::query()->whereKey($id)->update(['direct_number' => $number]);
+                }
+            }
+        });
 
         return response()->json(['data' => $this->presentSettings()]);
+    }
+
+    /**
+     * Staff id => E.164 direct line (or null to clear), checked for format, staff and clashes.
+     *
+     * @return array<int, string|null>
+     */
+    private function directNumbers(array $input): array
+    {
+        $staff = User::query()->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')->whereKey(array_keys($input))->pluck('id')->all();
+        $numbers = [];
+        foreach ($input as $id => $raw) {
+            if (! in_array((int) $id, $staff, true)) {
+                throw ValidationException::withMessages(["direct_numbers.{$id}" => 'Choose an active staff member.']);
+            }
+            $number = filled($raw) ? PhoneNumber::normalize((string) $raw) : null;
+            if (filled($raw) && $number === null) {
+                throw ValidationException::withMessages(["direct_numbers.{$id}" => 'Enter a phone number such as (555) 123-4567.']);
+            }
+            if ($number !== null && ($number === Twilio::from() || in_array($number, $numbers, true))) {
+                throw ValidationException::withMessages(["direct_numbers.{$id}" => 'Each direct line needs its own number, different from the business number.']);
+            }
+            $numbers[(int) $id] = $number;
+        }
+        $taken = User::query()->whereIn('direct_number', array_filter($numbers))->whereKeyNot(array_keys($numbers))->value('name');
+        if ($taken !== null) {
+            throw ValidationException::withMessages(['direct_numbers' => "One of those numbers is already {$taken}'s direct line."]);
+        }
+
+        return $numbers;
     }
 
     /** @return array<string, mixed> */
@@ -318,8 +360,9 @@ class PhoneController extends Controller
             'webhooks' => ['sms' => Twilio::webhookUrl('sms'), 'voice' => Twilio::webhookUrl('voice/incoming')],
             'ring_people' => $ring->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name, 'has_phone' => $person->call_phone !== null])->values(),
             'triggers' => collect(PhoneSettings::triggers())->map(fn (array $trigger, string $key): array => ['key' => $key, ...$trigger])->values(),
-            'staff' => User::query()->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')->orderBy('name')->get(['id', 'name', 'call_phone'])
-                ->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name, 'has_phone' => $person->call_phone !== null])->values(),
+            'staff' => User::query()->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')->orderBy('name')->get(['id', 'name', 'call_phone', 'direct_number'])
+                ->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name, 'has_phone' => $person->call_phone !== null,
+                    'direct_number' => $person->direct_number ? PhoneNumber::display($person->direct_number) : null])->values(),
         ];
     }
 

@@ -18,7 +18,7 @@ export type PhoneSettings = {
   enabled: boolean; number: string | null; webhooks: { sms: string; voice: string };
   ring_user_ids: number[]; greeting: string; ring_seconds: number; voicemail: boolean; voicemail_prompt: string; record_calls: boolean;
   dispositions: string[]; texts: Record<string, { enabled: boolean; body: string }>; triggers: PhoneTrigger[];
-  staff: { id: number; name: string; has_phone: boolean }[];
+  staff: { id: number; name: string; has_phone: boolean; direct_number: string | null }[];
 };
 
 export const textStatus: Record<string, string> = {

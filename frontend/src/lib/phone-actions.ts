@@ -89,6 +89,7 @@ export async function savePhoneSettings(triggers: string[], _: PhoneState, data:
         voicemail: data.get("voicemail") === "on", voicemail_prompt: text(data, "voicemail_prompt"), record_calls: data.get("record_calls") === "on",
         dispositions: text(data, "dispositions").split("\n").map((line) => line.trim()).filter(Boolean),
         texts,
+        direct_numbers: Object.fromEntries([...data.keys()].filter((key) => /^direct_\d{1,10}$/.test(key)).map((key) => [key.slice(7), text(data, key)])),
       },
     });
   } catch (error) {

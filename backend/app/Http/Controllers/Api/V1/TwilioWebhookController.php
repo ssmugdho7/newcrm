@@ -101,9 +101,16 @@ class TwilioWebhookController extends Controller
                 'status' => 'ringing',
             ])->save();
         }
-        $numbers = User::query()->whereKey($settings['ring_user_ids'])->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')
+        // A staff member's direct line rings only them, without the business greeting.
+        $dialled = PhoneNumber::normalize((string) $request->input('To', ''));
+        $direct = $dialled ? User::query()->where('direct_number', $dialled)->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')->first() : null;
+        if ($direct !== null && $call->user_id === null) {
+            $call->forceFill(['user_id' => $direct->id])->save();
+        }
+        $ring = $direct !== null ? [$direct->id] : $settings['ring_user_ids'];
+        $numbers = User::query()->whereKey($ring)->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')
             ->whereNotNull('call_phone')->pluck('call_phone')->map(fn ($number) => PhoneNumber::normalize($number))->filter()->unique()->take(10);
-        $xml = $settings['greeting'] !== '' ? $this->say($settings['greeting']) : '';
+        $xml = $direct === null && $settings['greeting'] !== '' ? $this->say($settings['greeting']) : '';
         if ($numbers->isEmpty()) {
             return $this->twiml($xml.$this->voicemail($call, $settings));
         }
@@ -147,7 +154,9 @@ class TwilioWebhookController extends Controller
             if ($voicemail) {
                 $labels = $call->subject_type ? RecordSubject::labels(collect([$call])) : [];
                 $who = $labels["{$call->subject_type}:{$call->subject_id}"] ?? ($call->phone ? PhoneNumber::display($call->phone) : 'an unknown number');
-                CrmNotification::send($this->phoneUsers(), null, 'voicemail', "New voicemail from {$who}", null, '/admin/phone?view=calls');
+                // A voicemail left on someone's direct line also tells them.
+                $to = collect($this->phoneUsers())->push($call->direction === 'inbound' ? $call->user_id : null)->filter()->unique()->values();
+                CrmNotification::send($to, null, 'voicemail', "New voicemail from {$who}", null, '/admin/phone?view=calls');
             }
         }
 
