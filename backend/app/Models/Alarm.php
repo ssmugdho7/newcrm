@@ -13,12 +13,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Alarm extends Model
 {
-    public const SOUNDS = ['chime', 'bell', 'beep', 'none'];
+    public const SOUNDS = ['chime', 'bell', 'beep', 'none', 'custom'];
+
+    public const AUDIO_TYPES = ['mp3' => 'audio/mpeg', 'wav' => 'audio/wav', 'm4a' => 'audio/mp4', 'ogg' => 'audio/ogg'];
 
     /** How long a fired alarm keeps ringing in open CRM pages until it is dismissed. */
     public const RING_MINUTES = 30;
 
-    protected $guarded = ['id', 'user_id', 'legacy_id'];
+    protected $guarded = ['id', 'user_id', 'legacy_id', 'audio_path', 'audio_name'];
 
     protected function casts(): array
     {
@@ -65,6 +67,12 @@ class Alarm extends Model
         $this->next_fire_at = $this->nextAfter($after ?? now());
     }
 
+    /** The sound the ringing card plays: an uploaded one only when it is still there. */
+    public function soundToPlay(): string
+    {
+        return $this->sound === 'custom' && $this->audio_path === null ? 'chime' : $this->sound;
+    }
+
     /**
      * The owner's alarms ringing now, for the card in open CRM pages (sent with the bell feed).
      *
@@ -75,7 +83,7 @@ class Alarm extends Model
         return self::query()->where('user_id', $user->id)->where('last_fired_at', '>', now()->subMinutes(self::RING_MINUTES))
             ->with('task:id,name')->orderBy('last_fired_at')->get()->filter(fn (self $alarm): bool => $alarm->ringing())
             ->map(fn (self $alarm): array => [
-                'id' => $alarm->id, 'title' => $alarm->title, 'note' => $alarm->note, 'sound' => $alarm->sound,
+                'id' => $alarm->id, 'title' => $alarm->title, 'note' => $alarm->note, 'sound' => $alarm->soundToPlay(),
                 'task' => $alarm->task ? ['id' => $alarm->task->id, 'name' => $alarm->task->name] : null,
                 'last_fired_at' => $alarm->last_fired_at->toISOString(),
             ])->values()->all();

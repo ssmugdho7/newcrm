@@ -101,11 +101,13 @@ The scheduler runs `crm:send-reminders` every minute. Each due reminder becomes 
 
 ## Daily alarms
 
-**My alarms** (`/admin/alarms`) replaces the old CRM's task alarms. Each staff member keeps their own repeating alarms: what to remember, a time of day, the weekdays, a time zone (New York by default), a sound (chime, bell, beep or none, made in the browser, so no audio files), an optional task it is about, an optional note, and whether to also email. Up to 50 per person.
+**My alarms** (`/admin/alarms`) replaces the old CRM's task alarms. Each staff member keeps their own repeating alarms: what to remember, a time of day, the weekdays, a time zone (New York by default), a sound (chime, bell, beep or none, made in the browser, or **your own sound**: after adding an alarm, open it and upload an MP3, WAV, M4A or OGG clip up to 3 MB, such as a spoken reminder), an optional task it is about, an optional note, and whether to also email. Up to 50 per person.
 
 - Access: owner only, administrators included (`/api/v1/alarms`, staff only; another person's alarm answers 404).
 - Ringing: `crm:fire-alarms` runs every minute. A due alarm adds a bell notice ("Alarm: …", linking to its task or to My alarms), emails only when the alarm asks for it, and works out the next ring. A ring missed by more than an hour (the server was down) is skipped, not sent late.
 - In open pages: the bell feed (`GET /api/v1/notifications`, every minute) carries alarms that rang in the last 30 minutes and weren't dismissed. They show as a card in the corner of every staff page with **Snooze 10 min** and **Dismiss**, and play the sound once per ring in that tab. Browsers can block sound until the page has been clicked once. Unlike the old CRM, the bell notice and email arrive even when no CRM page is open.
+- Own sounds are stored privately (`alarm-sounds/` in private storage) and only the alarm's owner can play them (`GET /api/v1/alarms/{id}/audio`, through `/alarm-audio/{id}` in the app). If the clip can't play, the chime plays instead. Deleting the alarm deletes its clip.
+- Import: `--only=alarms` brings the old task alarms (`tblscdr_tasks`) to their staff member. Daily and weekly ones come across with their weekdays, time, time zone, instructions as the note, and email choice; every-15-days, every-N-days and monthly ones are listed in the report to set up by hand. Their spoken clips are copied from `media/Alarms/` in the `--media` copy.
 - Snooze rings again 5 to 60 minutes later; the regular schedule carries on after it. Turning an alarm off clears its next ring.
 
 ## Notifications

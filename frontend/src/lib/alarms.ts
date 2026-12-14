@@ -1,6 +1,6 @@
-export type AlarmSound = "chime" | "bell" | "beep" | "none";
+export type AlarmSound = "chime" | "bell" | "beep" | "none" | "custom";
 export type Alarm = {
-  id: number; title: string; note: string | null; time: string; days: number[]; timezone: string; sound: AlarmSound;
+  id: number; title: string; note: string | null; time: string; days: number[]; timezone: string; sound: AlarmSound; audio_name: string | null;
   email: boolean; active: boolean; task: { id: number; name: string } | null; next_fire_at: string | null; last_fired_at: string | null; ringing: boolean;
 };
 export type RingingAlarm = { id: number; title: string; note: string | null; sound: AlarmSound; task: { id: number; name: string } | null; last_fired_at: string };

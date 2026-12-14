@@ -19,6 +19,9 @@ return new class extends Migration
             $table->json('days');
             $table->string('timezone', 64);
             $table->string('sound', 20)->default('chime');
+            // An uploaded sound (sound = custom), such as the old CRM's spoken alarm clips.
+            $table->string('audio_path', 255)->nullable();
+            $table->string('audio_name', 120)->nullable();
             $table->boolean('email')->default(false);
             $table->boolean('active')->default(true);
             $table->timestamp('next_fire_at')->nullable();

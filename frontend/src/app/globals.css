@@ -1987,6 +1987,7 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .alarm-summary small { color: var(--muted); overflow-wrap: anywhere; }
 .alarm-row-actions { display: flex; gap: 6px; }
 .alarm-row + .alarm-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.alarm-form + .alarm-upload { display: grid; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--line); }
 @media (max-width: 520px) {
   .alarm-row { grid-template-columns: minmax(0, 1fr) auto; }
   .alarm-time { grid-column: 1; }
