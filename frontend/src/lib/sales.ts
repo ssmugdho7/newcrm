@@ -1,3 +1,4 @@
+import { intlLocale, type Locale } from "./i18n";
 export type LineTax = { name: string; rate_milli: number };
 export type SalesItem = { description: string; quantity: number; unit_cents: number; taxes?: LineTax[] };
 export type TaxRow = LineTax & { cents: number };
@@ -72,9 +73,9 @@ export function usdShort(cents: number) {
 }
 
 /** Calendar dates from the API (YYYY-MM-DD) have no time zone; format them as-is. */
-export function formatDay(day: string | null | undefined, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) {
+export function formatDay(day: string | null | undefined, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }, locale: Locale = "en") {
   if (!day) return "";
-  return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 }
 
 /** Whole dollars and cents from text; null when not a valid amount. */

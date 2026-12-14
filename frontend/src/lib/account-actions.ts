@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requireAdmin, requireUser } from "./api";
+import { ApiError, crmApi, getT, requireAdmin, requireUser } from "./api";
+import { translator, type T } from "./i18n";
 import { permissions, type Area, type Permission } from "./crm";
 
 export type AccountState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
@@ -12,11 +13,12 @@ const text = (data: FormData, name: string) => {
   return typeof value === "string" ? value : "";
 };
 
-function failure(error: unknown, fallback: string): AccountState {
+function failure(error: unknown, fallback: string, t?: T): AccountState {
+  const say = t ?? ((text: string) => text);
   if (error instanceof ApiError) {
-    if (error.status === 422) return { message: "Check the highlighted fields and try again.", fields: error.fields };
-    if (error.status === 429) return { message: "Too many attempts. Wait a minute and try again." };
-    if (error.status === 403) return { message: "You don't have access to do that." };
+    if (error.status === 422) return { message: say("Check the highlighted fields and try again."), fields: error.fields };
+    if (error.status === 429) return { message: say("Too many attempts. Wait a minute and try again.") };
+    if (error.status === 403) return { message: say("You don't have access to do that.") };
   }
   return { message: fallback };
 }
@@ -49,25 +51,29 @@ export async function resetPassword(area: Area, _: AccountState, data: FormData)
 
 export async function updateProfile(area: Area, _: AccountState, data: FormData): Promise<AccountState> {
   await requireUser(area);
+  const t = await getT();
+  const chosen = text(data, "locale");
+  const locale = chosen === "es" || chosen === "en" ? chosen : undefined;
   try {
-    await crmApi("/auth/profile", { method: "PATCH", body: { name: text(data, "name").trim(), email_notifications: data.get("email_notifications") === "on" } });
+    await crmApi("/auth/profile", { method: "PATCH", body: { name: text(data, "name").trim(), email_notifications: data.get("email_notifications") === "on", ...(locale ? { locale } : {}) } });
   } catch (error) {
-    return failure(error, "We couldn't save your profile. Try again.");
+    return failure(error, t("We couldn't save your profile. Try again."), t);
   }
   revalidatePath(area === "staff" ? "/admin" : "/portal", "layout");
-  return { saved: true, message: "Profile saved." };
+  return { saved: true, message: translator(locale ?? t.locale)("Profile saved.") };
 }
 
 export async function changePassword(area: Area, _: AccountState, data: FormData): Promise<AccountState> {
   await requireUser(area);
+  const t = await getT();
   const body = { current_password: text(data, "current_password"), password: text(data, "password"), password_confirmation: text(data, "password_confirmation") };
-  if (body.password !== body.password_confirmation) return { message: "The two new passwords don't match.", fields: { password_confirmation: ["The two passwords don't match."] } };
+  if (body.password !== body.password_confirmation) return { message: t("The two new passwords don't match."), fields: { password_confirmation: [t("The two passwords don't match.")] } };
   try {
     await crmApi("/auth/password", { method: "PUT", body });
   } catch (error) {
-    return failure(error, "We couldn't change your password. Try again.");
+    return failure(error, t("We couldn't change your password. Try again."), t);
   }
-  return { saved: true, message: "Password changed. Your other devices were signed out." };
+  return { saved: true, message: t("Password changed. Your other devices were signed out.") };
 }
 
 function grants(data: FormData): Permission[] {

@@ -8,37 +8,42 @@ import { attachmentLimits, ticketPriorities, ticketStatuses, type DepartmentOpti
 import type { Area, StaffMember } from "@/lib/crm";
 import { fillMergeFields, type ReplyContext } from "@/lib/saved-replies";
 import { SavedReplyPicker } from "./saved-reply-picker";
+import { useT } from "@/components/i18n-provider";
 import styles from "./support.module.css";
 
 function Result({ state, saved }: { state: TicketActionState; saved?: string }) {
+  const t = useT();
   if (state.message) return <p className="notice error" role="alert">{state.message}</p>;
-  if (state.saved && saved) return <p className="notice success" role="status">{saved}</p>;
+  if (state.saved && saved) return <p className="notice success" role="status">{t(saved)}</p>;
   return null;
 }
 
 function AttachmentsField({ id, disabled }: { id: string; disabled?: boolean }) {
   const { accept, hint } = useUploadTypes();
-  return <label className="field">Attachments (optional)
+  const t = useT();
+  return <label className="field">{t("Attachments (optional)")}
     <input type="file" name="attachments" multiple accept={accept} disabled={disabled} aria-describedby={id} />
-    <small id={id} className="field-hint">Up to {attachmentLimits.files} files, 10 MB together. {hint}</small>
+    <small id={id} className="field-hint">{t("Up to {count} files, 10 MB together.", { count: attachmentLimits.files })} {hint}</small>
   </label>;
 }
 
 function PriorityField({ id, defaultValue = "normal" }: { id: string; defaultValue?: string }) {
+  const t = useT();
   return <>
-    <label className="field" htmlFor={id}>Priority</label>
+    <label className="field" htmlFor={id}>{t("Priority")}</label>
     <select id={id} name="priority" defaultValue={defaultValue}>
-      {Object.entries(ticketPriorities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      {Object.entries(ticketPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
     </select>
   </>;
 }
 
 function DepartmentField({ id, departments, defaultValue }: { id: string; departments?: DepartmentOption[]; defaultValue?: number | null }) {
+  const t = useT();
   if (!departments?.length) return null;
   return <>
-    <label className="field" htmlFor={id}>Department</label>
+    <label className="field" htmlFor={id}>{t("Department")}</label>
     <select id={id} name="support_department_id" defaultValue={defaultValue ?? ""}>
-      <option value="">No department</option>
+      <option value="">{t("No department")}</option>
       {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
     </select>
   </>;
@@ -49,6 +54,7 @@ export function NewTicketForm({ area = "customer", contacts, staff, contactId, d
   const [state, action, pending] = useActionState(createTicket.bind(null, area), {});
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
+  const t = useT();
   return <form action={action} className={styles.fieldForm}>
     {area === "staff" && <div className="form-grid">
       <label className="field" htmlFor="ticket-contact">Contact</label>
@@ -64,17 +70,18 @@ export function NewTicketForm({ area = "customer", contacts, staff, contactId, d
         </select>
       </>}
     </div>}
-    <label className="field">Subject<input required name="subject" maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
+    <label className="field">{t("Subject")}<input required name="subject" maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
     <div className="form-grid"><PriorityField id="ticket-new-priority" /><DepartmentField id="ticket-new-department" departments={departments} /></div>
-    <label className="field">Message<textarea required name="message" rows={7} maxLength={10000} value={message} onChange={(event) => setMessage(event.target.value)} /></label>
+    <label className="field">{t("Message")}<textarea required name="message" rows={7} maxLength={10000} value={message} onChange={(event) => setMessage(event.target.value)} /></label>
     <AttachmentsField id="ticket-new-files" disabled={pending} />
     <Result state={state} />
-    <div><Button variant="primary" disabled={pending}>{pending ? "Sending…" : "Submit ticket"}</Button></div>
+    <div><Button variant="primary" disabled={pending}>{pending ? t("Sending…") : t("Submit ticket")}</Button></div>
   </form>;
 }
 
 export function ReplyForm({ area, id, context }: { area: Area; id: number; context?: ReplyContext }) {
   const [message, setMessage] = useState("");
+  const t = useT();
   const box = useRef<HTMLTextAreaElement>(null);
   /** Puts a saved reply where the cursor is (or at the end), with the merge fields filled in. */
   const insert = (text: string) => {
@@ -98,13 +105,13 @@ export function ReplyForm({ area, id, context }: { area: Area; id: number; conte
     return result;
   }, {});
   return <form action={action} className={styles.fieldForm}>
-    <label className="field">Reply<textarea ref={box} name="message" required rows={context ? 8 : 5} maxLength={10000}
+    <label className="field">{t("Reply")}<textarea ref={box} name="message" required rows={context ? 8 : 5} maxLength={10000}
       value={message} onChange={(event) => setMessage(event.target.value)} disabled={pending} /></label>
     {context && <div className={styles.replyTools}><SavedReplyPicker onInsert={insert} disabled={pending} />
       {/\[[^\]\n]{1,40}\]|\{[a-z_]+\}/.test(message) && <small className="field-hint" role="status">Fill in the [brackets] and {"{fields}"} before sending.</small>}</div>}
     <AttachmentsField key={round} id={`reply-files-${id}`} disabled={pending} />
     <Result state={state} saved="Reply sent." />
-    <div><Button variant="primary" disabled={pending}>{pending ? "Sending…" : "Send reply"}</Button></div>
+    <div><Button variant="primary" disabled={pending}>{pending ? t("Sending…") : t("Send reply")}</Button></div>
   </form>;
 }
 

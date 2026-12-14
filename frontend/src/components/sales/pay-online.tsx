@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CreditCard, LockKeyhole } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { payInvoice, type PayState } from "@/lib/payment-actions";
+import { useT } from "@/components/i18n-provider";
 
 export type PaymentOptions = {
   enabled: boolean;
@@ -41,6 +42,7 @@ function loadSquare(url: string): Promise<SquareGlobal> {
 export function PayOnline({ target, options }: { target: Target; options: PaymentOptions }) {
   const id = useId().replace(/:/g, "");
   const card = useRef<SquareCard | null>(null);
+  const t = useT();
   const [choice, setChoice] = useState(options.choices[0]?.key ?? "balance");
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
@@ -77,13 +79,13 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
         amount: (selected.amount_cents / 100).toFixed(2), currencyCode: "USD", intent: "CHARGE", customerInitiated: true, sellerKeyedIn: false, billingContact: {},
       });
       if (result.status !== "OK" || !result.token) {
-        setState({ message: result.errors?.[0]?.message ?? "Check the card details and try again." });
+        setState({ message: result.errors?.[0]?.message ?? t("Check the card details and try again.") });
         return;
       }
       // Each token is single use; a fresh key per attempt lets Square drop accidental repeats of this one.
       setState(await payInvoice(target, selected.key, result.token, crypto.randomUUID()));
     } catch {
-      setState({ message: "The payment could not be sent. Check your connection and try again." });
+      setState({ message: t("The payment could not be sent. Check your connection and try again.") });
     } finally {
       setPending(false);
     }
@@ -94,24 +96,24 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
   }
 
   return <Panel className="pay-online no-print">
-    <h2><CreditCard size={17} aria-hidden="true" /> Pay by card</h2>
-    {options.square.environment === "sandbox" && <p className="notice info">Test mode: use a Square test card. No real money moves.</p>}
+    <h2><CreditCard size={17} aria-hidden="true" /> {t("Pay by card")}</h2>
+    {options.square.environment === "sandbox" && <p className="notice info">{t("Test mode: use a Square test card. No real money moves.")}</p>}
     <form onSubmit={submit} className="form-stack" aria-describedby={`secure-${id}`}>
       {options.choices.length > 1 && <fieldset className="pay-choices">
-        <legend>Amount</legend>
+        <legend>{t("Amount")}</legend>
         {options.choices.map((option) => <label key={option.key} className="checkbox-row">
           <input type="radio" name="choice" value={option.key} checked={choice === option.key} onChange={() => setChoice(option.key)} />
-          {option.label} <strong>{usd(option.amount_cents)}</strong>
+          {option.key === "instalment" && option.label.startsWith("Pay ") ? t("Pay {what}", { what: t(option.label.slice(4)) }) : t(option.label)} <strong>{usd(option.amount_cents)}</strong>
         </label>)}
       </fieldset>}
-      <div className="field"><span id={`card-label-${id}`}>Card</span>
+      <div className="field"><span id={`card-label-${id}`}>{t("Card")}</span>
         <div id={`card-${id}`} className="square-card" aria-labelledby={`card-label-${id}`} aria-busy={!ready} />
-        {!ready && !loadError && <small className="field-hint">Loading the secure card form…</small>}
-        {loadError && <p className="notice error" role="alert">The card form didn&apos;t load. Check your connection or try another browser.</p>}
+        {!ready && !loadError && <small className="field-hint">{t("Loading the secure card form…")}</small>}
+        {loadError && <p className="notice error" role="alert">{t("The card form didn’t load. Check your connection or try another browser.")}</p>}
       </div>
       {state.message && <p className="notice error" role="alert">{state.message}</p>}
-      <div><Button variant="primary" disabled={!ready || pending}>{pending ? "Paying…" : `Pay ${selected ? usd(selected.amount_cents) : ""}`}</Button></div>
-      <p id={`secure-${id}`} className="field-hint"><LockKeyhole size={13} aria-hidden="true" /> Your card details go straight to Square and never touch our servers.</p>
+      <div><Button variant="primary" disabled={!ready || pending}>{pending ? t("Paying…") : t("Pay {amount}", { amount: selected ? usd(selected.amount_cents) : "" })}</Button></div>
+      <p id={`secure-${id}`} className="field-hint"><LockKeyhole size={13} aria-hidden="true" /> {t("Your card details go straight to Square and never touch our servers.")}</p>
     </form>
   </Panel>;
 }

@@ -4,6 +4,7 @@ import { Camera, PenLine } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { SignaturePad } from "@/components/agreements/sign-form";
+import { useT } from "@/components/i18n-provider";
 import { deleteProjectPhoto, shareProjectPhoto, signProject, uploadProjectPhoto, type FieldState } from "@/lib/field-actions";
 
 type TaskOption = { id: number; name: string };
@@ -38,23 +39,24 @@ export function SignoffForm({ area, project, tasks, defaultName }: { area: "staf
   const [state, action, pending] = useActionState(signProject.bind(null, area, project), {});
   const [signature, setSignature] = useState("");
   const [open, setOpen] = useState(false);
+  const t = useT();
   if (state.saved) return <p className="notice success" role="status">{state.message}</p>;
-  if (!open) return <div><Button onClick={() => setOpen(true)}><PenLine size={16} aria-hidden="true" />{area === "portal" ? "Sign off on the work" : "Add a sign-off"}</Button></div>;
+  if (!open) return <div><Button onClick={() => setOpen(true)}><PenLine size={16} aria-hidden="true" />{area === "portal" ? t("Sign off on the work") : "Add a sign-off"}</Button></div>;
   return <Panel className="agreement-sign">
-    <h3><PenLine size={18} aria-hidden="true" /> Sign off</h3>
+    <h3><PenLine size={18} aria-hidden="true" /> {t("Sign off")}</h3>
     <form action={action} className="form-stack">
       <input type="hidden" name="signature" value={signature} />
       <div className="form-grid">
-        <label className="field">Full name<input name="name" required maxLength={160} autoComplete="name" defaultValue={defaultName} /></label>
-        {tasks.length > 0 && <label className="field">For<select name="task" defaultValue=""><option value="">The whole project</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.name}</option>)}</select></label>}
+        <label className="field">{t("Full name")}<input name="name" required maxLength={160} autoComplete="name" defaultValue={defaultName} /></label>
+        {tasks.length > 0 && <label className="field">{t("For")}<select name="task" defaultValue=""><option value="">{t("The whole project")}</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.name}</option>)}</select></label>}
       </div>
-      <label className="field">Notes (optional)<textarea name="notes" rows={2} maxLength={2000} /></label>
-      <div className="field"><span>Signature</span><SignaturePad onChange={setSignature} />
+      <label className="field">{t("Notes (optional)")}<textarea name="notes" rows={2} maxLength={2000} /></label>
+      <div className="field"><span>{t("Signature")}</span><SignaturePad onChange={setSignature} />
         {state.fields?.signature && <small className="field-error">{state.fields.signature[0]}</small>}</div>
-      <label className="checkbox-row"><input type="checkbox" name="agree" required /> {area === "portal" ? "I confirm the work described is complete to my satisfaction." : "I confirm this work is complete."} My typed name and drawn signature are my electronic signature.</label>
+      <label className="checkbox-row"><input type="checkbox" name="agree" required /> {area === "portal" ? t("I confirm the work described is complete to my satisfaction.") : "I confirm this work is complete."} {t("My typed name and drawn signature are my electronic signature.")}</label>
       {state.message && <p className="notice error" role="alert">{state.message}</p>}
-      <div className="form-actions"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-        <Button variant="primary" disabled={pending || !signature}>{pending ? "Signing…" : "Sign"}</Button></div>
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>{t("Cancel")}</Button>
+        <Button variant="primary" disabled={pending || !signature}>{pending ? t("Signing…") : t("Sign")}</Button></div>
     </form>
   </Panel>;
 }

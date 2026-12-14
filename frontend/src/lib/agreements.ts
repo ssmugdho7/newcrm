@@ -1,3 +1,4 @@
+import { intlLocale, type Locale } from "./i18n";
 export type AgreementKind = "contract" | "proposal";
 /** "text": paragraphs of plain text. "html": formatted, cleaned by the API before it is stored. */
 export type ContentFormat = "text" | "html";
@@ -18,8 +19,8 @@ export const agreementTone: Record<AgreementStatus, string> = { draft: "pill-new
 
 export type AgreementComment = { id: number; body: string; author: string; from_customer: boolean; created_at: string; can_delete: boolean };
 
-export function commentTime(iso: string) {
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(new Date(iso));
+export function commentTime(iso: string, locale: Locale = "en") {
+  return new Intl.DateTimeFormat(intlLocale(locale), { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(new Date(iso));
 }
 
 export type AgreementTemplate = { id: number; kind: AgreementKind; name: string; excerpt: string; content: string | null; content_format: ContentFormat; updated_at: string | null; updated_by: string | null };

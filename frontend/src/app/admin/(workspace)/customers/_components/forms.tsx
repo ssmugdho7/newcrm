@@ -1,5 +1,6 @@
 "use client";
 
+import { localeNames, type Locale } from "@/lib/i18n";
 import { useActionState, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button, buttonClass, Panel } from "@/components/ui";
@@ -47,6 +48,9 @@ function ContactFields({ contact, state, prefix = "", editing = false }: {
     <TextField name={prefix + "title"} label="Job title" max={100} initial={contact?.title ?? ""} error={fieldError("title")} />
     <TextField name={prefix + "password"} label={editing ? "New password (optional)" : "Password"}
       type="password" max={72} min={12} required={!editing} error={fieldError("password")} />
+    <label className="field">Portal language<select name={prefix + "locale"} defaultValue={contact?.locale ?? "en"}>
+      {(Object.keys(localeNames) as Locale[]).map((key) => <option key={key} value={key} lang={key}>{localeNames[key]}</option>)}
+    </select><small className="field-hint">The customer portal shows in this language. The contact can change it on their profile.</small>{fieldError("locale") && <small className="field-error">{fieldError("locale")}</small>}</label>
     <label className={styles.check}><input type="checkbox" name={prefix + "portal_enabled"} checked={enabled}
       onChange={(event) => setEnabled(event.target.checked)} /> Allow customer portal access</label>
     {fieldError("portal_enabled") && <small className="field-error">{fieldError("portal_enabled")}</small>}

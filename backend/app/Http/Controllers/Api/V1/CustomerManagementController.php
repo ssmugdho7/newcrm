@@ -186,7 +186,7 @@ class CustomerManagementController extends Controller
             }
 
             $input = $request->validate($this->accountRules() + [
-                'contact' => ['nullable', 'array:name,email,phone,title,password,portal_enabled,portal_permissions'],
+                'contact' => ['nullable', 'array:name,email,phone,title,password,portal_enabled,portal_permissions,locale'],
             ] + $this->contactRules(prefix: 'contact.', conditional: true));
 
             $customer = new CustomerAccount;
@@ -235,6 +235,8 @@ class CustomerManagementController extends Controller
             // Omitted on a new contact means every right, as the legacy add-contact form preselects them.
             $prefix.'portal_permissions' => ['sometimes', 'array', 'max:'.count(PortalPermissions::keys())],
             $prefix.'portal_permissions.*' => ['string', 'distinct', Rule::in(PortalPermissions::keys())],
+            // The portal language; left out keeps the current one (English for a new contact).
+            $prefix.'locale' => ['sometimes', 'string', Rule::in(User::LOCALES)],
             $prefix.'password' => [
                 'bail', $contact === null ? $required : 'nullable', 'string', 'min:12', 'max:72',
                 function (string $attribute, string $value, Closure $fail): void {
@@ -276,6 +278,9 @@ class CustomerManagementController extends Controller
             $contact->portal_permissions = PortalPermissions::normalize($data['portal_permissions']);
         } elseif (! $contact->exists) {
             $contact->portal_permissions = PortalPermissions::keys();
+        }
+        if (isset($data['locale'])) {
+            $contact->locale = $data['locale'];
         }
         if (isset($data['password'])) {
             $contact->password = $data['password'];

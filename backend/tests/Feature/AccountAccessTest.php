@@ -80,6 +80,18 @@ class AccountAccessTest extends TestCase
         $this->assertSame(['this-device'], $staff->tokens()->pluck('name')->all());
     }
 
+    public function test_people_choose_english_or_spanish_for_their_screens(): void
+    {
+        $contact = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => CustomerAccount::factory()->create()->id]);
+        $token = $contact->createToken('phone')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.locale', 'en');
+        $this->withToken($token)->patchJson('/api/v1/auth/profile', ['name' => $contact->name, 'locale' => 'es'])->assertOk()->assertJsonPath('data.locale', 'es');
+        $this->withToken($token)->patchJson('/api/v1/auth/profile', ['name' => $contact->name, 'locale' => 'fr'])->assertUnprocessable()->assertJsonValidationErrors('locale');
+        // Leaving it out keeps the choice.
+        $this->withToken($token)->patchJson('/api/v1/auth/profile', ['name' => 'New name'])->assertOk()->assertJsonPath('data.locale', 'es');
+    }
+
     public function test_only_administrators_manage_staff_and_the_last_active_administrator_is_protected(): void
     {
         Notification::fake();

@@ -3,10 +3,12 @@ import { useActionState, useState, useTransition } from "react";
 import { Banknote, Trash2 } from "lucide-react";
 import { Button, DataTable, IconButton, Panel } from "@/components/ui";
 import { recordPayment, removePayment, type SalesState } from "@/lib/sales-actions";
+import { useT } from "@/components/i18n-provider";
 import { formatDay, paymentMethodLabels, paymentMethods, todayInNewYork, usd, type SalesDocument } from "@/lib/sales";
 
 export function PaymentsPanel({ document, editable }: { document: SalesDocument; editable: boolean }) {
   const payments = document.payments ?? [];
+  const t = useT();
   const [state, action, pending] = useActionState(recordPayment.bind(null, document.id), {});
   const [removal, setRemoval] = useState<SalesState>({});
   const [removing, startRemoving] = useTransition();
@@ -16,7 +18,7 @@ export function PaymentsPanel({ document, editable }: { document: SalesDocument;
   const canRecord = editable && document.balance_cents > 0;
   return <Panel className="payments-panel">
     <header className="panel-heading">
-      <div><h2>Payments</h2><p>{payments.length ? `${usd(document.paid_cents)} received of ${usd(document.total_cents)}` : "No payments yet."}</p></div>
+      <div><h2>{t("Payments")}</h2><p>{payments.length ? t("{paid} received of {total}", { paid: usd(document.paid_cents), total: usd(document.total_cents) }) : t("No payments yet.")}</p></div>
       {canRecord && !open && <Button variant="primary" size="compact" onClick={() => setOpenedAt(payments.length)}><Banknote size={15} aria-hidden="true" />Record payment</Button>}
     </header>
     {canRecord && open && <form action={action} className="form-stack payment-form">
@@ -31,10 +33,10 @@ export function PaymentsPanel({ document, editable }: { document: SalesDocument;
       <div className="form-actions"><Button type="button" onClick={() => setOpenedAt(null)}>Cancel</Button><Button variant="primary" disabled={pending}>{pending ? "Saving…" : "Save payment"}</Button></div>
     </form>}
     {(state.saved || removal.message) && <p className={`notice ${removal.message && !removal.saved ? "error" : "success"}`} role="status">{removal.message ?? state.message}</p>}
-    {payments.length > 0 && <DataTable label="Payments"><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th className="numeric">Amount</th>{editable && <th><span className="visually-hidden">Actions</span></th>}</tr></thead>
+    {payments.length > 0 && <DataTable label={t("Payments")}><thead><tr><th>{t("Date")}</th><th>{t("Method")}</th><th>{t("Reference")}</th><th className="numeric">{t("Amount")}</th>{editable && <th><span className="visually-hidden">Actions</span></th>}</tr></thead>
       <tbody>{payments.map((payment) => <tr key={payment.id}>
-        <td>{formatDay(payment.paid_on)}{editable && payment.recorded_by && <div><small>Recorded by {payment.recorded_by}</small></div>}{editable && !payment.recorded_by && payment.method === "square" && <div><small>Paid online by the customer</small></div>}</td>
-        <td>{paymentMethodLabels[payment.method] ?? payment.method}</td>
+        <td>{formatDay(payment.paid_on, undefined, t.locale)}{editable && payment.recorded_by && <div><small>Recorded by {payment.recorded_by}</small></div>}{editable && !payment.recorded_by && payment.method === "square" && <div><small>Paid online by the customer</small></div>}</td>
+        <td>{t(paymentMethodLabels[payment.method] ?? payment.method)}</td>
         <td>{payment.reference ?? <span className="muted">—</span>}{editable && payment.note && <div><small>{payment.note}</small></div>}</td>
         <td className="numeric"><strong>{usd(payment.amount_cents)}</strong></td>
         {editable && <td className="numeric"><IconButton type="button" aria-label={`Remove ${usd(payment.amount_cents)} payment from ${formatDay(payment.paid_on)}`} disabled={removing}

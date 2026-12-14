@@ -524,6 +524,8 @@ dialog::backdrop { background: rgb(8 14 24 / .5); backdrop-filter: blur(3px); }
   .portal-tabbar a { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 7px 2px; border-radius: 12px; color: var(--subtle); font-size: 11px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .portal-tabbar a:hover { text-decoration: none; }
   .portal-tabbar a.active { color: var(--accent); background: var(--accent-soft); }
+  /* Spanish labels run longer: a touch smaller so "Documentos" fits five tabs at 375px. */
+  .portal[lang="es"] .portal-tabbar a { font-size: 10px; letter-spacing: -0.01em; }
   .portal-help-link { display: inline-flex; }
 }
 @media (max-width: 440px) {

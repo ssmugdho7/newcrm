@@ -71,6 +71,7 @@ class LegacyImportTest extends TestCase
             $t->integer('two_factor_auth_enabled')->default(0);
             $t->string('google_auth_secret')->nullable();
             $t->integer('role')->default(0);
+            $t->string('default_language')->nullable();
         });
         $s->create('tblstaff_permissions', function (Blueprint $t) {
             $t->integer('staff_id');
@@ -95,6 +96,7 @@ class LegacyImportTest extends TestCase
             $t->string('shipping_zip')->nullable();
             $t->integer('leadid')->nullable();
             $t->dateTime('datecreated');
+            $t->string('default_language')->nullable();
         });
         $s->create('tblsmart_daily_productivity_entries', function (Blueprint $t) {
             $t->increments('id');
@@ -858,6 +860,7 @@ class LegacyImportTest extends TestCase
             ['staffid' => 4, 'email' => 'not an email', 'firstname' => 'Nell', 'lastname' => 'Noemail', 'password' => null, 'datecreated' => $when, 'admin' => 0, 'active' => 1, 'two_factor_auth_enabled' => 0, 'google_auth_secret' => null],
             ['staffid' => 3, 'email' => 'gone@example.test', 'firstname' => 'Gail', 'lastname' => 'Gone', 'password' => 'md5-not-supported', 'datecreated' => $when, 'admin' => 0, 'active' => 0, 'two_factor_auth_enabled' => 1, 'google_auth_secret' => null],
         ]);
+        $db->table('tblstaff')->where('staffid', 2)->update(['default_language' => 'spanish']);
         $db->table('tblstaff_permissions')->insert([
             ['staff_id' => 2, 'feature' => 'leads', 'capability' => 'view'],
             ['staff_id' => 2, 'feature' => 'invoices', 'capability' => 'create'],
@@ -932,7 +935,7 @@ class LegacyImportTest extends TestCase
             ['id' => 5, 'from_form_id' => 3, 'name' => 'Lena Lead', 'company' => 'Lena Roofing', 'description' => '<p>Needs a <b>roof</b></p>', 'city' => 'Tampa', 'assigned' => 2, 'additional_assigned_staff' => '1', 'dateadded' => $when, 'status' => 2, 'source' => 1, 'addedfrom' => 1, 'email' => 'lena@example.test', 'lost' => 0, 'is_public' => 1, 'lead_value' => 12500.50],
         ]);
         $db->table('tblnotes')->insert(['rel_id' => 5, 'rel_type' => 'lead', 'description' => 'Called back', 'addedfrom' => 2, 'dateadded' => $when]);
-        $db->table('tblclients')->insert(['userid' => 10, 'company' => 'Harbor Homes', 'phonenumber' => '555-0100', 'billing_street' => '1 Main St', 'billing_city' => 'Tampa', 'billing_state' => 'FL', 'billing_zip' => '33601', 'leadid' => 5, 'datecreated' => $when]);
+        $db->table('tblclients')->insert(['userid' => 10, 'company' => 'Harbor Homes', 'phonenumber' => '555-0100', 'billing_street' => '1 Main St', 'billing_city' => 'Tampa', 'billing_state' => 'FL', 'billing_zip' => '33601', 'leadid' => 5, 'datecreated' => $when, 'default_language' => 'spanish']);
         $db->table('tblsmart_daily_productivity_entries')->insert([
             ['id' => 1, 'staff_id' => 2, 'entry_date' => '2026-12-04', 'title' => 'Bathroom estimate', 'description' => 'Measured and priced', 'minutes_spent' => 90, 'category' => 'Project Task', 'created_at' => $when],
             ['id' => 2, 'staff_id' => 2, 'entry_date' => '2026-12-04', 'title' => 'Calls', 'description' => null, 'minutes_spent' => 0, 'category' => 'Other Process', 'created_at' => $when],
@@ -1148,6 +1151,13 @@ class LegacyImportTest extends TestCase
         // Global "view" on sales becomes read-only sales access; with a manage grant it adds nothing.
         $this->assertSame(['sales.view', 'knowledge_base.view'], User::where('email', 'gone@example.test')->sole()->permissions);
         $this->assertSame(4, User::whereIn('role', ['admin', 'staff'])->count());
+        // Languages: staff keep theirs, contacts read in their customer's language.
+        $this->assertSame(['en', 'es'], [$owner->locale, $crew->locale]);
+        $this->assertSame('es', User::where('email', 'hana@example.test')->value('locale'));
+        // Once someone has signed in here, the language is theirs to choose.
+        User::where('email', 'hana@example.test')->update(['legacy_password_hash' => null, 'locale' => 'en']);
+        $this->import();
+        $this->assertSame('en', User::where('email', 'hana@example.test')->value('locale'));
         // No valid email, or an email that a staff member already has: imported without sign-in.
         $nell = User::where('name', 'Nell Noemail')->firstOrFail();
         $this->assertNull($nell->email);

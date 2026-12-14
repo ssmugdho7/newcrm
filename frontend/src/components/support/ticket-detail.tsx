@@ -4,16 +4,17 @@ import { Paperclip } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { ApiError, crmApi, requireUser } from "@/lib/api";
+import { ApiError, crmApi, getT, requireUser } from "@/lib/api";
+import { english, type T } from "@/lib/i18n";
 import { can, formatDate, type Area, type StaffMember } from "@/lib/crm";
 import { fileSize, ticketId, ticketPage, ticketPriorities, ticketStatuses, type Attachment, type DepartmentOption, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";
 import { trashTicket } from "@/lib/support-actions";
 import { ManageTicketForm, ReplyForm } from "./forms";
 import styles from "./support.module.css";
 
-function Attachments({ ticket, files }: { ticket: number; files?: Attachment[] }) {
+function Attachments({ ticket, files, t }: { ticket: number; files?: Attachment[]; t: T }) {
   if (!files?.length) return null;
-  return <ul className={styles.attachments} aria-label="Attachments">
+  return <ul className={styles.attachments} aria-label={t("Attachments")}>
     {files.map((file) => <li key={file.id}><Paperclip size={14} aria-hidden="true" />
       <a href={`/support-attachment/${ticket}/${file.id}`} download>{file.name}</a> <span>{fileSize(file.size)}</span></li>)}
   </ul>;
@@ -21,6 +22,7 @@ function Attachments({ ticket, files }: { ticket: number; files?: Attachment[] }
 
 export async function TicketDetail({ area, param, query }: { area: Area; param: string; query: TicketQuery }) {
   const user = await requireUser(area);
+  const t = area === "staff" ? english : await getT();
   const id = ticketId(param);
   if (id === null) notFound();
   const { data: ticket, replies, meta } = await crmApi<Detail>(`/support/tickets/${id}?page=${ticketPage(query)}`).catch((error: unknown) => {
@@ -32,32 +34,32 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
   const root = area === "staff" ? "/admin/support" : "/portal/support";
   const laterPage = meta.current_page > 1 ? Math.min(meta.current_page - 1, meta.last_page) : undefined;
   return <div className={styles.stack}>
-    <div><Link href={root} className="back-link">Back to support tickets</Link>
-      <div className="page-heading"><div><p className="eyebrow">Ticket #{ticket.id}</p><h1 className={styles.ticketTitle}>{ticket.subject}</h1></div></div>
-      <div className={styles.conditions}><span className="pill">{ticketStatuses[ticket.status]}</span>
-        <span className={`pill priority-${ticket.priority}`}>{ticketPriorities[ticket.priority] ?? ticket.priority} priority</span>
+    <div><Link href={root} className="back-link">{t("Back to support tickets")}</Link>
+      <div className="page-heading"><div><p className="eyebrow">{t("Ticket #{id}", { id: ticket.id })}</p><h1 className={styles.ticketTitle}>{ticket.subject}</h1></div></div>
+      <div className={styles.conditions}><span className="pill">{t(ticketStatuses[ticket.status])}</span>
+        <span className={`pill priority-${ticket.priority}`}>{t("{priority} priority", { priority: t(ticketPriorities[ticket.priority] ?? ticket.priority) })}</span>
         {ticket.department && <span>{ticket.department.name}</span>}
-        {ticket.contact && <span>Opened by {ticket.contact}</span>}
+        {ticket.contact && <span>{t("Opened by {name}", { name: ticket.contact })}</span>}
         {area === "staff" && <span>{ticket.assigned_name ? `Assigned to ${ticket.assigned_name}` : "Unassigned"}</span>}
       </div>
     </div>
     <Panel className={styles.block}>
-      <h2>Conversation</h2>
+      <h2>{t("Conversation")}</h2>
       <ol className={styles.messages}>
         {replies.map((reply) => <li className={`${styles.message} ${reply.from_staff ? styles.staff : ""}`} key={reply.id}>
-          <div className={styles.messageHeading}><strong>{reply.author}</strong><time dateTime={reply.created_at}>{formatDate(reply.created_at)}</time></div>
+          <div className={styles.messageHeading}><strong>{reply.author}</strong><time dateTime={reply.created_at}>{formatDate(reply.created_at, t.locale)}</time></div>
           <p>{reply.message}</p>
-          <Attachments ticket={ticket.id} files={reply.attachments} />
+          <Attachments ticket={ticket.id} files={reply.attachments} t={t} />
         </li>)}
       </ol>
-      {ticket.attachments?.length ? <div className={styles.earlier}><h3>Files from the original ticket</h3><Attachments ticket={ticket.id} files={ticket.attachments} /></div> : null}
-      {(laterPage || meta.current_page < meta.last_page) && <nav aria-label="Conversation pages" className="pager portal-pager">
-        {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${meta.current_page + 1}`}>Older messages</Link>}
-        {laterPage && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${laterPage}`}>Newer messages</Link>}
+      {ticket.attachments?.length ? <div className={styles.earlier}><h3>{t("Files from the original ticket")}</h3><Attachments ticket={ticket.id} files={ticket.attachments} t={t} /></div> : null}
+      {(laterPage || meta.current_page < meta.last_page) && <nav aria-label={t("Conversation pages")} className="pager portal-pager">
+        {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${meta.current_page + 1}`}>{t("Older messages")}</Link>}
+        {laterPage && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${laterPage}`}>{t("Newer messages")}</Link>}
       </nav>}
     </Panel>
-    {ticket.status !== "closed" && <Panel className={styles.block}><h2>Add a reply</h2><ReplyForm area={area} id={ticket.id} context={area === "staff" ? { contact: ticket.contact, subject: ticket.subject, ticketId: ticket.id, signature: user.name } : undefined} /></Panel>}
-    {ticket.status === "closed" && <p className="notice">This ticket is closed. {area === "staff" ? "Change its status to reopen the conversation." : "Open a new request if you still need help."}</p>}
+    {ticket.status !== "closed" && <Panel className={styles.block}><h2>{t("Add a reply")}</h2><ReplyForm area={area} id={ticket.id} context={area === "staff" ? { contact: ticket.contact, subject: ticket.subject, ticketId: ticket.id, signature: user.name } : undefined} /></Panel>}
+    {ticket.status === "closed" && <p className="notice">{t("This ticket is closed.")} {area === "staff" ? "Change its status to reopen the conversation." : t("Open a new request if you still need help.")}</p>}
     {area === "staff" && <RecordTags type="ticket" id={ticket.id} />}
     {area === "staff" && <Panel className={styles.block}>
       <h2>Manage ticket</h2>

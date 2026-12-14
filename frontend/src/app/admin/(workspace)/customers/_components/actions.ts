@@ -35,6 +35,7 @@ function contactBody(form: FormData, prefix = "") {
     password: value(form, prefix + "password") || null,
     portal_enabled: form.get(prefix + "portal_enabled") === "on",
     portal_permissions: form.getAll(prefix + "portal_permissions").filter((item): item is string => typeof item === "string"),
+    locale: value(form, prefix + "locale") === "es" ? "es" : "en",
   };
 }
 

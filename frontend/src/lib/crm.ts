@@ -1,7 +1,8 @@
+import { intlLocale, type Locale } from "./i18n";
 export type Area = "staff" | "customer";
 export type StaffMember = { id: number; name: string };
 export type User = StaffMember & {
-  email: string; role: "admin" | "staff" | "customer"; permissions: Permission[]; portal_permissions?: PortalPermission[]; email_notifications?: boolean; two_factor_enabled?: boolean;
+  email: string; role: "admin" | "staff" | "customer"; permissions: Permission[]; portal_permissions?: PortalPermission[]; email_notifications?: boolean; two_factor_enabled?: boolean; locale?: "en" | "es";
 };
 
 /** A customer contact's own portal rights (see backend app/Support/PortalPermissions.php). */
@@ -53,8 +54,8 @@ export type Project = { id: number; name: string; status: string; summary: strin
 export function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toUpperCase();
 }
-export function formatDate(date: string) {
-  return new Intl.DateTimeFormat("en-US", {
+export function formatDate(date: string, locale: Locale = "en") {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York",
   }).format(new Date(date));
 }

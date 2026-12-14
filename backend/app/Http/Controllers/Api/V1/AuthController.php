@@ -173,9 +173,11 @@ class AuthController extends Controller
         $input = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email_notifications' => ['sometimes', 'boolean'],
+            'locale' => ['sometimes', Rule::in(User::LOCALES)],
         ]);
         $request->user()->forceFill(['name' => trim($input['name'])]
-            + (isset($input['email_notifications']) ? ['email_notifications' => (bool) $input['email_notifications']] : []))->save();
+            + (isset($input['email_notifications']) ? ['email_notifications' => (bool) $input['email_notifications']] : [])
+            + (isset($input['locale']) ? ['locale' => $input['locale']] : []))->save();
 
         return new UserResource($request->user());
     }
