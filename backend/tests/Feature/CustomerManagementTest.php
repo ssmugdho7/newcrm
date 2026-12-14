@@ -51,6 +51,27 @@ class CustomerManagementTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('email');
     }
 
+    public function test_staff_choose_a_contacts_portal_language(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Admin]));
+        $account = CustomerAccount::factory()->create();
+        $contact = $this->postJson("/api/v1/customers/{$account->id}/contacts", [
+            'name' => 'Rosa Contact', 'email' => 'rosa@example.test', 'password' => 'Demo Password Only!', 'portal_enabled' => true, 'locale' => 'es',
+        ])->assertCreated()->assertJsonPath('data.locale', 'es')->json('data.id');
+        $this->assertSame('es', User::findOrFail($contact)->locale);
+
+        $this->patchJson("/api/v1/customers/{$account->id}/contacts/{$contact}", [
+            'name' => 'Rosa Contact', 'email' => 'rosa@example.test', 'portal_enabled' => true, 'locale' => 'fr',
+        ])->assertUnprocessable()->assertJsonValidationErrors('locale');
+        // Leaving it out keeps the language the contact has.
+        $this->patchJson("/api/v1/customers/{$account->id}/contacts/{$contact}", [
+            'name' => 'Rosa Contact', 'email' => 'rosa@example.test', 'portal_enabled' => true,
+        ])->assertOk()->assertJsonPath('data.locale', 'es');
+        $this->patchJson("/api/v1/customers/{$account->id}/contacts/{$contact}", [
+            'name' => 'Rosa Contact', 'email' => 'rosa@example.test', 'portal_enabled' => true, 'locale' => 'en',
+        ])->assertOk()->assertJsonPath('data.locale', 'en');
+    }
+
     public function test_conversion_creates_one_account_and_rolls_back_on_duplicate_email(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);

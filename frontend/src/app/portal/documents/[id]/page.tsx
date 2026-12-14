@@ -6,11 +6,12 @@ import { PrintButton } from "@/components/print-button";
 import { PaymentsPanel } from "@/components/sales/payments";
 import { PdfButton } from "@/components/sales/pdf-button";
 import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
-import { ApiError, crmApi, requirePortal } from "@/lib/api";
+import { ApiError, crmApi, getT, requirePortal } from "@/lib/api";
 import { salesLabels, type SalesDocument } from "@/lib/sales";
 
 export default async function CustomerDocument({ params }: { params: Promise<{ id: string }> }) {
   await requirePortal("invoices", "estimates");
+  const t = await getT();
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
   const { data } = await crmApi<{ data: SalesDocument }>(`/portal/documents/${id}`).catch((error) => {
@@ -19,11 +20,11 @@ export default async function CustomerDocument({ params }: { params: Promise<{ i
   });
   const payment = data.kind === "invoice" && data.status === "published"
     ? await crmApi<{ data: PaymentOptions }>(`/portal/documents/${id}/payment`).then((r) => r.data).catch(() => null) : null;
-  return <><Link href="/portal/documents" className="back-link no-print">Back to documents</Link>
-    <div className="page-heading sales-heading"><div><p className="eyebrow">{salesLabels[data.kind]} {data.number}</p><h1>{data.title}</h1><StatusPills document={data} /></div><div className="heading-actions"><PdfButton href={`/document-pdf/portal/${data.id}`} variant="primary" /><PrintButton label="Print" /></div></div>
-    <SalesFacts document={data} />
-    <SalesDetail document={data} />
-    <PortalCustomFields type={data.kind} id={data.id} />
+  return <><Link href="/portal/documents" className="back-link no-print">{t("Back to documents")}</Link>
+    <div className="page-heading sales-heading"><div><p className="eyebrow">{t(salesLabels[data.kind])} {data.number}</p><h1>{data.title}</h1><StatusPills document={data} t={t} /></div><div className="heading-actions"><PdfButton href={`/document-pdf/portal/${data.id}`} variant="primary" t={t} /><PrintButton label="Print" /></div></div>
+    <SalesFacts document={data} t={t} />
+    <SalesDetail document={data} t={t} />
+    <PortalCustomFields type={data.kind} id={data.id} t={t} />
     {payment?.enabled && <PayOnline target={{ area: "portal", id: data.id }} options={payment} />}
     {data.kind === "invoice" && data.status === "published" && (data.payments?.length ?? 0) > 0 && <PaymentsPanel document={data} editable={false} />}
   </>;

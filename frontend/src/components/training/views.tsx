@@ -4,6 +4,7 @@ import { Panel } from "@/components/ui";
 import { ArticleBody } from "@/components/knowledge-base/reader";
 import { formatDay } from "@/lib/sales";
 import type { TrainingArticle, TrainingBook } from "@/lib/training";
+import { english, type T } from "@/lib/i18n";
 
 /** Where a book or article opens: the staff workspace and the portal use different paths. */
 export type TrainingPaths = { book: (id: number) => string; article: (id: number) => string };
@@ -11,7 +12,7 @@ export type TrainingPaths = { book: (id: number) => string; article: (id: number
 export const staffPaths: TrainingPaths = { book: (id) => `/admin/training/books/${id}`, article: (id) => `/admin/training/articles/${id}` };
 export const portalPaths: TrainingPaths = { book: (id) => `/portal/help/guides/${id}`, article: (id) => `/portal/help/guides/article/${id}` };
 
-const count = (n: number) => `${n} ${n === 1 ? "article" : "articles"}`;
+const count = (n: number, t: T) => t(n === 1 ? "{count} article" : "{count} articles", { count: n });
 
 /** Who can open a book, for the people who manage training. */
 export function BookAccess({ book }: { book: TrainingBook }) {
@@ -23,14 +24,14 @@ export function BookAccess({ book }: { book: TrainingBook }) {
   </span>;
 }
 
-export function BookGrid({ books, paths, empty }: { books: TrainingBook[]; paths: TrainingPaths; empty: string }) {
-  if (!books.length) return <Panel><div className="empty-state"><GraduationCap size={28} aria-hidden="true" /><h3>No books yet</h3><p>{empty}</p></div></Panel>;
+export function BookGrid({ books, paths, empty, t = english }: { books: TrainingBook[]; paths: TrainingPaths; empty: string; t?: T }) {
+  if (!books.length) return <Panel><div className="empty-state"><GraduationCap size={28} aria-hidden="true" /><h3>{t("No books yet")}</h3><p>{empty}</p></div></Panel>;
   return <ul className="kb-groups">
     {books.map((book) => <li key={book.id}><Panel className="kb-group-card">
       <h2><BookOpen size={18} aria-hidden="true" className="training-book-icon" /><Link href={paths.book(book.id)}>{book.name}</Link></h2>
       {book.description && <p className="muted training-clamp">{book.description}</p>}
       <BookAccess book={book} />
-      <Link className="kb-more" href={paths.book(book.id)} aria-label={`${count(book.articles_count)} in ${book.name}`}>{count(book.articles_count)}<ChevronRight size={15} aria-hidden="true" /></Link>
+      <Link className="kb-more" href={paths.book(book.id)} aria-label={t("{count} in {name}", { count: count(book.articles_count, t), name: book.name })}>{count(book.articles_count, t)}<ChevronRight size={15} aria-hidden="true" /></Link>
     </Panel></li>)}
   </ul>;
 }
@@ -54,13 +55,13 @@ export function TrainingArticleList({ articles, paths, empty, showBook = false }
   </ul></Panel>;
 }
 
-export function TrainingReader({ article, paths, home }: { article: TrainingArticle; paths: TrainingPaths; home: { href: string; label: string } }) {
+export function TrainingReader({ article, paths, home, t = english }: { article: TrainingArticle; paths: TrainingPaths; home: { href: string; label: string }; t?: T }) {
   return <article className="kb-article">
-    <nav className="kb-breadcrumbs" aria-label="Breadcrumb"><Link href={home.href}>{home.label}</Link><ChevronRight size={14} aria-hidden="true" />
+    <nav className="kb-breadcrumbs" aria-label={t("Breadcrumb")}><Link href={home.href}>{home.label}</Link><ChevronRight size={14} aria-hidden="true" />
       <Link href={paths.book(article.book.id)}>{article.book.name}</Link></nav>
     <h1>{article.title}</h1>
     <p className="muted kb-meta"><ArticleStatus article={article} />
-      {article.updated_at && <small>Updated {formatDay(article.updated_at.slice(0, 10))}{article.views !== undefined && ` · ${article.views.toLocaleString("en-US")} views`}</small>}</p>
+      {article.updated_at && <small>{t("Updated {date}", { date: formatDay(article.updated_at.slice(0, 10), undefined, t.locale) })}{article.views !== undefined && ` · ${article.views.toLocaleString("en-US")} views`}</small>}</p>
     <Panel><ArticleBody html={article.body ?? ""} /></Panel>
   </article>;
 }

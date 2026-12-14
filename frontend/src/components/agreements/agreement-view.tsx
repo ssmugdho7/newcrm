@@ -5,36 +5,38 @@ import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { agreementKinds, agreementStatuses, agreementTone, type Agreement } from "@/lib/agreements";
 import type { Page } from "@/lib/crm";
 import { formatDay, usd } from "@/lib/sales";
+import { english, intlLocale, type T } from "@/lib/i18n";
 
-export function AgreementStatusPill({ agreement }: { agreement: Agreement }) {
+export function AgreementStatusPill({ agreement, t = english }: { agreement: Agreement; t?: T }) {
   return agreement.expired
-    ? <span className="pill pill-closed">Expired</span>
-    : <span className={`pill ${agreementTone[agreement.status]}`}>{agreementStatuses[agreement.status]}</span>;
+    ? <span className="pill pill-closed">{t("Expired")}</span>
+    : <span className={`pill ${agreementTone[agreement.status]}`}>{t(agreementStatuses[agreement.status])}</span>;
 }
 
-export function AgreementList({ records, base, pageHref, staff = false }: { records: Page<Agreement>; base: string; pageHref?: (page: number) => string; staff?: boolean }) {
+export function AgreementList({ records, base, pageHref, staff = false, t = english }: { records: Page<Agreement>; base: string; pageHref?: (page: number) => string; staff?: boolean; t?: T }) {
   const href = pageHref ?? ((page: number) => `${base}?page=${page}`);
   return <Panel>
-    {records.data.length ? <DataTable label="Contracts and proposals"><thead><tr><th>Title</th><th>Status</th><th>Dates</th><th className="numeric">Value</th></tr></thead>
+    {records.data.length ? <DataTable label={t("Contracts and proposals")}><thead><tr><th>{t("Title")}</th><th>{t("Status")}</th><th>{t("Dates")}</th><th className="numeric">{t("Value")}</th></tr></thead>
       <tbody>{records.data.map((item) => <tr key={item.id}>
         <th scope="row"><Link href={`${base}/${item.id}`}>{item.title}</Link>
-          <div><small>{agreementKinds[item.kind]} {item.number}{staff && (item.customer ?? item.lead) && ` · ${(item.customer ?? item.lead)!.name}`}{staff && item.lead && !item.customer && " (lead)"}</small></div></th>
-        <td><AgreementStatusPill agreement={item} /></td>
-        <td>{datesLine(item) ?? <span className="muted">—</span>}</td>
+          <div><small>{t(agreementKinds[item.kind])} {item.number}{staff && (item.customer ?? item.lead) && ` · ${(item.customer ?? item.lead)!.name}`}{staff && item.lead && !item.customer && " (lead)"}</small></div></th>
+        <td><AgreementStatusPill agreement={item} t={t} /></td>
+        <td>{datesLine(item, t) ?? <span className="muted">—</span>}</td>
         <td className="numeric">{item.value_cents ? usd(item.value_cents) : <span className="muted">—</span>}</td>
       </tr>)}</tbody></DataTable>
-      : <div className="empty-state"><FileSignature size={28} aria-hidden="true" /><h3>Nothing here yet</h3><p>{staff ? "Write a contract or a proposal to send for signature." : "Contracts and proposals we send you will appear here."}</p></div>}
-    {records.meta.last_page > 1 && <nav className="table-footer" aria-label="Pages">
-      {records.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href(records.meta.current_page - 1)}>Previous</Link>}
-      <span>Page {records.meta.current_page} of {records.meta.last_page}</span>
-      {records.meta.current_page < records.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={href(records.meta.current_page + 1)}>Next</Link>}
+      : <div className="empty-state"><FileSignature size={28} aria-hidden="true" /><h3>{t("Nothing here yet")}</h3><p>{staff ? "Write a contract or a proposal to send for signature." : t("Contracts and proposals we send you will appear here.")}</p></div>}
+    {records.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Pages")}>
+      {records.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href(records.meta.current_page - 1)}>{t("Previous")}</Link>}
+      <span>{t("Page {page} of {pages}", { page: records.meta.current_page, pages: records.meta.last_page })}</span>
+      {records.meta.current_page < records.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={href(records.meta.current_page + 1)}>{t("Next")}</Link>}
     </nav>}
   </Panel>;
 }
 
-function datesLine(item: Agreement) {
-  if (item.kind === "contract" && (item.starts_on || item.ends_on)) return `${item.starts_on ? formatDay(item.starts_on) : "…"} – ${item.ends_on ? formatDay(item.ends_on) : "…"}`;
-  if (item.kind === "proposal" && item.valid_until) return `Open until ${formatDay(item.valid_until)}`;
+function datesLine(item: Agreement, t: T) {
+  const day = (value: string) => formatDay(value, undefined, t.locale);
+  if (item.kind === "contract" && (item.starts_on || item.ends_on)) return `${item.starts_on ? day(item.starts_on) : "…"} – ${item.ends_on ? day(item.ends_on) : "…"}`;
+  if (item.kind === "proposal" && item.valid_until) return t("Open until {date}", { date: day(item.valid_until) });
   return null;
 }
 
@@ -43,16 +45,16 @@ function datesLine(item: Agreement) {
  * Who signed, when, and (for staff) from which IP, with the signature. Shown first, so it is the
  * first thing seen on a phone and prints with the agreement.
  */
-function SigningRecord({ agreement }: { agreement: Agreement }) {
-  const when = agreement.accepted_at ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York", timeZoneName: "short" }).format(new Date(agreement.accepted_at)) : null;
+function SigningRecord({ agreement, t }: { agreement: Agreement; t: T }) {
+  const when = agreement.accepted_at ? new Intl.DateTimeFormat(intlLocale(t.locale), { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York", timeZoneName: "short" }).format(new Date(agreement.accepted_at)) : null;
   return <Panel className="agreement-signed">
     <div className="agreement-signed-facts">
-      <h2>Signed{when && <> on {when}</>}</h2>
-      {agreement.signer_name && <p>Signed by <strong>{agreement.signer_name}</strong>{agreement.signer_email && <> ({agreement.signer_email})</>}</p>}
-      {agreement.signer_ip && <p>From IP address <strong>{agreement.signer_ip}</strong></p>}
+      <h2>{when ? t("Signed on {date}", { date: when }) : t("Signed")}</h2>
+      {agreement.signer_name && <p>{t("Signed by")} <strong>{agreement.signer_name}</strong>{agreement.signer_email && <> ({agreement.signer_email})</>}</p>}
+      {agreement.signer_ip && <p>{t("From IP address")} <strong>{agreement.signer_ip}</strong></p>}
     </div>
     {/* eslint-disable-next-line @next/next/no-img-element -- a stored data: URL, not an optimisable asset */}
-    {agreement.signature && <img className="signature-image" src={agreement.signature} alt={`Signature of ${agreement.signer_name ?? "the signer"}`} />}
+    {agreement.signature && <img className="signature-image" src={agreement.signature} alt={agreement.signer_name ? t("Signature of {name}", { name: agreement.signer_name }) : t("Signature of the signer")} />}
   </Panel>;
 }
 
@@ -65,13 +67,14 @@ async function AgreementLogo() {
   return <div className="agreement-logo"><img src={logo} alt={brand_name} /></div>;
 }
 
-export function AgreementBody({ agreement }: { agreement: Agreement }) {
+export function AgreementBody({ agreement, t = english }: { agreement: Agreement; t?: T }) {
+  const day = (value: string | null) => formatDay(value, undefined, t.locale);
   const facts: [string, string][] = [];
-  if (agreement.value_cents) facts.push([agreement.kind === "contract" ? "Contract value" : "Total", usd(agreement.value_cents)]);
-  const dates = datesLine(agreement);
-  if (dates) facts.push([agreement.kind === "contract" ? "Term" : "Valid", dates]);
+  if (agreement.value_cents) facts.push([agreement.kind === "contract" ? t("Contract value") : t("Total"), usd(agreement.value_cents)]);
+  const dates = datesLine(agreement, t);
+  if (dates) facts.push([agreement.kind === "contract" ? t("Term") : t("Valid"), dates]);
   return <>
-    {agreement.status === "accepted" && <SigningRecord agreement={agreement} />}
+    {agreement.status === "accepted" && <SigningRecord agreement={agreement} t={t} />}
     <AgreementLogo />
     {facts.length > 0 && <dl className="sales-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     {agreement.content_format === "html"
@@ -80,8 +83,8 @@ export function AgreementBody({ agreement }: { agreement: Agreement }) {
       : <Panel className="agreement-text">
         {(agreement.content ?? "").split(/\n{2,}/).map((block, index) => <p key={index}>{block.split("\n").map((line, at) => <span key={at}>{at > 0 && <br />}{line}</span>)}</p>)}
       </Panel>}
-    {agreement.status === "declined" && <p className="notice info">Declined{agreement.declined_at && <> on {formatDay(agreement.declined_at.slice(0, 10))}</>}.</p>}
-    {agreement.status === "void" && <p className="notice info">This {agreement.kind} was withdrawn.</p>}
-    {agreement.expired && <p className="notice info">This proposal expired on {formatDay(agreement.valid_until)}. Ask us for an updated one.</p>}
+    {agreement.status === "declined" && <p className="notice info">{agreement.declined_at ? t("Declined on {date}.", { date: day(agreement.declined_at.slice(0, 10)) }) : t("Declined.")}</p>}
+    {agreement.status === "void" && <p className="notice info">{agreement.kind === "contract" ? t("This contract was withdrawn.") : t("This proposal was withdrawn.")}</p>}
+    {agreement.expired && <p className="notice info">{t("This proposal expired on {date}. Ask us for an updated one.", { date: day(agreement.valid_until) })}</p>}
   </>;
 }

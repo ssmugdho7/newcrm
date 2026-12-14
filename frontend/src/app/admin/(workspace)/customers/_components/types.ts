@@ -20,6 +20,7 @@ export type Contact = {
   title: string | null;
   portal_enabled: boolean;
   portal_permissions: PortalPermission[];
+  locale?: "en" | "es";
 };
 
 export type Conversion = {

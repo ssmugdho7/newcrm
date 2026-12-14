@@ -1,3 +1,4 @@
+import { intlLocale, type Locale } from "./i18n";
 export type Ref = { id: number; name: string };
 export type Appointment = {
   id: number; title: string; starts_at: string; ends_at: string; location: string | null; notes: string | null;
@@ -104,13 +105,13 @@ export function shiftMonth(month: string, by: number) {
   return date.toISOString().slice(0, 7);
 }
 
-export function timeRange(start: string, end: string) {
-  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: businessZone });
-  return dayKey(start) === dayKey(end) ? `${time.format(new Date(start))} – ${time.format(new Date(end))}` : `${dateTime(start)} – ${dateTime(end)}`;
+export function timeRange(start: string, end: string, locale: Locale = "en") {
+  const time = new Intl.DateTimeFormat(intlLocale(locale), { hour: "numeric", minute: "2-digit", timeZone: businessZone });
+  return dayKey(start) === dayKey(end) ? `${time.format(new Date(start))} – ${time.format(new Date(end))}` : `${dateTime(start, locale)} – ${dateTime(end, locale)}`;
 }
 
-export function dateTime(iso: string) {
-  return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: businessZone }).format(new Date(iso));
+export function dateTime(iso: string, locale: Locale = "en") {
+  return new Intl.DateTimeFormat(intlLocale(locale), { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: businessZone }).format(new Date(iso));
 }
 
 export function shortTime(iso: string) {

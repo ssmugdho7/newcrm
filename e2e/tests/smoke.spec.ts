@@ -2507,3 +2507,49 @@ test("an administrator adds accounts and a balanced journal entry, and the balan
   await expect(staffPage).toHaveURL(/\/admin\?denied=accounting\.view$/);
   await crashes.assertHealthy();
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("a customer switches the portal to Spanish and back", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "customer", accounts.customer);
+    await expect(page).toHaveURL(/\/portal$/);
+    const language = async (name: string, saved: string) => {
+      await page.goto("/portal/profile");
+      await page.locator('select[name="locale"]').selectOption({ label: name });
+      await page.locator('form:has(select[name="locale"]) button[type="submit"]').click();
+      await expect(page.getByRole("status")).toHaveText(saved);
+    };
+    try {
+      await language("Español", "Perfil guardado.");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Su perfil");
+      await expect(page.locator(".portal")).toHaveAttribute("lang", "es");
+      for (const [path, heading] of [["/portal/documents", "Documentos"], ["/portal/agreements", "Acuerdos"], ["/portal/files", "Archivos"], ["/portal/support", "Solicitudes de soporte"], ["/portal/statement", "Estado de cuenta"], ["/portal/support/new", "Nueva solicitud de soporte"]] as const) {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(heading);
+        await assertNoHorizontalScroll(page);
+        if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/es${path.replaceAll("/", "-")}.png`, fullPage: true });
+      }
+      await page.goto("/portal");
+      await expect(page.getByRole("navigation", { name: "Navegación del cliente (móvil)" }).getByRole("link", { name: "Proyectos" })).toBeVisible();
+      await expect(page).toHaveTitle(/Proyectos|Portal|Smart Choice/);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/es-portal.png`, fullPage: true });
+      const project = page.getByRole("link", { name: /Ver proyecto/ }).first();
+      if (await project.count()) {
+        await project.click();
+        await expect(page.getByRole("link", { name: "Volver a sus proyectos" })).toBeVisible();
+        await assertNoHorizontalScroll(page);
+        if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/es-project.png`, fullPage: true });
+      }
+    } finally {
+      // The other checks expect this demo customer in English.
+      await page.goto("/portal/profile");
+      await page.locator('select[name="locale"]').selectOption({ label: "English" });
+      await page.locator('form:has(select[name="locale"]) button[type="submit"]').click();
+    }
+    await expect(page.getByRole("status")).toHaveText("Profile saved.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your profile");
+    await crashes.assertHealthy();
+  });
+});

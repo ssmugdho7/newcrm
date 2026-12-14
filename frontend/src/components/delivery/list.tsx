@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { projectStatuses, taskStatuses, type DeliveryPage, type Task } from "@/lib/delivery";
+import { english, type T } from "@/lib/i18n";
 
 import styles from "./delivery.module.css";
 
@@ -8,9 +9,9 @@ export function DeliveryPanel({ children }: { children: React.ReactNode }) {
   return <Panel className={styles.panel}>{children}</Panel>;
 }
 
-export function Status({ value }: { value: keyof typeof projectStatuses | keyof typeof taskStatuses }) {
-  const statuses = { ...projectStatuses, ...taskStatuses };
-  return <span className={`pill pill-${value}`}>{statuses[value] ?? value}</span>;
+export function Status({ value, t = english }: { value: keyof typeof projectStatuses | keyof typeof taskStatuses; t?: T }) {
+  const statuses: Record<string, string> = { ...projectStatuses, ...taskStatuses };
+  return <span className={`pill pill-${value}`}>{statuses[value] ? t(statuses[value]) : value}</span>;
 }
 
 export function TaskTable({ tasks }: { tasks: Task[] }) {
@@ -27,14 +28,14 @@ export function TaskTable({ tasks }: { tasks: Task[] }) {
   </DataTable>;
 }
 
-export function DeliveryPagination({ result, href, query = {}, pageField = "page" }: { result: DeliveryPage<unknown>; href: string; query?: Record<string, string>; pageField?: string }) {
+export function DeliveryPagination({ result, href, query = {}, pageField = "page", t = english }: { result: DeliveryPage<unknown>; href: string; query?: Record<string, string>; pageField?: string; t?: T }) {
   if (result.last_page < 2) return null;
   const atPage = (page: number) => `${href}?${new URLSearchParams({ ...query, [pageField]: String(page) })}`;
-  return <nav aria-label="Pagination" className="table-footer">
-    <span>Page {result.current_page} of {result.last_page}</span>
+  return <nav aria-label={t("Pagination")} className="table-footer">
+    <span>{t("Page {page} of {pages}", { page: result.current_page, pages: result.last_page })}</span>
     <div className="pager">
-      {result.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={atPage(result.current_page - 1)}>Previous</Link>}
-      {result.current_page < result.last_page && <Link className={buttonClass({ size: "compact" })} href={atPage(result.current_page + 1)}>Next</Link>}
+      {result.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={atPage(result.current_page - 1)}>{t("Previous")}</Link>}
+      {result.current_page < result.last_page && <Link className={buttonClass({ size: "compact" })} href={atPage(result.current_page + 1)}>{t("Next")}</Link>}
     </div>
   </nav>;
 }

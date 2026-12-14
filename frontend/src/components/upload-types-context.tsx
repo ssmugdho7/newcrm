@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { defaultUploadTypes, uploadAccept, uploadHint, type UploadTypes } from "@/lib/upload-types";
+import { useT } from "./i18n-provider";
 
 const UploadTypesContext = createContext<UploadTypes>(defaultUploadTypes);
 
@@ -13,5 +14,6 @@ export function UploadTypesProvider({ value, children }: { value: UploadTypes; c
 /** `accept` for a file input and a matching hint, such as "PDF, PNG or ZIP, up to 10 MB." */
 export function useUploadTypes(extra: string[] = []) {
   const upload = useContext(UploadTypesContext);
-  return { accept: uploadAccept(upload.types, extra), hint: uploadHint(upload, extra) };
+  const t = useT();
+  return { accept: uploadAccept(upload.types, extra), hint: uploadHint(upload, extra, t) };
 }

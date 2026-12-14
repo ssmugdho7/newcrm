@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/components/i18n-provider";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, MailCheck } from "lucide-react";
@@ -15,13 +16,14 @@ export function FieldError({ state, name }: { state: AccountState; name: string 
 
 export function PasswordInput({ name, label, autoComplete, state, hint }: { name: string; label: string; autoComplete: string; state: AccountState; hint?: string }) {
   const [visible, setVisible] = useState(false);
+  const t = useT();
   const invalid = Boolean(state.fields?.[name]);
   return <div className="field">
     <label htmlFor={name}>{label}</label>
     <div className="password-field">
       <input id={name} name={name} type={visible ? "text" : "password"} required autoComplete={autoComplete} maxLength={255}
         minLength={autoComplete === "new-password" ? 12 : undefined} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${name}-error` : hint ? `${name}-hint` : undefined} />
-      <IconButton type="button" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide password" : "Show password"}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</IconButton>
+      <IconButton type="button" onClick={() => setVisible(!visible)} aria-label={visible ? t("Hide password") : t("Show password")}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</IconButton>
     </div>
     {hint && !invalid && <small className="field-hint" id={`${name}-hint`}>{hint}</small>}
     <FieldError state={state} name={name} />

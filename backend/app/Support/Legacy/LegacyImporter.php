@@ -69,6 +69,11 @@ class LegacyImporter
 
     private ?int $fallbackStaff = null;
 
+    private ?string $systemLanguage = null;
+
+    /** @var array<int, string>|null */
+    private ?array $clientLanguages = null;
+
     private CarbonImmutable $now;
 
     /** The legacy CRM's default_timezone; its date columns hold this local time. */
@@ -571,6 +576,7 @@ class LegacyImporter
                 'permissions' => json_encode(array_values(array_unique($grants))),
                 'contact_phone' => $this->clip($row->phonenumber ?? null, 50),
                 'disabled_at' => (int) ($row->active ?? 1) === 1 ? null : $this->now,
+                'locale' => $this->legacyLocale($row->default_language ?? null),
             ];
             $this->upsertUser('staff', (int) $row->staffid, $email, $values, $row->password ?? null, $row->datecreated ?? null);
             $this->keepAuthenticator((int) $row->staffid, $row);
@@ -628,6 +634,8 @@ class LegacyImporter
                 'contact_title' => $this->clip($row->title ?? null, 100),
                 'portal_permissions' => json_encode(PortalPermissions::normalize($rights)),
                 'portal_access_disabled_at' => (int) ($row->active ?? 1) === 1 ? null : $this->now,
+                // Perfex keeps the language on the customer; every contact of it reads in that language.
+                'locale' => $this->legacyLocale($this->clientLanguage($row->userid ?? null)),
             ];
             $this->upsertUser('contacts', (int) $row->id, $email, $values, $row->password ?? null, $row->datecreated ?? null);
         }
@@ -642,6 +650,10 @@ class LegacyImporter
     {
         $existing = $this->target($source, $id);
         $current = $existing === null ? null : DB::table('users')->where('id', $existing)->first(['legacy_password_hash', 'email']);
+        // The language comes across until the person signs in here, after which it is theirs to choose.
+        if ($existing !== null && $current?->legacy_password_hash === null) {
+            unset($values['locale']);
+        }
         $legacyHash = LegacyPassword::supported($legacyHash) ? $legacyHash : null;
         $owner = $email === null ? null : DB::table('users')->where('email', $email)->value('id');
         $usable = $email !== null && ($owner === null || $owner === $existing);
@@ -4063,6 +4075,35 @@ class LegacyImporter
 
     /** @var array<string, bool> */
     private array $tables = [];
+
+    /**
+     * The new CRM's language for a legacy language folder name ("spanish", "english"). Blank means
+     * the legacy system language (tbloptions active_language). Anything else reads in English.
+     */
+    private function legacyLocale(mixed $language): string
+    {
+        $language = strtolower(trim((string) $language));
+        if ($language === '') {
+            $this->systemLanguage ??= $this->hasTable('options')
+                ? strtolower(trim((string) $this->legacy->table($this->prefix.'options')->where('name', 'active_language')->value('value')))
+                : 'english';
+            $language = $this->systemLanguage;
+        }
+
+        return str_starts_with($language, 'spanish') || $language === 'es' ? 'es' : 'en';
+    }
+
+    /** A legacy customer's language (tblclients.default_language), or blank. */
+    private function clientLanguage(mixed $client): string
+    {
+        if ($this->clientLanguages === null) {
+            $this->clientLanguages = $this->hasTable('clients') && $this->legacy->getSchemaBuilder()->hasColumn($this->prefix.'clients', 'default_language')
+                ? $this->legacy->table($this->prefix.'clients')->pluck('default_language', 'userid')->map(fn ($value): string => (string) $value)->all()
+                : [];
+        }
+
+        return $this->clientLanguages[(int) $client] ?? '';
+    }
 
     private function hasTable(string $table): bool
     {

@@ -21,6 +21,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
+    /** Languages a person can choose for their screens: English and Spanish. */
+    public const LOCALES = ['en', 'es'];
+
     protected static function booted(): void
     {
         // Any new password (reset, profile change, staff edit) retires the imported legacy hash.

@@ -20,6 +20,7 @@ class UserResource extends JsonResource
             'permissions' => $this->effectivePermissions(),
             'portal_permissions' => $this->effectivePortalPermissions(),
             'email_notifications' => (bool) ($this->email_notifications ?? true),
+            'locale' => in_array($this->locale, User::LOCALES, true) ? $this->locale : 'en',
             'two_factor_enabled' => $this->hasTwoFactor(),
         ];
     }

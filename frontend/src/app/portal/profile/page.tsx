@@ -1,12 +1,13 @@
 import { ProfileForms } from "@/components/account/profile-forms";
-import { requireUser } from "@/lib/api";
+import { getT, requireUser, translatedTitle } from "@/lib/api";
 
-export const metadata = { title: "Your profile" };
+export const generateMetadata = translatedTitle("Your profile");
 
 export default async function ProfilePage() {
   const user = await requireUser("customer");
+  const t = await getT();
   return <>
-    <div className="page-heading"><div><h1>Your profile</h1><p>Update your name, email alerts and password.</p></div></div>
-    <ProfileForms area="customer" name={user.name} email={user.email} role={user.role} emailNotifications={user.email_notifications ?? true} />
+    <div className="page-heading"><div><h1>{t("Your profile")}</h1><p>{t("Update your name, language, email alerts and password.")}</p></div></div>
+    <ProfileForms area="customer" name={user.name} email={user.email} role={user.role} emailNotifications={user.email_notifications ?? true} locale={user.locale === "es" ? "es" : "en"} />
   </>;
 }

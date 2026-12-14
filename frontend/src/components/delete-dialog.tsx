@@ -4,6 +4,7 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Trash2 } from "lucide-react";
 import { Button } from "./ui";
+import { useT } from "./i18n-provider";
 
 type DeleteState = { message?: string; saved?: boolean };
 type DeleteDialogProps = {
@@ -20,6 +21,7 @@ export function DeletePrompt({ title, description, action, submitLabel, onClose 
   const [value, setValue] = useState("");
   const [state, formAction, pending] = useActionState(action, {});
   const titleId = useId();
+  const t = useT();
   const descriptionId = useId();
 
   useEffect(() => {
@@ -36,14 +38,14 @@ export function DeletePrompt({ title, description, action, submitLabel, onClose 
     <div className="delete-dialog-title"><span className="danger-icon" aria-hidden="true"><Trash2 size={20} /></span><h2 id={titleId}>{title}</h2></div>
     <p id={descriptionId}>{description}</p>
     <form action={formAction} className="form-stack">
-      <label className="field">Type DELETE to confirm
+      <label className="field">{t("Type DELETE to confirm")}
         <input name="confirmation" value={value} onChange={(event) => setValue(event.target.value)}
           autoFocus required autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={12} />
       </label>
       {state.message && <p className="notice error" role="alert">{state.message}</p>}
       <div className="form-actions">
-        <Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>Cancel</Button>
-        <Button variant="danger" type="submit" disabled={pending || value !== "DELETE"}>{pending ? "Working…" : submitLabel ?? "Delete"}</Button>
+        <Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>{t("Cancel")}</Button>
+        <Button variant="danger" type="submit" disabled={pending || value !== "DELETE"}>{pending ? t("Working…") : submitLabel ?? t("Delete")}</Button>
       </div>
     </form>
   </dialog>;
