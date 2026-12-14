@@ -91,4 +91,27 @@ class SalesPdfTest extends TestCase
         $this->assertStringContainsString('<th>Amount due</th><td>$53.10</td>', $html);
         $this->assertStringContainsString(e($invoice->number()), $html);
     }
+
+    public function test_the_pdf_prints_in_spanish_for_spanish_speaking_customers(): void
+    {
+        $account = CustomerAccount::factory()->create();
+        $ana = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => $account->id, 'locale' => 'es']);
+        $invoice = $this->invoice($account);
+        $this->assertSame('es', CustomerAccount::languageOf($account->id));
+        User::factory()->count(2)->create(['role' => UserRole::Customer, 'customer_account_id' => $account->id, 'locale' => 'en']);
+        $this->assertSame('en', CustomerAccount::languageOf($account->id));
+
+        $html = SalesPdf::inLocale('es', fn (): string => SalesPdf::html($invoice->fresh()));
+        foreach (['Factura', 'Fecha de vencimiento', '31 dic. 2026', 'Facturar a', 'Concepto', 'Saldo pendiente', 'Notas'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringContainsString('Due date', SalesPdf::html($invoice->fresh()));
+        $this->assertSame('en', app()->getLocale());
+
+        Sanctum::actingAs($ana);
+        $this->get("/api/v1/portal/documents/{$invoice->id}/pdf")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Staff, 'permissions' => [Permissions::SALES_MANAGE]]));
+        $this->get("/api/v1/sales/documents/{$invoice->id}/pdf?locale=es")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame('en', app()->getLocale());
+    }
 }

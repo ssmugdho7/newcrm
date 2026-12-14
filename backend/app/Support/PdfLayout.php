@@ -198,7 +198,7 @@ body { font-family: "DejaVu Sans", sans-serif; font-size: '.$this->fontSize().'p
             $canvas = $pdf->getCanvas();
             $font = $pdf->getFontMetrics()->getFont('DejaVu Sans');
             if ($font !== null) {
-                $canvas->page_text($canvas->get_width() - 48 - 72, $canvas->get_height() - 34, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 8, [0.29, 0.33, 0.41]);
+                $canvas->page_text($canvas->get_width() - 48 - 72, $canvas->get_height() - 34, __('Page {PAGE_NUM} of {PAGE_COUNT}'), $font, 8, [0.29, 0.33, 0.41]);
             }
         }
 

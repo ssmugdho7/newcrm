@@ -1,6 +1,6 @@
 # Languages (English and Spanish)
 
-The old CRM let each customer and staff member pick English or Spanish. The rebuild keeps that choice per person and, so far, shows the **customer portal** and **customer emails** in Spanish for people who pick it. Staff screens and PDFs are still English only.
+The old CRM let each customer and staff member pick English or Spanish. The rebuild keeps that choice per person and, so far, shows the **customer portal**, **customer emails** and **estimate, invoice and credit note PDFs** in Spanish for people who pick it. Staff screens are still English only.
 
 ## Who picks the language
 
@@ -27,10 +27,19 @@ What customers or staff wrote (project names, document lines, ticket messages, h
 
 Notifications go out in the person's language (`User::preferredLocale()`: Spanish only for customers who chose it). The customer emails (invoice, estimate and credit note sent, overdue reminder, ticket answered, password reset) have standard Spanish wording in `EmailTemplates::spanish()`. Administrators edit each language separately on **Email wording** (English / Spanish switch; Spanish wording is stored under the key `invoice.sent:es`). The email frame (button help text, "Saludos,") comes from `backend/lang/es.json`, and due dates read "15 de enero de 2027". Staff invitations and booking emails stay English.
 
+## PDFs
+
+Estimate, invoice and credit note PDFs print their labels, dates and page numbers in Spanish (`backend/lang/es.json`), like the old CRM, which printed in the customer's language:
+
+- a contact downloading from the portal gets their own language;
+- staff and the public document link get the customer's language: Spanish when more of the account's active contacts chose Spanish than English (`CustomerAccount::languageOf`). Staff can force one with `?locale=en` or `?locale=es` on the API.
+
+Line items, titles and notes print as typed.
+
 ## Import from the old CRM
 
 `crm:import-legacy` reads `tblstaff.default_language` and `tblclients.default_language` (contacts take their customer's language; the old CRM had no per-contact language). Blank means the old CRM's system language (`tbloptions.active_language`, English). Values starting with `spanish` become `es`; everything else becomes `en`. Re-running the import does not overwrite the language of someone who has already signed in to the rebuild. In the December 2026 copy: 10 customers Spanish, 41 English, 36 blank; 3 staff Spanish.
 
 ## Not built yet
 
-Spanish staff screens, PDFs (the old CRM printed PDFs in the customer's language), Spanish automatic texts, Spanish booking emails (visitors have no language choice), and a language on leads (12 Spanish leads in the old CRM).
+Spanish staff screens, Spanish contract and proposal PDFs, Spanish automatic texts, Spanish booking emails (visitors have no language choice), and a language on leads (12 Spanish leads in the old CRM).
