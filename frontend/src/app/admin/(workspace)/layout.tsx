@@ -3,6 +3,7 @@ import { WorkspaceFrame } from "@/components/shell/workspace-frame";
 import { TimerChip } from "@/components/delivery/task-work";
 import { NotificationBell } from "@/components/follow-up/notification-bell";
 import type { CrmNotice } from "@/lib/follow-up";
+import type { RingingAlarm } from "@/lib/alarms";
 import { requestTime, type TimeEntry } from "@/lib/work";
 import { crmApi, requireUser } from "@/lib/api";
 import { signOut } from "@/lib/actions";
@@ -18,7 +19,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     currentTheme(),
     sidebarCollapsed(),
     crmApi<{ data: TimeEntry | null }>("/timer").then((result) => result.data).catch(() => null),
-    crmApi<{ data: CrmNotice[]; unread: number; chat_unread?: number }>("/notifications").catch(() => ({ data: [], unread: 0 })),
+    crmApi<{ data: CrmNotice[]; unread: number; chat_unread?: number; alarms?: RingingAlarm[] }>("/notifications").catch(() => ({ data: [], unread: 0 })),
     getUploadTypes(),
   ]);
   return <WorkspaceFrame brand={<Brand />} timer={<><TimerChip key={timer?.id ?? 0} running={timer} /><NotificationBell initial={notices} now={requestTime()} /></>} theme={theme} initialCollapsed={collapsed} isAdmin={user.role === "admin"} permissions={user.permissions ?? []}

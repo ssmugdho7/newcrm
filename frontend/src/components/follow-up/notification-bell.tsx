@@ -1,15 +1,17 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Bell, BellRing, CalendarDays, ClipboardList, MessageSquare, MessagesSquare, UsersRound } from "lucide-react";
+import { AlarmClock, Bell, BellRing, CalendarDays, ClipboardList, MessageSquare, MessagesSquare, UsersRound } from "lucide-react";
 import { fetchNotifications, markNotificationsRead } from "@/lib/follow-up-actions";
 import type { CrmNotice } from "@/lib/follow-up";
 import { chatChangedEvent } from "@/lib/chat";
 import { timeAgo } from "@/lib/work";
+import { AlarmRinger } from "@/components/alarms/alarm-ringer";
+import type { RingingAlarm } from "@/lib/alarms";
 
-const icons: Record<string, typeof Bell> = { "reminder.due": BellRing, "appointment.invited": CalendarDays, "appointment.changed": CalendarDays, "task.assigned": ClipboardList, "task.comment": MessageSquare, "lead.assigned": UsersRound };
+const icons: Record<string, typeof Bell> = { "reminder.due": BellRing, "alarm.due": AlarmClock, "appointment.invited": CalendarDays, "appointment.changed": CalendarDays, "task.assigned": ClipboardList, "task.comment": MessageSquare, "lead.assigned": UsersRound };
 
-export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[]; unread: number; chat_unread?: number }; now: number }) {
+export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[]; unread: number; chat_unread?: number; alarms?: RingingAlarm[] }; now: number }) {
   const [feed, setFeed] = useState(initial);
   const [open, setOpen] = useState(false);
   const [clock, setClock] = useState(now);
@@ -40,7 +42,7 @@ export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[
   });
 
   const chat = feed.chat_unread ?? 0;
-  return <><Link href="/admin/chat" className="icon-button chat-link" aria-label={chat ? `Team messages, ${chat} unread` : "Team messages"}>
+  return <><AlarmRinger alarms={feed.alarms ?? []} /><Link href="/admin/chat" className="icon-button chat-link" aria-label={chat ? `Team messages, ${chat} unread` : "Team messages"}>
     <MessagesSquare size={18} aria-hidden="true" />{chat > 0 && <span className="bell-badge" aria-hidden="true">{chat > 9 ? "9+" : chat}</span>}
   </Link>
   <div className="bell" ref={box}>
@@ -60,7 +62,7 @@ export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[
             : <button type="button" onClick={() => markRead([notice.id])}>{body}</button>}
         </li>;
       })}</ul> : <p className="bell-empty">You&apos;re all caught up.</p>}
-      <footer><Link href="/admin/reminders" onClick={() => setOpen(false)}>My reminders</Link><Link href="/admin/calendar" onClick={() => setOpen(false)}>Calendar</Link></footer>
+      <footer><Link href="/admin/reminders" onClick={() => setOpen(false)}>My reminders</Link><Link href="/admin/alarms" onClick={() => setOpen(false)}>My alarms</Link><Link href="/admin/calendar" onClick={() => setOpen(false)}>Calendar</Link></footer>
     </div>}
   </div></>;
 }

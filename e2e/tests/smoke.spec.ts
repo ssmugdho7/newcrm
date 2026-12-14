@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { accounts, assertNoHorizontalScroll, demoTotpSecret, signIn, totp, watchForCrashes } from "./helpers";
 
@@ -13,7 +15,7 @@ const adminPages = [
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
-  "/admin/phone", "/admin/phone/settings", "/admin/telegram",
+  "/admin/phone", "/admin/phone/settings", "/admin/telegram", "/admin/alarms",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -2599,6 +2601,60 @@ test.describe("on a phone", () => {
     await expect(staffPage).toHaveURL(/\/admin$/);
     await staffPage.goto("/admin/phone");
     await expect(staffPage).toHaveURL(/\/admin\?denied=phone\.use$/);
+    await crashes.assertHealthy();
+  });
+
+  test("a staff member sets a daily alarm, changes it and deletes it", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.staff);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/alarms");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("My alarms");
+    await expect(page.getByText("No alarms yet.")).toBeVisible();
+    await page.locator('input[name="title"]').fill("Check the crew schedule");
+    await page.locator('input[name="time"]').fill("08:30");
+    // Weekdays are ticked to start with; add Saturday.
+    await page.getByRole("checkbox", { name: "Saturday" }).check();
+    await page.locator('textarea[name="note"]').fill("Text the crews any changes.");
+    await assertNoHorizontalScroll(page);
+    await page.getByRole("button", { name: "Add alarm" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Alarm added." })).toBeVisible();
+    const row = page.locator(".alarm-list li").filter({ hasText: "Check the crew schedule" });
+    await expect(row).toContainText("8:30 AM");
+    await expect(row).toContainText("Mon, Tue, Wed, Thu, Fri, Sat");
+    await expect(row).toContainText("Next:");
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/alarms.png`, fullPage: true });
+
+    // Make it due and run the every-minute command against the same throwaway database: the card rings on any page.
+    const artisan = (...args: string[]) => execFileSync("php", ["artisan", ...args], { cwd: path.resolve(__dirname, "../../backend"), env: process.env, stdio: "pipe" });
+    artisan("tinker", "--execute=App\\Models\\Alarm::query()->update(['next_fire_at' => now()->subMinute()]);");
+    artisan("crm:fire-alarms");
+    await page.goto("/admin/tasks");
+    const card = page.getByRole("region", { name: "Alarms ringing" }).getByRole("alert");
+    await expect(card).toContainText("Check the crew schedule");
+    await expect(card).toContainText("Text the crews any changes.");
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/alarm-ringing.png` });
+    await card.getByRole("button", { name: "Snooze 10 min" }).click();
+    await expect(page.getByRole("region", { name: "Alarms ringing" })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Alarms ringing" })).toHaveCount(0);
+    await page.goto("/admin/alarms");
+
+    await row.getByRole("button", { name: "Edit Check the crew schedule" }).click();
+    await row.getByRole("checkbox", { name: "Saturday" }).uncheck();
+    await row.getByRole("checkbox", { name: "On", exact: true }).uncheck();
+    await row.getByRole("button", { name: "Save alarm" }).click();
+    await expect(row).toContainText("Weekdays");
+    await expect(row).toContainText("Off");
+    await expect(row).not.toContainText("Next:");
+
+    await row.getByRole("button", { name: "Delete" }).click();
+    await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+    await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
+    await expect(page.getByText("No alarms yet.")).toBeVisible();
     await crashes.assertHealthy();
   });
 

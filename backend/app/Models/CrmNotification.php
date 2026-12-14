@@ -22,7 +22,7 @@ class CrmNotification extends Model
      *
      * @param  iterable<int>  $userIds
      */
-    public static function send(iterable $userIds, ?User $actor, string $kind, string $title, ?string $body = null, ?string $url = null): void
+    public static function send(iterable $userIds, ?User $actor, string $kind, string $title, ?string $body = null, ?string $url = null, bool $email = true): void
     {
         $now = now();
         $rows = collect($userIds)->map(fn ($id): int => (int) $id)->unique()
@@ -37,6 +37,9 @@ class CrmNotification extends Model
             ])->values()->all();
         if ($rows !== []) {
             self::query()->insert($rows);
+            if (! $email) {
+                return;
+            }
             // The same notice by email, for active staff who keep email notifications on.
             $recipients = User::query()->whereIn('id', array_column($rows, 'user_id'))->whereIn('role', ['admin', 'staff'])
                 ->whereNull('disabled_at')->where('email_notifications', true)->get();

@@ -1967,3 +1967,39 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .telegram-found small { color: var(--muted); overflow-wrap: anywhere; }
 .telegram-test { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .telegram-test .field { flex: 1 1 220px; }
+
+/* Daily alarms */
+.alarm-form { display: grid; gap: 12px; }
+.alarm-days { display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0; padding: 0; }
+.alarm-days legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.day-chip { position: relative; display: inline-flex; }
+.day-chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.day-chip > span[aria-hidden] { min-width: 44px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 999px; text-align: center; font-size: 14px; transition: background-color .15s, color .15s; }
+.day-chip input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.day-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.alarm-sound { display: flex; gap: 8px; align-items: end; }
+.alarm-sound .field { flex: 1; }
+.alarm-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.alarm-list .is-off .alarm-time, .alarm-list .is-off .alarm-summary strong { color: var(--muted); }
+.alarm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.alarm-time { display: inline-flex; gap: 6px; align-items: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.alarm-summary { display: grid; gap: 2px; min-width: 0; }
+.alarm-summary small { color: var(--muted); overflow-wrap: anywhere; }
+.alarm-row-actions { display: flex; gap: 6px; }
+.alarm-row + .alarm-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+@media (max-width: 520px) {
+  .alarm-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .alarm-time { grid-column: 1; }
+  .alarm-summary { grid-column: 1 / -1; grid-row: 2; }
+  .alarm-row-actions { grid-column: 2; grid-row: 1; }
+}
+.alarm-ringer { position: fixed; right: 16px; bottom: 16px; z-index: 80; display: grid; gap: 10px; width: min(380px, calc(100vw - 32px)); }
+.alarm-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; padding: 14px 16px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line-strong); box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); animation: alarm-in .35s ease-out; }
+.alarm-card-icon { color: var(--accent); display: inline-flex; padding-top: 2px; }
+.alarm-card-icon svg { animation: alarm-wiggle 1s ease-in-out 3; }
+.alarm-card-text { display: grid; gap: 4px; min-width: 0; }
+.alarm-card-text p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.alarm-card-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+@keyframes alarm-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes alarm-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+@media (prefers-reduced-motion: reduce) { .alarm-card, .alarm-card-icon svg { animation: none; } }
