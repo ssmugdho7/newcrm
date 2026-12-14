@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarPlus, Mail, Phone } from "lucide-react";
 import { CallLogPanel } from "@/components/follow-up/call-log-panel";
+import { PhonePanel } from "@/components/phone/phone-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { LeadStatusForm } from "@/components/lead-status-form";
 import { Panel, buttonClass } from "@/components/ui";
@@ -53,6 +54,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         {lead.description && <Panel className="work-panel"><h2 className="visually-hidden">Description</h2><p className="pre-line">{lead.description}</p></Panel>}
         <LeadNotesPanel leadId={lead.id} notes={notes} editable={meta.can_update} now={now} />
         <CallLogPanel subject={subject} calls={calls} phone={lead.phone} now={now} />
+        <PhonePanel subject={subject} phone={lead.phone} />
       </div>
       <aside className="task-side">
         <Panel className="work-panel">

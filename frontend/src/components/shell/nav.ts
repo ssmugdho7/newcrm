@@ -1,4 +1,4 @@
-import { Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { PhoneCall, Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -29,6 +29,7 @@ const workspaceLinks: NavLink[] = [
 /** Each management link names the grant that opens it; "admin" links are for administrators only. */
 const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/customers", label: "Customers", icon: Building2, access: "customers.manage" },
+  { href: "/admin/phone", label: "Phone and texts", icon: PhoneCall, access: "phone.use" },
   { href: "/admin/sales", label: "Sales", icon: FileText, access: "sales.view" },
   { href: "/admin/agreements", label: "Contracts", icon: FileSignature, access: "sales.view" },
   { href: "/admin/expenses", label: "Expenses", icon: Receipt, access: "sales.view" },

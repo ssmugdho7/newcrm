@@ -1,0 +1,51 @@
+"use client";
+import { useActionState } from "react";
+import { Button, Panel } from "@/components/ui";
+import { savePhoneSettings, type PhoneState } from "@/lib/phone-actions";
+import type { PhoneSettings } from "@/lib/phone";
+
+export function PhoneSettingsForm({ settings }: { settings: PhoneSettings }) {
+  const [state, action, pending] = useActionState<PhoneState, FormData>(savePhoneSettings.bind(null, settings.triggers.map((trigger) => trigger.key)), {});
+  const error = (name: string) => state.fields?.[name]?.[0];
+  return <form action={action} className="form-stack phone-settings">
+    <Panel className="lead-form">
+      <h2>Incoming calls</h2>
+      <p className="muted">Callers hear the greeting, then these people&apos;s phones ring together. If nobody answers, the caller can leave a voicemail.</p>
+      <fieldset className="permission-grid">
+        <legend>Ring these people</legend>
+        {settings.staff.map((person) => <label key={person.id} className="permission-option">
+          <input type="checkbox" name="ring_user_ids" value={person.id} defaultChecked={settings.ring_user_ids.includes(person.id)} />
+          <span><strong>{person.name}</strong><small>{person.has_phone ? "Phone number saved" : "No phone number yet: they add it on the Phone page"}</small></span>
+        </label>)}
+      </fieldset>
+      {error("ring_user_ids") && <small className="field-error">{error("ring_user_ids")}</small>}
+      <div className="form-grid">
+        <label className="field">Greeting<textarea name="greeting" rows={2} maxLength={500} defaultValue={settings.greeting} /><small className="field-hint">Read aloud to callers. Leave empty for none.</small></label>
+        <label className="field">Ring for (seconds)<input name="ring_seconds" type="number" min={10} max={60} required defaultValue={settings.ring_seconds} /></label>
+      </div>
+      <label className="checkbox-row"><input type="checkbox" name="voicemail" defaultChecked={settings.voicemail} /> Take a voicemail when nobody answers</label>
+      <label className="field">Voicemail message<textarea name="voicemail_prompt" rows={2} maxLength={500} defaultValue={settings.voicemail_prompt} /></label>
+      <label className="checkbox-row"><input type="checkbox" name="record_calls" defaultChecked={settings.record_calls} /> Record answered calls (incoming and placed from the CRM)</label>
+      <small className="field-hint">Some states need everyone on a call to agree to a recording. Say so in the greeting if you turn this on.</small>
+    </Panel>
+    <Panel className="lead-form">
+      <h2>Call results</h2>
+      <label className="field">Results staff choose after a call<textarea name="dispositions" rows={8} required defaultValue={settings.dispositions.join("\n")} aria-describedby="dispositions-hint" /></label>
+      <small id="dispositions-hint" className="field-hint">One per line, up to 40.</small>
+      {error("dispositions") && <small className="field-error">{error("dispositions")}</small>}
+    </Panel>
+    <Panel className="lead-form">
+      <h2>Automatic texts</h2>
+      <p className="muted">Sent to contacts who get the matching email and have a phone number. Words in braces are filled in. Numbers that replied STOP are skipped.</p>
+      <ul className="phone-triggers">{settings.triggers.map((trigger) => <li key={trigger.key}>
+        <label className="checkbox-row"><input type="checkbox" name={`text_${trigger.key}_enabled`} defaultChecked={settings.texts[trigger.key]?.enabled} /> <strong>{trigger.label}</strong></label>
+        <small className="muted">{trigger.description}</small>
+        <label className="field"><span className="visually-hidden">{trigger.label} text</span>
+          <textarea name={`text_${trigger.key}_body`} rows={3} maxLength={640} required defaultValue={settings.texts[trigger.key]?.body ?? trigger.body} /></label>
+        <small className="field-hint">Fields: {trigger.fields.map((field) => `{${field}}`).join(" ")}</small>
+      </li>)}</ul>
+    </Panel>
+    {state.message && <p className={`notice ${state.saved ? "success" : "error"}`} role={state.saved ? "status" : "alert"}>{state.message}</p>}
+    <div className="form-actions"><Button type="submit" variant="primary" disabled={pending}>{pending ? "Saving…" : "Save phone settings"}</Button></div>
+  </form>;
+}

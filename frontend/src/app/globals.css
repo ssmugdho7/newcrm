@@ -1898,3 +1898,52 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .variance.bad { color: var(--red-ink); font-weight: 600; }
 .export-panel h2 { margin-top: 0; }
 .export-links { display: grid; gap: 8px; }
+
+/* Phone and texts */
+.phone-inbox { display: grid; gap: 16px; margin-top: 16px; }
+@media (min-width: 900px) { .phone-inbox.has-thread { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); align-items: start; } }
+@media (max-width: 899px) { .phone-inbox.has-thread .phone-conversations { display: none; } }
+.phone-back { display: inline-flex; margin-bottom: 6px; }
+@media (min-width: 900px) { .phone-back { display: none; } }
+.phone-thread .panel-heading { align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.conversation-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.conversation-list a { display: grid; gap: 3px; padding: 10px 8px; border-radius: 10px; color: inherit; min-width: 0; }
+.conversation-list a:hover { background: var(--control-hover); text-decoration: none; }
+.conversation-list a.active { background: var(--accent-soft); }
+.conversation-list li + li { border-top: 1px solid var(--table-cell-line); }
+.conversation-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.conversation-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-top time { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.conversation-list small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text-thread { display: grid; gap: 12px; min-width: 0; }
+.text-bubbles { list-style: none; margin: 0; padding: 4px 0; display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow-y: auto; }
+.text-bubbles li { max-width: min(82%, 520px); display: grid; gap: 3px; }
+.text-bubbles li p { margin: 0; padding: 9px 12px; border-radius: 16px; overflow-wrap: anywhere; }
+.text-bubbles li small { color: var(--muted); font-size: 12px; padding: 0 6px; }
+.text-bubbles .from-them { align-self: flex-start; }
+.text-bubbles .from-them p { background: var(--surface-3); border-bottom-left-radius: 5px; }
+.text-bubbles .from-us { align-self: flex-end; text-align: right; }
+.text-bubbles .from-us p { background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 5px; text-align: left; }
+.text-bubbles .text-end { max-width: none; height: 0; }
+.text-failed { color: var(--red-ink); }
+.text-compose { display: grid; gap: 8px; }
+.text-compose textarea { resize: vertical; }
+.text-compose-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.call-button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.call-recording { display: block; width: 100%; max-width: 360px; height: 36px; margin: 8px 0 4px; }
+.call-result summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-top: 6px; }
+.call-result-form { display: grid; gap: 8px; margin-top: 8px; max-width: 480px; }
+.my-phone { margin-top: 16px; }
+.phone-call-list { padding: 0 20px 16px; }
+.phone-conversations .conversation-list { padding: 0 12px 12px; }
+.phone-thread .text-thread { padding: 0 20px 18px; }
+.phone-inbox .panel > .work-empty, .phone-calls > .work-empty { padding: 0 20px 18px; }
+.my-phone-form { display: grid; gap: 8px; max-width: 420px; }
+.phone-settings h2 { margin-top: 0; }
+.phone-triggers { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.phone-triggers li { display: grid; gap: 6px; }
+.phone-webhooks { display: grid; gap: 8px; margin: 8px 0 0; }
+.phone-webhooks dt { font-weight: 650; }
+.phone-webhooks dd { margin: 0; min-width: 0; }
+.phone-webhooks code { overflow-wrap: anywhere; }
+.phone-connection { margin-bottom: 16px; }

@@ -13,6 +13,7 @@ const adminPages = [
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
+  "/admin/phone", "/admin/phone/settings",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -2550,6 +2551,54 @@ test.describe("on a phone", () => {
     }
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your profile");
+    await crashes.assertHealthy();
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("an administrator sets up who answers the business number and their own phone", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/phone");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Phone and texts");
+    // The demo has no Twilio keys, so the page says calling and texting are off.
+    await expect(page.getByRole("status").filter({ hasText: "Calling and texting are off" })).toBeVisible();
+    await page.locator('input[name="call_phone"]').fill("(555) 010-2030");
+    await page.getByRole("button", { name: "Save my number" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Your number is saved." })).toBeVisible();
+    await assertNoHorizontalScroll(page);
+    await page.getByRole("link", { name: "Calls" }).click();
+    await expect(page.getByRole("heading", { name: "Calls", level: 2 })).toBeVisible();
+    await expect(page.locator(".phone-call-list li").first()).toContainText("Appointment set");
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/phone-calls.png`, fullPage: true });
+    await page.getByRole("link", { name: /^Texts/ }).click();
+    await page.getByRole("link", { name: /screen enclosures/ }).click();
+    await expect(page.locator(".text-bubbles")).toContainText("Hi, do you install screen enclosures in Tampa?");
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/phone-thread.png`, fullPage: true });
+
+    await page.goto("/admin/phone/settings");
+    await expect(page.getByText("Not connected.")).toBeVisible();
+    await page.getByRole("checkbox", { name: /Avery Bennett/ }).check();
+    await page.locator('textarea[name="dispositions"]').fill("Booked a visit\nCall back later\nNot interested");
+    await page.getByRole("checkbox", { name: "Appointment reminder" }).check();
+    await assertNoHorizontalScroll(page);
+    await page.getByRole("button", { name: "Save phone settings" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Phone settings saved." })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('textarea[name="dispositions"]')).toHaveValue("Booked a visit\nCall back later\nNot interested");
+    await expect(page.getByRole("checkbox", { name: "Appointment reminder" })).toBeChecked();
+
+    // Staff without the phone grant don't get the page.
+    const staffPage = await (await page.context().browser()!.newContext()).newPage();
+    await signIn(staffPage, "staff", accounts.staff);
+    await expect(staffPage).toHaveURL(/\/admin$/);
+    await staffPage.goto("/admin/phone");
+    await expect(staffPage).toHaveURL(/\/admin\?denied=phone\.use$/);
     await crashes.assertHealthy();
   });
 });

@@ -8,6 +8,7 @@ use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Models\User;
+use App\Support\Phone\AutomaticTexts;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -184,6 +185,7 @@ class SquarePayments
 
         if ($payment !== null) {
             $invoice = $payment->document;
+            AutomaticTexts::payment($payment);
             $managers = User::query()->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')->get()
                 ->filter(fn (User $user): bool => $user->hasPermission(Permissions::SALES_MANAGE))->pluck('id');
             CrmNotification::send($managers, null, 'invoice.paid_online',

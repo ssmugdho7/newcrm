@@ -7,6 +7,7 @@ use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\User;
 use App\Notifications\CustomerDocumentMail;
+use App\Support\Phone\AutomaticTexts;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Notification;
 
@@ -30,6 +31,7 @@ final class CustomerMail
         }
         $recipients = self::recipients($document->customer_account_id, $right);
         Notification::send($recipients, new CustomerDocumentMail($document, $overdue));
+        AutomaticTexts::document($document, $overdue);
         $document->forceFill([$overdue ? 'last_reminded_at' : 'last_emailed_at' => now()])->saveQuietly();
         if ($recipients->isNotEmpty()) {
             $who = $recipients->count() === 1 ? '1 contact' : $recipients->count().' contacts';
