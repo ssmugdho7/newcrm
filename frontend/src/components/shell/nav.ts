@@ -1,4 +1,4 @@
-import { Images, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -14,6 +14,7 @@ const workspaceLinks: NavLink[] = [
   { href: "/admin/my-jobs", label: "My jobs", icon: Truck },
   { href: "/admin/reminders", label: "Reminders", icon: BellRing },
   { href: "/admin/todos", label: "My to-dos", icon: ListTodo },
+  { href: "/admin/notes", label: "My notes", icon: StickyNote },
   { href: "/admin/time", label: "Timesheet", icon: Timer },
   { href: "/admin/calculators", label: "Calculators", icon: Calculator },
   { href: "/admin/media", label: "Media", icon: Images },

@@ -24,6 +24,8 @@ export const appointmentStatuses: Record<AppointmentStatus, string> = { requeste
 
 export type SubjectType = "lead" | "customer" | "project" | "task";
 export type Subject = { type: SubjectType; id: number };
+/** What a note can be on: a record, a team member (for people who manage the team) or the signed-in person's own notes. */
+export type NoteSubject = { type: "customer" | "project" | "staff" | "personal"; id: number };
 export type Reminder = {
   id: number; note: string; remind_at: string; due: boolean; done: boolean;
   subject: Subject & { name: string; url: string }; for: Ref | null; set_by: string | null; mine: boolean;

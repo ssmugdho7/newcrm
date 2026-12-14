@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, requireUser } from "./api";
-import { fromLocalInput, type Subject } from "./follow-up";
+import { fromLocalInput, type NoteSubject, type Subject } from "./follow-up";
 
 export type FollowUpState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
 
@@ -18,6 +18,7 @@ function failure(error: unknown, notFound = "This record is no longer available 
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
 const subjectPath = (subject: Subject) => `/admin/${{ lead: "leads", customer: "customers", project: "projects", task: "tasks" }[subject.type]}/${subject.id}`;
+const notePath = ({ type, id }: NoteSubject) => type === "personal" ? "/admin/notes" : type === "staff" ? `/admin/team/${id}` : subjectPath({ type, id });
 
 function refreshSubject(subject: Subject) {
   revalidatePath(subjectPath(subject));
@@ -133,7 +134,7 @@ export async function removeCall(subject: Subject, id: number): Promise<FollowUp
   return { saved: true };
 }
 
-export async function saveNote(subject: Subject, id: number | null, _: FollowUpState, data: FormData): Promise<FollowUpState> {
+export async function saveNote(subject: NoteSubject, id: number | null, _: FollowUpState, data: FormData): Promise<FollowUpState> {
   await requireUser("staff");
   const body = text(data, "body");
   if (!body) return { message: "Write something first.", fields: { body: ["Write something first."] } };
@@ -143,29 +144,29 @@ export async function saveNote(subject: Subject, id: number | null, _: FollowUpS
   } catch (error) {
     return failure(error, "This note is no longer available to you.");
   }
-  revalidatePath(subjectPath(subject));
+  revalidatePath(notePath(subject));
   return { saved: true };
 }
 
-export async function pinNote(subject: Subject, id: number, pinned: boolean): Promise<FollowUpState> {
+export async function pinNote(subject: NoteSubject, id: number, pinned: boolean): Promise<FollowUpState> {
   await requireUser("staff");
   try {
     await crmApi(`/record-notes/${id}`, { method: "PATCH", body: { pinned } });
   } catch (error) {
     return failure(error);
   }
-  revalidatePath(subjectPath(subject));
+  revalidatePath(notePath(subject));
   return { saved: true };
 }
 
-export async function deleteNote(subject: Subject, id: number, _: FollowUpState, data: FormData): Promise<FollowUpState> {
+export async function deleteNote(subject: NoteSubject, id: number, _: FollowUpState, data: FormData): Promise<FollowUpState> {
   await requireUser("staff");
   try {
     await crmApi(`/record-notes/${id}`, { method: "DELETE", body: { confirmation: text(data, "confirmation") } });
   } catch (error) {
     return failure(error);
   }
-  revalidatePath(subjectPath(subject));
+  revalidatePath(notePath(subject));
   return { saved: true };
 }
 

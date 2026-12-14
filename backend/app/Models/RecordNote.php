@@ -9,12 +9,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-/** A staff note on a customer or project. Never shown to customers. */
+/**
+ * A staff note on a customer, a project or a team member, or a personal note (subject "personal",
+ * subject_id = its owner), which only its owner sees. Never shown to customers.
+ */
 class RecordNote extends Model
 {
     use HasCrmTrash;
 
-    public const SUBJECTS = ['customer', 'project'];
+    public const SUBJECTS = ['customer', 'project', 'staff', 'personal'];
 
     protected function casts(): array
     {
