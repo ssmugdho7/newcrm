@@ -576,6 +576,27 @@ test.describe("crew on a phone", () => {
   });
 });
 
+test("filter buttons line up with the labelled fields beside them", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const pages = ["/admin/team", "/admin/expenses", "/admin/accounting/journal", "/admin/accounting/reports", "/admin/work-log", "/admin/vendors",
+    "/admin/purchase-orders", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-quotes", "/admin/vendor-contracts"];
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of pages) {
+      await page.goto(path);
+      const bar = page.locator("form.filter-bar", { has: page.locator(".compact-field") }).first();
+      const button = await bar.locator("button").last().boundingBox();
+      const fields = await bar.locator(".compact-field :is(input, select)").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON() as DOMRect));
+      // The field on the button's own line (on a phone the bar can wrap).
+      const field = fields.filter((box) => Math.abs(box.top - button!.y) < 30).pop();
+      if (!field) continue;
+      expect(Math.abs(field.bottom - (button!.y + button!.height)), `${path} at ${width}px: the button lines up with the fields`).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 test("payroll details stay masked until shown, and the view is recorded", async ({ page }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);
