@@ -12,7 +12,7 @@ const adminPages = [
   "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
-  "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
+  "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -2338,5 +2338,56 @@ test("staff share files from a public media folder, rename and move them from th
   await confirm.locator('input[name="confirmation"]').fill("DELETE");
   await confirm.getByRole("button", { name: "Delete" }).click();
   await expect(brochure).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("an administrator adds accounts and a balanced journal entry, and the balance sheet shows it", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const stamp = Date.now().toString().slice(-6);
+  const bank = `E2E checking ${stamp}`, equity = `E2E owner investment ${stamp}`;
+
+  // Published demo invoices already post to the built-in accounts.
+  await page.goto("/admin/accounting");
+  await expect(page.getByRole("link", { name: "Accounts receivable", exact: true })).toBeVisible();
+  for (const [name, type] of [[bank, "bank"], [equity, "equity"]]) {
+    await page.goto("/admin/accounting/accounts/new");
+    await page.locator('input[name="name"]').fill(name);
+    await page.locator('select[name="type"]').selectOption(type);
+    await page.getByRole("button", { name: "Add account" }).click();
+    await expect(page.getByRole("status")).toHaveText("Account added.");
+  }
+
+  await page.goto("/admin/accounting/journal/new");
+  await page.locator('input[name="memo"]').fill(`Owner put money in ${stamp}`);
+  await page.locator('select[name="line_account"]').nth(0).selectOption({ label: bank });
+  await page.locator('input[name="line_debit"]').nth(0).fill("1000");
+  await page.locator('select[name="line_account"]').nth(1).selectOption({ label: equity });
+  await page.locator('input[name="line_credit"]').nth(1).fill("900");
+  await expect(page.locator(".journal-totals")).toContainText("Off by $100.00");
+  await page.locator('input[name="line_credit"]').nth(1).fill("1000");
+  await expect(page.locator(".journal-totals")).toContainText("Balanced");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Add entry" }).click();
+  await expect(page).toHaveURL(/\/admin\/accounting\/journal\/\d+\?saved=added$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Owner put money in ${stamp}`);
+  await expect(page.getByRole("row", { name: new RegExp(bank) })).toContainText("$1,000.00");
+
+  await page.goto("/admin/accounting/reports?report=balance-sheet");
+  await expect(page.getByRole("row", { name: new RegExp(bank) })).toContainText("$1,000.00");
+  await expect(page.getByRole("row", { name: new RegExp(equity) })).toContainText("$1,000.00");
+  await expect(page.locator(".notice.error")).toHaveCount(0);
+  await assertNoHorizontalScroll(page);
+  await page.goto("/admin/accounting/reports?report=profit-and-loss");
+  await expect(page.getByRole("row", { name: /Net income/ })).toBeVisible();
+
+  // Staff without the accounting grant are sent back to the overview.
+  const staffPage = await (await browser.newContext()).newPage();
+  await signIn(staffPage, "staff", accounts.staff);
+  await expect(staffPage).toHaveURL(/\/admin$/);
+  await staffPage.goto("/admin/accounting");
+  await expect(staffPage).toHaveURL(/\/admin\?denied=accounting\.view$/);
   await crashes.assertHealthy();
 });

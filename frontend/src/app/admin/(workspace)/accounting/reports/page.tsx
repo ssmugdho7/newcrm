@@ -1,0 +1,132 @@
+import Link from "next/link";
+import { AccountingTabs } from "@/components/accounting/accounting-tabs";
+import { PrintButton } from "@/components/print-button";
+import { DataTable, Panel } from "@/components/ui";
+import { ApiError, crmApi, requirePermission } from "@/lib/api";
+import {
+  accountLabel, basisLabels, isDay, money, reportNames, sourceLabels,
+  type AccountingReport, type BalanceSheet, type Basis, type ChartOfAccounts, type GeneralLedger, type ProfitAndLoss, type ReportName, type ReportSection, type TrialBalance,
+} from "@/lib/accounting";
+import { formatDay } from "@/lib/sales";
+
+export const metadata = { title: "Accounting reports" };
+
+function Section({ section, href }: { section: ReportSection; href: (id: number) => string }) {
+  return <tbody>
+    <tr className="report-heading"><th scope="rowgroup" colSpan={2}>{section.label}</th></tr>
+    {section.rows.length ? section.rows.map((row) => <tr key={`${row.id ?? row.name}`}>
+      <th scope="row" className="indent">{row.id ? <Link href={href(row.id)}>{accountLabel(row)}</Link> : row.name}</th>
+      <td className="numeric">{money(row.amount_cents)}</td></tr>)
+      : <tr><td className="indent muted" colSpan={2}>Nothing in this period</td></tr>}
+    <tr className="report-subtotal"><th scope="row">Total {section.label.charAt(0).toLowerCase() + section.label.slice(1)}</th><td className="numeric">{money(section.total_cents)}</td></tr>
+  </tbody>;
+}
+
+function Total({ label, cents, strong }: { label: string; cents: number; strong?: boolean }) {
+  return <tbody><tr className={strong ? "report-total" : "report-subtotal"}><th scope="row">{label}</th><td className="numeric">{money(cents)}</td></tr></tbody>;
+}
+
+function ProfitAndLossView({ report, href }: { report: ProfitAndLoss; href: (id: number) => string }) {
+  const [income, cost, expenses, otherIncome, otherExpense] = report.sections;
+  return <DataTable label="Profit and loss" className="report-table"><thead><tr><th>Account</th><th className="numeric">Amount</th></tr></thead>
+    <Section section={income} href={href} /><Section section={cost} href={href} />
+    <Total label="Gross profit" cents={report.gross_profit_cents} />
+    <Section section={expenses} href={href} />
+    <Total label="Net operating income" cents={report.operating_income_cents} />
+    {otherIncome.rows.length > 0 && <Section section={otherIncome} href={href} />}
+    {otherExpense.rows.length > 0 && <Section section={otherExpense} href={href} />}
+    <Total label="Net income" cents={report.net_income_cents} strong />
+  </DataTable>;
+}
+
+function BalanceSheetView({ report, href }: { report: BalanceSheet; href: (id: number) => string }) {
+  const balanced = report.total_assets_cents === report.total_liabilities_cents + report.total_equity_cents;
+  return <>
+    <DataTable label="Balance sheet" className="report-table"><thead><tr><th>Account</th><th className="numeric">Amount</th></tr></thead>
+      {report.assets.map((section) => <Section key={section.key} section={section} href={href} />)}
+      <Total label="Total assets" cents={report.total_assets_cents} strong />
+      {report.liabilities.map((section) => <Section key={section.key} section={section} href={href} />)}
+      <Total label="Total liabilities" cents={report.total_liabilities_cents} />
+      {report.equity.map((section) => <Section key={section.key} section={section} href={href} />)}
+      <Total label="Total equity" cents={report.total_equity_cents} />
+      <Total label="Total liabilities and equity" cents={report.total_liabilities_cents + report.total_equity_cents} strong />
+    </DataTable>
+    {!balanced && <p className="notice error" role="alert">Assets and liabilities plus equity differ. Check the journal for entries on accounts with the wrong type.</p>}
+    <p className="muted report-note">Net income counts from {formatDay(report.year_start)}, the start of this financial year. Earlier years show as retained earnings.</p>
+  </>;
+}
+
+function TrialBalanceView({ report, href }: { report: TrialBalance; href: (id: number) => string }) {
+  return <DataTable label="Trial balance" className="report-table"><thead><tr><th>Account</th><th className="numeric">Debit</th><th className="numeric">Credit</th></tr></thead>
+    <tbody>{report.rows.map((row) => <tr key={row.id}><th scope="row">{row.id ? <Link href={href(row.id)}>{accountLabel(row)}</Link> : row.name}</th>
+      <td className="numeric">{row.debit_cents ? money(row.debit_cents) : ""}</td><td className="numeric">{row.credit_cents ? money(row.credit_cents) : ""}</td></tr>)}</tbody>
+    <tfoot><tr className="report-total"><th scope="row">Total</th><td className="numeric">{money(report.total_debit_cents)}</td><td className="numeric">{money(report.total_credit_cents)}</td></tr></tfoot>
+  </DataTable>;
+}
+
+function GeneralLedgerView({ report }: { report: GeneralLedger }) {
+  if (!report.accounts.length) return <p className="muted report-note">No entries in this period.</p>;
+  return <>
+    {report.truncated && <p className="notice" role="status">This period has more lines than fit on one page. Choose one account or a shorter range to see them all.</p>}
+    {report.accounts.map((account) => <section key={account.id} className="ledger-account">
+      <h2><Link href={`/admin/accounting/accounts/${account.id}`}>{accountLabel(account)}</Link></h2>
+      <DataTable label={account.name} className="report-table"><thead><tr><th>Date</th><th>Entry</th><th className="numeric">Debit</th><th className="numeric">Credit</th><th className="numeric">Balance</th></tr></thead>
+        <tbody>
+          <tr className="report-subtotal"><td colSpan={4}>Opening balance</td><td className="numeric">{money(account.opening_cents)}</td></tr>
+          {account.lines.map((line, index) => <tr key={`${line.entry_id}-${index}`}>
+            <td>{formatDay(line.date)}</td>
+            <td><Link href={`/admin/accounting/journal/${line.entry_id}`}>{line.memo ?? sourceLabels[line.source_type]}</Link>{line.number && <div><small>{line.number}</small></div>}</td>
+            <td className="numeric">{line.debit_cents ? money(line.debit_cents) : ""}</td><td className="numeric">{line.credit_cents ? money(line.credit_cents) : ""}</td>
+            <td className="numeric">{money(line.balance_cents)}</td></tr>)}
+        </tbody>
+        <tfoot><tr className="report-total"><th scope="row" colSpan={2}>Closing balance</th><td className="numeric">{money(account.debit_cents)}</td><td className="numeric">{money(account.credit_cents)}</td><td className="numeric">{money(account.closing_cents)}</td></tr></tfoot>
+      </DataTable>
+    </section>)}
+  </>;
+}
+
+export default async function AccountingReports({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requirePermission("accounting.view");
+  const raw = await searchParams;
+  const name: ReportName = raw.report && raw.report in reportNames ? raw.report as ReportName : "profit-and-loss";
+  const basis = raw.basis === "cash" || raw.basis === "accrual" ? raw.basis as Basis : "";
+  const from = isDay(raw.from), to = isDay(raw.to);
+  const account = raw.account && /^\d{1,15}$/.test(raw.account) ? raw.account : "";
+  const query = Object.fromEntries(Object.entries({ from, to, basis, account: name === "general-ledger" ? account : "" }).filter(([, value]) => value));
+  const [chart, result] = await Promise.all([
+    crmApi<ChartOfAccounts>("/accounting/accounts"),
+    crmApi<{ data: AccountingReport }>(`/accounting/reports/${name}?${new URLSearchParams(query)}`).then((value) => ({ report: value.data, error: null }))
+      .catch((error) => { if (error instanceof ApiError && error.status === 422) return { report: null, error: Object.values(error.fields).flat()[0] ?? "Check the dates." }; throw error; }),
+  ]);
+  const report = result.report;
+  const pointInTime = name === "balance-sheet" || name === "trial-balance";
+  const ledgerHref = (id: number) => `/admin/accounting/reports?${new URLSearchParams({ report: "general-ledger", account: String(id), ...(report && "from" in report ? { from: report.from, to: report.to } : {}) })}`;
+  const period = report ? ("as_of" in report ? `As of ${formatDay(report.as_of)}` : `${formatDay(report.from)} to ${formatDay(report.to)}`) : "";
+  return <>
+    <div className="page-heading"><div><h1>{reportNames[name]}</h1><p>{period}{report && "basis" in report ? ` · ${basisLabels[report.basis]}` : ""}</p></div>
+      <div className="heading-actions"><PrintButton /></div></div>
+    <AccountingTabs current="/admin/accounting/reports" />
+    <nav className="segmented scroll-x no-print" aria-label="Report">
+      {(Object.keys(reportNames) as ReportName[]).map((key) => <Link key={key} href={`/admin/accounting/reports?${new URLSearchParams({ report: key, ...Object.fromEntries(Object.entries({ from, to, basis }).filter(([, value]) => value)) })}`}
+        className={key === name ? "active" : undefined} aria-current={key === name ? "page" : undefined}>{reportNames[key]}</Link>)}
+    </nav>
+    <Panel>
+      <form className="filter-bar expense-filters no-print" action="/admin/accounting/reports">
+        <input type="hidden" name="report" value={name} />
+        {!pointInTime && <label className="compact-field">From<input type="date" name="from" defaultValue={from || (report && "from" in report ? report.from : "")} /></label>}
+        <label className="compact-field">{pointInTime ? "As of" : "To"}<input type="date" name="to" defaultValue={to || (report ? ("as_of" in report ? report.as_of : report.to) : "")} /></label>
+        {name !== "general-ledger" && <label className="compact-field">Basis<select name="basis" defaultValue={basis || (report && "basis" in report ? report.basis : "accrual")}>
+          {Object.entries(basisLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+        {name === "general-ledger" && <label className="compact-field">Account<select name="account" defaultValue={account}><option value="">Every account</option>
+          {chart.data.map((item) => <option key={item.id} value={item.id}>{accountLabel(item)}</option>)}</select></label>}
+        <button className="button secondary">Show</button>
+      </form>
+      {result.error && <p className="notice error" role="alert">{result.error}</p>}
+      {report?.report === "profit-and-loss" && <ProfitAndLossView report={report} href={ledgerHref} />}
+      {report?.report === "balance-sheet" && <BalanceSheetView report={report} href={ledgerHref} />}
+      {report?.report === "trial-balance" && <TrialBalanceView report={report} href={ledgerHref} />}
+      {report?.report === "general-ledger" && <GeneralLedgerView report={report} />}
+      {report && "basis" in report && report.basis === "cash" && <p className="muted report-note">Cash basis: income is counted when customers pay, and unpaid invoices and credit notes are left out.</p>}
+    </Panel>
+  </>;
+}

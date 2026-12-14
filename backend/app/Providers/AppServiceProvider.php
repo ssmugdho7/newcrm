@@ -3,7 +3,11 @@
 namespace App\Providers;
 
 use App\Enums\UserRole;
+use App\Models\Expense;
+use App\Models\SalesDocument;
+use App\Models\SalesPayment;
 use App\Models\User;
+use App\Support\Ledger\LedgerPosting;
 use App\Support\Permissions;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -21,6 +25,13 @@ class AppServiceProvider extends ServiceProvider
 
         foreach (Permissions::keys() as $permission) {
             Gate::define($permission, fn (User $user): bool => $user->hasPermission($permission));
+        }
+
+        // Invoices, credit notes, payments and expenses keep their accounting entries in step.
+        foreach ([SalesDocument::class, SalesPayment::class, Expense::class] as $model) {
+            $model::saved(fn ($record) => LedgerPosting::sync($record));
+            $model::deleted(fn ($record) => LedgerPosting::sync($record));
+            $model::restored(fn ($record) => LedgerPosting::sync($record));
         }
 
         // Choosing a customer account is needed to sell to it, deliver for it or manage it.

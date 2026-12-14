@@ -1,4 +1,4 @@
-import { Images, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { Images, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -39,6 +39,7 @@ const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/vendor-contracts", label: "Subcontracts", icon: FileSignature, access: "purchasing.view" },
   { href: "/admin/team", label: "Team and payroll", icon: BadgeDollarSign, access: "hr.manage" },
   { href: "/admin/reports", label: "Reports", icon: ChartColumn, access: "sales.view" },
+  { href: "/admin/accounting", label: "Accounting", icon: Landmark, access: "accounting.view" },
   { href: "/admin/files", label: "Files", icon: Files, access: "files.manage" },
   { href: "/admin/knowledge-base", label: "Knowledge base", icon: BookOpen, access: "knowledge_base.view" },
   { href: "/admin/staff", label: "Staff", icon: UserCog, access: "admin" },
