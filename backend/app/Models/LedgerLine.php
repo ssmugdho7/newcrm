@@ -13,7 +13,7 @@ class LedgerLine extends Model
 
     protected function casts(): array
     {
-        return ['debit_cents' => 'integer', 'credit_cents' => 'integer', 'position' => 'integer'];
+        return ['debit_cents' => 'integer', 'credit_cents' => 'integer', 'position' => 'integer', 'reconciliation_id' => 'integer'];
     }
 
     public function entry(): BelongsTo
@@ -24,5 +24,10 @@ class LedgerLine extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(LedgerAccount::class, 'ledger_account_id');
+    }
+
+    public function reconciliation(): BelongsTo
+    {
+        return $this->belongsTo(LedgerReconciliation::class, 'reconciliation_id');
     }
 }

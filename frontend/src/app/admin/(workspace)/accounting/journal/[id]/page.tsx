@@ -33,7 +33,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
       <JournalForm entry={entry} kind={entry.source_type === "transfer" ? "transfer" : "journal"} accounts={data} groups={meta.groups} />
     </>;
   }
-  const recordHref = entry.link ? (entry.link.kind === "sales" ? `/admin/sales/${entry.link.id}` : `/admin/expenses/${entry.link.id}`) : null;
+  const recordHref = entry.link ? { sales: `/admin/sales/${entry.link.id}`, expense: `/admin/expenses/${entry.link.id}`, check: `/admin/accounting/checks/${entry.link.id}` }[entry.link.kind] : null;
   return <>
     <div className="page-heading"><div><h1>{title}</h1><p>{sourceLabels[entry.source_type]}{entry.number ? ` · ${entry.number}` : ""} · {formatDay(entry.date)}{entry.customer ? ` · ${entry.customer.name}` : ""}</p></div>
       <div className="heading-actions">
