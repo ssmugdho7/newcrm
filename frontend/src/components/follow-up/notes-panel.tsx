@@ -4,13 +4,27 @@ import { Lock, Pencil, Pin, PinOff, Plus, StickyNote } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { Button, Panel } from "@/components/ui";
 import { deleteNote, pinNote, saveNote } from "@/lib/follow-up-actions";
-import type { RecordNote, Subject } from "@/lib/follow-up";
+import type { NoteSubject, RecordNote } from "@/lib/follow-up";
 import { timeAgo } from "@/lib/work";
+
+const placeholders: Record<NoteSubject["type"], string> = {
+  customer: "Gate code, preferences, what was agreed…",
+  project: "Gate code, preferences, what was agreed…",
+  staff: "Reviews, agreements, things to follow up with them…",
+  personal: "Anything you want to keep for yourself…",
+};
+
+const empty: Record<NoteSubject["type"], string> = {
+  customer: "No notes yet. Notes are for staff; the customer never sees them.",
+  project: "No notes yet. Notes are for staff; the customer never sees them.",
+  staff: "No notes yet. Only people who manage the team see notes here; the team member doesn't.",
+  personal: "No notes yet. Nobody else sees these, administrators included.",
+};
 
 /** Long notes start folded so one page of notes stays readable. */
 const longNote = (body: string) => body.length > 500 || body.split("\n").length > 8;
 
-function NoteForm({ subject, note, onClose }: { subject: Subject; note?: RecordNote; onClose: () => void }) {
+function NoteForm({ subject, note, onClose }: { subject: NoteSubject; note?: RecordNote; onClose: () => void }) {
   const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof saveNote>>, data: FormData) => {
     const result = await saveNote(subject, note?.id ?? null, previous, data);
     if (result.saved) onClose();
@@ -19,15 +33,15 @@ function NoteForm({ subject, note, onClose }: { subject: Subject; note?: RecordN
   const values = state.values ?? { title: note?.title ?? "", body: note?.body ?? "", private: note?.private ?? false };
   return <form action={action} className="follow-form">
     <label className="field">Title (optional)<input name="title" maxLength={150} defaultValue={values.title} /></label>
-    <label className="field">Note<textarea name="body" rows={5} maxLength={10000} required defaultValue={values.body} placeholder="Gate code, preferences, what was agreed…" /></label>
-    <label className="checkbox-row"><input type="checkbox" name="private" defaultChecked={values.private} /> Only I can see this note</label>
+    <label className="field">Note<textarea name="body" rows={5} maxLength={10000} required defaultValue={values.body} placeholder={placeholders[subject.type]} /></label>
+    {subject.type !== "personal" && <label className="checkbox-row"><input type="checkbox" name="private" defaultChecked={values.private} /> Only I can see this note</label>}
     {state.message && !state.saved && <p className="field-error" role="alert">{state.message}</p>}
     <div className="form-actions compact"><Button type="button" size="compact" onClick={onClose}>Cancel</Button>
       <Button type="submit" variant="primary" size="compact" disabled={pending}>{pending ? "Saving…" : "Save note"}</Button></div>
   </form>;
 }
 
-function Note({ subject, note, now }: { subject: Subject; note: RecordNote; now: number }) {
+function Note({ subject, note, now }: { subject: NoteSubject; note: RecordNote; now: number }) {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -38,7 +52,7 @@ function Note({ subject, note, now }: { subject: Subject; note: RecordNote; now:
     <div className="note-meta"><strong>{note.by ?? "Former staff"}</strong><time dateTime={note.created_at}>{timeAgo(note.created_at, now)}</time>
       {note.edited_at && <span>Edited</span>}
       {note.pinned && <span className="pill"><Pin size={12} aria-hidden="true" /> Pinned</span>}
-      {note.private && <span className="pill"><Lock size={12} aria-hidden="true" /> Only you</span>}</div>
+      {note.private && subject.type !== "personal" && <span className="pill"><Lock size={12} aria-hidden="true" /> Only you</span>}</div>
     {note.title && <h3>{note.title}</h3>}
     <p className={folds && !open ? "note-body folded" : "note-body"}>{note.body}</p>
     {folds && <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show all"}</button>}
@@ -52,15 +66,15 @@ function Note({ subject, note, now }: { subject: Subject; note: RecordNote; now:
   </li>;
 }
 
-/** Staff notes on a customer or project. Customers never see them. */
-export function NotesPanel({ subject, notes, now }: { subject: Subject; notes: RecordNote[]; now: number }) {
+/** Staff notes on a customer, project or team member, or the signed-in person's own notes. Customers never see them. */
+export function NotesPanel({ subject, notes, now, heading = "Notes" }: { subject: NoteSubject; notes: RecordNote[]; now: number; heading?: string }) {
   const [adding, setAdding] = useState(false);
   return <Panel className="work-panel" aria-labelledby="notes-heading">
-    <header className="work-heading"><StickyNote size={17} aria-hidden="true" /><h2 id="notes-heading">Notes</h2>
+    <header className="work-heading"><StickyNote size={17} aria-hidden="true" /><h2 id="notes-heading">{heading}</h2>
       {notes.length > 0 && <span className="work-count">{notes.length}</span>}
       {!adding && <Button type="button" size="compact" className="heading-action" onClick={() => setAdding(true)}><Plus size={14} aria-hidden="true" />Add a note</Button>}</header>
     {adding && <NoteForm subject={subject} onClose={() => setAdding(false)} />}
     {notes.length ? <ul className="note-list">{notes.map((note) => <Note key={note.id} subject={subject} note={note} now={now} />)}</ul>
-      : !adding && <p className="work-empty">No notes yet. Notes are for staff; the customer never sees them.</p>}
+      : !adding && <p className="work-empty">{empty[subject.type]}</p>}
   </Panel>;
 }

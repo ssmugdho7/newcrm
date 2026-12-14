@@ -1594,16 +1594,21 @@ class LegacyImportTest extends TestCase
             ['discussion_id' => 1, 'discussion_type' => 'file', 'content' => 'About a file', 'fullname' => 'Hana Harbor'],
         ]);
         $s->table('tblnotes', function (Blueprint $t): void {
-            foreach (['title', 'note_visibility', 'legacy_source_table', 'date_contacted'] as $column) {
+            foreach (['title', 'note_visibility', 'legacy_source_table', 'date_contacted', 'note_title', 'priority', 'note_type', 'note_tags'] as $column) {
                 $t->text($column)->nullable();
             }
             $t->integer('legacy_source_id')->nullable();
+            $t->integer('assigned_staff_id')->nullable();
             $t->integer('is_pinned')->default(0);
         });
         foreach ([
             ['rel_id' => 10, 'rel_type' => 'customer', 'title' => 'Gate', 'description' => "Code 1234\nDog in yard", 'addedfrom' => 1, 'dateadded' => $summer, 'is_pinned' => 1, 'date_contacted' => '2024-07-01 09:00:00'],
             ['rel_id' => 30, 'rel_type' => 'project', 'title' => 'Copied', 'description' => '<p>Copied by the add-on</p>', 'addedfrom' => 2, 'dateadded' => $summer, 'legacy_source_table' => 'project_notes', 'legacy_source_id' => 1],
-            ['rel_id' => 1, 'rel_type' => 'personal_note', 'title' => 'Mine', 'description' => 'x', 'addedfrom' => 1, 'dateadded' => $summer],
+            ['rel_id' => 1, 'rel_type' => 'personal_note', 'title' => 'Mine', 'description' => 'x', 'addedfrom' => 1, 'dateadded' => $summer, 'note_visibility' => 'personal'],
+            ['rel_id' => 2, 'rel_type' => 'staff', 'title' => 'Review', 'description' => '<p>Great on site</p>', 'addedfrom' => 1, 'dateadded' => $summer, 'priority' => 'urgent', 'note_type' => 'important'],
+            ['rel_id' => 99, 'rel_type' => 'staff', 'title' => 'Gone', 'description' => 'About someone not imported', 'addedfrom' => 1, 'dateadded' => $summer],
+            ['rel_id' => 2, 'rel_type' => 'crm_note', 'title' => 'Prompt', 'note_title' => 'Estimate prompt', 'description' => 'Write a short estimate', 'addedfrom' => 2, 'dateadded' => $summer, 'is_pinned' => 1, 'note_tags' => 'ai,estimates'],
+            ['rel_id' => 7, 'rel_type' => 'ticket', 'title' => 'Other', 'description' => 'y', 'addedfrom' => 1, 'dateadded' => $summer],
         ] as $note) {
             $db->table('tblnotes')->insert($note);
         }
@@ -1697,9 +1702,14 @@ class LegacyImportTest extends TestCase
         $this->assertSame([
             ['customer', 'Gate', "Code 1234\nDog in yard\n\nContacted on Jul 1, 2024", $owner->id, 0, 1],
             ['project', 'Copied', 'Copied by the add-on', $crew->id, 0, 0],
+            ['personal', 'Mine', 'x', $owner->id, 1, 0],
+            ['staff', 'Review', "Great on site\n\nMarked urgent in the old CRM.\nMarked important in the old CRM.", $owner->id, 0, 0],
+            ['personal', 'Estimate prompt', "Write a short estimate\n\nTags: ai,estimates", $crew->id, 1, 1],
             ['project', null, 'Only mine', $crew->id, 1, 0],
             ['project', 'House color', "Blue or grey?\n\nFrom a project discussion the customer could see in the old CRM.\n\nHana Harbor: Grey please", $crew->id, 0, 0],
         ], DB::table('record_notes')->orderBy('id')->get()->map(fn ($n) => [$n->subject_type, $n->title, $n->body, (int) $n->user_id, (int) $n->is_private, (int) $n->is_pinned])->all());
+        $this->assertSame([$owner->id, $crew->id, $crew->id], DB::table('record_notes')->whereIn('subject_type', ['personal', 'staff'])->orderBy('id')->pluck('subject_id')->map(fn ($id) => (int) $id)->all(),
+            'a personal note is filed under its owner, a staff note under the person it is about');
 
         // Statuses staff added to the legacy CRM.
         $this->assertSame(['Status 18' => 'completed', 'Status 21' => 'planning', 'Status 9' => 'in_progress'], DB::table('projects')->where('name', 'like', 'Status %')->orderBy('name')->pluck('status', 'name')->all());
@@ -1711,9 +1721,14 @@ class LegacyImportTest extends TestCase
         Sanctum::actingAs($hana);
         $this->getJson("/api/v1/portal/projects/{$project}/field")->assertOk()->assertJsonCount(1, 'data.photos')->assertJsonPath('data.photos.0.caption', 'Kitchen before');
 
+        foreach (['tblhrp_payroll_columns', 'tblhrp_payslip_templates'] as $table) {
+            Schema::connection('legacy')->create($table, fn (Blueprint $t) => $t->increments('id'));
+            DB::connection('legacy')->table($table)->insert([['id' => 1], ['id' => 2]]);
+        }
         $importer = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads, true);
         $importer->run(['reminders']);
-        $this->assertStringContainsString('1 legacy staff and personal notes', implode(' ', $importer->notImported));
+        $this->assertStringContainsString('1 legacy notes on other kinds of records', implode(' ', $importer->notImported));
+        $this->assertStringContainsString('4 legacy HR Payroll settings (payroll columns, payslip templates and layouts, payroll runs) are not imported: they are the module\'s stock setup', implode(' ', $importer->notImported));
         $this->assertStringNotContainsString('calendar events', implode(' ', $importer->notImported));
 
         $events = DB::table('calendar_events')->orderBy('id')->get();

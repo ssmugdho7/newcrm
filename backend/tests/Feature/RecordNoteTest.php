@@ -126,4 +126,51 @@ class RecordNoteTest extends TestCase
         RecordNote::query()->findOrFail($id)->moveToTrash($this->member);
         $this->getJson('/api/v1/trash?type=note')->assertOk()->assertJsonPath('data.0.title', 'Private note');
     }
+
+    public function test_notes_on_a_team_member_are_for_people_who_manage_the_team(): void
+    {
+        $hr = User::factory()->create(['role' => UserRole::Staff, 'permissions' => [Permissions::HR_MANAGE]]);
+        $customer = User::factory()->create(['role' => UserRole::Customer]);
+        $note = ['subject_type' => 'staff', 'subject_id' => $this->member->id, 'title' => 'Review', 'body' => 'Asked for more site work'];
+        $list = "/api/v1/record-notes?subject_type=staff&subject_id={$this->member->id}";
+
+        $this->as($hr);
+        $id = $this->postJson('/api/v1/record-notes', $note)->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/record-notes', ['subject_id' => $customer->id] + $note)->assertNotFound();
+        $this->getJson($list)->assertOk()->assertJsonPath('data.0.title', 'Review');
+
+        $this->as($this->admin);
+        $this->getJson($list)->assertOk()->assertJsonCount(1, 'data');
+
+        // The person the note is about, and other staff, can't read or touch it.
+        foreach ([$this->member, $this->colleague] as $user) {
+            $this->as($user);
+            $this->getJson($list)->assertForbidden();
+            $this->postJson('/api/v1/record-notes', $note)->assertForbidden();
+            $this->patchJson("/api/v1/record-notes/{$id}", ['pinned' => true])->assertForbidden();
+            $this->deleteJson("/api/v1/record-notes/{$id}", ['confirmation' => 'DELETE'])->assertForbidden();
+        }
+        $this->as($customer);
+        $this->getJson($list)->assertForbidden();
+        $this->assertFalse(RecordNote::query()->findOrFail($id)->is_pinned);
+    }
+
+    public function test_personal_notes_are_only_ever_their_owners(): void
+    {
+        $this->as($this->member);
+        $mine = "/api/v1/record-notes?subject_type=personal&subject_id={$this->member->id}";
+        $id = $this->postJson('/api/v1/record-notes', ['subject_type' => 'personal', 'subject_id' => $this->member->id, 'body' => 'Call the bank', 'private' => false])
+            ->assertCreated()->assertJsonPath('data.private', true)->json('data.id');
+        $this->patchJson("/api/v1/record-notes/{$id}", ['private' => false, 'body' => 'Call the bank Monday'])->assertOk()->assertJsonPath('data.private', true);
+        $this->postJson('/api/v1/record-notes', ['subject_type' => 'personal', 'subject_id' => $this->colleague->id, 'body' => 'x'])->assertNotFound();
+        $this->getJson($mine)->assertOk()->assertJsonCount(1, 'data');
+
+        foreach ([$this->colleague, $this->admin] as $user) {
+            $this->as($user);
+            $this->getJson($mine)->assertNotFound();
+            $this->getJson("/api/v1/record-notes?subject_type=personal&subject_id={$user->id}")->assertOk()->assertJsonCount(0, 'data');
+            $this->patchJson("/api/v1/record-notes/{$id}", ['pinned' => true])->assertNotFound();
+            $this->deleteJson("/api/v1/record-notes/{$id}", ['confirmation' => 'DELETE'])->assertNotFound();
+        }
+    }
 }

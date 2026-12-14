@@ -2845,9 +2845,7 @@ class LegacyImporter
     private function notImported(): void
     {
         $later = [
-            'hrp_payroll_columns' => 'payroll column settings',
-            'hrp_payslip_templates' => 'payslip templates',
-            'payroll_table' => 'payroll runs',
+            'hrp_payslips' => 'payslips',
             'sc_payment_notification_ledger' => 'payment notification log entries',
             'call_logs' => 'call log entries',
             'sccc_calls' => 'call center calls',
@@ -2869,9 +2867,14 @@ class LegacyImporter
                 $this->notImported[] = "{$count} legacy accounting {$label} are not imported yet; add them as journal entries.";
             }
         }
-        // Notes on leads, customers and projects come across; notes on staff and personal notes have no home yet.
-        if ($this->hasTable('notes') && ($count = $this->legacy->table($this->prefix.'notes')->whereNotIn('rel_type', ['lead', 'customer', 'project'])->count()) > 0) {
-            $this->notImported[] = "{$count} legacy staff and personal notes are not imported yet (no matching feature in the new CRM).";
+        // The HR Payroll module's own settings only matter with payslips; Smart Choice never made one.
+        $settings = array_sum(array_map(fn (string $table): int => $this->hasTable($table) ? $this->legacy->table($this->prefix.$table)->count() : 0,
+            ['hrp_payroll_columns', 'hrp_payslip_templates', 'hrp_payslip_pdf_templates', 'payroll_table']));
+        if ($settings > 0) {
+            $this->notImported[] = "{$settings} legacy HR Payroll settings (payroll columns, payslip templates and layouts, payroll runs) are not imported: they are the module's stock setup, with no pay figures in them.";
+        }
+        if ($this->hasTable('notes') && ($count = $this->legacy->table($this->prefix.'notes')->whereNotIn('rel_type', ['lead', 'customer', 'project', 'staff', ...self::PERSONAL_NOTES])->count()) > 0) {
+            $this->notImported[] = "{$count} legacy notes on other kinds of records are not imported yet (no matching feature in the new CRM).";
         }
     }
 
@@ -3680,6 +3683,33 @@ class LegacyImporter
      * Notes on customers and projects, and project discussions (the legacy CRM had a handful, none
      * answered). All arrive as staff notes; nothing becomes visible to a customer.
      */
+    /** Notes-module kinds that belong to one person: their own notes, saved snippets and prompts. */
+    private const PERSONAL_NOTES = ['personal_note', 'custom_note', 'crm_note'];
+
+    /**
+     * A note about a team member (only people who manage the team see it, as with pay details), or
+     * one of someone's own notes, which becomes a personal note only they see. The legacy module
+     * showed every note to everyone with its view right; the new CRM is stricter.
+     */
+    private function staffNote(callable $save, object $row, string $type): void
+    {
+        $extra = array_filter([
+            ($row->priority ?? '') === 'urgent' ? 'Marked urgent in the old CRM.' : null,
+            ($row->note_type ?? '') === 'important' ? 'Marked important in the old CRM.' : null,
+            trim((string) ($row->note_tags ?? '')) !== '' ? 'Tags: '.Str::limit(trim((string) $row->note_tags), 200, '') : null,
+        ]);
+        $title = ($row->note_title ?? null) ?: ($row->title ?? null);
+        if ($type === 'staff') {
+            $save('notes', $row, 'staff', $this->target('staff', $row->rel_id ?? null), $row->addedfrom ?? null, $title, $row->description ?? null, $row->dateadded ?? null,
+                ($row->note_visibility ?? 'normal') === 'personal', (int) ($row->is_pinned ?? 0) === 1, implode("\n", $extra));
+
+            return;
+        }
+        $owner = ((int) ($row->assigned_staff_id ?? 0)) ?: (((int) ($row->rel_id ?? 0)) ?: ($row->addedfrom ?? null));
+        $save('notes', $row, 'personal', $this->target('staff', $owner), $owner, $title, $row->description ?? null, $row->dateadded ?? null,
+            true, (int) ($row->is_pinned ?? 0) === 1, implode("\n", $extra));
+    }
+
     private function recordNotes(): void
     {
         $save = function (string $source, object $row, string $type, ?int $subject, mixed $author, mixed $title, mixed $html, mixed $date, bool $private = false, bool $pinned = false, string $extra = ''): void {
@@ -3716,6 +3746,12 @@ class LegacyImporter
                 $copied[] = (int) $row->legacy_source_id;
             }
             $type = (string) ($row->rel_type ?? '');
+            if (in_array($type, ['staff', ...self::PERSONAL_NOTES], true)) {
+                $this->count('notes', 'read');
+                $this->staffNote($save, $row, $type);
+
+                continue;
+            }
             if (! isset($sources[$type])) {
                 continue;
             }

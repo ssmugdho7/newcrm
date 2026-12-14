@@ -4,7 +4,7 @@ import { accounts, assertNoHorizontalScroll, demoTotpSecret, signIn, totp, watch
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
-  "/admin", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
+  "/admin", "/admin/notes", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
@@ -1689,6 +1689,38 @@ test("a staff member keeps a private to-do list on a phone and drags items on th
   await page.locator('dialog input[name="confirmation"]').fill("DELETE");
   await page.locator("dialog").getByRole("button", { name: /Delete/ }).click();
   await expect(page.getByText(tile)).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("a staff member keeps personal notes on a phone that nobody else sees", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const title = `E2E snippet ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/notes");
+  await expect(page.getByRole("heading", { name: "My notes" })).toBeVisible();
+  await page.getByRole("button", { name: "Add a note" }).click();
+  await expect(page.locator('input[name="private"]')).toHaveCount(0);
+  await page.locator('input[name="title"]').fill(title);
+  await page.locator('textarea[name="body"]').fill("Ask the supplier about the blue shingles");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  const admin = await browser.newPage();
+  await signIn(admin, "staff", accounts.admin);
+  await expect(admin).toHaveURL(/\/admin$/);
+  await admin.goto("/admin/notes");
+  await expect(admin.getByRole("heading", { name: "My notes" })).toBeVisible();
+  await expect(admin.getByText(title)).toHaveCount(0);
+  await admin.close();
+
+  const note = page.getByRole("listitem").filter({ hasText: title });
+  await note.getByRole("button", { name: "Delete" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.locator("dialog").getByRole("button", { name: /Delete/ }).click();
+  await expect(page.getByText(title)).toHaveCount(0);
   await crashes.assertHealthy();
 });
 
