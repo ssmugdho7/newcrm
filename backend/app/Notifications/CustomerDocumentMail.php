@@ -31,20 +31,22 @@ class CustomerDocumentMail extends Notification implements ShouldQueue
     {
         $document = $this->document;
         $brand = config('app.name');
-        $label = match ($document->kind) {
-            'invoice' => 'invoice', 'credit_note' => 'credit note', default => 'estimate'
+        $button = match ($document->kind) {
+            'invoice' => 'View invoice', 'credit_note' => 'View credit note', default => 'View estimate'
         };
+        $spanish = app()->getLocale() === 'es';
         $base = rtrim((string) config('crm.frontend_url'), '/');
         $money = fn (int $cents): string => (string) Number::currency($cents / 100, 'USD');
 
         $values = [
             'contact_name' => $notifiable->name, 'company' => $brand, 'portal_url' => $base.'/sign-in',
             'number' => $document->number(), 'title' => $document->title, 'total' => $money($document->total_cents),
-            'due_date' => $document->due_date?->format('F j, Y'), 'balance' => $money($document->balanceCents()),
+            'due_date' => $spanish ? $document->due_date?->locale('es')->translatedFormat('j \\d\\e F \\d\\e Y') : $document->due_date?->format('F j, Y'),
+            'balance' => $money($document->balanceCents()),
         ];
         $path = $document->publicPath();
 
         return EmailTemplates::message($this->overdue ? 'invoice.overdue' : $document->kind.'.sent', $values,
-            $path ? 'View '.$label : null, $path ? $base.$path : null);
+            $path ? __($button) : null, $path ? $base.$path : null);
     }
 }

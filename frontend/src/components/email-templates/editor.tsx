@@ -7,7 +7,7 @@ import { resetEmailTemplate, saveEmailTemplate, type TemplateState } from "@/lib
 import type { EmailTemplate } from "@/lib/email-templates";
 
 export function EmailTemplateEditor({ template }: { template: EmailTemplate }) {
-  const [state, action, pending] = useActionState<TemplateState, FormData>(saveEmailTemplate.bind(null, template.key), {});
+  const [state, action, pending] = useActionState<TemplateState, FormData>(saveEmailTemplate.bind(null, template.key, template.locale), {});
   const body = useRef<HTMLTextAreaElement>(null);
   const subjectError = useId();
   const bodyError = useId();
@@ -65,7 +65,7 @@ export function EmailTemplateEditor({ template }: { template: EmailTemplate }) {
       <p className="email-preview-subject"><span className="muted">Subject:</span> {template.default_subject}</p>
       <p className="pre-line email-preview-body">{template.default_body}</p>
       <DeleteDialog label="Reset to standard wording" title={`Reset “${template.label}”?`} submitLabel="Reset"
-        description="Your wording for this email is removed and the standard wording is used from the next email on." action={resetEmailTemplate.bind(null, template.key)} />
+        description="Your wording for this email is removed and the standard wording is used from the next email on." action={resetEmailTemplate.bind(null, template.key, template.locale)} />
     </Panel>}
   </>;
 }

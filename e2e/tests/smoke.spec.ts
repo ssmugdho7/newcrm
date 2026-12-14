@@ -1980,6 +1980,26 @@ test("an administrator rewords the ticket email on a phone, previews it and goes
   await page.locator("dialog").getByRole("button", { name: "Reset" }).click();
   await expect(page.getByText("Back to the standard wording.")).toBeVisible();
   await expect(page.locator('textarea[name="body"]')).toHaveValue(/Our support team replied to your ticket:/);
+
+  // The Spanish wording, for contacts whose portal language is Spanish, is edited on its own.
+  await page.getByRole("navigation", { name: "Email language" }).getByRole("link", { name: "Spanish" }).click();
+  await expect(page).toHaveURL(/ticket\.answered\?lang=es$/);
+  await expect(page.locator('textarea[name="body"]')).toHaveValue(/Nuestro equipo de soporte respondió a su solicitud:/);
+  await page.locator('textarea[name="body"]').fill("Hola, {contact_name}:\n\nRespondimos: {reply}\n\n{button}");
+  await page.getByRole("button", { name: "Save wording" }).click();
+  await expect(page.getByText("Saved. The next email of this kind uses this wording.")).toBeVisible();
+  await expect(page).toHaveURL(/lang=es/);
+  await assertNoHorizontalScroll(page);
+  await page.goto("/admin/email-templates");
+  const ticket = page.getByRole("link", { name: /Ticket answered/ });
+  await expect(ticket.getByText("Spanish changed")).toBeVisible();
+  await expect(ticket.getByText("Changed", { exact: true })).toHaveCount(0);
+  await page.goto("/admin/email-templates/ticket.answered?lang=es");
+  await page.getByRole("button", { name: "Reset to standard wording" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.locator("dialog").getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByText("Back to the standard wording.")).toBeVisible();
+  await expect(page.locator('textarea[name="body"]')).toHaveValue(/Nuestro equipo de soporte/);
   await crashes.assertHealthy();
 });
 
