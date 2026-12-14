@@ -2850,9 +2850,6 @@ class LegacyImporter
             'call_logs' => 'call log entries',
             'sccc_calls' => 'call center calls',
             'acc_banking_rules' => 'accounting bank-feed rules',
-            'acc_reconciles' => 'bank reconciliations',
-            'acc_budgets' => 'accounting budgets',
-            'acc_checks' => 'printed checks',
         ];
         foreach ($later as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
@@ -2861,6 +2858,12 @@ class LegacyImporter
         }
         if ($this->hasTable('acc_account_history') && ($count = $this->legacy->table($this->prefix.'acc_account_history')->count()) > 0) {
             $this->notImported[] = "{$count} legacy accounting postings were not copied: the ledger posts every imported invoice, credit note, payment and expense again with the same rules.";
+        }
+        // The legacy module never held any of these; the new CRM has its own, which start empty.
+        foreach (['acc_reconciles' => 'bank reconciliations', 'acc_budgets' => 'accounting budgets', 'acc_checks' => 'printed checks'] as $table => $label) {
+            if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
+                $this->notImported[] = "{$count} legacy {$label} are not imported; enter them again in the new CRM's Accounting pages.";
+            }
         }
         foreach (['acc_journal_entries' => 'journal entries', 'acc_transfers' => 'transfers'] as $table => $label) {
             if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {

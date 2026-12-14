@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\LedgerAccount;
+use App\Models\LedgerCheck;
 use App\Models\LedgerEntry;
 use App\Models\LedgerLine;
+use App\Models\LedgerReconciliation;
 use App\Models\SalesPayment;
 use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerPosting;
@@ -80,6 +82,7 @@ class AccountingController extends Controller
         $record = LedgerAccount::query()->findOrFail($account);
         abort_if($record->system_key !== null || isset($this->mappedAccounts()[$record->id]), 409, 'Automatic posting uses this account.');
         abort_if($record->lines()->exists() || $record->children()->exists(), 409, 'This account has entries or sub-accounts. Make it inactive instead.');
+        abort_if(LedgerCheck::query()->where('ledger_account_id', $record->id)->exists() || LedgerReconciliation::query()->where('ledger_account_id', $record->id)->exists(), 409, 'Checks or reconciliations use this account. Make it inactive instead.');
         $record->delete();
 
         return response()->noContent();
@@ -93,7 +96,7 @@ class AccountingController extends Controller
         $input = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
-            'source' => ['nullable', Rule::in([...LedgerEntry::MANUAL, ...LedgerEntry::AUTOMATIC])],
+            'source' => ['nullable', Rule::in([...LedgerEntry::MANUAL, ...LedgerEntry::AUTOMATIC, ...LedgerEntry::RECORDS])],
             'account' => ['nullable', 'integer', 'min:1'],
             'q' => ['nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
@@ -147,6 +150,7 @@ class AccountingController extends Controller
         Gate::authorize(Permissions::ACCOUNTING_MANAGE);
         $record = LedgerEntry::query()->findOrFail($entry);
         abort_unless($record->isManual(), 409, 'This entry comes from a record. Change the record instead.');
+        abort_if($record->isReconciled(), 409, 'This entry cleared in a finished reconciliation. Undo that reconciliation first.');
         [$values, $lines] = $this->entryValues($request, $record->source_type);
         DB::transaction(function () use ($record, $values, $lines): void {
             $record->fill(array_filter($values, fn ($value, string $key): bool => $key !== 'number' || filled($value), ARRAY_FILTER_USE_BOTH))->save();
@@ -161,6 +165,7 @@ class AccountingController extends Controller
         Gate::authorize(Permissions::ACCOUNTING_MANAGE);
         $record = LedgerEntry::query()->findOrFail($entry);
         abort_unless($record->isManual(), 409, 'This entry comes from a record. Change the record instead.');
+        abort_if($record->isReconciled(), 409, 'This entry cleared in a finished reconciliation. Undo that reconciliation first.');
         $record->delete();
 
         return response()->noContent();
@@ -352,10 +357,7 @@ class AccountingController extends Controller
     /** @param list<array{account: int, debit: int, credit: int, description: ?string}> $lines */
     private function writeLines(LedgerEntry $entry, array $lines): void
     {
-        $entry->lines()->delete();
-        foreach ($lines as $position => $line) {
-            $entry->lines()->create(['ledger_account_id' => $line['account'], 'debit_cents' => $line['debit'], 'credit_cents' => $line['credit'], 'description' => $line['description'], 'position' => $position]);
-        }
+        LedgerPosting::rewriteLines($entry, $lines);
     }
 
     /** @return array<int, true> accounts that settings point automatic posting at */
@@ -400,6 +402,7 @@ class AccountingController extends Controller
             'invoice', 'credit_note' => ['kind' => 'sales', 'id' => $entry->source_id],
             'payment' => isset($payments[$entry->source_id]) ? ['kind' => 'sales', 'id' => $payments[$entry->source_id]] : null,
             'expense' => ['kind' => 'expense', 'id' => $entry->source_id],
+            'check' => ['kind' => 'check', 'id' => $entry->source_id],
             default => null,
         };
 
@@ -410,7 +413,7 @@ class AccountingController extends Controller
             'created_by' => $entry->creator?->name,
             'total_cents' => (int) $entry->lines->sum('debit_cents'),
             'lines' => $entry->lines->map(fn (LedgerLine $line): array => [
-                'id' => $line->id, 'debit_cents' => $line->debit_cents, 'credit_cents' => $line->credit_cents, 'description' => $line->description,
+                'id' => $line->id, 'debit_cents' => $line->debit_cents, 'credit_cents' => $line->credit_cents, 'description' => $line->description, 'reconciled' => $line->reconciliation_id !== null,
                 'account' => ['id' => $line->account->id, 'name' => $line->account->name, 'number' => $line->account->number, 'type' => $line->account->type],
             ])->all(),
         ];

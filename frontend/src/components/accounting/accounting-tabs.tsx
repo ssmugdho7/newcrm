@@ -3,6 +3,9 @@ import Link from "next/link";
 const tabs = [
   { href: "/admin/accounting", label: "Chart of accounts" },
   { href: "/admin/accounting/journal", label: "Journal" },
+  { href: "/admin/accounting/checks", label: "Checks" },
+  { href: "/admin/accounting/reconcile", label: "Reconcile" },
+  { href: "/admin/accounting/budgets", label: "Budgets" },
   { href: "/admin/accounting/reports", label: "Reports" },
   { href: "/admin/accounting/settings", label: "Settings" },
 ] as const;

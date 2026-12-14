@@ -2,14 +2,14 @@
 
 The **Accounting** pages (`/admin/accounting`) replace the legacy "Accounting Hub" module (Perfex `accounting` 1.4.5): a chart of accounts, a double-entry journal that invoices, credit notes, payments and expenses post to by themselves, manual journal entries and transfers, and the main reports.
 
-In the legacy CRM the module was used only for its chart of accounts (153 accounts) and its automatic postings (318 rows, covering about half of the invoices, payments and expenses). Nobody used its journal entries, transfers, reconciliations, budgets, checks, bills, bank feeds, Plaid or QuickBooks export, so those are not rebuilt.
+In the legacy CRM the module was used only for its chart of accounts (153 accounts) and its automatic postings (318 rows, covering about half of the invoices, payments and expenses). Nobody used its journal entries, transfers, reconciliations, budgets, checks, bills, bank feeds, Plaid or QuickBooks export. The owner asked for [checks](#checks), [reconciliation](#reconciliation), [budgets](#budgets) and the [QuickBooks export](#quickbooks-export) anyway (2026-12-14); they start empty. Bills are the purchasing module's [vendor bills](purchasing.md). Bank feeds (Plaid) are not built: they need a Plaid account.
 
 ## Access and visibility
 
 | Grant | What it opens |
 | --- | --- |
-| `accounting.view` | Chart of accounts with balances, the journal, reports and the settings page, read-only |
-| `accounting.manage` | Adding and changing accounts, journal entries and transfers, posting settings and **Post everything again**. Includes `accounting.view` |
+| `accounting.view` | Chart of accounts with balances, the journal, checks, reconciliations, budgets, reports, QuickBooks exports and the settings page, read-only |
+| `accounting.manage` | Adding and changing accounts, journal entries and transfers, writing and voiding checks, reconciling, budgets, posting settings and **Post everything again**. Includes `accounting.view` |
 
 Administrators hold both. `sales.view` and `sales.manage` do **not** open the books. Customers never reach them (403). The legacy staff permissions on any `accounting_*` feature import as `accounting.view` (view) or `accounting.manage` (create, edit, delete).
 
@@ -18,7 +18,7 @@ Administrators hold both. `sales.view` and `sales.manage` do **not** open the bo
 - Each account has a name (unique), an optional number (letters, digits, dots, dashes; unique), a type, an optional detail type, an optional main account (same type, one level), a description and an active flag.
 - The 16 types are the legacy module's: they decide the report section and whether a debit raises the balance (assets and expenses) or lowers it (liabilities, equity and income). Detail types are the legacy list of 139 names.
 - **Built-in accounts** (accounts receivable, sales, discounts given, sales tax payable, cash, uncategorised expense) are created the first time they are needed. Automatic posting falls back to them. They keep their type and stay active.
-- An account that automatic posting uses can't be made inactive or deleted. An account with entries or sub-accounts can't be deleted (409): make it inactive instead. Inactive accounts can't take new journal lines but keep their history. Deleting asks for typed `DELETE`.
+- An account that automatic posting uses can't be made inactive or deleted. An account with entries, sub-accounts, checks or reconciliations can't be deleted (409): make it inactive instead. Deleting an account drops its budget amounts. Inactive accounts can't take new journal lines but keep their history. Deleting asks for typed `DELETE`.
 
 ## Automatic posting
 
@@ -41,6 +41,51 @@ Each record has at most one journal entry, rewritten whenever the record is save
 - **Journal entry**: a date, optional number (otherwise `JE-00001` and up), memo and 2–50 lines. Each line takes a debit or a credit, not both, on an active account. Debits and credits must be equal.
 - **Transfer**: from one account to another (different, active) for an amount. It posts as a two-line entry numbered `TR-00001` and up.
 - Both can be edited and deleted (typed `DELETE`) by `accounting.manage`.
+
+## Checks
+
+`/admin/accounting/checks`. A check is drawn on an active **Bank** account and pays one to 30 lines, each an active account (any but the bank itself) and an amount. Its total is the sum of the lines.
+
+- **Number**: optional. Left blank, it is the bank account's highest check number plus one, starting at 1001. Numbers are unique per bank account (422).
+- **Payee**: required. Picking one of the active vendors fills the payee and address; the vendor list shows to `accounting.manage` people writing checks (names and addresses only).
+- **Posting**: each written check posts one entry (`Check 1001`, source `check`): a debit to each line's account and a credit to the bank for the total. The entry changes only through the check (409 in the journal). It is not one of the kinds that **Post everything again** rewrites.
+- **Print**: the check page prints the check face (date, payee, amount in figures and words, memo, address for a window envelope) and a stub with the lines. Everything else on the page is hidden in print.
+- **Void**: typed `DELETE`. The check stays listed as void with its number, and its entry is removed. A void check can't be changed (409).
+- A check whose line cleared in a finished reconciliation can't be changed or voided (409) until that reconciliation is undone.
+
+## Reconciliation
+
+`/admin/accounting/reconcile`, for active **Bank**, **Cash** and **Credit card** accounts.
+
+1. Start with the statement's end date and ending balance (for a card, what the statement says is owed). It must be after the last finished statement of that account; only one can be in progress per account (409).
+2. The page lists every line on the account up to that date that no earlier reconciliation cleared, as money in or out (charges and payments for a card). Tick what is on the statement. The opening balance is the last finished statement's ending balance.
+3. **Finish** works only when the cleared balance equals the statement balance (422 otherwise). **Save for later** keeps the ticks.
+
+- Each journal line remembers which reconciliation cleared it. A manual journal entry or check with a line in a finished reconciliation can't be changed or deleted (409).
+- Invoices, payments and expenses can still change. When their record is saved again or **Post everything again** runs, a line that comes back on the same account with the same amount stays cleared. Otherwise the finished reconciliation shows a warning that what it cleared has changed, with the new cleared balance.
+- **Undo** (typed `DELETE`) goes newest first per account (409 otherwise) and makes its lines uncleared again.
+
+## Budgets
+
+`/admin/accounting/budgets`. A budget has a name (unique per year) and covers one financial year, starting in the month chosen in settings. It holds twelve monthly amounts, zero or more, for any income or expense account (422 for other kinds).
+
+- **Start from** last year's actual figures, month by month (on the default basis), or empty.
+- **Edit amounts**: a grid of months per account, with **Spread evenly** to share a yearly figure across the twelve months. An account set to all zeros is dropped from the budget.
+- **Year to date** shows budget, actual and the difference per account (green when income is over or spending is under); **Month by month** shows each month's actual against its plan. Actual figures come from the journal on the default basis (or `?basis=`), up to today.
+- Deleting a budget (typed `DELETE`) leaves the books alone.
+
+## QuickBooks export
+
+On the Reports page, for the accountant. Account names are written "Main account:Sub-account", as QuickBooks expects; colons inside a name become dashes. Text that a spreadsheet would run as a formula (starting `=`, `+`, `@` or `-`) gets a leading quote.
+
+| File | What it holds |
+| --- | --- |
+| Journal (`.iif`) | Every entry in the report's date range as a QuickBooks Desktop general journal transaction; debits positive, credits negative |
+| Journal (`.csv`) | The same for QuickBooks Online's journal entry import: Journal No, Journal Date (MM/DD/YYYY), Account Name, Debits, Credits, Description, Name, Memo. Receivable and payable lines carry the customer's name, which QuickBooks requires; the customer must exist in QuickBooks |
+| Chart of accounts (`.iif`) | Every account with its QuickBooks Desktop type and number, main accounts first; inactive ones hidden |
+| Chart of accounts (`.csv`) | The same as a spreadsheet with QuickBooks Online type names |
+
+One export holds at most 5,000 entries (422: export a shorter range). Exports are limited to 20 a minute. Entries without a number use `CRM-<id>`, so the lines of one entry stay together.
 
 ## Reports
 
@@ -77,5 +122,12 @@ All reports are worked out from the journal when opened, and print or save as PD
 | `GET /api/v1/accounting/reports/{profit-and-loss|balance-sheet|trial-balance|general-ledger}?from&to&basis&account` | view |
 | `GET /api/v1/accounting/settings` | view |
 | `PUT /api/v1/accounting/settings`, `POST /api/v1/accounting/rebuild` (6 a minute) | manage |
+| `GET /api/v1/accounting/checks?account&status&q`, `GET …/checks/{id}` | view; with bank accounts and their next number, accounts and vendors |
+| `POST /api/v1/accounting/checks`, `PUT …/checks/{id}`, `POST …/checks/{id}/void` | manage |
+| `GET /api/v1/accounting/reconciliations?account`, `GET …/reconciliations/{id}` | view |
+| `POST /api/v1/accounting/reconciliations`, `PATCH …/{id}` (statement date, balance, `cleared` line ids), `POST …/{id}/finish`, `DELETE …/{id}` (undo) | manage |
+| `GET /api/v1/accounting/budgets`, `GET …/budgets/{id}?basis` | view |
+| `POST /api/v1/accounting/budgets` (`name`, `year`, `fill`), `PATCH …/{id}` (`name`, `amounts` by account id), `DELETE …/{id}` | manage |
+| `GET /api/v1/accounting/export/{journal-iif|journal-csv|accounts-iif|accounts-csv}?from&to` (20 a minute) | view |
 
-Tests: `backend/tests/Feature/AccountingTest.php`, the accounting case in `LegacyImportTest.php`, and the "adds accounts and a balanced journal entry" browser check.
+Tests: `backend/tests/Feature/AccountingTest.php`, `AccountingExtrasTest.php` (checks, reconciliation, budgets, exports), the accounting case in `LegacyImportTest.php`, and the "adds accounts and a balanced journal entry" and "writes a check, reconciles the bank" browser checks.

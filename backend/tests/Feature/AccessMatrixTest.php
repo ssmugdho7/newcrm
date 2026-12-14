@@ -528,6 +528,23 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/accounting/settings',
         'PUT api/v1/accounting/settings',
         'POST api/v1/accounting/rebuild',
+        'GET api/v1/accounting/checks',
+        'POST api/v1/accounting/checks',
+        'GET api/v1/accounting/checks/{check}',
+        'PUT api/v1/accounting/checks/{check}',
+        'POST api/v1/accounting/checks/{check}/void',
+        'GET api/v1/accounting/reconciliations',
+        'POST api/v1/accounting/reconciliations',
+        'GET api/v1/accounting/reconciliations/{reconciliation}',
+        'PATCH api/v1/accounting/reconciliations/{reconciliation}',
+        'POST api/v1/accounting/reconciliations/{reconciliation}/finish',
+        'DELETE api/v1/accounting/reconciliations/{reconciliation}',
+        'GET api/v1/accounting/budgets',
+        'POST api/v1/accounting/budgets',
+        'GET api/v1/accounting/budgets/{budget}',
+        'PATCH api/v1/accounting/budgets/{budget}',
+        'DELETE api/v1/accounting/budgets/{budget}',
+        'GET api/v1/accounting/export/{file}',
     ];
 
     public function test_every_api_route_has_an_access_decision(): void

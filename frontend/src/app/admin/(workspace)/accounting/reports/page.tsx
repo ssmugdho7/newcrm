@@ -4,8 +4,8 @@ import { PrintButton } from "@/components/print-button";
 import { DataTable, Panel } from "@/components/ui";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import {
-  accountLabel, basisLabels, isDay, money, reportNames, sourceLabels,
-  type AccountingReport, type BalanceSheet, type Basis, type ChartOfAccounts, type GeneralLedger, type ProfitAndLoss, type ReportName, type ReportSection, type TrialBalance,
+  accountLabel, basisLabels, exportFiles, isDay, money, reportNames, sourceLabels,
+  type AccountingReport, type BalanceSheet, type Basis, type ChartOfAccounts, type ExportFile, type GeneralLedger, type ProfitAndLoss, type ReportName, type ReportSection, type TrialBalance,
 } from "@/lib/accounting";
 import { formatDay } from "@/lib/sales";
 
@@ -101,6 +101,7 @@ export default async function AccountingReports({ searchParams }: { searchParams
   const report = result.report;
   const pointInTime = name === "balance-sheet" || name === "trial-balance";
   const ledgerHref = (id: number) => `/admin/accounting/reports?${new URLSearchParams({ report: "general-ledger", account: String(id), ...(report && "from" in report ? { from: report.from, to: report.to } : {}) })}`;
+  const exportFrom = report && "from" in report ? report.from : "", exportTo = report && "to" in report ? report.to : "";
   const period = report ? ("as_of" in report ? `As of ${formatDay(report.as_of)}` : `${formatDay(report.from)} to ${formatDay(report.to)}`) : "";
   return <>
     <div className="page-heading"><div><h1>{reportNames[name]}</h1><p>{period}{report && "basis" in report ? ` · ${basisLabels[report.basis]}` : ""}</p></div>
@@ -127,6 +128,12 @@ export default async function AccountingReports({ searchParams }: { searchParams
       {report?.report === "trial-balance" && <TrialBalanceView report={report} href={ledgerHref} />}
       {report?.report === "general-ledger" && <GeneralLedgerView report={report} />}
       {report && "basis" in report && report.basis === "cash" && <p className="muted report-note">Cash basis: income is counted when customers pay, and unpaid invoices and credit notes are left out.</p>}
+    </Panel>
+    <Panel className="no-print export-panel" aria-labelledby="quickbooks-export">
+      <h2 id="quickbooks-export">Export for QuickBooks</h2>
+      <p className="muted">For your accountant. The journal covers {exportFrom ? `${formatDay(exportFrom)} to ${formatDay(exportTo)}` : "this financial year to date"}; change the dates above to export another period. Add any new accounts in QuickBooks first, or import the chart of accounts.</p>
+      <ul className="plain-list export-links">{(Object.keys(exportFiles) as ExportFile[]).map((file) => <li key={file}>
+        <a href={`/accounting-export/${file}${exportFiles[file].dated && exportFrom ? `?${new URLSearchParams({ from: exportFrom, to: exportTo })}` : ""}`} download>{exportFiles[file].label}</a></li>)}</ul>
     </Panel>
   </>;
 }

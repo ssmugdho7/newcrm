@@ -12,7 +12,7 @@ const adminPages = [
   "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
-  "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
+  "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -2391,6 +2391,69 @@ test("staff share files from a public media folder, rename and move them from th
   await confirm.locator('input[name="confirmation"]').fill("DELETE");
   await confirm.getByRole("button", { name: "Delete" }).click();
   await expect(brochure).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("an administrator writes a check, reconciles the bank against its statement and plans a budget on a phone", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const stamp = Date.now().toString().slice(-6);
+  const bank = `E2E check account ${stamp}`, payee = `E2E Lumber ${stamp}`;
+  await page.goto("/admin/accounting/accounts/new");
+  await page.locator('input[name="name"]').fill(bank);
+  await page.locator('select[name="type"]').selectOption("bank");
+  await page.getByRole("button", { name: "Add account" }).click();
+  await expect(page.getByRole("status")).toHaveText("Account added.");
+
+  await page.goto("/admin/accounting/checks/new");
+  await page.locator('select[name="ledger_account_id"]').selectOption({ label: bank });
+  await expect(page.locator('input[name="check_number"]')).toHaveAttribute("placeholder", "Next is 1001");
+  await page.locator('input[name="payee"]').fill(payee);
+  await page.locator('input[name="memo"]').fill("Deck boards");
+  await page.locator('select[name="line_account"]').first().selectOption({ label: "Uncategorised expense" });
+  await page.locator('input[name="line_amount"]').first().fill("250");
+  await expect(page.locator(".journal-totals")).toContainText("$250.00");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Write check" }).click();
+  await expect(page).toHaveURL(/\/admin\/accounting\/checks\/\d+\?saved=written$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Check 1001");
+  await expect(page.locator(".check-words")).toContainText("Two hundred fifty and 00/100");
+  await assertNoHorizontalScroll(page);
+
+  await page.goto("/admin/accounting/reconcile");
+  await page.locator('select[name="account_id"]').selectOption({ label: bank });
+  await page.locator('input[name="statement_date"]').fill("2100-01-01");
+  await page.locator('input[name="statement_balance"]').fill("-250");
+  await page.getByRole("button", { name: "Start reconciling" }).click();
+  await expect(page).toHaveURL(/\/admin\/accounting\/reconcile\/\d+$/);
+  await expect(page.getByRole("button", { name: "Finish" })).toBeDisabled();
+  await page.locator(".reconcile-lines label", { hasText: payee }).click();
+  await expect(page.locator(".reconcile-totals .balanced")).toContainText("$0.00");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Finish" }).click();
+  await expect(page).toHaveURL(/\?saved=finished$/);
+  await expect(page.getByRole("status")).toHaveText("Reconciled. The books match the statement.");
+
+  await page.goto("/admin/accounting/budgets");
+  await page.locator('input[name="name"]').fill(`E2E plan ${stamp}`);
+  await page.getByLabel("An empty budget").check();
+  await page.getByRole("button", { name: "Create budget" }).click();
+  await expect(page).toHaveURL(/\/admin\/accounting\/budgets\/\d+\?edit=1$/);
+  const first = page.locator('.budget-grid input[name^="amount["]').first();
+  await first.fill("1200");
+  await page.getByRole("button", { name: "Spread evenly" }).first().click();
+  await expect(first).toHaveValue("100.00");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save budget" }).click();
+  await expect(page).toHaveURL(/\?saved=1$/);
+  await expect(page.getByRole("status")).toHaveText("Budget saved.");
+  await expect(page.getByRole("heading", { level: 2, name: "Income" })).toBeVisible();
+
+  const exported = await page.request.get("/accounting-export/accounts-csv");
+  expect(exported.status()).toBe(200);
+  expect(await exported.text()).toContain(bank);
   await crashes.assertHealthy();
 });
 

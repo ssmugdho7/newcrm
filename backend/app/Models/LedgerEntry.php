@@ -16,6 +16,9 @@ class LedgerEntry extends Model
 
     public const AUTOMATIC = ['invoice', 'credit_note', 'payment', 'expense'];
 
+    /** Entries written by an accounting record of their own, such as a check. */
+    public const RECORDS = ['check'];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -36,6 +39,13 @@ class LedgerEntry extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** True when a line of this entry is part of a finished bank or card reconciliation. */
+    public function isReconciled(): bool
+    {
+        return LedgerLine::query()->where('ledger_entry_id', $this->id)
+            ->whereHas('reconciliation', fn ($query) => $query->where('status', 'finished'))->exists();
     }
 
     public function isManual(): bool

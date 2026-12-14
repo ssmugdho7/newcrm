@@ -1,6 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AccountingController;
+use App\Http\Controllers\Api\V1\AccountingExportController;
+use App\Http\Controllers\Api\V1\LedgerBudgetController;
+use App\Http\Controllers\Api\V1\LedgerCheckController;
+use App\Http\Controllers\Api\V1\LedgerReconciliationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('accounting')->controller(AccountingController::class)->group(function (): void {
@@ -17,4 +21,27 @@ Route::prefix('accounting')->controller(AccountingController::class)->group(func
     Route::get('settings', 'settings');
     Route::put('settings', 'updateSettings');
     Route::post('rebuild', 'rebuild')->middleware('throttle:6,1,ledger-rebuild');
+});
+
+Route::prefix('accounting')->group(function (): void {
+    Route::get('checks', [LedgerCheckController::class, 'index']);
+    Route::post('checks', [LedgerCheckController::class, 'store']);
+    Route::get('checks/{check}', [LedgerCheckController::class, 'show'])->whereNumber('check');
+    Route::put('checks/{check}', [LedgerCheckController::class, 'update'])->whereNumber('check');
+    Route::post('checks/{check}/void', [LedgerCheckController::class, 'void'])->whereNumber('check');
+
+    Route::get('reconciliations', [LedgerReconciliationController::class, 'index']);
+    Route::post('reconciliations', [LedgerReconciliationController::class, 'store']);
+    Route::get('reconciliations/{reconciliation}', [LedgerReconciliationController::class, 'show'])->whereNumber('reconciliation');
+    Route::patch('reconciliations/{reconciliation}', [LedgerReconciliationController::class, 'update'])->whereNumber('reconciliation');
+    Route::post('reconciliations/{reconciliation}/finish', [LedgerReconciliationController::class, 'finish'])->whereNumber('reconciliation');
+    Route::delete('reconciliations/{reconciliation}', [LedgerReconciliationController::class, 'destroy'])->whereNumber('reconciliation');
+
+    Route::get('budgets', [LedgerBudgetController::class, 'index']);
+    Route::post('budgets', [LedgerBudgetController::class, 'store']);
+    Route::get('budgets/{budget}', [LedgerBudgetController::class, 'show'])->whereNumber('budget');
+    Route::patch('budgets/{budget}', [LedgerBudgetController::class, 'update'])->whereNumber('budget');
+    Route::delete('budgets/{budget}', [LedgerBudgetController::class, 'destroy'])->whereNumber('budget');
+
+    Route::get('export/{file}', AccountingExportController::class)->whereIn('file', AccountingExportController::FILES)->middleware('throttle:20,1,accounting-export');
 });
