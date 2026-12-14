@@ -13,6 +13,7 @@ use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use App\Support\SalesPdf;
+use App\Support\Telegram\TelegramAlerts;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -108,6 +109,9 @@ class SalesDocumentController extends Controller
 
         if ($input['action'] === 'publish' && ($input['notify'] ?? false)) {
             CustomerMail::sendDocument($updated);
+        }
+        if ($input['action'] === 'publish') {
+            TelegramAlerts::invoice($updated);
         }
 
         return new SalesDocumentResource($updated);

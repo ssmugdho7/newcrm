@@ -10,6 +10,7 @@ use App\Models\SupportAttachment;
 use App\Models\SupportDepartment;
 use App\Models\SupportTicket;
 use App\Models\User;
+use App\Support\Telegram\TelegramAlerts;
 use DirectoryTree\ImapEngine\Mailbox;
 use DirectoryTree\ImapEngine\MessageInterface;
 use Illuminate\Support\Facades\DB;
@@ -157,6 +158,7 @@ class SupportMailIntake
             });
             CrmNotification::send($this->watchers($department->id), $sender, 'ticket.created',
                 "New ticket by email from {$sender->name}: {$created->subject}", Str::limit($text, 200), "/admin/support/{$created->id}");
+            TelegramAlerts::notify('ticket_created', "New ticket: {$created->subject}", "From {$sender->name} by email", "/admin/support/{$created->id}");
 
             return ['ticket', $created->id];
         } catch (Throwable $error) {

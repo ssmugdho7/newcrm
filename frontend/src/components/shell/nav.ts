@@ -1,4 +1,4 @@
-import { PhoneCall, Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { Send, PhoneCall, Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -47,6 +47,7 @@ const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/staff", label: "Staff", icon: UserCog, access: "admin" },
   { href: "/admin/custom-fields", label: "Custom fields", icon: ListChecks, access: "admin" },
   { href: "/admin/email-templates", label: "Email wording", icon: MailPen, access: "admin" },
+  { href: "/admin/telegram", label: "Telegram alerts", icon: Send, access: "admin" },
   { href: "/admin/addons", label: "Add-ons", icon: Puzzle, access: "admin" },
   { href: "/admin/appearance", label: "Appearance", icon: Palette, access: "admin" },
   { href: "/admin/upload-types", label: "File uploads", icon: FileUp, access: "admin" },

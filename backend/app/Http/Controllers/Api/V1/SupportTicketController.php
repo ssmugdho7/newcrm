@@ -16,6 +16,7 @@ use App\Notifications\TicketAnswered;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
+use App\Support\Telegram\TelegramAlerts;
 use App\Support\UploadTypes;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
@@ -121,6 +122,7 @@ class SupportTicketController extends Controller
         } else {
             CrmNotification::send($this->watchers($ticket), $user, 'ticket.created',
                 "New ticket from {$user->name}: {$ticket->subject}", Str::limit($input['message'], 200), "/admin/support/{$ticket->id}");
+            TelegramAlerts::notify('ticket_created', "New ticket: {$ticket->subject}", "From {$user->name} in the portal", "/admin/support/{$ticket->id}");
         }
 
         return response()->json(['data' => $this->summary($ticket, $user)], 201);

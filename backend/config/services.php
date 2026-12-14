@@ -46,6 +46,12 @@ return [
         'api_base' => env('TWILIO_API_BASE', 'https://api.twilio.com'),
     ],
 
+    'telegram' => [
+        // From @BotFather. Alerts stay off until it is set.
+        'bot_token' => env('TELEGRAM_BOT_TOKEN', ''),
+        'api_base' => env('TELEGRAM_API_BASE', 'https://api.telegram.org'),
+    ],
+
     'square' => [
         'environment' => env('SQUARE_ENVIRONMENT', 'sandbox'),
         'application_id' => env('SQUARE_APPLICATION_ID', ''),

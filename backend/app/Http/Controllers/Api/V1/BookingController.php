@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Notifications\BookingMail;
 use App\Support\BookingSlots;
 use App\Support\Permissions;
+use App\Support\Telegram\TelegramAlerts;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -261,6 +262,8 @@ class BookingController extends Controller
         Notification::route('mail', [$email => $appointment->contact_name])->notify(new BookingMail($appointment, 'requested'));
         CrmNotification::send(array_unique([$staff->id, ...$this->managers()]), null, 'appointment.requested',
             "New booking request: {$service->name}", "{$appointment->contact_name} · {$this->when($appointment)} with {$staff->name}", "/admin/calendar?appointment={$appointment->id}");
+        TelegramAlerts::notify('booking_requested', "Booking request: {$service->name}", "{$appointment->contact_name} · {$this->when($appointment)} with {$staff->name}",
+            "/admin/calendar?appointment={$appointment->id}");
 
         return $done($appointment->public_key);
     }

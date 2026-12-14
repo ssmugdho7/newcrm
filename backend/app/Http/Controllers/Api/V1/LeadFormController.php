@@ -10,6 +10,7 @@ use App\Models\LeadForm;
 use App\Models\User;
 use App\Support\Leads\FacebookLeads;
 use App\Support\Permissions;
+use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -108,6 +109,9 @@ class LeadFormController extends Controller
             return $lead;
         });
 
+        if (! $existing) {
+            TelegramAlerts::lead($lead, "Web form: {$form->name}");
+        }
         if ($form->notify) {
             $recipients = $form->assigned_to ? [$form->assigned_to] : $this->leadManagers();
             CrmNotification::send($recipients, null, 'lead.web_form', ($existing ? 'Returning lead from ' : 'New lead from ').$form->name, $lead->name, "/admin/leads/{$lead->id}");

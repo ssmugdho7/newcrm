@@ -9,6 +9,7 @@ use App\Models\LeadForm;
 use App\Models\User;
 use App\Support\Leads\FacebookLeads;
 use App\Support\Permissions;
+use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\QueryException;
@@ -101,6 +102,9 @@ class ImportFacebookLead implements ShouldQueue
             throw $error;
         }
 
+        if (! $existing) {
+            TelegramAlerts::lead($lead, 'Facebook lead ad');
+        }
         if ($route->notify) {
             $recipients = $route->assigned_to ? [$route->assigned_to] : User::query()->whereNull('disabled_at')
                 ->where(fn ($query) => $query->where('role', UserRole::Admin)

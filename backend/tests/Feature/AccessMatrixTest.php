@@ -569,6 +569,10 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/phone/calls',
         'GET api/v1/phone/settings',
         'PUT api/v1/phone/settings',
+        'GET api/v1/telegram/settings',
+        'PUT api/v1/telegram/settings',
+        'POST api/v1/telegram/test',
+        'GET api/v1/telegram/recent-chats',
     ];
 
     public function test_every_api_route_has_an_access_decision(): void

@@ -9,6 +9,7 @@ use App\Models\CrmNotification;
 use App\Models\Lead;
 use App\Models\LeadNote;
 use App\Support\Permissions;
+use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,6 +76,7 @@ class LeadController extends Controller
         });
         CrmNotification::send($input['assignee_ids'] ?? [], $request->user(), 'lead.assigned',
             "{$request->user()->name} assigned you a lead", $lead->name, "/admin/leads/{$lead->id}");
+        TelegramAlerts::lead($lead, "Added by {$request->user()->name}");
 
         return new LeadResource($lead->load('assignees:id,name'));
     }

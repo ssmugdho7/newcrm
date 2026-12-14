@@ -13,7 +13,7 @@ const adminPages = [
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
-  "/admin/phone", "/admin/phone/settings",
+  "/admin/phone", "/admin/phone/settings", "/admin/telegram",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -2599,6 +2599,48 @@ test.describe("on a phone", () => {
     await expect(staffPage).toHaveURL(/\/admin$/);
     await staffPage.goto("/admin/phone");
     await expect(staffPage).toHaveURL(/\/admin\?denied=phone\.use$/);
+    await crashes.assertHealthy();
+  });
+
+  test("an administrator chooses which Telegram chats get alerts", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/telegram");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Telegram alerts");
+    // The demo has no bot token: the page says so, but chats and events can be chosen now.
+    await expect(page.getByText("Not connected.")).toBeVisible();
+    await page.locator('input[name="chat_id"]').first().fill("not a chat");
+    await page.getByRole("button", { name: "Save alerts" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Use the chat number" })).toBeVisible();
+    await page.locator('input[name="chat_id"]').first().fill("-1001234567890");
+    await page.locator('input[name="chat_name"]').first().fill("Office group");
+    await page.getByRole("button", { name: "Add a chat" }).click();
+    await page.locator('input[name="chat_id"]').nth(1).fill("@smartchoicealerts");
+    await page.getByRole("checkbox", { name: /New lead/ }).check();
+    await page.getByRole("checkbox", { name: /Payment received/ }).check();
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/telegram.png`, fullPage: true });
+    await page.getByRole("button", { name: "Save alerts" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Telegram alerts saved." })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('input[name="chat_id"]')).toHaveCount(2);
+    await expect(page.locator('input[name="chat_name"]').first()).toHaveValue("Office group");
+    await expect(page.getByRole("checkbox", { name: /New lead/ })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /Invoice published/ })).not.toBeChecked();
+    await page.getByRole("button", { name: "Remove chat Office group" }).click();
+    await page.getByRole("button", { name: "Save alerts" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Telegram alerts saved." })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('input[name="chat_id"]')).toHaveCount(1);
+    await expect(page.locator('input[name="chat_id"]')).toHaveValue("@smartchoicealerts");
+
+    // Staff don't get the page.
+    const staffPage = await (await page.context().browser()!.newContext()).newPage();
+    await signIn(staffPage, "staff", accounts.staff);
+    await expect(staffPage).toHaveURL(/\/admin$/);
+    await staffPage.goto("/admin/telegram");
+    await expect(staffPage).toHaveURL(/\/admin\?denied=admin$/);
     await crashes.assertHealthy();
   });
 });
