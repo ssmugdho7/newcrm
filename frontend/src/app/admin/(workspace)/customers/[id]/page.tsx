@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, CalendarPlus, FileText, Pencil, Plus, UsersRound } from "lucide-react";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
 import { CallLogPanel } from "@/components/follow-up/call-log-panel";
+import { PhonePanel } from "@/components/phone/phone-panel";
 import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { crmApi, requirePermission, requireUser } from "@/lib/api";
@@ -86,6 +87,7 @@ export default async function CustomerPage({ params, searchParams }: {
       <NotesPanel subject={{ type: "customer", id }} notes={notes} now={now} />
       <div className="follow-up-pair">
         <CallLogPanel subject={{ type: "customer", id }} calls={calls} phone={account.phone} now={now} />
+        <PhonePanel subject={{ type: "customer", id }} phone={account.phone} />
         <RemindersPanel subject={{ type: "customer", id }} reminders={reminders} staff={staff} viewerId={viewer.id} now={now} />
       </div>
     </div>

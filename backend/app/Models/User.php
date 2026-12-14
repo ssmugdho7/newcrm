@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,13 +17,22 @@ use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token', 'dashboard_layout', 'world_clocks', 'legacy_password_hash', 'two_factor_secret', 'two_factor_recovery_codes', 'google_sub'])]
-class User extends Authenticatable
+class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
     /** Languages a person can choose for their screens: English and Spanish. */
     public const LOCALES = ['en', 'es'];
+
+    /**
+     * Emails and other notifications go out in the person's language. Only customers get Spanish
+     * for now: staff screens and staff emails are English.
+     */
+    public function preferredLocale(): string
+    {
+        return $this->role === UserRole::Customer && $this->locale === 'es' ? 'es' : 'en';
+    }
 
     protected static function booted(): void
     {

@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\CompanyProfile;
 use App\Models\SalesDocument;
 use App\Services\Appearance\AppearanceService;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -24,9 +26,29 @@ class SalesPdf
         return ($name !== '' ? $name : 'document').'.pdf';
     }
 
-    public static function render(SalesDocument $document): string
+    /** In English or Spanish: labels, dates and page numbers follow the locale (see backend/lang/es.json). */
+    public static function render(SalesDocument $document, string $locale = 'en'): string
     {
-        return PdfLayout::current()->render(self::html($document));
+        return self::inLocale($locale, fn (): string => PdfLayout::current()->render(self::html($document)));
+    }
+
+    /**
+     * Runs the callback with the app (and Carbon) in that locale, then puts it back.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public static function inLocale(string $locale, callable $callback): mixed
+    {
+        $previous = App::getLocale();
+        App::setLocale($locale === 'es' ? 'es' : 'en');
+        try {
+            return $callback();
+        } finally {
+            App::setLocale($previous);
+        }
     }
 
     public static function html(SalesDocument $document): string
@@ -40,20 +62,21 @@ class SalesPdf
         $color = $layout->headingColor((string) ($brand['primary_color'] ?? ''));
         $onColor = PdfLayout::textOn($color);
         $money = fn (int $cents): string => ($cents < 0 ? '−' : '').'$'.number_format(abs($cents) / 100, 2);
-        $day = fn ($date): string => $date ? $date->format('M j, Y') : '';
+        $spanish = App::getLocale() === 'es';
+        $day = fn ($date): string => $date ? ($spanish ? $date->locale('es')->translatedFormat('j M Y') : $date->format('M j, Y')) : '';
         $account = $document->customerAccount;
-        $title = self::TITLES[$document->kind];
+        $title = __(self::TITLES[$document->kind]);
 
         $facts = [];
         if ($document->issue_date) {
-            $facts[] = [$document->kind === 'estimate' ? 'Estimate date' : 'Date', $day($document->issue_date)];
+            $facts[] = [__($document->kind === 'estimate' ? 'Estimate date' : 'Date'), $day($document->issue_date)];
         }
         if ($document->due_date && $document->kind !== 'credit_note') {
-            $facts[] = [$document->kind === 'invoice' ? 'Due date' : 'Valid until', $day($document->due_date)];
+            $facts[] = [__($document->kind === 'invoice' ? 'Due date' : 'Valid until'), $day($document->due_date)];
         }
         $status = $document->status === 'void' ? 'Void' : ($document->kind === 'invoice' ? ['paid' => 'Paid', 'partial' => 'Partly paid', 'overdue' => 'Overdue', 'unpaid' => 'Unpaid'][$document->paymentStatus()] ?? null : null);
         if ($status && ($layout->showStatus() || $document->status === 'void')) {
-            $facts[] = ['Status', $status];
+            $facts[] = [__('Status'), __($status)];
         }
 
         $rows = '';
@@ -64,36 +87,36 @@ class SalesPdf
                 .'<td class="r">'.$money((int) $item['unit_cents']).'</td><td class="r">'.$money(SalesDocument::lineCents($item)).'</td></tr>';
         }
 
-        $totals = [['Subtotal', $money($document->subtotal_cents)]];
+        $totals = [[__('Subtotal'), $money($document->subtotal_cents)]];
         if ($document->discount_cents > 0) {
-            $totals[] = [$document->discount_percent_bp ? 'Discount ('.rtrim(rtrim(number_format($document->discount_percent_bp / 100, 2), '0'), '.').'%)' : 'Discount', '−'.$money($document->discount_cents)];
+            $totals[] = [$document->discount_percent_bp ? __('Discount').' ('.rtrim(rtrim(number_format($document->discount_percent_bp / 100, 2), '0'), '.').'%)' : __('Discount'), '−'.$money($document->discount_cents)];
         }
         foreach ($document->taxBreakdown() as $tax) {
             $totals[] = [$tax['name'].' ('.rtrim(rtrim(number_format($tax['rate_milli'] / 1000, 3, '.', ''), '0'), '.').'%)', $money($tax['cents'])];
         }
         if ($document->adjustment_cents !== 0) {
-            $totals[] = ['Adjustment', ($document->adjustment_cents < 0 ? '−' : '').$money(abs($document->adjustment_cents))];
+            $totals[] = [__('Adjustment'), ($document->adjustment_cents < 0 ? '−' : '').$money(abs($document->adjustment_cents))];
         }
-        $totals[] = ['Total', $money($document->total_cents), 'grand'];
+        $totals[] = [__('Total'), $money($document->total_cents), 'grand'];
         if ($document->kind === 'invoice' && $document->status === 'published') {
             if ($document->paid_cents > 0) {
-                $totals[] = ['Paid', '−'.$money($document->paid_cents)];
+                $totals[] = [__('Paid'), '−'.$money($document->paid_cents)];
             }
-            $totals[] = ['Amount due', $money($document->balanceCents()), 'grand'];
+            $totals[] = [__('Amount due'), $money($document->balanceCents()), 'grand'];
             $now = $document->dueNowCents();
             if ($now > 0 && $now < $document->balanceCents()) {
-                $totals[] = ['Due now', $money($now)];
+                $totals[] = [__('Due now'), $money($now)];
             }
         }
         if ($document->kind === 'credit_note' && $document->status === 'published') {
-            $totals[] = ['Credit left', $money(max(0, $document->total_cents - $document->paid_cents))];
+            $totals[] = [__('Credit left'), $money(max(0, $document->total_cents - $document->paid_cents))];
         }
 
         $schedule = '';
         if ($document->kind !== 'credit_note' && $document->schedule) {
-            $schedule = '<h3>Payment schedule</h3><table class="items"><thead><tr><th>Instalment</th><th>Due</th><th class="r">Amount</th></tr></thead><tbody>';
+            $schedule = '<h3>'.e(__('Payment schedule')).'</h3><table class="items"><thead><tr><th>'.e(__('Instalment')).'</th><th>'.e(__('Due')).'</th><th class="r">'.e(__('Amount')).'</th></tr></thead><tbody>';
             foreach ($document->installments() as $step) {
-                $due = $step['due_date'] ? date('M j, Y', strtotime($step['due_date'])) : ($step['due_days'] !== null ? $step['due_days'].' days after issue' : 'No date set');
+                $due = $step['due_date'] ? $day(CarbonImmutable::parse($step['due_date'])) : ($step['due_days'] !== null ? __(':days days after issue', ['days' => $step['due_days']]) : __('No date set'));
                 $schedule .= '<tr><td>'.e($step['label']).($step['percent_bp'] !== null ? ' ('.($step['percent_bp'] / 100).'%)' : '').'</td><td>'.e($due).'</td><td class="r">'.$money($step['amount_cents']).'</td></tr>';
             }
             $schedule .= '</tbody></table>';
@@ -110,8 +133,8 @@ class SalesPdf
         $totalRows = implode('', array_map(fn (array $row): string => '<tr'.(($row[2] ?? '') === 'grand' ? ' class="grand"' : '').'><th>'.e($row[0]).'</th><td>'.e($row[1]).'</td></tr>', $totals));
         $company = CompanyProfile::current();
         $from = self::companyBlock($company, (string) ($brand['brand_name'] ?? 'Smart Choice'));
-        $notes = filled($document->notes) ? '<h3>Notes</h3><p>'.nl2br(e($document->notes)).'</p>' : '';
-        $void = $document->status === 'void' ? '<div class="void">VOID</div>' : '';
+        $notes = filled($document->notes) ? '<h3>'.e(__('Notes')).'</h3><p>'.nl2br(e($document->notes)).'</p>' : '';
+        $void = $document->status === 'void' ? '<div class="void">'.e(__('VOID')).'</div>' : '';
 
         return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>'.e($title.' '.$document->number()).'</title><style>
 '.$layout->baseCss().'
@@ -144,10 +167,10 @@ h3 { font-size: 11px; margin: 18px 0 6px; text-transform: uppercase; letter-spac
 </style></head><body>'.$layout->footerHtml().$void.'
 <table class="head"><tr><td>'.$from.'</td>
 <td><div class="kind">'.e($title).'</div><div class="number">'.e($document->number()).'</div></td></tr></table>
-<table class="meta"><tr><td><div class="label">'.($document->kind === 'estimate' ? 'Prepared for' : 'Bill to').'</div>'.$billTo.'</td>
+<table class="meta"><tr><td><div class="label">'.e(__($document->kind === 'estimate' ? 'Prepared for' : 'Bill to')).'</div>'.$billTo.'</td>
 <td><table class="facts">'.$factRows.'</table></td></tr></table>
 <h2>'.e($document->title).'</h2>
-<table class="items"><thead><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>'.$rows.'</tbody></table>
+<table class="items"><thead><tr><th>#</th><th>'.e(__('Item')).'</th><th class="r">'.e(__('Qty')).'</th><th class="r">'.e(__('Rate')).'</th><th class="r">'.e(__('Amount')).'</th></tr></thead><tbody>'.$rows.'</tbody></table>
 <table class="totals">'.$totalRows.'</table>
 '.$schedule.$notes.'
 </body></html>';
@@ -169,7 +192,7 @@ h3 { font-size: 11px; margin: 18px 0 6px; text-transform: uppercase; letter-spac
             filled($company->address) ? nl2br(e($company->address)) : null,
             implode(' · ', array_map('e', array_filter([$company->phone, $company->email]))),
             filled($company->website) ? e($company->website) : null,
-            filled($company->tax_id) ? 'Tax ID '.e($company->tax_id) : null,
+            filled($company->tax_id) ? e(__('Tax ID')).' '.e($company->tax_id) : null,
         ]);
 
         return $html.($lines ? '<div class="company">'.implode('<br>', $lines).'</div>' : '');

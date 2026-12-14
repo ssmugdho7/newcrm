@@ -35,6 +35,23 @@ return [
     ],
 
     // Online card payments. Off until the access token, application and location IDs are set.
+    // Texting and calling. Off until the account SID, auth token and number are set.
+    'twilio' => [
+        'account_sid' => env('TWILIO_ACCOUNT_SID', ''),
+        'auth_token' => env('TWILIO_AUTH_TOKEN', ''),
+        // The business number in E.164 form, for example +15551234567.
+        'from' => env('TWILIO_FROM', ''),
+        // Where Twilio reaches this API; signatures are checked against it. Defaults to APP_URL.
+        'webhook_base' => env('TWILIO_WEBHOOK_BASE', rtrim((string) env('APP_URL', ''), '/').'/api/v1/public/webhooks/twilio'),
+        'api_base' => env('TWILIO_API_BASE', 'https://api.twilio.com'),
+    ],
+
+    'telegram' => [
+        // From @BotFather. Alerts stay off until it is set.
+        'bot_token' => env('TELEGRAM_BOT_TOKEN', ''),
+        'api_base' => env('TELEGRAM_API_BASE', 'https://api.telegram.org'),
+    ],
+
     'square' => [
         'environment' => env('SQUARE_ENVIRONMENT', 'sandbox'),
         'application_id' => env('SQUARE_APPLICATION_ID', ''),

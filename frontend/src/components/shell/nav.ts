@@ -1,4 +1,4 @@
-import { Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { AlarmClock, Send, PhoneCall, Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -13,6 +13,7 @@ const workspaceLinks: NavLink[] = [
   { href: "/admin/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/admin/my-jobs", label: "My jobs", icon: Truck },
   { href: "/admin/reminders", label: "Reminders", icon: BellRing },
+  { href: "/admin/alarms", label: "My alarms", icon: AlarmClock },
   { href: "/admin/todos", label: "My to-dos", icon: ListTodo },
   { href: "/admin/notes", label: "My notes", icon: StickyNote },
   { href: "/admin/time", label: "Timesheet", icon: Timer },
@@ -29,6 +30,7 @@ const workspaceLinks: NavLink[] = [
 /** Each management link names the grant that opens it; "admin" links are for administrators only. */
 const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/customers", label: "Customers", icon: Building2, access: "customers.manage" },
+  { href: "/admin/phone", label: "Phone and texts", icon: PhoneCall, access: "phone.use" },
   { href: "/admin/sales", label: "Sales", icon: FileText, access: "sales.view" },
   { href: "/admin/agreements", label: "Contracts", icon: FileSignature, access: "sales.view" },
   { href: "/admin/expenses", label: "Expenses", icon: Receipt, access: "sales.view" },
@@ -46,6 +48,7 @@ const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/staff", label: "Staff", icon: UserCog, access: "admin" },
   { href: "/admin/custom-fields", label: "Custom fields", icon: ListChecks, access: "admin" },
   { href: "/admin/email-templates", label: "Email wording", icon: MailPen, access: "admin" },
+  { href: "/admin/telegram", label: "Telegram alerts", icon: Send, access: "admin" },
   { href: "/admin/addons", label: "Add-ons", icon: Puzzle, access: "admin" },
   { href: "/admin/appearance", label: "Appearance", icon: Palette, access: "admin" },
   { href: "/admin/upload-types", label: "File uploads", icon: FileUp, access: "admin" },

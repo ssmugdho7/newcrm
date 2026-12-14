@@ -22,25 +22,28 @@ class EmailTemplateController extends Controller
         return response()->json(['data' => collect(EmailTemplates::all())->map(fn (array $template, string $key): array => [
             'key' => $key, 'label' => $template['label'], 'group' => $template['group'], 'description' => $template['description'],
             'customized' => $saved->has($key), 'updated_at' => $saved->get($key)?->toISOString(),
+            'locales' => array_values(array_filter(EmailTemplates::LOCALES, fn (string $locale): bool => EmailTemplates::hasLocale($key, $locale))),
+            'customized_es' => $saved->has(EmailTemplates::storageKey($key, 'es')),
         ])->values()]);
     }
 
-    public function show(string $key): JsonResponse
+    public function show(Request $request, string $key): JsonResponse
     {
         Gate::authorize('manage-crm');
 
-        return response()->json(['data' => $this->payload($this->template($key))]);
+        return response()->json(['data' => $this->payload($this->template($key), $this->locale($request, $key))]);
     }
 
     public function update(Request $request, string $key): JsonResponse
     {
         Gate::authorize('manage-crm');
         $this->template($key);
+        $locale = $this->locale($request, $key);
         $input = $this->validated($request, $key);
-        $record = EmailTemplate::query()->firstOrNew(['key' => $key]);
+        $record = EmailTemplate::query()->firstOrNew(['key' => EmailTemplates::storageKey($key, $locale)]);
         $record->forceFill(['subject' => $input['subject'], 'body' => $input['body'], 'updated_by' => $request->user()->id])->save();
 
-        return response()->json(['data' => $this->payload($key)]);
+        return response()->json(['data' => $this->payload($key, $locale)]);
     }
 
     public function destroy(Request $request, string $key): Response
@@ -50,7 +53,7 @@ class EmailTemplateController extends Controller
         if ($request->input('confirmation') !== 'DELETE') {
             throw ValidationException::withMessages(['confirmation' => 'Type DELETE exactly to go back to the default wording.']);
         }
-        EmailTemplate::query()->where('key', $key)->delete();
+        EmailTemplate::query()->where('key', EmailTemplates::storageKey($key, $this->locale($request, $key)))->delete();
 
         return response()->noContent();
     }
@@ -60,10 +63,22 @@ class EmailTemplateController extends Controller
     {
         Gate::authorize('manage-crm');
         $template = EmailTemplates::all()[$this->template($key)];
+        $locale = $this->locale($request, $key);
         $input = $this->validated($request, $key);
 
-        return response()->json(['data' => EmailTemplates::render($key, $template['sample'], $input['subject'], $input['body'])
+        return response()->json(['data' => EmailTemplates::render($key, $template['sample'], $input['subject'], $input['body'], $locale)
             + ['has_button' => ! in_array($key, ['booking.declined'], true)]]);
+    }
+
+    /** English unless "es" is asked for and the email has a Spanish version. */
+    private function locale(Request $request, string $key): string
+    {
+        $locale = (string) $request->input('locale', 'en');
+        if (! in_array($locale, EmailTemplates::LOCALES, true) || ! EmailTemplates::hasLocale($key, $locale)) {
+            throw ValidationException::withMessages(['locale' => 'This email is only sent in English.']);
+        }
+
+        return $locale;
     }
 
     private function template(string $key): string
@@ -96,13 +111,15 @@ class EmailTemplateController extends Controller
         return ['subject' => trim($input['subject']), 'body' => trim(str_replace("\r\n", "\n", $input['body']))];
     }
 
-    private function payload(string $key): array
+    private function payload(string $key, string $locale = 'en'): array
     {
         $template = EmailTemplates::all()[$key];
+        $default = EmailTemplates::defaultWording($key, $locale);
 
-        return ['key' => $key, 'label' => $template['label'], 'group' => $template['group'], 'description' => $template['description']]
-            + EmailTemplates::current($key)
-            + ['default_subject' => $template['subject'], 'default_body' => $template['body'],
+        return ['key' => $key, 'label' => $template['label'], 'group' => $template['group'], 'description' => $template['description'], 'locale' => $locale,
+            'locales' => array_values(array_filter(EmailTemplates::LOCALES, fn (string $code): bool => EmailTemplates::hasLocale($key, $code)))]
+            + EmailTemplates::current($key, $locale)
+            + ['default_subject' => $default['subject'], 'default_body' => $default['body'],
                 'fields' => collect($template['fields'])->map(fn (string $description, string $name) => ['name' => $name, 'description' => $description])->values()];
     }
 }

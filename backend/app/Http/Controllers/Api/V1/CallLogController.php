@@ -93,6 +93,11 @@ class CallLogController extends Controller
             'called_at' => $call->called_at->toISOString(),
             'by' => $call->user ? ['id' => $call->user->id, 'name' => $call->user->name] : null,
             'can_delete' => $this->canDelete($call, $viewer),
+            // Calls through the business number (live or imported).
+            'status' => $call->status,
+            'disposition' => $call->disposition,
+            'duration_seconds' => $call->duration_seconds,
+            'has_recording' => $call->recording_sid !== null || $call->recording_path !== null,
         ];
     }
 }

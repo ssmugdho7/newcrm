@@ -36,6 +36,7 @@ export const subjectLabels: Record<SubjectType, string> = { lead: "Lead", custom
 export type CallLog = {
   id: number; direction: "outbound" | "inbound"; outcome: CallOutcome; phone: string | null; duration_minutes: number | null;
   notes: string | null; called_at: string; by: Ref | null; can_delete: boolean;
+  status?: string | null; disposition?: string | null; duration_seconds?: number | null; has_recording?: boolean;
 };
 export type CallOutcome = "answered" | "voicemail" | "no_answer" | "busy" | "wrong_number";
 export const callOutcomes: Record<CallOutcome, string> = { answered: "Answered", voicemail: "Left voicemail", no_answer: "No answer", busy: "Busy", wrong_number: "Wrong number" };

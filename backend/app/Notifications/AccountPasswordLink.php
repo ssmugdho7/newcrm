@@ -30,6 +30,6 @@ class AccountPasswordLink extends Notification
 
         return EmailTemplates::message($invite ? 'password.invite' : 'password.reset',
             ['name' => $notifiable->name, 'company' => $brand, 'minutes' => (string) $minutes],
-            $invite ? 'Choose your password' : 'Choose a new password', $url);
+            __($invite ? 'Choose your password' : 'Choose a new password'), $url);
     }
 }

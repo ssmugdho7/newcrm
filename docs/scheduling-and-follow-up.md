@@ -99,6 +99,15 @@ Reminders can be set on any lead, customer, project or task the user can see, fo
 
 The scheduler runs `crm:send-reminders` every minute. Each due reminder becomes one bell notification; each reminder is claimed in a locked transaction, so overlapping runs never notify twice. Changing a reminder's time re-arms it. Reminders are in-app only for now; email delivery is separate work.
 
+## Daily alarms
+
+**My alarms** (`/admin/alarms`) replaces the old CRM's task alarms. Each staff member keeps their own repeating alarms: what to remember, a time of day, the weekdays, a time zone (New York by default), a sound (chime, bell, beep or none, made in the browser, so no audio files), an optional task it is about, an optional note, and whether to also email. Up to 50 per person.
+
+- Access: owner only, administrators included (`/api/v1/alarms`, staff only; another person's alarm answers 404).
+- Ringing: `crm:fire-alarms` runs every minute. A due alarm adds a bell notice ("Alarm: …", linking to its task or to My alarms), emails only when the alarm asks for it, and works out the next ring. A ring missed by more than an hour (the server was down) is skipped, not sent late.
+- In open pages: the bell feed (`GET /api/v1/notifications`, every minute) carries alarms that rang in the last 30 minutes and weren't dismissed. They show as a card in the corner of every staff page with **Snooze 10 min** and **Dismiss**, and play the sound once per ring in that tab. Browsers can block sound until the page has been clicked once. Unlike the old CRM, the bell notice and email arrive even when no CRM page is open.
+- Snooze rings again 5 to 60 minutes later; the regular schedule carries on after it. Turning an alarm off clears its next ring.
+
 ## Notifications
 
 The bell in the staff top bar shows the latest 30 notices and an unread count, and refreshes every minute while the tab is visible. Notices are created for:

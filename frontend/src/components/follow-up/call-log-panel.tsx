@@ -44,8 +44,9 @@ export function CallLogPanel({ subject, calls, phone, now }: { subject: Subject;
           <p className="call-meta"><strong>{call.direction === "outbound" ? "Outgoing" : "Incoming"} · {callOutcomes[call.outcome]}</strong>
             {call.duration_minutes ? <span>{call.duration_minutes} min</span> : null}
             <time dateTime={call.called_at}>{timeAgo(call.called_at, now)}</time></p>
+          {call.has_recording && <audio className="call-recording" controls preload="none" src={`/phone-recording/${call.id}`} aria-label={call.outcome === "voicemail" ? "Voicemail" : "Call recording"} />}
           {call.notes && <p className="call-notes">{call.notes}</p>}
-          <small>{call.by?.name ?? "Former staff"}{call.phone && <> · {call.phone}</>}
+          <small>{call.disposition && <><strong>{call.disposition}</strong> · </>}{call.by?.name ?? (call.direction === "inbound" ? "Business number" : "Former staff")}{call.phone && <> · {call.phone}</>}
             {call.can_delete && <> · <button type="button" className="text-button" disabled={removing} onClick={() => { if (window.confirm("Delete this call?")) start(async () => setRemoval((await removeCall(subject, call.id)).message)); }}>Delete</button></>}</small>
         </div>
       </li>;

@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
 use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
+use App\Http\Controllers\Api\V1\TwilioWebhookController;
 use App\Http\Controllers\Api\V1\VendorApplicationController;
 use App\Http\Controllers\Api\V1\VendorContractController;
 use App\Http\Controllers\Api\V1\VendorPortalController;
@@ -35,6 +36,17 @@ Route::get('public/documents/invoice/{document}/{hash}/payment', [OnlinePaymentC
 Route::post('public/documents/invoice/{document}/{hash}/payment', [OnlinePaymentController::class, 'publicPay'])
     ->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')->middleware(['throttle:6,1', 'cache.headers:private;no_store']);
 Route::post('public/webhooks/square', [OnlinePaymentController::class, 'webhook'])->middleware('throttle:120,1');
+Route::prefix('public/webhooks/twilio')->controller(TwilioWebhookController::class)->middleware('throttle:240,1,twilio')->group(function (): void {
+    Route::post('sms', 'sms');
+    Route::post('sms/status', 'smsStatus');
+    Route::post('voice/incoming', 'incoming');
+    Route::post('voice/after', 'after');
+    Route::post('voice/recording', 'recording');
+    Route::post('voice/connect', 'connect');
+    Route::post('voice/dialed', 'dialed');
+    Route::post('voice/status', 'status');
+    Route::post('voice/done', 'done');
+});
 Route::get('public/webhooks/facebook-leads', [FacebookLeadWebhookController::class, 'verify'])->middleware('throttle:30,1,facebook-verify');
 Route::post('public/webhooks/facebook-leads', [FacebookLeadWebhookController::class, 'receive'])->middleware('throttle:240,1,facebook-leads');
 

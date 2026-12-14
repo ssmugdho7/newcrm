@@ -30,6 +30,16 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/documents/invoice/{document}/{hash}/payment',
         'POST api/v1/public/documents/invoice/{document}/{hash}/payment',
         'POST api/v1/public/webhooks/square',
+        // Twilio webhooks: refused unless signed with the account's auth token.
+        'POST api/v1/public/webhooks/twilio/sms',
+        'POST api/v1/public/webhooks/twilio/sms/status',
+        'POST api/v1/public/webhooks/twilio/voice/incoming',
+        'POST api/v1/public/webhooks/twilio/voice/after',
+        'POST api/v1/public/webhooks/twilio/voice/recording',
+        'POST api/v1/public/webhooks/twilio/voice/connect',
+        'POST api/v1/public/webhooks/twilio/voice/dialed',
+        'POST api/v1/public/webhooks/twilio/voice/status',
+        'POST api/v1/public/webhooks/twilio/voice/done',
         'GET api/v1/public/webhooks/facebook-leads',
         'GET api/v1/public/content-images/{hash}',
         'POST api/v1/public/webhooks/facebook-leads',
@@ -270,9 +280,22 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/record-activity',
         'GET api/v1/notifications',
         'POST api/v1/notifications/read',
+        // Each staff member's own daily alarms.
+        'GET api/v1/alarms',
+        'POST api/v1/alarms',
+        'PUT api/v1/alarms/{alarm}',
+        'DELETE api/v1/alarms/{alarm}',
+        'POST api/v1/alarms/{alarm}/dismiss',
+        'POST api/v1/alarms/{alarm}/snooze',
         // Each staff member's own personal details.
         'GET api/v1/profile/personal-details',
         'PUT api/v1/profile/personal-details',
+        // Phone: the overview, a staff member's own number, texts and calls on records they can open.
+        'GET api/v1/phone/overview',
+        'PUT api/v1/phone/my-phone',
+        'GET api/v1/phone/texts',
+        'PATCH api/v1/phone/calls/{call}',
+        'GET api/v1/phone/calls/{call}/recording',
     ];
 
     /** @var list<string> Protected routes reserved for administrators (in addition to the staff list). */
@@ -545,6 +568,18 @@ class AccessMatrixTest extends TestCase
         'PATCH api/v1/accounting/budgets/{budget}',
         'DELETE api/v1/accounting/budgets/{budget}',
         'GET api/v1/accounting/export/{file}',
+        // Phone inbox, call list, placing calls and texts (phone.use) and phone settings (administrators).
+        'GET api/v1/phone/conversations',
+        'POST api/v1/phone/texts',
+        'POST api/v1/phone/texts/read',
+        'GET api/v1/phone/calls',
+        'POST api/v1/phone/calls',
+        'GET api/v1/phone/settings',
+        'PUT api/v1/phone/settings',
+        'GET api/v1/telegram/settings',
+        'PUT api/v1/telegram/settings',
+        'POST api/v1/telegram/test',
+        'GET api/v1/telegram/recent-chats',
     ];
 
     public function test_every_api_route_has_an_access_decision(): void

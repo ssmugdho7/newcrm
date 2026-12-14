@@ -24,12 +24,14 @@ use App\Models\SalesPayment;
 use App\Models\SupportPredefinedReply;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
+use App\Models\TextMessage;
 use App\Models\TimeEntry;
 use App\Models\TrainingArticle;
 use App\Models\TrainingBook;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Support\Permissions;
+use App\Support\Phone\PhoneNumber;
 use App\Support\PortalPermissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -320,6 +322,23 @@ class LocalDemoSeeder extends Seeder
                     'subject_type' => 'lead', 'subject_id' => $lead->id, 'user_id' => $by->id, 'direction' => $direction, 'outcome' => $outcome,
                     'phone' => $lead->phone, 'duration_minutes' => $minutes, 'notes' => $notes, 'called_at' => $day->subDays($daysAgo)->setTime(10, 20)->utc(),
                 ])->save();
+            }
+            // Demo texts and a call through the business number, so the Phone page has something to show.
+            if (! TextMessage::query()->exists()) {
+                $leadPhone = PhoneNumber::normalize($lead->phone) ?? '+18135550100';
+                foreach ([
+                    ['outbound', 'Hi, this is Smart Choice. Does Thursday at 10 AM still work for the bathroom walkthrough?', 'delivered', $staff->id, 26],
+                    ['inbound', 'Yes, Thursday works. Can you bring tile samples?', 'received', null, 25],
+                    ['outbound', 'Will do. See you then!', 'delivered', $staff->id, 24],
+                ] as [$direction, $body, $status, $by, $hoursAgo]) {
+                    (new TextMessage)->forceFill(['subject_type' => 'lead', 'subject_id' => $lead->id, 'user_id' => $by, 'direction' => $direction, 'phone' => $leadPhone,
+                        'body' => $body, 'status' => $status, 'read_at' => now(), 'created_at' => now()->subHours($hoursAgo), 'updated_at' => now()->subHours($hoursAgo)])->save();
+                }
+                (new TextMessage)->forceFill(['direction' => 'inbound', 'phone' => '+18135550199', 'body' => 'Hi, do you install screen enclosures in Tampa?',
+                    'status' => 'received', 'created_at' => now()->subMinutes(40), 'updated_at' => now()->subMinutes(40)])->save();
+                (new CallLog)->forceFill(['subject_type' => 'lead', 'subject_id' => $lead->id, 'direction' => 'inbound', 'outcome' => 'answered', 'phone' => $leadPhone,
+                    'duration_minutes' => 4, 'duration_seconds' => 214, 'status' => 'completed', 'provider_sid' => 'CA'.str_repeat('0', 32), 'disposition' => 'Appointment set',
+                    'called_at' => $day->subDays(2)->setTime(15, 5)->utc()])->save();
             }
             (new Reminder)->forceFill([
                 'user_id' => $staff->id, 'created_by' => $staff->id, 'subject_type' => 'lead', 'subject_id' => $lead->id,

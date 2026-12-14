@@ -1,0 +1,13 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AlarmController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('alarms')->controller(AlarmController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::put('{alarm}', 'update')->whereNumber('alarm');
+    Route::delete('{alarm}', 'destroy')->whereNumber('alarm');
+    Route::post('{alarm}/dismiss', 'dismiss')->whereNumber('alarm');
+    Route::post('{alarm}/snooze', 'snooze')->whereNumber('alarm');
+});

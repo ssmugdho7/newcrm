@@ -5,6 +5,7 @@ namespace App\Support\Legacy;
 use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Models\ChatRoom;
 use App\Models\ContentImage;
+use App\Models\CrmSetting;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\DocumentNumberSequence;
@@ -26,6 +27,9 @@ use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerPosting;
 use App\Support\Ledger\LedgerSettings;
 use App\Support\Permissions;
+use App\Support\Phone\PhoneNumber;
+use App\Support\Phone\PhoneSettings;
+use App\Support\Phone\Twilio;
 use App\Support\PortalPermissions;
 use App\Support\ProjectScope;
 use App\Support\SafeHtml;
@@ -510,6 +514,7 @@ class LegacyImporter
             'tags' => fn () => $this->recordTags(),
             'history' => fn () => $this->history(),
             'accounting' => fn () => $this->accountingChart(),
+            'phone' => fn () => $this->phone(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -2860,7 +2865,7 @@ class LegacyImporter
             'hrp_payslips' => 'payslips',
             'sc_payment_notification_ledger' => 'payment notification log entries',
             'call_logs' => 'call log entries',
-            'sccc_calls' => 'call center calls',
+            'lead_manager_missed_calls' => 'missed-call alerts from the lead manager',
             'acc_banking_rules' => 'accounting bank-feed rules',
         ];
         foreach ($later as $table => $label) {
@@ -3153,6 +3158,243 @@ class LegacyImporter
                 'minutes' => $minutes > 0 ? min($minutes, 1440) : null,
                 'category' => $categories[strtolower(trim((string) ($row->category ?? '')))] ?? 'other',
                 'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    // ----- Phone (call center add-on and lead manager texts) -----------------------------------
+
+    /**
+     * The call center add-on (smart_choice_call_center: tblsccc_*) and the lead manager's texts:
+     * call results and greeting into the phone settings, staff direct lines, the call log with its
+     * recordings, and texts sent from lead pages.
+     */
+    private function phone(): void
+    {
+        $this->phoneSettings();
+        $this->directLines();
+        $this->phoneCalls();
+        $this->leadTexts();
+    }
+
+    /** Only while nobody has saved the phone settings by hand: an administrator's choices win. */
+    private function phoneSettings(): void
+    {
+        $saved = CrmSetting::query()->where('key', PhoneSettings::KEY)->first();
+        if ($saved !== null && $saved->updated_by !== null) {
+            $this->warnings[] = 'Phone settings were already saved in the new CRM, so the old call results, greeting and recording choice were left alone.';
+
+            return;
+        }
+        $settings = PhoneSettings::read();
+        $changed = false;
+        if ($this->hasTable('sccc_dispositions')) {
+            $names = $this->legacy->table($this->prefix.'sccc_dispositions')->where('active', 1)->orderBy('sort_order')->orderBy('id')->pluck('name')
+                ->map(fn ($name): string => Str::limit(trim((string) $name), 80, ''))->filter()->unique()->take(40)->values()->all();
+            if ($names !== []) {
+                $settings['dispositions'] = $names;
+                $changed = true;
+                $this->count('sccc_dispositions', 'updated');
+            }
+        }
+        $options = $this->hasTable('options') ? $this->legacy->table($this->prefix.'options')->whereIn('name', ['sccc_main_greeting_id', 'sccc_record_calls'])->pluck('value', 'name') : collect();
+        if ($this->hasTable('sccc_greetings')) {
+            $greetings = $this->legacy->table($this->prefix.'sccc_greetings')->where('active', 1)->orderBy('id')->get();
+            $main = $greetings->firstWhere('id', (int) ($options['sccc_main_greeting_id'] ?? 0)) ?? $greetings->firstWhere('type', 'main');
+            $spoken = $main ? trim((string) ($main->text_to_speech ?? '')) : '';
+            if ($spoken !== '') {
+                $settings['greeting'] = Str::limit($spoken, 500, '');
+                $changed = true;
+                $this->count('sccc_greetings', 'updated');
+            } elseif ($main !== null) {
+                $this->warnings[] = "The old main greeting \"{$main->name}\" is a recorded audio file. The new phone reads the greeting aloud: type its words under Phone settings.";
+            }
+        }
+        if (isset($options['sccc_record_calls'])) {
+            $settings['record_calls'] = (string) $options['sccc_record_calls'] === '1';
+            $changed = true;
+        }
+        if ($changed && ! $this->dryRun) {
+            PhoneSettings::write($settings, null);
+        }
+    }
+
+    /** Staff Twilio numbers, kept in the old CRM as the staff custom field staff_twilio_phone_number. */
+    private function directLines(): void
+    {
+        if (! $this->hasTable('customfields') || ! $this->hasTable('customfieldsvalues') || ! $this->legacy->getSchemaBuilder()->hasColumn($this->prefix.'customfields', 'slug')) {
+            return;
+        }
+        $field = $this->legacy->table($this->prefix.'customfields')->where('fieldto', 'staff')->where('slug', 'staff_twilio_phone_number')->value('id');
+        if ($field === null) {
+            return;
+        }
+        $business = Twilio::enabled() ? Twilio::from() : null;
+        foreach ($this->legacy->table($this->prefix.'customfieldsvalues')->where('fieldid', $field)->where('fieldto', 'staff')->orderBy('id')->get() as $row) {
+            $this->count('staff direct lines', 'read');
+            $user = $this->target('staff', $row->relid);
+            $number = PhoneNumber::normalize((string) $row->value);
+            if ($user === null || $number === null) {
+                $this->skip('staff direct lines', "staff #{$row->relid}: ".($user === null ? 'not imported' : 'the number "'.Str::limit((string) $row->value, 30).'" is not a phone number'));
+
+                continue;
+            }
+            if ($number === $business || DB::table('users')->where('direct_number', $number)->where('id', '!=', $user)->exists()) {
+                $this->skip('staff direct lines', "staff #{$row->relid}: {$number} is the business number or already someone else's direct line");
+
+                continue;
+            }
+            DB::table('users')->where('id', $user)->update(['direct_number' => $number]);
+            $this->count('staff direct lines', 'updated');
+        }
+    }
+
+    private function phoneCalls(): void
+    {
+        if (! $this->hasTable('sccc_calls')) {
+            return;
+        }
+        $results = $this->hasTable('sccc_dispositions') ? $this->legacy->table($this->prefix.'sccc_dispositions')->pluck('name', 'slug') : collect();
+        $recordings = $this->hasTable('sccc_recordings') ? $this->legacy->table($this->prefix.'sccc_recordings')->orderBy('id')->get()->groupBy('call_id') : collect();
+        $download = Twilio::enabled() && ! $this->dryRun;
+        foreach ($this->rows('sccc_calls', 'id') as $row) {
+            $inbound = strtolower((string) ($row->direction ?? '')) === 'inbound';
+            $phone = PhoneNumber::normalize((string) ($inbound ? ($row->from_number ?? '') : ($row->to_number ?? '')));
+            $subject = $this->callSubject($row, $phone);
+            $status = strtolower(trim((string) ($row->status ?? '')));
+            $seconds = max(0, (int) ($row->duration ?? 0));
+            $outcome = match (true) {
+                $status === 'completed' && $seconds > 0 => 'answered',
+                $status === 'busy' => 'busy',
+                default => 'no_answer',
+            };
+            $notes = array_filter([
+                filled($row->subject ?? null) ? 'Subject: '.trim((string) $row->subject) : null,
+                $this->plain($row->notes ?? null),
+                $this->aiTranscript($row->ai_summary ?? null),
+            ]);
+            $recording = $recordings->get($row->id)?->first();
+            $recordingSid = $recording && preg_match('/\ARE[0-9a-f]{32}\z/', (string) $recording->twilio_recording_sid) === 1 ? (string) $recording->twilio_recording_sid : null;
+            $called = $this->date($row->created_at ?? null) ?? $this->now;
+            $sid = preg_match('/\ACA[0-9a-f]{32}\z/', (string) ($row->twilio_sid ?? '')) === 1 ? (string) $row->twilio_sid : null;
+            if ($sid !== null && DB::table('call_logs')->where('provider_sid', $sid)->where('id', '!=', $this->target('sccc_calls', $row->id) ?? 0)->exists()) {
+                $sid = null; // Already logged here by the new phone (a call during the switch-over).
+            }
+            $id = $this->upsert('sccc_calls', (int) $row->id, 'call_logs', [
+                'subject_type' => $subject[0] ?? null, 'subject_id' => $subject[1] ?? null,
+                'user_id' => $this->target('staff', $row->staff_id ?? null),
+                'direction' => $inbound ? 'inbound' : 'outbound',
+                'outcome' => $outcome,
+                'disposition' => filled($row->disposition ?? null) ? Str::limit((string) ($results[$row->disposition] ?? $row->disposition), 80, '') : null,
+                'phone' => $phone,
+                'duration_minutes' => $seconds > 0 ? min(65535, (int) ceil($seconds / 60)) : null,
+                'duration_seconds' => $seconds > 0 ? $seconds : null,
+                'notes' => $notes !== [] ? Str::limit(implode("\n\n", $notes), 5000, '') : null,
+                'called_at' => $called,
+                'provider_sid' => $sid,
+                'status' => Str::limit($status, 20, '') ?: null,
+                'recording_sid' => $recordingSid,
+                'recording_seconds' => $recording && (int) $recording->duration > 0 ? (int) $recording->duration : null,
+                'created_at' => $called, 'updated_at' => $this->now,
+            ]);
+            if ($recordingSid !== null) {
+                $this->count('sccc_recordings', 'read');
+                $path = "call-recordings/legacy-{$recordingSid}.mp3";
+                if (Storage::disk('local')->exists($path)) {
+                    DB::table('call_logs')->where('id', $id)->update(['recording_path' => $path]);
+                    $this->count('sccc_recordings', 'updated');
+                } elseif ($download) {
+                    // Copied now, so the audio survives the old Twilio account being closed.
+                    try {
+                        Storage::disk('local')->put($path, Twilio::recording($recordingSid));
+                        DB::table('call_logs')->where('id', $id)->update(['recording_path' => $path]);
+                        $this->count('sccc_recordings', 'created');
+                    } catch (\Throwable) {
+                        $this->skip('sccc_recordings', "recording {$recordingSid} of call #{$row->id} could not be downloaded from Twilio; it still plays from Twilio while the account is open");
+                    }
+                } else {
+                    $this->skip('sccc_recordings', "recording of call #{$row->id} was not copied (Twilio keys are not set here, or this is a dry run); it plays from Twilio once the keys are set");
+                }
+            }
+        }
+    }
+
+    /** @return array{0: string, 1: int}|null */
+    private function callSubject(object $row, ?string $phone): ?array
+    {
+        if ($lead = $this->target('leads', $row->lead_id ?? null)) {
+            return ['lead', $lead];
+        }
+        if ($customer = $this->target('clients', $row->client_id ?? null)) {
+            return ['customer', $customer];
+        }
+        $owner = $phone ? PhoneNumber::owner($phone) : null;
+
+        return $owner ? [$owner['type'], $owner['id']] : null;
+    }
+
+    /** The turns of an AI agent call (JSON state "sccc_voice_v1"), as plain lines. */
+    private function aiTranscript(mixed $raw): ?string
+    {
+        $state = is_string($raw) ? json_decode($raw, true) : null;
+        if (! is_array($state)) {
+            return null;
+        }
+        $turns = $state['history'] ?? $state['turns'] ?? $state['messages'] ?? null;
+        if (! is_array($turns)) {
+            return null;
+        }
+        $lines = [];
+        foreach ($turns as $turn) {
+            if (! is_array($turn)) {
+                continue;
+            }
+            $who = (string) ($turn['role'] ?? $turn['speaker'] ?? '');
+            $said = trim((string) ($turn['content'] ?? $turn['text'] ?? ''));
+            if ($said !== '' && $who !== 'system') {
+                $lines[] = (in_array($who, ['assistant', 'agent', 'ai'], true) ? 'AI agent' : 'Caller').': '.$said;
+            }
+        }
+
+        return $lines === [] ? null : "AI agent call:\n".implode("\n", $lines);
+    }
+
+    /** Texts sent from lead pages through the lead manager add-on (tbllead_manager_conversation). */
+    private function leadTexts(): void
+    {
+        if (! $this->hasTable('lead_manager_conversation')) {
+            return;
+        }
+        foreach ($this->rows('lead_manager_conversation', 'id') as $row) {
+            $inbound = str_starts_with(strtolower((string) ($row->sms_direction ?? '')), 'in');
+            $phone = PhoneNumber::normalize((string) ($inbound ? ($row->from_number ?? '') : ($row->to_number ?? '')));
+            $body = trim((string) ($row->sms_body ?? ''));
+            if ($phone === null || $body === '') {
+                $this->skip('lead_manager_conversation', "text #{$row->id} has no ".($phone === null ? 'usable phone number' : 'words'));
+
+                continue;
+            }
+            $lead = ! $inbound && ! (int) ($row->is_client ?? 0) ? $this->target('leads', $row->to_id ?? null) : null;
+            $customer = ! $inbound && (int) ($row->is_client ?? 0) ? $this->target('clients', $row->to_id ?? null) : null;
+            $owner = $lead || $customer ? null : PhoneNumber::owner($phone);
+            $sent = $this->date($row->sms_date ?? null) ?? $this->date($row->added_at ?? null) ?? $this->now;
+            $sid = Str::limit(trim((string) ($row->msg_sid ?? '')), 64, '') ?: null;
+            if ($sid !== null && DB::table('text_messages')->where('provider_sid', $sid)->where('id', '!=', $this->target('lead_manager_conversation', $row->id) ?? 0)->exists()) {
+                $sid = null;
+            }
+            $this->upsert('lead_manager_conversation', (int) $row->id, 'text_messages', [
+                'subject_type' => $lead ? 'lead' : ($customer ? 'customer' : ($owner['type'] ?? null)),
+                'subject_id' => $lead ?? $customer ?? ($owner['id'] ?? null),
+                'user_id' => $inbound ? null : $this->target('staff', $row->from_id ?? null),
+                'direction' => $inbound ? 'inbound' : 'outbound',
+                'phone' => $phone,
+                'body' => Str::limit($body, 1600, ''),
+                'status' => Str::limit(strtolower(trim((string) ($row->sms_status ?? ''))) ?: ($inbound ? 'received' : 'sent'), 20, ''),
+                'trigger' => 'manual',
+                'provider_sid' => $sid,
+                // Old texts don't count as unread.
+                'read_at' => $sent,
+                'created_at' => $sent, 'updated_at' => $this->now,
             ]);
         }
     }

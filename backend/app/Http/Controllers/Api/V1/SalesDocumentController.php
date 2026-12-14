@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SalesDocumentResource;
+use App\Models\CustomerAccount;
 use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
@@ -13,6 +14,7 @@ use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use App\Support\SalesPdf;
+use App\Support\Telegram\TelegramAlerts;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -109,6 +111,9 @@ class SalesDocumentController extends Controller
         if ($input['action'] === 'publish' && ($input['notify'] ?? false)) {
             CustomerMail::sendDocument($updated);
         }
+        if ($input['action'] === 'publish') {
+            TelegramAlerts::invoice($updated);
+        }
 
         return new SalesDocumentResource($updated);
     }
@@ -193,16 +198,19 @@ class SalesDocumentController extends Controller
     }
 
     /** Staff download of any document, drafts included (marked by status). */
-    public function pdf(int $document): Response
+    /** Staff get the customer's language (like the old CRM), or the one they ask for with ?locale=en|es. */
+    public function pdf(Request $request, int $document): Response
     {
         Gate::authorize(Permissions::SALES_VIEW);
+        $locale = $request->query('locale');
+        $record = $this->detailQuery()->findOrFail($document);
 
-        return $this->pdfResponse($this->detailQuery()->findOrFail($document));
+        return $this->pdfResponse($record, in_array($locale, ['en', 'es'], true) ? $locale : null);
     }
 
     public function portalPdf(Request $request, int $document): Response
     {
-        return $this->pdfResponse($this->customerScope($this->detailQuery(), $request->user())->findOrFail($document));
+        return $this->pdfResponse($this->customerScope($this->detailQuery(), $request->user())->findOrFail($document), $request->user()->preferredLocale());
     }
 
     public function publicPdf(string $kind, int $document, string $hash): Response
@@ -214,9 +222,9 @@ class SalesDocumentController extends Controller
         return $this->pdfResponse($record);
     }
 
-    private function pdfResponse(SalesDocument $document): Response
+    private function pdfResponse(SalesDocument $document, ?string $locale = null): Response
     {
-        return response(SalesPdf::render($document), 200, [
+        return response(SalesPdf::render($document, $locale ?? CustomerAccount::languageOf($document->customer_account_id)), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.SalesPdf::filename($document).'"',
             'Cache-Control' => 'private, no-store',

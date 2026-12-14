@@ -15,6 +15,7 @@ use App\Support\AgreementMerge;
 use App\Support\AgreementPdf;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
+use App\Support\Phone\AutomaticTexts;
 use App\Support\SignatureImage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -295,6 +296,7 @@ class AgreementController extends Controller
             Notification::route('mail', [$email => $record->lead->name])->notify(new AgreementMail($record));
             $count = 1;
         }
+        AutomaticTexts::agreement($record);
         if ($count > 0) {
             $record->forceFill(['last_emailed_at' => now()])->saveQuietly();
         }

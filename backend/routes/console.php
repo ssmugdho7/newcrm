@@ -9,7 +9,9 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::command('crm:recurring-invoices')->dailyAt('06:00')->withoutOverlapping();
 Schedule::command('crm:recurring-tasks')->dailyAt('05:30')->withoutOverlapping();
 Schedule::command('crm:send-reminders')->everyMinute()->withoutOverlapping();
+Schedule::command('crm:fire-alarms')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:invoice-reminders')->dailyAt('09:00')->withoutOverlapping();
+Schedule::command('crm:text-appointment-reminders')->dailyAt('10:00')->timezone('America/New_York')->withoutOverlapping();
 Schedule::command('crm:close-stale-tickets')->dailyAt('03:00')->withoutOverlapping();
 Schedule::command('crm:fetch-support-mail')->everyFiveMinutes()->withoutOverlapping(10);
 // Sends queued email (QUEUE_CONNECTION=database) from the same every-minute cron, without a long-running worker.

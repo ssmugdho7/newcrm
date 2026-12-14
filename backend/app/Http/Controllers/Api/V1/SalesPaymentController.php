@@ -7,6 +7,8 @@ use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Support\Permissions;
+use App\Support\Phone\AutomaticTexts;
+use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -53,6 +55,8 @@ class SalesPaymentController extends Controller
 
             return $payment;
         }, 3);
+        AutomaticTexts::payment($payment);
+        TelegramAlerts::payment($payment);
 
         return response()->json(['data' => ['id' => $payment->id, 'amount_cents' => $payment->amount_cents]], 201);
     }
@@ -92,6 +96,7 @@ class SalesPaymentController extends Controller
 
             return $payment;
         }, 3);
+        AutomaticTexts::payment($payment);
 
         return response()->json(['data' => ['id' => $payment->id, 'amount_cents' => $payment->amount_cents]], 201);
     }

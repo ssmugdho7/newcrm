@@ -48,6 +48,8 @@ final class Permissions
 
     public const TIME_OFF_APPROVE = 'time_off.approve';
 
+    public const PHONE_USE = 'phone.use';
+
     /** @return array<string, array{label: string, description: string}> */
     public static function catalog(): array
     {
@@ -69,6 +71,7 @@ final class Permissions
             self::TRAINING_MANAGE => ['label' => 'Manage training manuals', 'description' => 'See every training book and draft, write and change books and articles, choose who reads each book, and delete them.'],
             self::HR_MANAGE => ['label' => 'Manage team and payroll', 'description' => 'Employment and pay details, payroll hours and the private tax and bank details of every staff member.'],
             self::TIME_OFF_APPROVE => ['label' => 'Approve time off', 'description' => 'See every time off request and approve or decline other people\'s requests.'],
+            self::PHONE_USE => ['label' => 'Call and text customers', 'description' => 'Place calls and send texts through the business number, read every text conversation and the call list, and play call recordings.'],
             self::APPOINTMENTS_MANAGE => ['label' => 'Manage every appointment', 'description' => 'See and change everyone\'s appointments, not only the ones they booked or attend.'],
         ];
     }

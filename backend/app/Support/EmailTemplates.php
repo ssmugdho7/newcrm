@@ -18,6 +18,54 @@ class EmailTemplates
 {
     private const PORTAL = 'You can also sign in to the customer portal at {portal_url} to see all your documents.';
 
+    private const PORTAL_ES = 'También puede iniciar sesión en el portal de clientes en {portal_url} para ver todos sus documentos.';
+
+    /** Languages an email can be written in. English is the default; Spanish goes to contacts who chose it. */
+    public const LOCALES = ['en', 'es'];
+
+    /**
+     * Spanish wording for the emails customers receive. Staff emails (invitations) and booking emails,
+     * which go to visitors with no language choice, stay English.
+     *
+     * @return array<string, array{subject: string, body: string}>
+     */
+    public static function spanish(): array
+    {
+        return [
+            'invoice.sent' => ['subject' => 'Factura {number} de {company}',
+                'body' => "Hola, {contact_name}:\n\n{company} le envió la factura {number}: {title}.\n\nTotal: {total}.\n\nVence el {due_date}.\n\n{button}\n\n".self::PORTAL_ES],
+            'estimate.sent' => ['subject' => 'Presupuesto {number} de {company}',
+                'body' => "Hola, {contact_name}:\n\n{company} le envió el presupuesto {number}: {title}.\n\nTotal: {total}.\n\n{button}\n\n".self::PORTAL_ES],
+            'credit_note.sent' => ['subject' => 'Nota de crédito {number} de {company}',
+                'body' => "Hola, {contact_name}:\n\n{company} le envió la nota de crédito {number}: {title}.\n\nTotal: {total}.\n\n{button}\n\n".self::PORTAL_ES],
+            'invoice.overdue' => ['subject' => 'Recordatorio: la factura {number} está vencida',
+                'body' => "Hola, {contact_name}:\n\nLa factura {number} ({title}) venció el {due_date}.\n\nSaldo pendiente: {balance}.\n\n{button}\n\n".self::PORTAL_ES],
+            'ticket.answered' => ['subject' => 'Re: {ticket_subject} [n.º {ticket_number}]',
+                'body' => "Hola, {contact_name}:\n\nNuestro equipo de soporte respondió a su solicitud:\n\n{reply}\n\n{button}"],
+            'password.reset' => ['subject' => 'Restablezca su contraseña de {company}',
+                'body' => "Hola, {name}:\n\nRecibimos una solicitud para restablecer la contraseña de su cuenta.\n\n{button}\n\nEste enlace vence en {minutes} minutos. Si usted no lo pidió, puede ignorar este correo."],
+        ];
+    }
+
+    public static function hasLocale(string $key, string $locale): bool
+    {
+        return $locale === 'en' || array_key_exists($key, self::spanish());
+    }
+
+    /** Where a wording is stored: the key itself for English, "key:es" for Spanish. */
+    public static function storageKey(string $key, string $locale): string
+    {
+        return $locale === 'en' ? $key : "{$key}:{$locale}";
+    }
+
+    /** @return array{subject: string, body: string} */
+    public static function defaultWording(string $key, string $locale = 'en'): array
+    {
+        $template = $locale === 'es' ? (self::spanish()[$key] ?? null) : null;
+
+        return $template ?? ['subject' => self::all()[$key]['subject'], 'body' => self::all()[$key]['body']];
+    }
+
     /** @return array<string, array{label: string, group: string, description: string, subject: string, body: string, fields: array<string, string>, sample: array<string, string>}> */
     public static function all(): array
     {
@@ -75,10 +123,11 @@ class EmailTemplates
     }
 
     /** @return array{subject: string, body: string, customized: bool, updated_at: ?string} */
-    public static function current(string $key): array
+    public static function current(string $key, string $locale = 'en'): array
     {
-        $default = self::all()[$key];
-        $saved = EmailTemplate::query()->where('key', $key)->first();
+        $locale = self::hasLocale($key, $locale) ? $locale : 'en';
+        $default = self::defaultWording($key, $locale);
+        $saved = EmailTemplate::query()->where('key', self::storageKey($key, $locale))->first();
 
         return ['subject' => $saved->subject ?? $default['subject'], 'body' => $saved->body ?? $default['body'],
             'customized' => $saved !== null, 'updated_at' => $saved?->updated_at?->toISOString()];
@@ -98,9 +147,9 @@ class EmailTemplates
      * @param  array<string, string|null>  $values
      * @return array{subject: string, greeting: string, before: list<string>, after: list<string>}
      */
-    public static function render(string $key, array $values, ?string $subject = null, ?string $body = null): array
+    public static function render(string $key, array $values, ?string $subject = null, ?string $body = null, string $locale = 'en'): array
     {
-        $template = $subject === null || $body === null ? self::current($key) : ['subject' => $subject, 'body' => $body];
+        $template = $subject === null || $body === null ? self::current($key, $locale) : ['subject' => $subject, 'body' => $body];
         $values = array_map(fn ($value): string => trim((string) $value), $values);
         $fill = fn (string $text, bool $escape): ?string => self::fill($text, $values, $escape);
 
@@ -127,10 +176,12 @@ class EmailTemplates
     }
 
     /** @param  array<string, string|null>  $values */
-    public static function message(string $key, array $values, ?string $buttonText = null, ?string $buttonUrl = null): MailMessage
+    public static function message(string $key, array $values, ?string $buttonText = null, ?string $buttonUrl = null, ?string $locale = null): MailMessage
     {
-        $email = self::render($key, $values);
-        $message = (new MailMessage)->subject($email['subject'])->greeting($email['greeting'] !== '' ? $email['greeting'] : 'Hello,');
+        // Notifications to a contact who chose Spanish render inside that locale (User::preferredLocale).
+        $locale ??= in_array(app()->getLocale(), self::LOCALES, true) ? app()->getLocale() : 'en';
+        $email = self::render($key, $values, locale: $locale);
+        $message = (new MailMessage)->subject($email['subject'])->greeting($email['greeting'] !== '' ? $email['greeting'] : ($locale === 'es' ? 'Hola:' : 'Hello,'));
         foreach ($email['before'] as $line) {
             $message->line($line);
         }

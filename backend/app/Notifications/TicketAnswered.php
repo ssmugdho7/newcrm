@@ -32,6 +32,6 @@ class TicketAnswered extends Notification implements ShouldQueue
         return EmailTemplates::message('ticket.answered', [
             'contact_name' => $notifiable->name, 'ticket_subject' => $this->ticket->subject, 'ticket_number' => (string) $this->ticket->id,
             'reply' => Str::limit($this->reply, 1500),
-        ], 'Read and reply', rtrim((string) config('crm.frontend_url'), '/').'/portal/support/'.$this->ticket->id);
+        ], __('Read and reply'), rtrim((string) config('crm.frontend_url'), '/').'/portal/support/'.$this->ticket->id);
     }
 }

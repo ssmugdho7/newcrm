@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { accounts, assertNoHorizontalScroll, demoTotpSecret, signIn, totp, watchForCrashes } from "./helpers";
 
@@ -13,6 +15,7 @@ const adminPages = [
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
+  "/admin/phone", "/admin/phone/settings", "/admin/telegram", "/admin/alarms",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -1977,6 +1980,26 @@ test("an administrator rewords the ticket email on a phone, previews it and goes
   await page.locator("dialog").getByRole("button", { name: "Reset" }).click();
   await expect(page.getByText("Back to the standard wording.")).toBeVisible();
   await expect(page.locator('textarea[name="body"]')).toHaveValue(/Our support team replied to your ticket:/);
+
+  // The Spanish wording, for contacts whose portal language is Spanish, is edited on its own.
+  await page.getByRole("navigation", { name: "Email language" }).getByRole("link", { name: "Spanish" }).click();
+  await expect(page).toHaveURL(/ticket\.answered\?lang=es$/);
+  await expect(page.locator('textarea[name="body"]')).toHaveValue(/Nuestro equipo de soporte respondió a su solicitud:/);
+  await page.locator('textarea[name="body"]').fill("Hola, {contact_name}:\n\nRespondimos: {reply}\n\n{button}");
+  await page.getByRole("button", { name: "Save wording" }).click();
+  await expect(page.getByText("Saved. The next email of this kind uses this wording.")).toBeVisible();
+  await expect(page).toHaveURL(/lang=es/);
+  await assertNoHorizontalScroll(page);
+  await page.goto("/admin/email-templates");
+  const ticket = page.getByRole("link", { name: /Ticket answered/ });
+  await expect(ticket.getByText("Spanish changed")).toBeVisible();
+  await expect(ticket.getByText("Changed", { exact: true })).toHaveCount(0);
+  await page.goto("/admin/email-templates/ticket.answered?lang=es");
+  await page.getByRole("button", { name: "Reset to standard wording" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.locator("dialog").getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByText("Back to the standard wording.")).toBeVisible();
+  await expect(page.locator('textarea[name="body"]')).toHaveValue(/Nuestro equipo de soporte/);
   await crashes.assertHealthy();
 });
 
@@ -2550,6 +2573,150 @@ test.describe("on a phone", () => {
     }
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your profile");
+    await crashes.assertHealthy();
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("an administrator sets up who answers the business number and their own phone", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/phone");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Phone and texts");
+    // The demo has no Twilio keys, so the page says calling and texting are off.
+    await expect(page.getByRole("status").filter({ hasText: "Calling and texting are off" })).toBeVisible();
+    await page.locator('input[name="call_phone"]').fill("(555) 010-2030");
+    await page.getByRole("button", { name: "Save my number" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Your number is saved." })).toBeVisible();
+    await assertNoHorizontalScroll(page);
+    await page.getByRole("link", { name: "Calls" }).click();
+    await expect(page.getByRole("heading", { name: "Calls", level: 2 })).toBeVisible();
+    await expect(page.locator(".phone-call-list li").first()).toContainText("Appointment set");
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/phone-calls.png`, fullPage: true });
+    await page.getByRole("link", { name: /^Texts/ }).click();
+    await page.getByRole("link", { name: /screen enclosures/ }).click();
+    await expect(page.locator(".text-bubbles")).toContainText("Hi, do you install screen enclosures in Tampa?");
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/phone-thread.png`, fullPage: true });
+
+    await page.goto("/admin/phone/settings");
+    await expect(page.getByText("Not connected.")).toBeVisible();
+    await page.getByRole("checkbox", { name: /Avery Bennett/ }).check();
+    await page.locator('textarea[name="dispositions"]').fill("Booked a visit\nCall back later\nNot interested");
+    await page.getByRole("checkbox", { name: "Appointment reminder" }).check();
+    await assertNoHorizontalScroll(page);
+    await page.getByRole("button", { name: "Save phone settings" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Phone settings saved." })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('textarea[name="dispositions"]')).toHaveValue("Booked a visit\nCall back later\nNot interested");
+    await expect(page.getByRole("checkbox", { name: "Appointment reminder" })).toBeChecked();
+
+    // Staff without the phone grant don't get the page.
+    const staffPage = await (await page.context().browser()!.newContext()).newPage();
+    await signIn(staffPage, "staff", accounts.staff);
+    await expect(staffPage).toHaveURL(/\/admin$/);
+    await staffPage.goto("/admin/phone");
+    await expect(staffPage).toHaveURL(/\/admin\?denied=phone\.use$/);
+    await crashes.assertHealthy();
+  });
+
+  test("a staff member sets a daily alarm, changes it and deletes it", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.staff);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/alarms");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("My alarms");
+    await expect(page.getByText("No alarms yet.")).toBeVisible();
+    await page.locator('input[name="title"]').fill("Check the crew schedule");
+    await page.locator('input[name="time"]').fill("08:30");
+    // Weekdays are ticked to start with; add Saturday.
+    await page.getByRole("checkbox", { name: "Saturday" }).check();
+    await page.locator('textarea[name="note"]').fill("Text the crews any changes.");
+    await assertNoHorizontalScroll(page);
+    await page.getByRole("button", { name: "Add alarm" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Alarm added." })).toBeVisible();
+    const row = page.locator(".alarm-list li").filter({ hasText: "Check the crew schedule" });
+    await expect(row).toContainText("8:30 AM");
+    await expect(row).toContainText("Mon, Tue, Wed, Thu, Fri, Sat");
+    await expect(row).toContainText("Next:");
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/alarms.png`, fullPage: true });
+
+    // Make it due and run the every-minute command against the same throwaway database: the card rings on any page.
+    const artisan = (...args: string[]) => execFileSync("php", ["artisan", ...args], { cwd: path.resolve(__dirname, "../../backend"), env: process.env, stdio: "pipe" });
+    artisan("tinker", "--execute=App\\Models\\Alarm::query()->update(['next_fire_at' => now()->subMinute()]);");
+    artisan("crm:fire-alarms");
+    await page.goto("/admin/tasks");
+    const card = page.getByRole("region", { name: "Alarms ringing" }).getByRole("alert");
+    await expect(card).toContainText("Check the crew schedule");
+    await expect(card).toContainText("Text the crews any changes.");
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/alarm-ringing.png` });
+    await card.getByRole("button", { name: "Snooze 10 min" }).click();
+    await expect(page.getByRole("region", { name: "Alarms ringing" })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Alarms ringing" })).toHaveCount(0);
+    await page.goto("/admin/alarms");
+
+    await row.getByRole("button", { name: "Edit Check the crew schedule" }).click();
+    await row.getByRole("checkbox", { name: "Saturday" }).uncheck();
+    await row.getByRole("checkbox", { name: "On", exact: true }).uncheck();
+    await row.getByRole("button", { name: "Save alarm" }).click();
+    await expect(row).toContainText("Weekdays");
+    await expect(row).toContainText("Off");
+    await expect(row).not.toContainText("Next:");
+
+    await row.getByRole("button", { name: "Delete" }).click();
+    await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+    await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
+    await expect(page.getByText("No alarms yet.")).toBeVisible();
+    await crashes.assertHealthy();
+  });
+
+  test("an administrator chooses which Telegram chats get alerts", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/telegram");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Telegram alerts");
+    // The demo has no bot token: the page says so, but chats and events can be chosen now.
+    await expect(page.getByText("Not connected.")).toBeVisible();
+    await page.locator('input[name="chat_id"]').first().fill("not a chat");
+    await page.getByRole("button", { name: "Save alerts" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Use the chat number" })).toBeVisible();
+    await page.locator('input[name="chat_id"]').first().fill("-1001234567890");
+    await page.locator('input[name="chat_name"]').first().fill("Office group");
+    await page.getByRole("button", { name: "Add a chat" }).click();
+    await page.locator('input[name="chat_id"]').nth(1).fill("@smartchoicealerts");
+    await page.getByRole("checkbox", { name: /New lead/ }).check();
+    await page.getByRole("checkbox", { name: /Payment received/ }).check();
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/telegram.png`, fullPage: true });
+    await page.getByRole("button", { name: "Save alerts" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Telegram alerts saved." })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('input[name="chat_id"]')).toHaveCount(2);
+    await expect(page.locator('input[name="chat_name"]').first()).toHaveValue("Office group");
+    await expect(page.getByRole("checkbox", { name: /New lead/ })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /Invoice published/ })).not.toBeChecked();
+    await page.getByRole("button", { name: "Remove chat Office group" }).click();
+    await page.getByRole("button", { name: "Save alerts" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Telegram alerts saved." })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('input[name="chat_id"]')).toHaveCount(1);
+    await expect(page.locator('input[name="chat_id"]')).toHaveValue("@smartchoicealerts");
+
+    // Staff don't get the page.
+    const staffPage = await (await page.context().browser()!.newContext()).newPage();
+    await signIn(staffPage, "staff", accounts.staff);
+    await expect(staffPage).toHaveURL(/\/admin$/);
+    await staffPage.goto("/admin/telegram");
+    await expect(staffPage).toHaveURL(/\/admin\?denied=admin$/);
     await crashes.assertHealthy();
   });
 });

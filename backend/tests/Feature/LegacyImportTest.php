@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\CallLog;
 use App\Models\CustomerAccount;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
@@ -12,6 +13,7 @@ use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
+use App\Models\TextMessage;
 use App\Models\TimeOffRequest;
 use App\Models\User;
 use App\Support\Auth\Totp;
@@ -19,10 +21,12 @@ use App\Support\Ledger\LedgerSettings;
 use App\Support\Legacy\LegacyImporter;
 use App\Support\Legacy\LegacyPassword;
 use App\Support\Permissions;
+use App\Support\Phone\PhoneSettings;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -1853,6 +1857,129 @@ class LegacyImportTest extends TestCase
     public function test_it_refuses_to_use_the_application_database_as_the_legacy_source(): void
     {
         $this->artisan('crm:import-legacy', ['--connection' => config('database.default')])->assertFailed();
+    }
+
+    public function test_call_center_calls_recordings_results_direct_lines_and_lead_texts_come_across(): void
+    {
+        config(['services.twilio' => ['account_sid' => 'AC'.str_repeat('0', 32), 'auth_token' => 'token', 'from' => '+15550100000',
+            'webhook_base' => 'https://api.example.test/api/v1/public/webhooks/twilio', 'api_base' => 'https://twilio.test']]);
+        Http::fake(['twilio.test/*/Recordings/RE'.str_repeat('a', 32).'.mp3' => Http::response('ID3-audio', 200),
+            'twilio.test/*' => Http::response('gone', 404)]);
+        $s = Schema::connection('legacy');
+        $s->table('tblcustomfields', fn (Blueprint $t) => $t->string('slug')->nullable());
+        $s->create('tblsccc_calls', function (Blueprint $t) {
+            $t->increments('id');
+            foreach (['twilio_sid', 'direction', 'from_number', 'to_number', 'subject', 'status', 'disposition'] as $column) {
+                $t->string($column)->nullable();
+            }
+            foreach (['staff_id', 'lead_id', 'client_id', 'contact_id', 'duration'] as $column) {
+                $t->integer($column)->nullable();
+            }
+            $t->text('notes')->nullable();
+            $t->longText('ai_summary')->nullable();
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tblsccc_recordings', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('call_id');
+            $t->string('twilio_recording_sid');
+            $t->string('recording_url');
+            $t->integer('duration');
+        });
+        $s->create('tblsccc_dispositions', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->string('slug');
+            $t->integer('active');
+            $t->integer('sort_order');
+        });
+        $s->create('tblsccc_greetings', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->string('type');
+            $t->text('text_to_speech')->nullable();
+            $t->string('file_path')->nullable();
+            $t->integer('active');
+        });
+        $s->create('tbllead_manager_conversation', function (Blueprint $t) {
+            $t->increments('id');
+            foreach (['msg_sid', 'from_number', 'to_number', 'sms_direction', 'sms_status', 'sms_body'] as $column) {
+                $t->string($column)->nullable();
+            }
+            foreach (['to_id', 'from_id', 'is_client', 'is_read'] as $column) {
+                $t->integer($column)->nullable();
+            }
+            $t->dateTime('sms_date')->nullable();
+            $t->dateTime('added_at')->nullable();
+        });
+        $db = DB::connection('legacy');
+        $db->table('tblsccc_dispositions')->insert([
+            ['name' => 'Appointment Scheduled', 'slug' => 'appointment-scheduled', 'active' => 1, 'sort_order' => 2],
+            ['name' => 'Interested', 'slug' => 'interested', 'active' => 1, 'sort_order' => 1],
+            ['name' => 'Old one', 'slug' => 'old', 'active' => 0, 'sort_order' => 3],
+        ]);
+        $db->table('tblsccc_greetings')->insert([['name' => 'Main', 'type' => 'main', 'text_to_speech' => 'Thanks for calling Smart Choice.', 'file_path' => null, 'active' => 1]]);
+        $db->table('tbloptions')->insert([['name' => 'sccc_main_greeting_id', 'value' => '1'], ['name' => 'sccc_record_calls', 'value' => '1']]);
+        $db->table('tblcustomfields')->insert(['id' => 40, 'fieldto' => 'staff', 'name' => 'Twilio number', 'slug' => 'staff_twilio_phone_number']);
+        $db->table('tblcustomfieldsvalues')->insert([
+            ['relid' => 2, 'fieldid' => 40, 'fieldto' => 'staff', 'value' => '(555) 303-4040'],
+            ['relid' => 1, 'fieldid' => 40, 'fieldto' => 'staff', 'value' => 'none'],
+        ]);
+        $db->table('tblsccc_calls')->insert([
+            ['id' => 1, 'twilio_sid' => 'CA'.str_repeat('1', 32), 'direction' => 'inbound', 'from_number' => '+15557770001', 'to_number' => '+15553034040', 'subject' => null,
+                'status' => 'completed', 'disposition' => 'interested', 'staff_id' => 2, 'lead_id' => null, 'client_id' => 10, 'contact_id' => null, 'duration' => 125,
+                'notes' => 'Wants a new roof', 'ai_summary' => null, 'created_at' => '2026-11-20 15:00:00'],
+            ['id' => 2, 'twilio_sid' => 'CA'.str_repeat('2', 32), 'direction' => 'outbound', 'from_number' => '+15550100000', 'to_number' => '+15558889999', 'subject' => 'Follow-up',
+                'status' => 'no-answer', 'disposition' => null, 'staff_id' => 1, 'lead_id' => 5, 'client_id' => null, 'contact_id' => null, 'duration' => 0, 'notes' => null,
+                'ai_summary' => json_encode(['format' => 'sccc_voice_v1', 'history' => [['role' => 'system', 'content' => 'secret prompt'], ['role' => 'assistant', 'content' => 'Hello!'], ['role' => 'user', 'content' => 'Hi there']]]),
+                'created_at' => '2026-11-21 15:00:00'],
+            ['id' => 3, 'twilio_sid' => 'CA'.str_repeat('3', 32), 'direction' => 'inbound', 'from_number' => '+15550001111', 'to_number' => '+15550100000', 'subject' => null,
+                'status' => 'completed', 'disposition' => null, 'staff_id' => 2, 'lead_id' => null, 'client_id' => null, 'contact_id' => null, 'duration' => 30,
+                'notes' => null, 'ai_summary' => null, 'created_at' => '2026-11-22 15:00:00'],
+        ]);
+        $db->table('tblsccc_recordings')->insert([
+            ['call_id' => 1, 'twilio_recording_sid' => 'RE'.str_repeat('a', 32), 'recording_url' => 'https://api.twilio.test/Recordings/RE'.str_repeat('a', 32), 'duration' => 118],
+            ['call_id' => 3, 'twilio_recording_sid' => 'RE'.str_repeat('b', 32), 'recording_url' => 'https://api.twilio.test/Recordings/RE'.str_repeat('b', 32), 'duration' => 20],
+        ]);
+        $db->table('tbllead_manager_conversation')->insert([
+            ['msg_sid' => 'SM'.str_repeat('9', 32), 'from_number' => '+15550100000', 'to_number' => '+15558889999', 'sms_direction' => 'outgoing', 'sms_status' => 'delivered',
+                'sms_body' => 'Hi Lena, this is Smart Choice.', 'to_id' => 5, 'from_id' => 2, 'is_client' => 0, 'is_read' => 1, 'sms_date' => '2026-11-14 16:00:00', 'added_at' => null],
+            ['msg_sid' => null, 'from_number' => '+15550100000', 'to_number' => 'n/a', 'sms_direction' => 'outgoing', 'sms_status' => 'failed',
+                'sms_body' => 'Lost', 'to_id' => 5, 'from_id' => 2, 'is_client' => 0, 'is_read' => 1, 'sms_date' => '2026-11-14 16:00:00', 'added_at' => null],
+        ]);
+
+        $this->import();
+        $this->import();
+
+        $settings = PhoneSettings::read();
+        $this->assertSame(['Interested', 'Appointment Scheduled'], $settings['dispositions']);
+        $this->assertSame('Thanks for calling Smart Choice.', $settings['greeting']);
+        $this->assertTrue($settings['record_calls']);
+        $crew = User::query()->where('email', 'crew@example.test')->sole();
+        $this->assertSame('+15553034040', $crew->direct_number);
+
+        $this->assertSame(3, CallLog::query()->count());
+        $first = CallLog::query()->where('provider_sid', 'CA'.str_repeat('1', 32))->sole();
+        $account = DB::table('customer_accounts')->where('name', 'Harbor Homes')->value('id');
+        $this->assertSame(['inbound', 'answered', 'Interested', 125, 3, 'customer', $account, $crew->id], [$first->direction, $first->outcome, $first->disposition,
+            $first->duration_seconds, $first->duration_minutes, $first->subject_type, $first->subject_id, $first->user_id]);
+        $this->assertSame('ID3-audio', Storage::disk('local')->get($first->recording_path));
+        $second = CallLog::query()->where('provider_sid', 'CA'.str_repeat('2', 32))->sole();
+        $this->assertSame(['lead', 'no_answer'], [$second->subject_type, $second->outcome]);
+        $this->assertStringContainsString("Subject: Follow-up\n\nAI agent call:\nAI agent: Hello!\nCaller: Hi there", $second->notes);
+        $this->assertStringNotContainsString('secret prompt', $second->notes);
+        // A recording Twilio no longer has keeps its id and is listed.
+        $third = CallLog::query()->where('provider_sid', 'CA'.str_repeat('3', 32))->sole();
+        $this->assertSame(['RE'.str_repeat('b', 32), null], [$third->recording_sid, $third->recording_path]);
+
+        $text = TextMessage::query()->sole();
+        $this->assertSame(['outbound', '+15558889999', 'lead', 'delivered'], [$text->direction, $text->phone, $text->subject_type, $text->status]);
+        $this->assertNotNull($text->read_at);
+
+        // Settings saved by hand are left alone by a later import.
+        PhoneSettings::write([...PhoneSettings::read(), 'greeting' => 'Our own words'], $crew);
+        $this->import(['--only' => ['phone']]);
+        $this->assertSame('Our own words', PhoneSettings::read()['greeting']);
     }
 
     public function test_custom_field_values_come_across_and_unplaced_ones_are_listed(): void
