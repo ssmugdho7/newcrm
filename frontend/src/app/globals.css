@@ -319,6 +319,8 @@ tbody tr:hover { background: var(--table-row-hover); }
 .status-form select:hover { border-color: var(--line); }
 .filter-bar, .table-footer { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 18px; }
 .filter-bar { justify-content: flex-start; }
+/* Labelled fields (From, To) sit taller than a bare button: line the button up with the inputs. */
+.filter-bar:has(.compact-field) { align-items: flex-end; }
 .filter-bar .search-field { flex: 1 1 230px; }
 .search-field { display: flex; align-items: center; gap: 8px; color: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius-sm); padding-inline: 10px; background: var(--paper); transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
 .search-field:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
