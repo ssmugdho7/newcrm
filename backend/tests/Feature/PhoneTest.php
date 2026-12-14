@@ -206,8 +206,8 @@ class PhoneTest extends TestCase
         $body = fn (array $direct): array => [...collect($settings)->only(['ring_user_ids', 'greeting', 'ring_seconds', 'voicemail', 'voicemail_prompt', 'record_calls', 'dispositions', 'texts'])->all(), 'direct_numbers' => $direct];
         $this->putJson('/api/v1/phone/settings', $body([$dana->id => '555-010-0000']))->assertUnprocessable()->assertJsonValidationErrors("direct_numbers.{$dana->id}");
         $this->putJson('/api/v1/phone/settings', $body([$dana->id => '(555) 303-4040', $sam->id => '555 303 4040']))->assertUnprocessable();
-        $this->putJson('/api/v1/phone/settings', $body([$dana->id => '(555) 303-4040']))->assertOk()
-            ->assertJsonPath('data.staff.0.direct_number', '(555) 303-4040');
+        $staff = $this->putJson('/api/v1/phone/settings', $body([$dana->id => '(555) 303-4040']))->assertOk()->json('data.staff');
+        $this->assertSame('(555) 303-4040', collect($staff)->firstWhere('id', $dana->id)['direct_number']);
         $this->assertSame('+15553034040', $dana->fresh()->direct_number);
 
         $xml = $this->twilio('voice/incoming', ['From' => '+15558889999', 'To' => '+15553034040', 'CallSid' => 'CA'.str_repeat('d', 32)])->assertOk()->getContent();
