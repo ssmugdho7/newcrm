@@ -24,7 +24,10 @@ LEGACY_DB_PASSWORD=...
 php artisan crm:import-legacy --uploads=/path/to/uploads-copy --dry-run   # report only, saves nothing
 php artisan crm:import-legacy --uploads=/path/to/uploads-copy             # import
 php artisan crm:import-legacy --only=sales --only=files                   # repeat one area
+php artisan crm:import-legacy --uploads=/path/to/uploads-copy --media=/path/to/media-copy --old-host=<old CRM host> --only=links
 ```
+
+`--media` is a read-only copy of the legacy `media/` folder (its file manager), and `--old-host` is the legacy CRM's host name. With `--old-host`, the import ends by moving imported text off the old address (see [links to the old CRM](#links-to-the-old-crm)).
 
 The command prints a table of rows read, created, updated and skipped per legacy table, then every skipped record with the reason. It refuses to run when the legacy connection is the application's own database. Everything happens in one transaction: if any step fails, nothing is saved.
 
@@ -98,3 +101,19 @@ Help center and training articles in the legacy CRM load their images from the o
 - Only JPEG, PNG, GIF and WebP files up to 5 MB are copied.
 - The same legacy file is stored once, and a re-run of the import reuses it (`content_images.source_key`).
 - An `uploads/` image that isn't in the uploads copy keeps its old address and is listed in the report under `content_images`. Images hosted anywhere else are left alone.
+
+## Links to the old CRM
+
+Imported text can still point at the old CRM: logos and signatures in contract templates, videos in training articles, file paths typed into chat, links to old pages in task comments. Those break when the old CRM is turned off, so when the import is given `--old-host`, its last step (`links`, also on its own with `--only=links`) rewrites every address on that host in contract templates, contracts and proposals, announcements, help and training articles, team chat, saved replies, price list descriptions, sales document notes and lines, tasks, task comments and checklists, vendor websites and notes, project summaries and record notes:
+
+| The old address is | It becomes |
+| --- | --- |
+| An image from `uploads/` or `media/` that is in the uploads or media copy | A content image, `/content-images/{hash}` (JPEG, PNG, GIF or WebP up to 5 MB), which also shows on public signing pages and PDFs |
+| Another file from `uploads/`, `modules/prchat/uploads/` or `media/` that is in a copy | A file in the **Old CRM files** team folder of the [media library](media-library.md) (staff only), linked as `/media-file/{id}`. Files over 15 MB stay behind and are listed, so they can be hosted elsewhere and linked by hand |
+| A merge field the old editor prefixed with its address, such as `…/admin/tickets/{support_link}` | The bare merge field. An image whose address was a merge field is removed |
+| A customer link to an invoice, estimate, contract or proposal | The same document's link in the new CRM |
+| A staff page for a contract, proposal, lead, project, customer, task, invoice, estimate or ticket | That record's page in the new CRM |
+| Any other old page | The new CRM's staff start page (`/admin`), help center or home page |
+| A file that is in no copy | Removed: an image leaves its alt text, a link keeps its words, typed text keeps the file name. Each is listed as a warning |
+
+Addresses are matched on the exact host (with or without `www.`, `http:`, `https:` or `//`); longer host names and email addresses on that domain are left alone. Typed paths with spaces in them are matched to the file they name. The same file is copied once, and a re-run finds nothing left to change. The report row `old CRM links` counts rows checked, files copied, rows changed and addresses dropped.

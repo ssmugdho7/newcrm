@@ -2174,4 +2174,70 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['accrual', $new(102)], [LedgerSettings::current()['basis'], LedgerSettings::current()['accounts']['sales_tax']]);
         $this->assertSame(4, LedgerEntry::query()->count());
     }
+
+    public function test_links_to_the_old_crm_move_onto_the_new_crm_and_its_files_come_along(): void
+    {
+        config(['crm.frontend_url' => 'https://app.example.test']);
+        $this->import();
+        $media = sys_get_temp_dir().'/legacy-media-'.uniqid();
+        File::ensureDirectoryExists($media.'/Logos and Banners');
+        File::ensureDirectoryExists($media.'/Company Files');
+        File::ensureDirectoryExists($media.'/Training');
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+        File::put($media.'/Logos and Banners/smartchoice logo.png', $png);
+        File::put($media.'/Company Files/wire transfer.png', $png);
+        $video = fopen($media.'/Training/server training.mp4', 'w');
+        ftruncate($video, 16 * 1024 * 1024);
+        fclose($video);
+
+        $new = fn (string $source, int $legacy): int => (int) DB::table('legacy_records')->where('source', $source)->where('source_id', $legacy)->value('target_id');
+        $contract = $new('contracts', 1);
+        $proposal = $new('proposals', 3);
+        $project = $new('projects', 30);
+        $invoice = $new('invoices', 70);
+        DB::table('agreements')->where('id', $contract)->update(['content_format' => 'html', 'content' => '<p><img src="https://old-crm.example/media/Logos%20and%20Banners/smartchoice%20logo.png?_t=17" alt=""></p>'
+            .'<p><img src="https://old-crm.example/admin/contracts/contract/{url_logo}"><img src="https://www.old-crm.example/admin/training/coverage-map.svg" alt="Coverage map"></p>'
+            .'<p><a href="https://old-crm.example/proposal/3/prohash0123456789abcdef">Your proposal</a> <a href="https://old-crm.example/admin/knowledge_base/{invoice_link}">invoice</a> '
+            .'<a href="//old-crm.example/media/Training/server training.mp4">Watch the training</a> <a href="https://example.org/keep">Elsewhere</a></p>']);
+        DB::table('projects')->where('id', $project)->update(['summary' => "See https://old-crm.example/admin/projects/view/30 and https://old-crm.example/media/Company Files/wire transfer.png.\n"
+            .'Pay at https://old-crm.example/invoice/70/invhash0123456789abcdef, notes in //old-crm.example/media/gone.pdf (gone). '
+            .'Not ours: https://old-crm.example.org/a, https://newold-crm.example/b and office@old-crm.example.']);
+
+        $run = function () use ($media): LegacyImporter {
+            $importer = new LegacyImporter(DB::connection('legacy'), 'tbl', $this->uploads, false, $media, 'old-crm.example');
+            DB::transaction(fn () => $importer->run(['links']));
+
+            return $importer;
+        };
+        $importer = $run();
+
+        $file = DB::table('media_files')->where('name', 'wire transfer.png')->first();
+        $this->assertNotNull($file);
+        $folder = DB::table('media_folders')->where('id', $file->folder_id)->first();
+        $this->assertSame(['Old CRM files', 'team', null], [$folder->name, $folder->visibility, $folder->parent_id]);
+        Storage::disk('local')->assertExists('media/'.$file->blob_id);
+        $this->assertSame(1, DB::table('media_files')->count(), 'the video is too big for the media library');
+
+        $this->assertSame("See https://app.example.test/admin/projects/{$project} and https://app.example.test/media-file/{$file->id}?inline=1.\n"
+            ."Pay at https://app.example.test/invoice/{$invoice}/invhash0123456789abcdef, notes in gone.pdf (gone). "
+            .'Not ours: https://old-crm.example.org/a, https://newold-crm.example/b and office@old-crm.example.', DB::table('projects')->where('id', $project)->value('summary'));
+
+        $image = DB::table('content_images')->where('source_key', sha1('media/Logos and Banners/smartchoice logo.png'))->first();
+        $this->assertNotNull($image);
+        Storage::disk('local')->assertExists('content-images/'.$image->hash);
+        $this->assertSame('<p><img src="/content-images/'.$image->hash.'" alt=""></p><p>Coverage map</p>'
+            .'<p><a href="https://app.example.test/proposal/'.$proposal.'/prohash0123456789abcdef">Your proposal</a> <a href="{invoice_link}">invoice</a> '
+            .'Watch the training <a href="https://example.org/keep">Elsewhere</a></p>', DB::table('agreements')->where('id', $contract)->value('content'));
+
+        $warnings = implode("\n", $importer->warnings);
+        $this->assertStringContainsString('media/gone.pdf was not found', $warnings);
+        $this->assertStringContainsString('merge field {url_logo}', $warnings);
+        $this->assertStringContainsString('server training.mp4 is 16 MB, too big for the media library', $warnings);
+        $this->assertSame(['read' => 2, 'created' => 2, 'updated' => 2, 'skipped' => 4], $importer->report['old CRM links']);
+
+        // A repeat run finds nothing left to change (only the look-alike addresses) and copies nothing twice.
+        $this->assertSame(['read' => 1, 'created' => 0, 'updated' => 0, 'skipped' => 0], $run()->report['old CRM links']);
+        $this->assertSame([1, 1], [DB::table('media_files')->count(), DB::table('content_images')->where('source_key', sha1('media/Logos and Banners/smartchoice logo.png'))->count()]);
+        File::deleteDirectory($media);
+    }
 }

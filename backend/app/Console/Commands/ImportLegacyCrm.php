@@ -17,7 +17,9 @@ use Throwable;
     {--connection=legacy : Database connection holding the restored legacy copy}
     {--prefix=tbl : Legacy table prefix}
     {--uploads= : Path to a copy of the legacy "uploads" folder, for customer, project and task files}
-    {--only=* : Limit to steps: staff, catalogs, forms, leads, customers, contacts, projects, tickets, sales, agreements, templates, expenses, tasks, purchasing, signoffs, team, files, work, booking, visits, reminders, events, todos, timeline, notes, knowledge, announcements, replies, items, training, chat, timeoff, worklog, customfields, tags, history, accounting}
+    {--media= : Path to a copy of the legacy "media" folder (its file manager), for files the old text links to}
+    {--old-host= : Host name of the legacy CRM; imported text that links to it is moved onto the new CRM}
+    {--only=* : Limit to steps: staff, catalogs, forms, leads, customers, contacts, projects, tickets, sales, agreements, templates, expenses, tasks, purchasing, signoffs, team, files, work, booking, visits, reminders, events, todos, timeline, notes, knowledge, announcements, replies, items, training, chat, timeoff, worklog, customfields, tags, history, accounting, links}
     {--dry-run : Run inside a transaction and roll it back}')]
 #[Description('Import staff, customers, contacts, leads, projects, tickets, invoices, estimates and files from the legacy CRM copy')]
 class ImportLegacyCrm extends Command
@@ -37,8 +39,15 @@ class ImportLegacyCrm extends Command
             return self::FAILURE;
         }
 
+        $media = $this->option('media');
+        if ($media !== null && ! is_dir($media)) {
+            $this->error("The media folder {$media} does not exist.");
+
+            return self::FAILURE;
+        }
+
         $dryRun = (bool) $this->option('dry-run');
-        $importer = new LegacyImporter(DB::connection($connection), (string) $this->option('prefix'), $uploads, $dryRun);
+        $importer = new LegacyImporter(DB::connection($connection), (string) $this->option('prefix'), $uploads, $dryRun, $media, $this->option('old-host'));
         $only = $this->option('only') ?: null;
 
         DB::beginTransaction();
