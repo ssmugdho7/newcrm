@@ -29,7 +29,7 @@ export function AlarmRinger({ alarms }: { alarms: RingingAlarm[] }) {
       const key = ringKey(alarm);
       if (heard.current.has(key)) continue;
       heard.current.add(key);
-      playAlarmSound(alarm.sound);
+      playAlarmSound(alarm.sound, alarm.id);
     }
   }, [showing]);
 

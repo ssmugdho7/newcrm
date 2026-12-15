@@ -2671,6 +2671,16 @@ test.describe("on a phone", () => {
     await expect(row).toContainText("Off");
     await expect(row).not.toContainText("Next:");
 
+    // A spoken clip of your own (a tiny MP3: ID3 header and one silent frame).
+    await row.getByRole("button", { name: "Edit Check the crew schedule" }).click();
+    const mp3 = Buffer.concat([Buffer.from("ID3\x03\x00\x00\x00\x00\x00\x00", "latin1"), Buffer.from([0xff, 0xfb, 0x90, 0x64]), Buffer.alloc(413)]);
+    await row.getByLabel(/Your own sound/).setInputFiles({ name: "Call James.mp3", mimeType: "audio/mpeg", buffer: mp3 });
+    await row.getByRole("button", { name: "Upload sound" }).click();
+    await expect(row.getByRole("status")).toContainText("Sound added");
+    await expect(row).toContainText("Own sound");
+    await expect(row.locator('select[name="sound"]')).toHaveValue("custom");
+    await row.getByRole("button", { name: "Close Check the crew schedule" }).click();
+
     await row.getByRole("button", { name: "Delete" }).click();
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();

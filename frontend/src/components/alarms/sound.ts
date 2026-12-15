@@ -1,8 +1,14 @@
 import type { AlarmSound } from "@/lib/alarms";
 
-/** Short tones made in the browser, so no audio files are needed. Browsers may block sound until the page has been clicked once. */
-export function playAlarmSound(sound: AlarmSound) {
+/** Short tones made in the browser (or the alarm's own uploaded clip). Browsers may block sound until the page has been clicked once. */
+export function playAlarmSound(sound: AlarmSound, alarmId?: number) {
   if (sound === "none" || typeof window === "undefined") return;
+  if (sound === "custom") {
+    // The alarm's own clip, streamed through the signed-in session. Falls back to the chime if it can't play.
+    if (!alarmId) return playAlarmSound("chime");
+    void new Audio(`/alarm-audio/${alarmId}`).play().catch(() => playAlarmSound("chime"));
+    return;
+  }
   const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Context) return;
   try {

@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Notifications\CrmAlert;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -115,5 +117,29 @@ class AlarmTest extends TestCase
         $this->artisan('crm:fire-alarms')->assertSuccessful();
         $this->assertSame(3, CrmNotification::query()->where('kind', 'alarm.due')->count());
         $this->assertSame('2026-12-23 13:30:00', Alarm::query()->find($id)->next_fire_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_an_alarm_can_ring_with_your_own_sound(): void
+    {
+        Storage::fake('local');
+        $owner = User::factory()->create(['role' => UserRole::Staff]);
+        Sanctum::actingAs($owner);
+        $this->postJson('/api/v1/alarms', $this->payload(['sound' => 'custom']))->assertUnprocessable()->assertJsonValidationErrors('sound');
+        $id = $this->postJson('/api/v1/alarms', $this->payload())->assertCreated()->json('data.id');
+
+        $this->post("/api/v1/alarms/{$id}/audio", ['audio' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('audio');
+        $this->post("/api/v1/alarms/{$id}/audio", ['audio' => UploadedFile::fake()->create('Call James.mp3', 40, 'audio/mpeg')], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('data.sound', 'custom')->assertJsonPath('data.audio_name', 'Call James.mp3');
+        $this->get("/api/v1/alarms/{$id}/audio")->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $this->putJson("/api/v1/alarms/{$id}", $this->payload(['sound' => 'custom']))->assertOk();
+
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Admin]));
+        $this->get("/api/v1/alarms/{$id}/audio")->assertNotFound();
+
+        Sanctum::actingAs($owner);
+        $path = Alarm::query()->find($id)->audio_path;
+        $this->deleteJson("/api/v1/alarms/{$id}")->assertNoContent();
+        Storage::disk('local')->assertMissing($path);
     }
 }

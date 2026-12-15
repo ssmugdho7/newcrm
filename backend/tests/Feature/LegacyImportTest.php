@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\Alarm;
 use App\Models\CallLog;
 use App\Models\CustomerAccount;
 use App\Models\CustomField;
@@ -22,6 +23,7 @@ use App\Support\Legacy\LegacyImporter;
 use App\Support\Legacy\LegacyPassword;
 use App\Support\Permissions;
 use App\Support\Phone\PhoneSettings;
+use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -1980,6 +1982,70 @@ class LegacyImportTest extends TestCase
         PhoneSettings::write([...PhoneSettings::read(), 'greeting' => 'Our own words'], $crew);
         $this->import(['--only' => ['phone']]);
         $this->assertSame('Our own words', PhoneSettings::read()['greeting']);
+    }
+
+    public function test_daily_alarms_with_their_sound_clips_and_the_telegram_chat_come_across(): void
+    {
+        $s = Schema::connection('legacy');
+        $s->create('tblscdr_tasks', function (Blueprint $t) {
+            $t->increments('id');
+            foreach (['title', 'time_of_day', 'timezone', 'frequency', 'weekdays', 'audio_file', 'target_url'] as $column) {
+                $t->string($column)->nullable();
+            }
+            $t->text('instructions')->nullable();
+            foreach (['staff_id', 'created_by', 'interval_days', 'weekday', 'active', 'email_enabled', 'sms_enabled'] as $column) {
+                $t->integer($column)->nullable();
+            }
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tbltelegram_info', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('chat_id')->nullable();
+        });
+        $row = ['title' => null, 'time_of_day' => '09:00:00', 'timezone' => 'America/New_York', 'frequency' => 'daily', 'weekdays' => null, 'audio_file' => null,
+            'target_url' => null, 'instructions' => null, 'staff_id' => 2, 'created_by' => 1, 'interval_days' => null, 'weekday' => null, 'active' => 1,
+            'email_enabled' => 0, 'sms_enabled' => 0, 'created_at' => '2026-10-01 12:00:00'];
+        $db = DB::connection('legacy');
+        $db->table('tblscdr_tasks')->insert([
+            ['id' => 6, 'title' => 'Write daily report', 'weekdays' => '1,2,3,4,5', 'audio_file' => 'media/Alarms/Write%20daily%20Report.mp3', 'instructions' => '<p>Before 6 PM</p>', 'email_enabled' => 1] + $row,
+            ['id' => 8, 'title' => 'Add socials', 'time_of_day' => '14:30', 'audio_file' => 'Missing clip.mp3'] + $row,
+            ['id' => 13, 'title' => 'Crew meeting', 'frequency' => 'weekly', 'weekday' => 0, 'timezone' => 'Nowhere/Else'] + $row,
+            ['id' => 14, 'title' => 'Pay rent', 'frequency' => 'monthly', 'active' => 0] + $row,
+            ['id' => 15, 'title' => 'Nobody', 'staff_id' => 99, 'created_by' => 99] + $row,
+        ]);
+        $db->table('tbltelegram_info')->insert(['chat_id' => '-100123456']);
+        $db->table('tbloptions')->insert([
+            ['name' => 'telegram_notify_new_leads', 'value' => '1'], ['name' => 'telegram_notify_invoices_created', 'value' => '1'],
+            ['name' => 'telegram_notify_payments_received', 'value' => '1'], ['name' => 'telegram_chat_enable_ticket_notice', 'value' => '0'],
+        ]);
+        $media = sys_get_temp_dir().'/legacy-media-'.uniqid();
+        File::ensureDirectoryExists($media.'/Alarms');
+        File::put($media.'/Alarms/Write daily Report.mp3', 'ID3-spoken');
+
+        $this->import(['--media' => $media]);
+        $this->import(['--media' => $media]);
+
+        $crew = User::query()->where('email', 'crew@example.test')->sole();
+        $this->assertSame(3, Alarm::query()->count());
+        $report = Alarm::query()->where('title', 'Write daily report')->sole();
+        $this->assertSame([$crew->id, '09:00', [1, 2, 3, 4, 5], 'custom', 'Write daily Report.mp3', true, 'Before 6 PM'],
+            [$report->user_id, $report->time, $report->days, $report->sound, $report->audio_name, $report->email, $report->note]);
+        $this->assertSame('ID3-spoken', Storage::disk('local')->get($report->audio_path));
+        $this->assertNotNull($report->next_fire_at);
+        $socials = Alarm::query()->where('title', 'Add socials')->sole();
+        $this->assertSame(['14:30', [1, 2, 3, 4, 5, 6, 7], 'chime', null], [$socials->time, $socials->days, $socials->sound, $socials->audio_path]);
+        $meeting = Alarm::query()->where('title', 'Crew meeting')->sole();
+        $this->assertSame([[7], 'America/New_York'], [$meeting->days, $meeting->timezone]);
+
+        $telegram = TelegramAlerts::settings();
+        $this->assertSame([['id' => '-100123456', 'name' => 'Old CRM chat']], $telegram['chats']);
+        $this->assertSame(['lead_created' => true, 'invoice_published' => true, 'payment_received' => true, 'ticket_created' => false, 'booking_requested' => false], $telegram['events']);
+
+        // Choices made by hand in the new CRM win over a later import.
+        TelegramAlerts::save(['chats' => [], 'events' => []], $crew);
+        $this->import(['--only' => ['telegram']]);
+        $this->assertSame([], TelegramAlerts::settings()['chats']);
+        File::deleteDirectory($media);
     }
 
     public function test_custom_field_values_come_across_and_unplaced_ones_are_listed(): void

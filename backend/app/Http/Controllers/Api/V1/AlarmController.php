@@ -8,6 +8,8 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -45,7 +47,7 @@ class AlarmController extends Controller
     {
         $user = $this->staff($request);
         $record = $this->own($user, $alarm);
-        $record->fill($this->validated($request, $user));
+        $record->fill($this->validated($request, $user, $record));
         $record->schedule();
         $record->save();
 
@@ -54,9 +56,43 @@ class AlarmController extends Controller
 
     public function destroy(Request $request, int $alarm): Response
     {
-        $this->own($this->staff($request), $alarm)->delete();
+        $record = $this->own($this->staff($request), $alarm);
+        $record->delete();
+        if ($record->audio_path !== null) {
+            Storage::disk('local')->delete($record->audio_path);
+        }
 
         return response()->noContent();
+    }
+
+    /** Your own sound for the alarm (MP3, WAV, M4A or OGG, up to 3 MB). It becomes the alarm's sound. */
+    public function uploadAudio(Request $request, int $alarm): JsonResponse
+    {
+        $record = $this->own($this->staff($request), $alarm);
+        $input = $request->validate(['audio' => ['required', 'file', 'max:3072', 'mimes:'.implode(',', array_keys(Alarm::AUDIO_TYPES))]],
+            ['audio.mimes' => 'Choose an MP3, WAV, M4A or OGG sound.', 'audio.max' => 'Choose a sound of 3 MB or less.']);
+        $file = $input['audio'];
+        $extension = strtolower($file->getClientOriginalExtension());
+        $extension = array_key_exists($extension, Alarm::AUDIO_TYPES) ? $extension : 'mp3';
+        $path = $file->storeAs('alarm-sounds', $record->id.'-'.Str::random(16).'.'.$extension, 'local');
+        $old = $record->audio_path;
+        $record->forceFill(['audio_path' => $path, 'audio_name' => Str::limit($file->getClientOriginalName(), 120, ''), 'sound' => 'custom'])->save();
+        if ($old !== null && $old !== $path) {
+            Storage::disk('local')->delete($old);
+        }
+
+        return response()->json(['data' => $this->present($record->load('task:id,name'))]);
+    }
+
+    public function audio(Request $request, int $alarm): Response
+    {
+        $record = $this->own($this->staff($request), $alarm);
+        abort_unless($record->audio_path !== null && Storage::disk('local')->exists($record->audio_path), 404);
+        $type = Alarm::AUDIO_TYPES[pathinfo($record->audio_path, PATHINFO_EXTENSION)] ?? 'audio/mpeg';
+
+        return response(Storage::disk('local')->get($record->audio_path), 200, [
+            'Content-Type' => $type, 'Content-Disposition' => 'inline; filename="alarm-'.$record->id.'"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function dismiss(Request $request, int $alarm): JsonResponse
@@ -84,7 +120,7 @@ class AlarmController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validated(Request $request, User $user): array
+    private function validated(Request $request, User $user, ?Alarm $existing = null): array
     {
         $input = $request->validate([
             'title' => ['required', 'string', 'max:160'],
@@ -98,6 +134,9 @@ class AlarmController extends Controller
             'active' => ['required', 'boolean'],
             'task_id' => ['nullable', 'integer'],
         ], ['time.regex' => 'Use a time such as 09:30.']);
+        if ($input['sound'] === 'custom' && ($existing === null || $existing->audio_path === null)) {
+            throw ValidationException::withMessages(['sound' => 'Upload your own sound first (edit the alarm after adding it).']);
+        }
         if (filled($input['task_id'] ?? null) && ! TaskWorkController::visibleTasks($user)->whereKey($input['task_id'])->exists()) {
             throw ValidationException::withMessages(['task_id' => 'Choose a task you can see.']);
         }
@@ -135,6 +174,7 @@ class AlarmController extends Controller
             'days' => array_map('intval', (array) $alarm->days),
             'timezone' => $alarm->timezone,
             'sound' => $alarm->sound,
+            'audio_name' => $alarm->audio_path !== null ? $alarm->audio_name : null,
             'email' => $alarm->email,
             'active' => $alarm->active,
             'task' => $alarm->task ? ['id' => $alarm->task->id, 'name' => $alarm->task->name] : null,

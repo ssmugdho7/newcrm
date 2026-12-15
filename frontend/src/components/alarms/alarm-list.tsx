@@ -6,7 +6,7 @@ import { Button, Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { deleteAlarm } from "@/lib/alarm-actions";
 import { clockLabel, describeDays, timezoneLabel, type Alarm } from "@/lib/alarms";
-import { AlarmForm } from "./alarm-form";
+import { AlarmForm, AlarmSoundUpload } from "./alarm-form";
 
 type TaskOption = { id: number; name: string };
 
@@ -20,7 +20,7 @@ export function AlarmList({ alarms, tasks }: { alarms: Alarm[]; tasks: TaskOptio
           <span className="alarm-time"><AlarmClock size={18} aria-hidden="true" />{clockLabel(alarm.time)}</span>
           <div className="alarm-summary">
             <strong>{alarm.title}</strong>
-            <small>{describeDays(alarm.days)} · {timezoneLabel(alarm.timezone)}{alarm.active ? "" : " · Off"}{alarm.email ? " · Email too" : ""}</small>
+            <small>{describeDays(alarm.days)} · {timezoneLabel(alarm.timezone)}{alarm.active ? "" : " · Off"}{alarm.email ? " · Email too" : ""}{alarm.sound === "custom" ? " · Own sound" : ""}</small>
             {alarm.task && <small>Task: {alarm.task.name}</small>}
             {alarm.active && alarm.next_fire_at && <small>Next: {nextLabel(alarm.next_fire_at, alarm.timezone)}</small>}
           </div>
@@ -30,7 +30,11 @@ export function AlarmList({ alarms, tasks }: { alarms: Alarm[]; tasks: TaskOptio
             <DeleteDialog quiet label="Delete" title="Delete this alarm?" description="It stops ringing and is removed for good." action={deleteAlarm.bind(null, alarm.id)} />
           </div>
         </div>
-        {editing === alarm.id && <AlarmForm alarm={alarm} tasks={tasks} onSaved={() => setEditing(null)} />}
+        {editing === alarm.id && <>
+          {/* Keyed on the sound, so a new upload shows "Your own sound" picked instead of the old choice. */}
+          <AlarmForm key={`${alarm.sound}:${alarm.audio_name ?? ""}`} alarm={alarm} tasks={tasks} onSaved={() => setEditing(null)} />
+          <AlarmSoundUpload alarm={alarm} />
+        </>}
       </Panel>
     </li>)}
   </ul>;

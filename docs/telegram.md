@@ -37,3 +37,7 @@ Each alert ends with a link to the record in the CRM (`CRM_FRONTEND_URL`). Alert
 ## Switch-over
 
 The old CRM keeps sending its own Telegram notices until its cron and module are off. Reuse the old bot token (from the old CRM's Telegram settings) or create a new bot. With the same bot and chats, turn the new alerts on when the old CRM is frozen, or both will post.
+
+## Import from the old CRM
+
+`crm:import-legacy --only=telegram` copies the one chat the old CRM sent notices to (`tbltelegram_info.chat_id`, or the `telegram_chat_default_chat_id` option) as "Old CRM chat", and turns on the notices that were on there: new leads, invoices, payments and (if `telegram_chat_enable_ticket_notice` was on) tickets. Booking requests stay off. It only runs while nobody has saved the Telegram page by hand. The bot token is not imported: copy it from the old CRM's Telegram settings into the server `.env` yourself.

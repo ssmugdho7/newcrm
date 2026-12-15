@@ -3,6 +3,7 @@
 namespace App\Support\Legacy;
 
 use App\Http\Controllers\Api\V1\LeadCatalogController;
+use App\Models\Alarm;
 use App\Models\ChatRoom;
 use App\Models\ContentImage;
 use App\Models\CrmSetting;
@@ -34,6 +35,7 @@ use App\Support\PortalPermissions;
 use App\Support\ProjectScope;
 use App\Support\SafeHtml;
 use App\Support\SignatureImage;
+use App\Support\Telegram\TelegramAlerts;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\Crypt;
@@ -515,6 +517,8 @@ class LegacyImporter
             'history' => fn () => $this->history(),
             'accounting' => fn () => $this->accountingChart(),
             'phone' => fn () => $this->phone(),
+            'alarms' => fn () => $this->alarms(),
+            'telegram' => fn () => $this->telegramSettings(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -3396,6 +3400,181 @@ class LegacyImporter
                 'read_at' => $sent,
                 'created_at' => $sent, 'updated_at' => $this->now,
             ]);
+        }
+    }
+
+    // ----- Daily alarms and Telegram --------------------------------------------------------
+
+    /**
+     * Task alarms (the daily reminders add-on, tblscdr_tasks). The new alarms repeat on chosen
+     * weekdays, so daily and weekly ones come across; every-15-days, every-N-days and monthly ones
+     * are listed for the owner to set up by hand. Spoken clips in media/Alarms/ come across as the
+     * alarm's own sound when the --media copy has them.
+     */
+    private function alarms(): void
+    {
+        if (! $this->hasTable('scdr_tasks')) {
+            return;
+        }
+        $zones = timezone_identifiers_list();
+        foreach ($this->rows('scdr_tasks', 'id') as $row) {
+            $title = $this->clip($row->title ?? null, 160) ?? 'Alarm';
+            $user = $this->target('staff', $row->staff_id ?? null) ?? $this->target('staff', $row->created_by ?? null);
+            $time = preg_match('/^([01]?\d|2[0-3]):([0-5]\d)/', trim((string) ($row->time_of_day ?? '')), $parts) === 1
+                ? sprintf('%02d:%02d', (int) $parts[1], (int) $parts[2]) : null;
+            $days = $this->alarmDays($row);
+            if ($user === null || $time === null || $days === null) {
+                $reason = $user === null ? 'no imported staff member to ring' : ($time === null ? 'no usable time of day' : 'it repeats '.$this->alarmRepeat($row).', which the new alarms do not do; add it by hand under My alarms');
+                $this->skip('scdr_tasks', "alarm #{$row->id} \"{$title}\": {$reason}");
+
+                continue;
+            }
+            $link = trim((string) ($row->target_url ?? ''));
+            if ($link !== '' && $this->oldHost !== null && str_contains(strtolower($link), strtolower($this->oldHost))) {
+                $this->warnings[] = "Alarm #{$row->id} \"{$title}\" opened an old CRM page ({$link}). Link it to a task under My alarms if it still matters.";
+                $link = '';
+            }
+            $note = trim(implode("\n", array_filter([$this->plain($row->instructions ?? null), $link !== '' && filter_var($link, FILTER_VALIDATE_URL) ? 'Link: '.$link : null])));
+            $alarm = new Alarm([
+                'time' => $time, 'days' => $days, 'active' => (int) ($row->active ?? 1) === 1,
+                'timezone' => in_array((string) ($row->timezone ?? ''), $zones, true) ? (string) $row->timezone : 'America/New_York',
+            ]);
+            $alarm->schedule($this->now);
+            $values = [
+                'user_id' => $user,
+                'title' => $title,
+                'note' => $note === '' ? null : Str::limit($note, 500, ''),
+                'time' => $time,
+                'days' => json_encode($days),
+                'timezone' => $alarm->timezone,
+                'email' => (int) ($row->email_enabled ?? 0) === 1,
+                'active' => $alarm->active,
+                'next_fire_at' => $alarm->next_fire_at,
+                'last_fired_at' => null,
+                'dismissed_at' => null,
+                'legacy_id' => (int) $row->id,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now,
+                'updated_at' => $this->now,
+            ];
+            $values += $this->alarmAudio($row, $title);
+            $this->upsert('scdr_tasks', (int) $row->id, 'alarms', $values);
+        }
+    }
+
+    /** ISO weekdays (1 = Monday … 7 = Sunday) for a daily or weekly old alarm; null when it repeats some other way. */
+    private function alarmDays(object $row): ?array
+    {
+        $frequency = strtolower(trim((string) ($row->frequency ?? 'daily')));
+        // The old CRM counts 0 = Sunday … 6 = Saturday.
+        $picked = collect(explode(',', (string) ($row->weekdays ?? '')))->map(fn ($day) => trim($day))
+            ->filter(fn ($day) => $day !== '' && ctype_digit($day) && (int) $day <= 6)
+            ->map(fn ($day) => (int) $day === 0 ? 7 : (int) $day)->unique()->sort()->values()->all();
+
+        return match ($frequency) {
+            'daily', '' => $picked !== [] ? $picked : [1, 2, 3, 4, 5, 6, 7],
+            'weekly' => $picked !== [] ? $picked : (is_numeric($row->weekday ?? null) && (int) $row->weekday >= 0 && (int) $row->weekday <= 6 ? [(int) $row->weekday === 0 ? 7 : (int) $row->weekday] : null),
+            default => null,
+        };
+    }
+
+    private function alarmRepeat(object $row): string
+    {
+        return match (strtolower(trim((string) ($row->frequency ?? '')))) {
+            'biweekly' => 'every 15 days',
+            'interval' => 'every '.max(1, (int) ($row->interval_days ?? 0)).' days',
+            'monthly' => 'monthly',
+            default => '"'.Str::limit((string) ($row->frequency ?? ''), 20).'"',
+        };
+    }
+
+    /**
+     * The old alarm's sound clip, copied from the read-only media copy (media/Alarms/<file>).
+     *
+     * @return array{sound: string, audio_path?: string|null, audio_name?: string|null}
+     */
+    private function alarmAudio(object $row, string $title): array
+    {
+        $raw = trim(rawurldecode((string) ($row->audio_file ?? '')));
+        if ($raw === '') {
+            return ['sound' => 'chime', 'audio_path' => null, 'audio_name' => null];
+        }
+        $name = basename(str_replace('\\', '/', (string) (parse_url($raw, PHP_URL_PATH) ?: $raw)));
+        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $path = "alarm-sounds/legacy-{$row->id}.{$extension}";
+        $label = Str::limit($name, 120, '');
+        if (! isset(Alarm::AUDIO_TYPES[$extension])) {
+            $this->warnings[] = "Alarm #{$row->id} \"{$title}\" used the sound file {$name}, which isn't MP3, WAV, M4A or OGG. It rings with the chime.";
+
+            return ['sound' => 'chime', 'audio_path' => null, 'audio_name' => null];
+        }
+        if (Storage::disk('local')->exists($path)) {
+            return ['sound' => 'custom', 'audio_path' => $path, 'audio_name' => $label];
+        }
+        $source = $this->media === null ? null : rtrim($this->media, '/').'/Alarms/'.$name;
+        if ($source === null || ! is_file($source) || filesize($source) > 3 * 1024 * 1024) {
+            $why = $source === null ? 'no --media copy was given' : (is_file($source) ? 'it is over 3 MB' : 'it is not in the media copy');
+            $this->warnings[] = "Alarm #{$row->id} \"{$title}\": its sound {$name} was not copied ({$why}). It rings with the chime; upload the clip under My alarms.";
+
+            return ['sound' => 'chime', 'audio_path' => null, 'audio_name' => null];
+        }
+        if ($this->dryRun) {
+            return ['sound' => 'chime', 'audio_path' => null, 'audio_name' => null];
+        }
+        $stream = fopen($source, 'rb');
+        Storage::disk('local')->writeStream($path, $stream);
+        if (is_resource($stream)) {
+            fclose($stream);
+        }
+        $this->count('alarm sounds', 'created');
+
+        return ['sound' => 'custom', 'audio_path' => $path, 'audio_name' => $label];
+    }
+
+    /**
+     * Where Telegram notices went (telegram_chat add-on): one chat, from tbltelegram_info or the
+     * default-chat option, and which notices were switched on. Only while nobody has saved the
+     * Telegram settings by hand. The bot token is not copied: it goes in the server's .env.
+     */
+    private function telegramSettings(): void
+    {
+        if (! $this->hasTable('options')) {
+            return;
+        }
+        $saved = CrmSetting::query()->where('key', TelegramAlerts::KEY)->first();
+        if ($saved !== null && $saved->updated_by !== null) {
+            $this->warnings[] = 'Telegram alerts were already set up in the new CRM, so the old chat and notice choices were left alone.';
+
+            return;
+        }
+        $options = $this->legacy->table($this->prefix.'options')->where('name', 'like', 'telegram%')->pluck('value', 'name');
+        $chat = null;
+        if ($this->hasTable('telegram_info')) {
+            $chat = $this->legacy->table($this->prefix.'telegram_info')->whereNotNull('chat_id')->where('chat_id', '!=', '')->orderBy('id')->value('chat_id');
+        }
+        $chat = trim((string) ($chat ?: ($options['telegram_chat_default_chat_id'] ?? '')));
+        $this->count('telegram', 'read');
+        if ($chat === '' || ! TelegramAlerts::validChatId($chat)) {
+            $this->skip('telegram', $chat === '' ? 'no Telegram chat was set up in the old CRM' : 'the old Telegram chat id is not one Telegram accepts');
+
+            return;
+        }
+        $on = fn (string $name): bool => (string) ($options[$name] ?? '0') === '1';
+        $settings = [
+            'chats' => [['id' => $chat, 'name' => 'Old CRM chat']],
+            'events' => [
+                'lead_created' => $on('telegram_notify_new_leads'),
+                'invoice_published' => $on('telegram_notify_invoices_created'),
+                'payment_received' => $on('telegram_notify_payments_received'),
+                'ticket_created' => $on('telegram_chat_enable_ticket_notice'),
+                'booking_requested' => false,
+            ],
+        ];
+        if (! $this->dryRun) {
+            TelegramAlerts::save($settings, null);
+        }
+        $this->count('telegram', $saved === null ? 'created' : 'updated');
+        if (! TelegramAlerts::configured()) {
+            $this->warnings[] = 'Telegram alerts are set to the old chat, but they stay off until TELEGRAM_BOT_TOKEN (the old bot token) is in the server .env.';
         }
     }
 

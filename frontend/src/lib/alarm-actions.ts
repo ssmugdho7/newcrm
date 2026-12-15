@@ -31,6 +31,26 @@ export async function saveAlarm(id: number | null, _: AlarmState, data: FormData
   return { saved: true, message: id ? "Alarm saved." : "Alarm added.", stamp: Date.now() };
 }
 
+/** Stores the alarm's own sound clip (MP3, WAV, M4A or OGG, up to 3 MB) and switches the alarm to it. */
+export async function uploadAlarmSound(id: number, _: AlarmState, data: FormData): Promise<AlarmState> {
+  await requireUser("staff");
+  const file = data.get("audio");
+  if (!Number.isSafeInteger(id) || id < 1) return { message: "That alarm is gone. Reload the page." };
+  if (!(file instanceof File) || !file.name || file.size === 0) return { message: "Choose a sound file first." };
+  if (file.size > 3 * 1024 * 1024) return { message: "That file is over 3 MB. Use a shorter clip." };
+  const body = new FormData();
+  body.append("audio", file, file.name);
+  try {
+    await crmApi(`/alarms/${id}/audio`, { method: "POST", body });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Use an MP3, WAV, M4A or OGG file." };
+    if (error instanceof ApiError && error.status === 429) return { message: "Too many uploads in a row. Wait a minute and try again." };
+    return { message: "The sound didn't upload. Try again." };
+  }
+  revalidatePath("/admin/alarms");
+  return { saved: true, message: "Sound added. The alarm now plays it.", stamp: Date.now() };
+}
+
 export async function deleteAlarm(id: number, _: AlarmState, data: FormData): Promise<AlarmState> {
   await requireUser("staff");
   if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
