@@ -9,6 +9,7 @@ use App\Models\AppointmentUpdate;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Lead;
+use App\Models\LeadStatus;
 use App\Models\Project;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -59,7 +60,7 @@ class AppointmentController extends Controller
 
         return response()->json(['data' => [
             'projects' => Project::query()->forStaff($user)->whereNotIn('status', ['completed'])->orderBy('name')->limit(300)->get(['id', 'name', 'customer_account_id']),
-            'leads' => Lead::query()->visibleTo($user)->whereNotIn('status', ['won', 'lost'])->orderBy('name')->limit(300)->get(['id', 'name']),
+            'leads' => Lead::query()->visibleTo($user)->whereNotIn('status', LeadStatus::keysFor('won', 'lost'))->orderBy('name')->limit(300)->get(['id', 'name']),
             'customers' => Gate::forUser($user)->allows('pick-customers') ? CustomerAccount::query()->orderBy('name')->limit(500)->get(['id', 'name']) : [],
             'staff' => User::query()->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')->orderBy('name')->get(['id', 'name']),
         ]]);

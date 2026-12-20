@@ -18,7 +18,7 @@ function Step({ vendor, action, label, icon, variant = "secondary" }: { vendor: 
 export function VendorPortalPanel({ vendor }: { vendor: Vendor }) {
   if (!vendor.active) return null;
   const emailed = vendor.portal_emailed_at ? new Date(vendor.portal_emailed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" }) : null;
-  return <Panel><h2><Link2 size={18} aria-hidden="true" /> Vendor portal</h2>
+  return <Panel className="vendor-portal"><h2><Link2 size={18} aria-hidden="true" /> Vendor portal</h2>
     <p className="muted">A private page where {vendor.name} sees their orders, subcontracts and bills with you, and sends documents such as insurance certificates. No account needed.</p>
     {vendor.portal_link && <CopyLink path={vendor.portal_link} label="Portal link" />}
     {vendor.portal_link && emailed && <p className="field-hint">Emailed to {vendor.email} on {emailed}.</p>}

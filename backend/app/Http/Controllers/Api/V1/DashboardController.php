@@ -7,6 +7,7 @@ use App\Http\Resources\LeadResource;
 use App\Models\Appointment;
 use App\Models\CalendarEvent;
 use App\Models\Lead;
+use App\Models\LeadStatus;
 use App\Models\SalesDocument;
 use App\Models\Task;
 use App\Models\Todo;
@@ -30,12 +31,13 @@ class DashboardController extends Controller
         $wants = fn (string ...$keys): bool => array_intersect($keys, $shown) !== [];
 
         $query = Lead::query()->visibleTo($user);
+        $won = LeadStatus::keysFor('won');
         $totals = (clone $query)->selectRaw(
             'COUNT(*) as leads,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as new_leads,
              SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as qualified_leads,
-             SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as won_leads',
-            ['new', 'qualified', 'won']
+             SUM(CASE WHEN status IN ('.implode(', ', array_fill(0, count($won), '?')).') THEN 1 ELSE 0 END) as won_leads',
+            ['new', 'qualified', ...$won]
         )->first();
 
         $recent = $wants('recent_leads') ? $query->with('assignees:id,name')->latest('id')->limit(5)->get() : collect();

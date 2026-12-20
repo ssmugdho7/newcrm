@@ -2919,3 +2919,37 @@ test.describe("add-ons on a phone", () => {
     await crashes.assertHealthy();
   });
 });
+
+test.describe("long names on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("knowledge base, announcements and vendor pages don't scroll sideways", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+
+    // A group name as long as a real one ("Tips and recommendations for construction projects") used to stretch the filter.
+    await page.goto("/admin/knowledge-base/groups");
+    const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add group" }) }).first();
+    await form.locator('input[name="name"]').fill("Tips and recommendations for construction projects");
+    await form.getByRole("button", { name: "Add group" }).click();
+    await expect(page.getByText("Tips and recommendations for construction projects").first()).toBeVisible();
+    await page.goto("/admin/knowledge-base");
+    await expect(page.locator('select[name="group"]')).toContainText("Tips and recommendations for construction projects");
+    await assertNoHorizontalScroll(page);
+
+    await page.goto("/admin/announcements");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await assertNoHorizontalScroll(page);
+
+    await page.goto("/admin/vendors/new");
+    await page.getByLabel("Company name").fill("Gulf Coast Roofing and Gutters");
+    await page.getByRole("button", { name: "Add vendor" }).click();
+    await expect(page).toHaveURL(/\/admin\/vendors\/\d+$/);
+    await expect(page.getByRole("link", { name: "New order" })).toBeVisible();
+    await assertNoHorizontalScroll(page);
+    const portal = page.locator(".panel").filter({ has: page.getByRole("heading", { name: "Vendor portal" }) });
+    expect(await portal.evaluate((element) => parseFloat(getComputedStyle(element).paddingLeft))).toBeGreaterThan(8);
+    await crashes.assertHealthy();
+  });
+});
