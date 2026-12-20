@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\Agreement;
+use App\Models\AgreementTemplate;
 use App\Models\Alarm;
 use App\Models\CallLog;
 use App\Models\CustomerAccount;
@@ -14,6 +16,9 @@ use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
+use App\Models\SolarAnalysis;
+use App\Models\SolarEquipment;
+use App\Models\SolarProposal;
 use App\Models\TextMessage;
 use App\Models\TimeOffRequest;
 use App\Models\User;
@@ -23,6 +28,7 @@ use App\Support\Legacy\LegacyImporter;
 use App\Support\Legacy\LegacyPassword;
 use App\Support\Permissions;
 use App\Support\Phone\PhoneSettings;
+use App\Support\Solar\SolarSettings;
 use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -2046,6 +2052,175 @@ class LegacyImportTest extends TestCase
         $this->import(['--only' => ['telegram']]);
         $this->assertSame([], TelegramAlerts::settings()['chats']);
         File::deleteDirectory($media);
+    }
+
+    public function test_solar_analyses_proposals_templates_and_signed_contracts_come_across(): void
+    {
+        $s = Schema::connection('legacy');
+        $s->create('tblsolar_equipment', function (Blueprint $t) {
+            $t->increments('id');
+            foreach (['type', 'manufacturer', 'model'] as $column) {
+                $t->string($column)->nullable();
+            }
+            foreach (['watts', 'cost', 'sale_price'] as $column) {
+                $t->decimal($column, 15, 2)->nullable();
+            }
+            $t->integer('warranty_years')->nullable();
+            $t->integer('active')->default(1);
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tblsolar_utilities', function (Blueprint $t) {
+            $t->increments('id');
+            foreach (['name', 'short_name', 'service_area', 'website'] as $column) {
+                $t->string($column)->nullable();
+            }
+            $t->integer('active')->default(1);
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tblsolar_analyses', function (Blueprint $t) {
+            $t->increments('id');
+            foreach (['public_token', 'status', 'analysis_method', 'analysis_source', 'first_name', 'last_name', 'email', 'phone', 'address', 'city', 'state', 'zip', 'imagery_quality'] as $column) {
+                $t->string($column)->nullable();
+            }
+            foreach (['annual_consumption_kwh', 'average_monthly_bill', 'panel_watts', 'system_kw', 'annual_production_kwh', 'solar_offset_pct', 'system_price', 'year1_savings', 'payback_years', 'lifetime_savings', 'latitude', 'longitude'] as $column) {
+                $t->decimal($column, 15, 3)->nullable();
+            }
+            foreach (['utility_id', 'panel_equipment_id', 'inverter_equipment_id', 'panel_count', 'lead_id', 'client_id', 'created_by'] as $column) {
+                $t->integer($column)->nullable();
+            }
+            $t->longText('assumptions_json')->nullable();
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tblsolar_production_monthly', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('analysis_id');
+            $t->integer('month_number');
+            foreach (['production_kwh', 'consumption_kwh', 'utility_cost_without_solar', 'utility_cost_with_solar', 'savings'] as $column) {
+                $t->decimal($column, 15, 2);
+            }
+        });
+        $s->create('tblsolar_proposals', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('analysis_id');
+            foreach (['title', 'status', 'public_token', 'accepted_name', 'accepted_email', 'accepted_phone', 'accepted_ip', 'accepted_user_agent'] as $column) {
+                $t->string($column)->nullable();
+            }
+            $t->date('expires_on')->nullable();
+            foreach (['accepted_at', 'declined_at', 'sent_at', 'created_at'] as $column) {
+                $t->dateTime($column)->nullable();
+            }
+            $t->integer('created_by')->nullable();
+        });
+        $s->create('tblsolar_proposal_comments', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('proposal_id');
+            $t->integer('staff_id')->default(0);
+            $t->string('contact_name')->nullable();
+            $t->string('contact_email')->nullable();
+            $t->text('message');
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tblsolar_contract_templates', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name');
+            $t->longText('content');
+            $t->integer('created_by')->nullable();
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tblsolar_contracts', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('analysis_id');
+            $t->integer('native_contract_id')->nullable();
+            foreach (['title', 'status', 'public_token', 'signed_name', 'signed_email', 'signature_ip'] as $column) {
+                $t->string($column)->nullable();
+            }
+            $t->decimal('contract_value', 15, 2)->nullable();
+            $t->date('start_date')->nullable();
+            $t->date('end_date')->nullable();
+            $t->longText('content')->nullable();
+            $t->longText('signature_data')->nullable();
+            $t->dateTime('signed_at')->nullable();
+            $t->integer('created_by')->nullable();
+            $t->dateTime('created_at')->nullable();
+        });
+        $s->create('tblsolar_contract_initials', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('contract_id');
+            $t->string('field_key');
+            $t->longText('initials_data');
+        });
+        $png = 'data:image/png;base64,'.base64_encode(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+        $token = str_repeat('ab', 24);
+        $db = DB::connection('legacy');
+        $db->table('tbloptions')->insert([['name' => 'solar_pro_price_per_panel', 'value' => '1800'], ['name' => 'solar_pro_public_calculator_enabled', 'value' => '1'],
+            ['name' => 'solar_pro_default_customer_charge', 'value' => '15'], ['name' => 'solar_pro_google_api_key', 'value' => 'encrypted-blob']]);
+        $db->table('tblsolar_equipment')->insert([['id' => 1, 'type' => 'panel', 'manufacturer' => 'Generic', 'model' => '440 W', 'watts' => 440, 'cost' => 0, 'sale_price' => 0, 'warranty_years' => 25, 'active' => 1],
+            ['id' => 3, 'type' => 'inverter', 'manufacturer' => 'Enphase', 'model' => 'IQ8+', 'watts' => null, 'cost' => null, 'sale_price' => null, 'warranty_years' => null, 'active' => 1]]);
+        $db->table('tblsolar_utilities')->insert(['id' => 2, 'name' => 'Florida Power & Light', 'short_name' => 'FPL', 'website' => 'https://www.fpl.com', 'active' => 1]);
+        $db->table('tblsolar_analyses')->insert([
+            ['id' => 1, 'public_token' => $token, 'status' => 'lead_created', 'analysis_method' => 'google_solar', 'analysis_source' => 'google_solar', 'first_name' => 'Lena', 'last_name' => 'Ortiz',
+                'email' => 'lena@example.test', 'phone' => '+1 555-888-9999', 'address' => '5 Sun St', 'city' => 'Tampa', 'state' => 'FL', 'zip' => '33601', 'imagery_quality' => 'HIGH',
+                'annual_consumption_kwh' => 12000, 'average_monthly_bill' => 179.95, 'panel_watts' => 440, 'system_kw' => 8.8, 'annual_production_kwh' => 12107.94, 'solar_offset_pct' => 100.9,
+                'system_price' => 36000, 'year1_savings' => 1830.99, 'payback_years' => 16.21, 'lifetime_savings' => 26421.16, 'latitude' => 27.9, 'longitude' => -82.4,
+                'utility_id' => 2, 'panel_equipment_id' => 1, 'inverter_equipment_id' => 3, 'panel_count' => 20, 'lead_id' => 5, 'client_id' => null, 'created_by' => 1,
+                'assumptions_json' => '{"system_loss_pct":14}', 'created_at' => '2026-08-17 03:40:00'],
+            ['id' => 2, 'public_token' => 'short', 'status' => 'draft', 'analysis_method' => 'quick_estimate', 'analysis_source' => 'fallback', 'first_name' => 'No', 'last_name' => 'Use',
+                'email' => null, 'phone' => null, 'address' => '1 Elm', 'city' => null, 'state' => null, 'zip' => null, 'imagery_quality' => null,
+                'annual_consumption_kwh' => 0, 'average_monthly_bill' => null, 'panel_watts' => 440, 'system_kw' => 0, 'annual_production_kwh' => 0, 'solar_offset_pct' => 0,
+                'system_price' => 0, 'year1_savings' => 0, 'payback_years' => null, 'lifetime_savings' => 0, 'latitude' => null, 'longitude' => null,
+                'utility_id' => null, 'panel_equipment_id' => null, 'inverter_equipment_id' => null, 'panel_count' => 0, 'lead_id' => null, 'client_id' => null, 'created_by' => 0,
+                'assumptions_json' => null, 'created_at' => '2026-11-01 10:00:00'],
+        ]);
+        foreach (range(1, 12) as $month) {
+            $db->table('tblsolar_production_monthly')->insert(['analysis_id' => 1, 'month_number' => $month, 'production_kwh' => 1000, 'consumption_kwh' => 1000,
+                'utility_cost_without_solar' => 175, 'utility_cost_with_solar' => 15, 'savings' => 160]);
+        }
+        $db->table('tblsolar_proposals')->insert(['id' => 1, 'analysis_id' => 1, 'title' => 'Lena Solar Proposal', 'status' => 'sent', 'public_token' => str_repeat('cd', 24),
+            'expires_on' => '2026-09-16', 'sent_at' => '2026-08-17 04:31:44', 'created_at' => '2026-08-17 03:50:25', 'created_by' => 1]);
+        $db->table('tblsolar_proposal_comments')->insert(['proposal_id' => 1, 'staff_id' => 0, 'contact_name' => 'Lena', 'contact_email' => 'lena@example.test', 'message' => 'Looks good', 'created_at' => '2026-08-17 05:00:00']);
+        $db->table('tblsolar_contract_templates')->insert([
+            ['id' => 1, 'name' => 'Custom', 'content' => 'solar_pro_default_contract_content', 'created_by' => 1, 'created_at' => '2026-08-01 10:00:00'],
+            ['id' => 3, 'name' => 'Financing', 'content' => '<div class="sp-contract-document"><p>{customer_name} pays {loan_payment}. Initial {solar_initial:key_terms}</p></div>', 'created_by' => 1, 'created_at' => '2026-08-01 10:00:00'],
+        ]);
+        $db->table('tblsolar_contracts')->insert([
+            ['id' => 3, 'analysis_id' => 1, 'native_contract_id' => null, 'title' => 'Lena Solar Agreement', 'status' => 'signed', 'public_token' => $token,
+                'signed_name' => 'Lena Ortiz', 'signed_email' => 'lena@example.test', 'signature_ip' => '203.0.113.9', 'contract_value' => 46800, 'start_date' => '2026-08-17',
+                'end_date' => null, 'content' => '<p>Lena Ortiz agrees. Initial {solar_initial:key_terms} and {solar_initial:final_acceptance}</p>', 'signature_data' => $png,
+                'signed_at' => '2026-08-17 05:20:27', 'created_by' => 1, 'created_at' => '2026-08-17 05:19:38'],
+            ['id' => 4, 'analysis_id' => 1, 'native_contract_id' => null, 'title' => 'Draft one', 'status' => 'draft', 'public_token' => $token,
+                'signed_name' => null, 'signed_email' => null, 'signature_ip' => null, 'contract_value' => 46800, 'start_date' => '2026-08-18',
+                'end_date' => null, 'content' => '<p>Initial {solar_initial:key_terms}</p>', 'signature_data' => null, 'signed_at' => null, 'created_by' => 1, 'created_at' => '2026-08-18 05:19:38'],
+        ]);
+        $db->table('tblsolar_contract_initials')->insert([['contract_id' => 3, 'field_key' => 'key_terms', 'initials_data' => $png], ['contract_id' => 3, 'field_key' => 'final_acceptance', 'initials_data' => $png]]);
+
+        $this->import();
+        $this->import();
+
+        $settings = SolarSettings::read();
+        $this->assertSame([1800.0, true], [(float) $settings['price_per_panel'], $settings['public_enabled']]);
+        $this->assertSame(2, SolarEquipment::query()->count());
+        $analysis = SolarAnalysis::query()->sole();
+        $lead = DB::table('legacy_records')->where('source', 'leads')->where('source_id', 5)->value('target_id');
+        $this->assertSame([$token, 20, 3600000, 183099, $lead, 'google_solar', 'FPL'], [$analysis->public_token, $analysis->panel_count, $analysis->price_cents,
+            $analysis->year1_savings_cents, $analysis->lead_id, $analysis->source, $analysis->utility?->short_name]);
+        $this->assertSame([16000, 1500], [$analysis->monthly[0]['savings_cents'], $analysis->finance['bill_after_cents']]);
+        $this->assertSame('Generic 440 W', $analysis->panel?->label());
+        $proposal = SolarProposal::query()->sole();
+        $this->assertSame([str_repeat('cd', 24), 'sent', 'Looks good'], [$proposal->public_token, $proposal->status, $proposal->comments()->value('body')]);
+
+        $template = AgreementTemplate::query()->where('name', 'Solar: Financing')->sole();
+        $this->assertStringContainsString('Initial {customer_initials}', $template->content);
+        $this->assertSame(0, AgreementTemplate::query()->where('name', 'Solar: Custom')->count());
+        $signed = Agreement::query()->where('title', 'Lena Solar Agreement')->sole();
+        $this->assertSame(['accepted', $png, 'Lena Ortiz', $analysis->id, $lead, 4680000], [$signed->status, $signed->signature, $signed->signer_name, $signed->solar_analysis_id, $signed->lead_id, $signed->value_cents]);
+        $this->assertSame(2, substr_count($signed->content, '<img'));
+        $this->assertStringNotContainsString('solar_initial', $signed->content);
+        $draft = Agreement::query()->where('title', 'Draft one')->sole();
+        $this->assertSame('draft', $draft->status);
+        $this->assertStringContainsString('{customer_initials}', $draft->content);
+        $hash = $signed->public_hash;
+        $this->import(['--only' => ['solar']]);
+        $this->assertSame($hash, $signed->fresh()->public_hash, 'A re-run keeps the contract link.');
     }
 
     public function test_custom_field_values_come_across_and_unplaced_ones_are_listed(): void

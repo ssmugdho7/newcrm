@@ -9,6 +9,7 @@ use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\User;
 use App\Services\Appearance\AppearanceService;
+use App\Support\Solar\SolarContracts;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -72,6 +73,12 @@ final class AgreementMerge
         foreach ([$kind => ucfirst($kind), 'customer' => 'Customer'] as $type => $prefix) {
             foreach (self::customFields($type) as $key => $field) {
                 $fields[] = ['key' => $key, 'label' => $prefix.' field: '.$field->name];
+            }
+        }
+        // Filled in only when a contract is made from a solar analysis.
+        if ($kind === 'contract') {
+            foreach (SolarContracts::FIELDS as $key => $label) {
+                $fields[] = ['key' => $key, 'label' => $label];
             }
         }
 

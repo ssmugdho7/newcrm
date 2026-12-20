@@ -65,6 +65,13 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/public/bookings/{key}/cancel',
         'GET api/v1/public/lead-forms/{key}',
         'POST api/v1/public/lead-forms/{key}',
+        // The public solar calculator (404 while off) and the customer's report and proposal links.
+        'GET api/v1/public/solar/calculator',
+        'POST api/v1/public/solar/estimate',
+        'GET api/v1/public/solar/reports/{token}',
+        'GET api/v1/public/solar/proposals/{token}',
+        'POST api/v1/public/solar/proposals/{token}/answer',
+        'POST api/v1/public/solar/proposals/{token}/comments',
         'GET api/v1/public/knowledge-base',
         'GET api/v1/public/knowledge-base/articles/{slug}',
         'POST api/v1/auth/login',
@@ -582,6 +589,24 @@ class AccessMatrixTest extends TestCase
         'PUT api/v1/telegram/settings',
         'POST api/v1/telegram/test',
         'GET api/v1/telegram/recent-chats',
+        // Solar (solar.manage; contracts also need sales.manage).
+        'GET api/v1/solar/analyses',
+        'POST api/v1/solar/analyses',
+        'GET api/v1/solar/analyses/{analysis}',
+        'DELETE api/v1/solar/analyses/{analysis}',
+        'POST api/v1/solar/analyses/{analysis}/lead',
+        'POST api/v1/solar/analyses/{analysis}/proposals',
+        'POST api/v1/solar/analyses/{analysis}/contracts',
+        'POST api/v1/solar/proposals/{proposal}/send',
+        'POST api/v1/solar/proposals/{proposal}/comments',
+        'GET api/v1/solar/settings',
+        'PUT api/v1/solar/settings',
+        'POST api/v1/solar/equipment',
+        'PUT api/v1/solar/equipment/{equipment}',
+        'DELETE api/v1/solar/equipment/{equipment}',
+        'POST api/v1/solar/utilities',
+        'PUT api/v1/solar/utilities/{utility}',
+        'DELETE api/v1/solar/utilities/{utility}',
     ];
 
     public function test_every_api_route_has_an_access_decision(): void

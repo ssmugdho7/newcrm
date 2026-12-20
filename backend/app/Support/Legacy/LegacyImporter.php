@@ -35,6 +35,8 @@ use App\Support\PortalPermissions;
 use App\Support\ProjectScope;
 use App\Support\SafeHtml;
 use App\Support\SignatureImage;
+use App\Support\Solar\SolarCalculator;
+use App\Support\Solar\SolarSettings;
 use App\Support\Telegram\TelegramAlerts;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
@@ -519,6 +521,7 @@ class LegacyImporter
             'phone' => fn () => $this->phone(),
             'alarms' => fn () => $this->alarms(),
             'telegram' => fn () => $this->telegramSettings(),
+            'solar' => fn () => $this->solar(),
         ];
 
         foreach ($steps as $name => $step) {
@@ -3575,6 +3578,330 @@ class LegacyImporter
         $this->count('telegram', $saved === null ? 'created' : 'updated');
         if (! TelegramAlerts::configured()) {
             $this->warnings[] = 'Telegram alerts are set to the old chat, but they stay off until TELEGRAM_BOT_TOKEN (the old bot token) is in the server .env.';
+        }
+    }
+
+    // ----- Solar --------------------------------------------------------------------------
+
+    /**
+     * The Solar Pro add-on: settings (while nobody has saved them here), equipment, utilities,
+     * analyses with their monthly figures, proposals and comments, contract templates, and solar
+     * contracts as ordinary contracts. Google keys are not copied (they were stored encrypted):
+     * they go in the server .env as GOOGLE_SOLAR_API_KEY.
+     */
+    private function solar(): void
+    {
+        if (! $this->hasTable('solar_analyses')) {
+            return;
+        }
+        $this->solarSettings();
+        foreach ($this->hasTable('solar_equipment') ? $this->rows('solar_equipment', 'id') : [] as $row) {
+            $kind = strtolower(trim((string) ($row->type ?? '')));
+            $this->upsert('solar_equipment', (int) $row->id, 'solar_equipment', [
+                'kind' => in_array($kind, ['panel', 'inverter', 'battery'], true) ? $kind : 'other',
+                'manufacturer' => $this->clip($row->manufacturer ?? null, 120) ?? 'Unknown',
+                'model' => $this->clip($row->model ?? null, 191) ?? 'Unknown',
+                'watts' => is_numeric($row->watts ?? null) && (float) $row->watts > 0 ? (float) $row->watts : null,
+                'warranty_years' => is_numeric($row->warranty_years ?? null) ? min(60, max(0, (int) $row->warranty_years)) : null,
+                'cost_cents' => (int) ($this->cents($row->cost ?? null) ?? 0) > 0 ? $this->cents($row->cost) : null,
+                'sale_price_cents' => (int) ($this->cents($row->sale_price ?? null) ?? 0) > 0 ? $this->cents($row->sale_price) : null,
+                'active' => (int) ($row->active ?? 1) === 1,
+                'legacy_id' => (int) $row->id,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+        foreach ($this->hasTable('solar_utilities') ? $this->rows('solar_utilities', 'id') : [] as $row) {
+            $website = trim((string) ($row->website ?? ''));
+            $this->upsert('solar_utilities', (int) $row->id, 'solar_utilities', [
+                'name' => $this->clip($row->name ?? null, 191) ?? "Utility {$row->id}",
+                'short_name' => $this->clip($row->short_name ?? null, 80),
+                'service_area' => $this->clip($row->service_area ?? null, 191),
+                'website' => filter_var($website, FILTER_VALIDATE_URL) ? Str::limit($website, 191, '') : null,
+                'active' => (int) ($row->active ?? 1) === 1,
+                'legacy_id' => (int) $row->id,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+        $this->solarAnalyses();
+        $this->solarProposals();
+        $this->solarTemplates();
+        $this->solarContracts();
+    }
+
+    private function solarSettings(): void
+    {
+        if (! $this->hasTable('options')) {
+            return;
+        }
+        if (! SolarSettings::untouched()) {
+            $this->warnings[] = 'Solar settings were already saved in the new CRM, so the old Solar Pro settings were left alone.';
+
+            return;
+        }
+        $options = $this->legacy->table($this->prefix.'options')->where('name', 'like', 'solar_pro_%')->pluck('value', 'name');
+        if ($options->isEmpty()) {
+            return;
+        }
+        $names = ['default_panel_watts' => 'default_panel_watts', 'daily_kwh_400' => 'daily_kwh_small', 'daily_kwh_440' => 'daily_kwh_large',
+            'target_offset_pct' => 'target_offset_pct', 'system_loss_pct' => 'system_loss_pct', 'shading_loss_pct' => 'shading_loss_pct',
+            'production_multiplier_pct' => 'production_multiplier_pct', 'price_per_panel' => 'price_per_panel', 'price_per_watt' => 'price_per_watt',
+            'default_customer_charge' => 'customer_charge', 'default_energy_rate' => 'energy_rate', 'utility_escalation_pct' => 'utility_escalation_pct',
+            'solar_degradation_pct' => 'degradation_pct', 'financial_years' => 'financial_years', 'finance_apr_pct' => 'finance_apr_pct',
+            'finance_term_years' => 'finance_term_years', 'finance_down_payment' => 'finance_down_payment', 'co2_kg_per_kwh' => 'co2_kg_per_kwh',
+            'tree_kg_co2_year' => 'tree_kg_co2_year', 'car_co2_tons_year' => 'car_co2_tons_year'];
+        $settings = SolarSettings::read();
+        foreach ($names as $old => $new) {
+            if (is_numeric($options['solar_pro_'.$old] ?? null)) {
+                $settings[$new] = (float) $options['solar_pro_'.$old];
+            }
+        }
+        if (in_array($options['solar_pro_pricing_mode'] ?? null, ['panel', 'watt'], true)) {
+            $settings['pricing_mode'] = $options['solar_pro_pricing_mode'];
+        }
+        $quality = strtoupper((string) ($options['solar_pro_google_required_quality'] ?? ''));
+        if (in_array($quality, ['HIGH', 'MEDIUM', 'BASE'], true)) {
+            $settings['required_quality'] = $quality;
+        }
+        $state = strtoupper(trim((string) ($options['solar_pro_default_state'] ?? '')));
+        if (preg_match('/^[A-Z]{2}$/', $state)) {
+            $settings['default_state'] = $state;
+        }
+        foreach (['public_calculator_enabled' => 'public_enabled', 'public_create_lead' => 'public_create_lead'] as $old => $new) {
+            if (isset($options['solar_pro_'.$old])) {
+                $settings[$new] = (string) $options['solar_pro_'.$old] === '1';
+            }
+        }
+        if ($settings['pricing_mode'] === 'watt' && (float) $settings['price_per_watt'] <= 0) {
+            $settings['pricing_mode'] = 'panel';
+        }
+        if (! $this->dryRun) {
+            SolarSettings::write($settings, null);
+        }
+        $this->count('solar settings', 'updated');
+        if ((string) ($options['solar_pro_google_api_key'] ?? '') !== '') {
+            $this->warnings[] = 'The old Solar module had a Google key. Put a Google key with the Solar and Geocoding APIs in the server .env (GOOGLE_SOLAR_API_KEY); until then solar analyses use the quick estimate.';
+        }
+        if ($settings['public_enabled']) {
+            $this->warnings[] = 'The public solar calculator was on in the old CRM, so it is on here too (/forms/solar). Turn it off under Solar settings if you don\'t want it yet.';
+        }
+    }
+
+    private function solarAnalyses(): void
+    {
+        $settings = SolarSettings::read();
+        $months = $this->hasTable('solar_production_monthly') ? $this->legacy->table($this->prefix.'solar_production_monthly')->orderBy('month_number')->get()->groupBy('analysis_id') : collect();
+        foreach ($this->rows('solar_analyses', 'id') as $row) {
+            $consumption = (float) ($row->annual_consumption_kwh ?? 0);
+            $panels = (int) ($row->panel_count ?? 0);
+            if ($consumption <= 0 || $panels < 1 || trim((string) ($row->address ?? '')) === '') {
+                $this->skip('solar_analyses', "analysis #{$row->id} has no ".($consumption <= 0 ? 'yearly use' : ($panels < 1 ? 'system size' : 'address')));
+
+                continue;
+            }
+            $assumptions = json_decode((string) ($row->assumptions_json ?? ''), true);
+            $billCents = (int) ($this->cents($row->average_monthly_bill ?? null) ?? 0) ?: null;
+            $priceCents = (int) ($this->cents($row->system_price ?? 0) ?? 0);
+            $production = (float) ($row->annual_production_kwh ?? 0);
+            $monthly = [];
+            $withTotal = 0;
+            foreach ($months->get($row->id, collect()) as $month) {
+                $with = (int) ($this->cents($month->utility_cost_with_solar ?? 0) ?? 0);
+                $withTotal += $with;
+                $monthly[] = ['month' => (int) $month->month_number, 'production_kwh' => (float) $month->production_kwh, 'consumption_kwh' => (float) $month->consumption_kwh,
+                    'bill_without_cents' => (int) ($this->cents($month->utility_cost_without_solar ?? 0) ?? 0), 'bill_with_cents' => $with,
+                    'savings_cents' => (int) ($this->cents($month->savings ?? 0) ?? 0)];
+            }
+            if (count($monthly) !== 12) {
+                $redo = SolarCalculator::run($settings, ['consumption_kwh' => $consumption, 'panel_watts' => (float) $row->panel_watts], null);
+                $scale = $redo['annual_production_kwh'] > 0 ? $production / $redo['annual_production_kwh'] : 1;
+                $monthly = array_map(fn (array $month) => ['production_kwh' => round($month['production_kwh'] * $scale, 2)] + $month, $redo['monthly']);
+                $withTotal = array_sum(array_column($monthly, 'bill_with_cents'));
+            }
+            $year1 = (int) ($this->cents($row->year1_savings ?? 0, true) ?? 0);
+            $token = preg_match('/^[a-f0-9]{48}$/', (string) ($row->public_token ?? '')) === 1 ? (string) $row->public_token : null;
+            $existing = $this->target('solar_analyses', $row->id);
+            $created = $this->date($row->created_at ?? null) ?? $this->now;
+            $this->upsert('solar_analyses', (int) $row->id, 'solar_analyses', [
+                ...($existing === null ? ['public_token' => $token ?? bin2hex(random_bytes(24))] : []),
+                'status' => in_array($row->status ?? null, ['draft', 'lead_created'], true) ? $row->status : 'draft',
+                'method' => ($row->analysis_method ?? '') === 'quick_estimate' ? 'quick_estimate' : 'google_solar',
+                'source' => ($row->analysis_source ?? '') === 'google_solar' ? 'google_solar' : 'estimate',
+                'first_name' => $this->clip($row->first_name ?? null, 100) ?? 'Customer',
+                'last_name' => $this->clip($row->last_name ?? null, 100),
+                'email' => $this->email($row->email ?? null),
+                'phone' => $this->clip($row->phone ?? null, 50),
+                'address' => $this->clip($row->address ?? null, 255),
+                'city' => $this->clip($row->city ?? null, 100),
+                'state' => $this->clip($row->state ?? null, 60),
+                'zip' => $this->clip($row->zip ?? null, 20),
+                'latitude' => is_numeric($row->latitude ?? null) ? (float) $row->latitude : null,
+                'longitude' => is_numeric($row->longitude ?? null) ? (float) $row->longitude : null,
+                'imagery_quality' => $this->clip($row->imagery_quality ?? null, 20),
+                'utility_id' => $this->target('solar_utilities', $row->utility_id ?? null),
+                'panel_equipment_id' => $this->target('solar_equipment', $row->panel_equipment_id ?? null),
+                'inverter_equipment_id' => $this->target('solar_equipment', $row->inverter_equipment_id ?? null),
+                'annual_consumption_kwh' => $consumption,
+                'average_monthly_bill_cents' => $billCents,
+                'panel_watts' => (float) ($row->panel_watts ?? 0) ?: (float) $settings['default_panel_watts'],
+                'panel_count' => $panels,
+                'system_kw' => (float) ($row->system_kw ?? 0),
+                'annual_production_kwh' => $production,
+                'offset_pct' => (float) ($row->solar_offset_pct ?? 0),
+                'price_cents' => $priceCents,
+                'year1_savings_cents' => $year1,
+                'payback_years' => is_numeric($row->payback_years ?? null) && (float) $row->payback_years > 0 ? (float) $row->payback_years : null,
+                'lifetime_savings_cents' => (int) ($this->cents($row->lifetime_savings ?? 0, true) ?? 0),
+                'monthly' => json_encode($monthly),
+                ...array_map('json_encode', SolarCalculator::summaries($settings, $priceCents, $production, $year1, $withTotal, $billCents)),
+                'assumptions' => json_encode(is_array($assumptions) ? $assumptions : []),
+                'lead_id' => $this->target('leads', $row->lead_id ?? null),
+                'customer_account_id' => $this->target('clients', $row->client_id ?? null),
+                'created_by' => $this->target('staff', $row->created_by ?? null),
+                'legacy_id' => (int) $row->id,
+                'created_at' => $created, 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    private function solarProposals(): void
+    {
+        foreach ($this->hasTable('solar_proposals') ? $this->rows('solar_proposals', 'id') : [] as $row) {
+            $analysis = $this->target('solar_analyses', $row->analysis_id ?? null);
+            if ($analysis === null) {
+                $this->skip('solar_proposals', "proposal #{$row->id} has no imported analysis");
+
+                continue;
+            }
+            $token = preg_match('/^[a-f0-9]{48}$/', (string) ($row->public_token ?? '')) === 1 ? (string) $row->public_token : null;
+            $this->upsert('solar_proposals', (int) $row->id, 'solar_proposals', [
+                ...($this->target('solar_proposals', $row->id) === null ? ['public_token' => $token ?? bin2hex(random_bytes(24))] : []),
+                'solar_analysis_id' => $analysis,
+                'title' => $this->clip($row->title ?? null, 191) ?? 'Solar Proposal',
+                'status' => in_array($row->status ?? null, ['draft', 'sent', 'accepted', 'declined'], true) ? $row->status : 'draft',
+                'expires_on' => $this->day($row->expires_on ?? null),
+                'sent_at' => $this->date($row->sent_at ?? null),
+                'accepted_name' => $this->clip($row->accepted_name ?? null, 191),
+                'accepted_email' => $this->email($row->accepted_email ?? null),
+                'accepted_phone' => $this->clip($row->accepted_phone ?? null, 60),
+                'accepted_ip' => $this->clip($row->accepted_ip ?? null, 64),
+                'accepted_user_agent' => $this->clip($row->accepted_user_agent ?? null, 255),
+                'accepted_at' => $this->date($row->accepted_at ?? null),
+                'declined_at' => $this->date($row->declined_at ?? null),
+                'created_by' => $this->target('staff', $row->created_by ?? null),
+                'legacy_id' => (int) $row->id,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+        foreach ($this->hasTable('solar_proposal_comments') ? $this->rows('solar_proposal_comments', 'id') : [] as $row) {
+            $proposal = $this->target('solar_proposals', $row->proposal_id ?? null);
+            $body = $this->plain($row->message ?? null);
+            if ($proposal === null || $body === null || $body === '') {
+                $this->skip('solar_proposal_comments', "comment #{$row->id} has no ".($proposal === null ? 'imported proposal' : 'words'));
+
+                continue;
+            }
+            $staff = $this->target('staff', $row->staff_id ?? null);
+            $when = $this->date($row->created_at ?? null) ?? $this->now;
+            $this->upsert('solar_proposal_comments', (int) $row->id, 'solar_proposal_comments', [
+                'solar_proposal_id' => $proposal,
+                'user_id' => $staff,
+                'author_name' => $staff ? (string) DB::table('users')->where('id', $staff)->value('name') : ($this->clip($row->contact_name ?? null, 191) ?? 'Customer'),
+                'author_email' => $staff ? null : $this->email($row->contact_email ?? null),
+                'body' => Str::limit($body, 3000, ''),
+                'legacy_id' => (int) $row->id,
+                'created_at' => $when, 'updated_at' => $when,
+            ]);
+        }
+    }
+
+    /** Solar contract templates become contract templates ("Solar: Financing"), unless edited here since. */
+    private function solarTemplates(): void
+    {
+        foreach ($this->hasTable('solar_contract_templates') ? $this->rows('solar_contract_templates', 'id') : [] as $row) {
+            $existing = $this->target('solar_contract_templates', $row->id);
+            if ($existing !== null && DB::table('agreement_templates')->where('id', $existing)->whereNotNull('updated_by')->exists()) {
+                $this->skip('solar_contract_templates', "template #{$row->id} was changed in the new CRM");
+
+                continue;
+            }
+            $html = (string) preg_replace('/\{solar_initial:[a-z0-9_]{1,60}\}/', '{customer_initials}', (string) ($row->content ?? ''));
+            $formatted = str_contains($html, '<') ? $this->documentHtml($html, "solar contract template #{$row->id}") : null;
+            if ($formatted === null) {
+                $this->skip('solar_contract_templates', "template #{$row->id} has no contract text");
+
+                continue;
+            }
+            $this->upsert('solar_contract_templates', (int) $row->id, 'agreement_templates', [
+                'kind' => 'contract',
+                'name' => Str::limit('Solar: '.trim((string) ($row->name ?? 'Contract')), 180, ''),
+                ...$formatted,
+                'created_by' => $this->target('staff', $row->created_by ?? null),
+                'updated_by' => null,
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /**
+     * Solar contracts become contracts under Sales, linked to their analysis. A signed one keeps its
+     * drawn signature, and its initials images go into the text where the boxes were.
+     */
+    private function solarContracts(): void
+    {
+        $initials = $this->hasTable('solar_contract_initials') ? $this->legacy->table($this->prefix.'solar_contract_initials')->get()->groupBy('contract_id') : collect();
+        foreach ($this->hasTable('solar_contracts') ? $this->rows('solar_contracts', 'id') : [] as $row) {
+            if ((int) ($row->native_contract_id ?? 0) > 0 && $this->target('contracts', $row->native_contract_id) !== null) {
+                $this->skip('solar_contracts', "solar contract #{$row->id} is the same as contract #{$row->native_contract_id}, imported with the other contracts");
+
+                continue;
+            }
+            $analysisId = $this->target('solar_analyses', $row->analysis_id ?? null);
+            $analysis = $analysisId ? DB::table('solar_analyses')->where('id', $analysisId)->first(['lead_id', 'customer_account_id']) : null;
+            if ($analysis === null || ($analysis->lead_id === null && $analysis->customer_account_id === null)) {
+                $this->skip('solar_contracts', "solar contract #{$row->id} has no imported analysis with a lead or customer");
+
+                continue;
+            }
+            $signature = preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]+$#', (string) ($row->signature_data ?? '')) === 1 && strlen((string) $row->signature_data) < 300000 ? (string) $row->signature_data : null;
+            $signed = ($row->status ?? '') === 'signed' || $signature !== null && $this->date($row->signed_at ?? null) !== null;
+            $boxes = [];
+            foreach ($initials->get($row->id, collect()) as $box) {
+                if (preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]+$#', (string) $box->initials_data) === 1) {
+                    $boxes[(string) $box->field_key] = '<img src="'.$box->initials_data.'" alt="Initials" style="height:32px">';
+                }
+            }
+            $html = (string) preg_replace_callback('/\{solar_initial:([a-z0-9_]{1,60})\}/', fn (array $match): string => $signed ? ($boxes[$match[1]] ?? '') : '{customer_initials}', (string) ($row->content ?? ''));
+            $formatted = $this->documentHtml($html, "solar contract #{$row->id}");
+            if ($formatted === null) {
+                $this->skip('solar_contracts', "solar contract #{$row->id} has no contract text");
+
+                continue;
+            }
+            $created = $this->date($row->created_at ?? null) ?? $this->now;
+            $existing = $this->target('solar_contracts', $row->id);
+            $this->upsert('solar_contracts', (int) $row->id, 'agreements', [
+                ...($existing === null ? ['public_hash' => Str::random(32)] : []),
+                'kind' => 'contract',
+                'customer_account_id' => $analysis->customer_account_id,
+                'lead_id' => $analysis->customer_account_id ? null : $analysis->lead_id,
+                'solar_analysis_id' => $analysisId,
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'title' => $this->clip($row->title ?? null, 180) ?? "Solar contract {$row->id}",
+                ...$formatted,
+                'value_cents' => $this->cents($row->contract_value ?? 0) ?? 0,
+                'starts_on' => $this->day($row->start_date ?? null),
+                'ends_on' => $this->day($row->end_date ?? null),
+                'status' => $signed ? 'accepted' : (($row->status ?? '') === 'sent' ? 'sent' : 'draft'),
+                'sent_at' => $signed || ($row->status ?? '') === 'sent' ? $created : null,
+                'accepted_at' => $signed ? ($this->date($row->signed_at ?? null) ?? $created) : null,
+                'signer_name' => $signed ? $this->clip($row->signed_name ?? null, 120) : null,
+                'signer_email' => $signed ? $this->email($row->signed_email ?? null) : null,
+                'signer_ip' => $signed ? $this->clip($row->signature_ip ?? null, 45) : null,
+                'signature' => $signed ? $signature : null,
+                'revision' => 1,
+                'created_at' => $created,
+                'updated_at' => $this->now,
+            ]);
         }
     }
 

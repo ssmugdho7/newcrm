@@ -49,6 +49,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('ip:'.$request->ip()),
             Limit::perHour(60)->by('bookings'),
         ]);
+        // The public solar calculator calls two paid Google APIs per estimate.
+        RateLimiter::for('crm-solar', fn (Request $request): array => [
+            Limit::perMinute(3)->by('ip:'.$request->ip()),
+            Limit::perHour(15)->by('ip-hour:'.$request->ip()),
+            Limit::perHour(60)->by('solar-estimates'),
+        ]);
         RateLimiter::for('crm-lead-form', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),
             Limit::perHour(120)->by('form:'.$request->route('key')),

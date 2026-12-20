@@ -56,6 +56,10 @@ const nextConfig: NextConfig = {
     return [
       ...bookingPaths.map((source) => ({ source, destination: "/forms/booking", permanent: false })),
       { source: "/appointly/appointment/:key", destination: "/booking/:key", permanent: false },
+      // Old Solar Pro links (the import keeps report and proposal tokens).
+      { source: "/solar_pro/estimate", destination: "/forms/solar", permanent: false },
+      { source: "/solar_pro/portal/:token", destination: "/solar/report/:token", permanent: false },
+      { source: "/solar_pro/proposal/:token", destination: "/solar/proposal/:token", permanent: false },
     ];
   },
   async headers() {
