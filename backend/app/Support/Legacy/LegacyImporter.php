@@ -22,6 +22,7 @@ use App\Models\StaffPersonalDetail;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TimeOffRequest;
+use App\Modules\AddonRegistry;
 use App\Support\AgreementMerge;
 use App\Support\Auth\Totp;
 use App\Support\Ledger\AccountTypes;
@@ -845,6 +846,7 @@ class LegacyImporter
 
     private function customers(): void
     {
+        $this->customerSignup();
         foreach ($this->rows('clients', 'userid') as $row) {
             $name = $this->clip($row->company ?? null, 200);
             if ($name === null) {
@@ -1462,6 +1464,22 @@ class LegacyImporter
     private function numberFormat(mixed $legacy): string
     {
         return [2 => 'year_number', 3 => 'number_yy', 4 => 'number_mm_yy'][(int) $legacy] ?? 'number';
+    }
+
+    /**
+     * Customer sign-up was on in the old CRM (Perfex allow_registration), so it starts on here too, unless an
+     * administrator has already installed or removed the add-on.
+     */
+    private function customerSignup(): void
+    {
+        if (! $this->hasTable('options') || (string) $this->legacy->table($this->prefix.'options')->where('name', 'allow_registration')->value('value') !== '1') {
+            return;
+        }
+        if (DB::table('module_installations')->where('module_key', AddonRegistry::CUSTOMER_SIGNUP)->exists()) {
+            return;
+        }
+        DB::table('module_installations')->insert(['module_key' => AddonRegistry::CUSTOMER_SIGNUP, 'installed_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now]);
+        $this->warnings[] = 'Customer sign-up was on in the old CRM, so it is on here too: customers can create their own account from /sign-in. Uninstall it under Add-ons if you don\'t want that.';
     }
 
     /** "Invoice INV-000713", without repeating the word when the legacy prefix already says it ("Invoice|713-11-26"). */

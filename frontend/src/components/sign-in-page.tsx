@@ -3,6 +3,7 @@ import { ArrowRight, CalendarCheck2, FileCheck2, FolderKanban, Headphones, LockK
 import { Brand } from "./brand";
 import { SignInForm } from "./sign-in-form";
 import { googleClientId } from "@/lib/google-auth";
+import { customerSignup } from "@/lib/customer-signup";
 import { ThemeToggle } from "./shell/theme-toggle";
 import { AppearanceImage } from "@/components/appearance/appearance-image";
 import { getAppearance } from "@/lib/appearance-server";
@@ -86,5 +87,6 @@ export async function SignInPage({ area, notice, googleError, twoStep }: { area:
       ? `No ${area === "staff" ? "staff" : "customer"} account uses that Google address. Sign in with your email and password, or use the Google account with the same email.`
       : "Google sign-in didn't finish. Try again, or sign in with your email and password."}</p>}
     <SignInForm area={area} google={Boolean(await googleClientId())} twoStep={twoStep} />
+    {area === "customer" && (await customerSignup()).enabled && <p className="sign-in-register">New here? <Link href="/register">Create an account</Link></p>}
   </AuthShell>;
 }

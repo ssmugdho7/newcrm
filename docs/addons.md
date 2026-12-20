@@ -29,6 +29,7 @@ A service saved here uses only the keys saved here, so keys from two accounts ne
 | --- | --- | --- |
 | Quick resources | Configure the title, introduction and up to two HTTPS links | A staff resources page and sidebar link |
 | Workspace notice | Configure the title, message and style | A notice on the staff overview |
+| Customer sign-up | Optional note shown on the sign-up page (up to 300 characters) | A **Create an account** link on the customer sign-in page and the `/register` page ([how it works](customer-accounts.md#online-sign-up)) |
 | Bluehost mail tools | Enter cPanel username and API token, then select **Verify and install** | The Hosting workspace for mailboxes, forwarders and domains |
 | Bluehost cPanel connection | Installed automatically by Bluehost mail tools | The cPanel connection required by the mail tools |
 

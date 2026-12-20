@@ -2057,3 +2057,10 @@ ul.solar-list details[open] summary { margin-bottom: 12px; }
 @keyframes solar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @media (max-width: 520px) { .solar-months { height: 140px; gap: 3px; } .solar-month small { font-size: 10px; } .solar-figures dd { font-size: 21px; } }
 @media (prefers-reduced-motion: reduce) { .solar-bar, .solar-figures > div { animation: none; } }
+
+/* Customer sign-up */
+.signup-place { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+@media (min-width: 520px) { .signup-place { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); } }
+.signup-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.sign-in-register { margin-top: 14px; text-align: center; color: var(--muted); font-size: 14px; }
+.sign-in-register a { font-weight: 700; }

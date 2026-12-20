@@ -58,6 +58,33 @@ export async function signIn(area: Area, _: SignInState, data: FormData): Promis
   return {};
 }
 
+const signupFields = ["name", "company", "email", "phone", "address", "city", "state", "zip", "locale"] as const;
+export type SignupState = { message?: string; fields?: Record<string, string[]>; values?: Partial<Record<(typeof signupFields)[number], string>>; attempt?: number };
+
+/** A customer creates their own portal account (when the Customer sign-up add-on is on) and is signed in. */
+export async function registerCustomer(previous: SignupState, data: FormData): Promise<SignupState> {
+  const values = Object.fromEntries(signupFields.map((name) => [name, field(data, name).trim()])) as Record<(typeof signupFields)[number], string>;
+  const keep = { values, attempt: (previous.attempt ?? 0) + 1 };
+  const password = field(data, "password");
+  if (password !== field(data, "password_confirmation")) return { ...keep, message: "The two passwords don't match.", fields: { password: ["The two passwords don't match."] } };
+  let session: SessionResponse;
+  try {
+    session = await crmApi("/auth/register", {
+      method: "POST", authenticated: false,
+      body: { ...values, password, password_confirmation: password, company_website: field(data, "company_website") },
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 422) return { ...keep, message: Object.values(error.fields).flat()[0] ?? "Check the highlighted fields.", fields: error.fields };
+      if (error.status === 404) return { ...keep, message: "Online sign-up is closed. Contact us and we'll create your account." };
+      if (error.status === 429) return { ...keep, message: "Too many tries in a row. Wait a minute and try again." };
+    }
+    return { ...keep, message: "We couldn't create your account just now. Please try again." };
+  }
+  await startSession(session);
+  return {};
+}
+
 export async function verifyTwoFactor(_: SignInState, data: FormData): Promise<SignInState> {
   const jar = await cookies();
   const challenge = jar.get(twoFactorCookie)?.value;

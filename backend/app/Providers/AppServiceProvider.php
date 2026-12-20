@@ -55,6 +55,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(15)->by('ip-hour:'.$request->ip()),
             Limit::perHour(60)->by('solar-estimates'),
         ]);
+        // Customer sign-up: a few tries per visitor, and a ceiling on new accounts an hour across the site.
+        RateLimiter::for('crm-signup', fn (Request $request): array => [
+            Limit::perMinute(5)->by('ip:'.$request->ip()),
+            Limit::perHour(20)->by('ip-hour:'.$request->ip()),
+            Limit::perHour(60)->by('customer-signups'),
+        ]);
         RateLimiter::for('crm-lead-form', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),
             Limit::perHour(120)->by('form:'.$request->route('key')),

@@ -1041,6 +1041,7 @@ class LegacyImportTest extends TestCase
             ['name' => 'invoice_company_city', 'value' => 'Austin'], ['name' => 'company_state', 'value' => 'TX'], ['name' => 'invoice_company_postal_code', 'value' => '73301'],
             ['name' => 'invoice_company_country_code', 'value' => 'US'], ['name' => 'invoice_company_phonenumber', 'value' => '512-555-0100'],
             ['name' => 'company_vat', 'value' => ''], ['name' => 'company_logo', 'value' => 'logo.png'],
+            ['name' => 'allow_registration', 'value' => '1'],
         ]);
         File::ensureDirectoryExists($this->uploads.'/company');
         File::put($this->uploads.'/company/logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
@@ -1253,6 +1254,11 @@ class LegacyImportTest extends TestCase
         $estimate = DB::table('sales_documents')->where('kind', 'estimate')->first();
         $this->assertSame('INV-000012', $invoice->number);
         $this->assertSame('Invoice INV-000012', $invoice->title);
+        // Customer sign-up was on in the old CRM, so the add-on starts installed; once an admin removes it, it stays off.
+        $this->assertNotNull(DB::table('module_installations')->where('module_key', 'customer-signup')->value('installed_at'));
+        DB::table('module_installations')->where('module_key', 'customer-signup')->update(['installed_at' => null]);
+        $this->import();
+        $this->assertNull(DB::table('module_installations')->where('module_key', 'customer-signup')->value('installed_at'));
         $this->assertSame('invhash0123456789abcdef', $invoice->public_hash);
         $this->assertSame(107000, (int) $invoice->total_cents);
         $this->assertSame(65000, (int) $invoice->paid_cents, '500.00 paid plus 150.00 of credit');

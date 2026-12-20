@@ -48,6 +48,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/agreements/{kind}/{agreement}/{hash}/pdf',
         'GET api/v1/public/media/{key}',
         'GET api/v1/public/google-sign-in',
+        'GET api/v1/public/customer-signup',
+        'POST api/v1/auth/register',
         'POST api/v1/public/agreements/{kind}/{agreement}/{hash}/answer',
         'GET api/v1/public/agreements/{kind}/{agreement}/{hash}/comments',
         'POST api/v1/public/agreements/{kind}/{agreement}/{hash}/comments',

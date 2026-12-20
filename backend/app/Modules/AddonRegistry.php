@@ -10,6 +10,8 @@ class AddonRegistry
 
     public const CONNECTION = 'bluehost-connection';
 
+    public const CUSTOMER_SIGNUP = 'customer-signup';
+
     private const MODULES = [
         'quick-resources' => [
             'name' => 'Quick resources',
@@ -35,6 +37,14 @@ class AddonRegistry
                     'label' => 'Notice style', 'type' => 'select', 'required' => true, 'default' => 'info',
                     'options' => ['info' => 'Information', 'success' => 'Success', 'warning' => 'Attention'],
                 ],
+            ],
+        ],
+        self::CUSTOMER_SIGNUP => [
+            'name' => 'Customer sign-up',
+            'description' => 'Let customers create their own portal account from the customer sign-in page.',
+            'href' => null,
+            'fields' => [
+                'intro' => ['label' => 'Note on the sign-up page (optional)', 'type' => 'textarea', 'required' => false, 'max_length' => 300, 'default' => null],
             ],
         ],
         self::HOSTING => [
