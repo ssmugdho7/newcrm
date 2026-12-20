@@ -2005,3 +2005,52 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 @keyframes alarm-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
 @media (prefers-reduced-motion: reduce) { .alarm-card, .alarm-card-icon svg { animation: none; } }
 .direct-lines { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+
+/* Solar: analyses, reports and proposals */
+.solar-form { display: grid; gap: 18px; }
+.solar-form fieldset, .solar-settings fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.solar-form legend, .solar-settings legend { font-weight: 650; margin-bottom: 2px; }
+.solar-settings .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.solar-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 0 0 22px; }
+.solar-figures > div { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); animation: pop var(--dur-2) var(--ease) both; }
+.solar-figures dt { color: var(--muted); font-size: 13px; font-weight: 600; }
+.solar-figures dd { margin: 4px 0 2px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.solar-figures small { color: var(--muted); }
+.solar-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 180px; margin-top: 12px; }
+.solar-month { display: grid; grid-template-rows: 1fr auto; height: 100%; gap: 4px; text-align: center; }
+.solar-month small { color: var(--muted); font-size: 11px; }
+.solar-bars { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 100%; }
+.solar-bar { display: block; width: min(14px, 45%); min-height: 2px; border-radius: 3px 3px 0 0; transform-origin: bottom; animation: solar-grow var(--dur-3, 420ms) var(--ease) both; }
+.solar-bar.use, .solar-key.use { background: var(--line-strong); }
+.solar-bar.made, .solar-key.made { background: var(--hue-gold); }
+.solar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted); font-size: 13px; }
+.solar-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.solar-month-table { margin-top: 12px; }
+.solar-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; margin-top: 18px; }
+.solar-page { display: grid; gap: 16px; min-width: 0; }
+.solar-page > .solar-columns { margin-top: 0; }
+.solar-page > .page-heading, .solar-page > .back-link { margin-bottom: 0; }
+.solar-month-table th, .solar-month-table td { white-space: nowrap; }
+dl.solar-list { display: grid; gap: 0; margin: 8px 0 0; }
+dl.solar-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+dl.solar-list dt { color: var(--muted); }
+dl.solar-list dd { margin: 0; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+ul.solar-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+ul.solar-list > li { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+ul.solar-list summary { cursor: pointer; }
+ul.solar-list details[open] summary { margin-bottom: 12px; }
+.solar-proposals { display: grid; gap: 16px; }
+.solar-proposal { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.solar-proposal header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.solar-proposal h3, .solar-proposal p { margin: 0; }
+.solar-send summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.solar-send[open] summary { margin-bottom: 10px; }
+.solar-comments h4 { margin: 6px 0; }
+.solar-comments ol, ol.solar-comments { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.solar-comments li { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+.solar-comments li.customer { background: var(--gold-bg); }
+.solar-comments li p { margin: 0; overflow-wrap: anywhere; }
+.inline-form { display: grid; gap: 8px; justify-items: start; }
+@keyframes solar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (max-width: 520px) { .solar-months { height: 140px; gap: 3px; } .solar-month small { font-size: 10px; } .solar-figures dd { font-size: 21px; } }
+@media (prefers-reduced-motion: reduce) { .solar-bar, .solar-figures > div { animation: none; } }

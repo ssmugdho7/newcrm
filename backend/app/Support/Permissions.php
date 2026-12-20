@@ -50,6 +50,9 @@ final class Permissions
 
     public const PHONE_USE = 'phone.use';
 
+    /** Solar analyses, proposals, the Solar settings and equipment lists. */
+    public const SOLAR_MANAGE = 'solar.manage';
+
     /** @return array<string, array{label: string, description: string}> */
     public static function catalog(): array
     {
@@ -72,6 +75,7 @@ final class Permissions
             self::HR_MANAGE => ['label' => 'Manage team and payroll', 'description' => 'Employment and pay details, payroll hours and the private tax and bank details of every staff member.'],
             self::TIME_OFF_APPROVE => ['label' => 'Approve time off', 'description' => 'See every time off request and approve or decline other people\'s requests.'],
             self::PHONE_USE => ['label' => 'Call and text customers', 'description' => 'Place calls and send texts through the business number, read every text conversation and the call list, and play call recordings.'],
+            self::SOLAR_MANAGE => ['label' => 'Solar', 'description' => 'Make solar analyses, send solar proposals and turn them into contracts, and change the Solar settings, equipment and utilities.'],
             self::APPOINTMENTS_MANAGE => ['label' => 'Manage every appointment', 'description' => 'See and change everyone\'s appointments, not only the ones they booked or attend.'],
         ];
     }

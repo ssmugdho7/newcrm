@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     require __DIR__.'/features/public-appearance.php';
+    require __DIR__.'/features/solar-public.php';
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:crm-login');
     Route::post('auth/two-factor-challenge', [AuthController::class, 'twoFactorChallenge'])->middleware('throttle:crm-two-factor');
@@ -98,6 +99,7 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/phone.php';
         require __DIR__.'/features/telegram.php';
         require __DIR__.'/features/alarms.php';
+        require __DIR__.'/features/solar.php';
 
         Route::get('portal/projects', [ProjectController::class, 'index']);
     });

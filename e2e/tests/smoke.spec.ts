@@ -15,7 +15,7 @@ const adminPages = [
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
-  "/admin/phone", "/admin/phone/settings", "/admin/telegram", "/admin/alarms",
+  "/admin/phone", "/admin/phone/settings", "/admin/telegram", "/admin/alarms", "/admin/solar", "/admin/solar/settings",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
@@ -2727,6 +2727,137 @@ test.describe("on a phone", () => {
     await expect(staffPage).toHaveURL(/\/admin$/);
     await staffPage.goto("/admin/telegram");
     await expect(staffPage).toHaveURL(/\/admin\?denied=admin$/);
+    await crashes.assertHealthy();
+  });
+});
+
+test.describe("solar on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("staff size a solar system, the customer accepts the proposal in Spanish, and a lead comes of it", async ({ page, browser }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/solar");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Solar");
+    await page.locator('input[name="first_name"]').fill("Rosa");
+    await page.locator('input[name="last_name"]').fill("Diaz");
+    await page.locator('input[name="email"]').fill("rosa.diaz@example.test");
+    await page.locator('input[name="phone"]').fill("813-555-0142");
+    await page.locator('input[name="address"]').fill("12 Palm Avenue");
+    await page.locator('input[name="city"]').fill("Tampa");
+    await page.locator('input[name="zip"]').fill("33602");
+    await page.locator('input[name="average_monthly_bill"]').fill("180");
+    await assertNoHorizontalScroll(page);
+    await page.getByRole("button", { name: "Run the analysis" }).click();
+    await expect(page).toHaveURL(/\/admin\/solar\/\d+$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rosa Diaz");
+    // No Google key in the demo: the form said so and the quick estimate sized it.
+    await expect(page.locator(".sales-facts")).toContainText("Quick estimate");
+    await expect(page.locator(".solar-figures")).toContainText("System size");
+    await expect(page.locator(".solar-month")).toHaveCount(12);
+    await page.getByRole("button", { name: "Prepare a proposal" }).click();
+    await expect(page.getByRole("heading", { name: "Rosa Solar Proposal" })).toBeVisible();
+    const link = await page.getByLabel("Customer link").inputValue();
+    const proposalPath = new URL(link).pathname;
+    expect(proposalPath).toMatch(/^\/solar\/proposal\/[a-f0-9]{48}$/);
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/solar-analysis.png`, fullPage: true });
+
+    // The customer opens the link without signing in, switches to Spanish, asks a question and accepts.
+    const customer = await (await browser.newContext({ viewport: { width: 375, height: 812 } })).newPage();
+    const customerCrashes = watchForCrashes(customer);
+    await customer.goto(proposalPath);
+    await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Rosa Solar Proposal");
+    await customer.getByRole("link", { name: "Switch to Español" }).click();
+    await expect(customer).toHaveURL(/lang=es$/);
+    await expect(customer.getByRole("heading", { name: "Su respuesta" })).toBeVisible();
+    await expect(customer.locator(".solar-figures")).toContainText("Tamaño del sistema");
+    await customer.locator('form:has(textarea[name="body"]) input[name="name"]').fill("Rosa Diaz");
+    await customer.locator('textarea[name="body"]').fill("¿Incluye la batería?");
+    await customer.getByRole("button", { name: "Enviar" }).click();
+    await expect(customer.getByRole("status").filter({ hasText: "Enviado." })).toBeVisible();
+    await customer.reload();
+    await expect(customer.locator(".solar-comments")).toContainText("¿Incluye la batería?");
+    await customer.locator('form:has(button[value="accept"]) input[name="name"]').fill("Rosa Diaz");
+    await customer.locator('form:has(button[value="accept"]) input[name="email"]').fill("rosa.diaz@example.test");
+    await assertNoHorizontalScroll(customer);
+    if (process.env.E2E_SHOTS) await customer.screenshot({ path: `${process.env.E2E_SHOTS}/solar-proposal-es.png`, fullPage: true });
+    await customer.getByRole("button", { name: "Aceptar la propuesta" }).click();
+    await expect(customer.getByRole("status").filter({ hasText: "¡Gracias!" })).toBeVisible();
+    await customerCrashes.assertHealthy();
+
+    // Staff see the answer and the question, reply, and make a lead from the analysis.
+    await page.reload();
+    await expect(page.locator(".solar-proposal")).toContainText("Accepted by Rosa Diaz");
+    await expect(page.locator(".solar-proposal .solar-comments")).toContainText("¿Incluye la batería?");
+    await page.getByRole("button", { name: "Make a lead" }).click();
+    await expect(page.getByRole("link", { name: "Rosa Diaz" })).toHaveAttribute("href", /\/admin\/leads\/\d+$/);
+    await expect(page.getByRole("button", { name: "Make a lead" })).toHaveCount(0);
+
+    // Delete it: it goes to Trash.
+    await page.getByRole("button", { name: "Delete analysis" }).click();
+    await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+    await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
+    await expect(page).toHaveURL(/\/admin\/solar\?deleted=1$/);
+    await expect(page.getByRole("status").filter({ hasText: "Analysis moved to Trash." })).toBeVisible();
+
+    // Staff without the Solar grant don't get the page.
+    const staffPage = await (await browser.newContext()).newPage();
+    await signIn(staffPage, "staff", accounts.staff);
+    await expect(staffPage).toHaveURL(/\/admin$/);
+    await staffPage.goto("/admin/solar");
+    await expect(staffPage).toHaveURL(/\/admin\?denied=solar\.manage$/);
+    await crashes.assertHealthy();
+  });
+
+  test("an administrator opens the public solar calculator and a visitor gets an estimate", async ({ page, browser }) => {
+    const crashes = watchForCrashes(page);
+    const visitor = await (await browser.newContext({ viewport: { width: 375, height: 812 } })).newPage();
+    const visitorCrashes = watchForCrashes(visitor);
+    await visitor.goto("/forms/solar");
+    await expect(visitor.getByText("The solar calculator isn't available right now.")).toBeVisible();
+
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/solar/settings");
+    await expect(page.getByText(/Analyses use the quick estimate until/)).toBeVisible();
+    await page.getByRole("checkbox", { name: "Anyone with the link can get an estimate" }).check();
+    await assertNoHorizontalScroll(page);
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Solar settings saved." })).toBeVisible();
+    await page.locator('form:has(button:text("Add utility")) input[name="name"]').fill("Tampa Electric");
+    await page.getByRole("button", { name: "Add utility" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Utility added." })).toBeVisible();
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/solar-settings.png`, fullPage: true });
+
+    // An old Solar Pro link still lands on the calculator, in Spanish when asked.
+    await visitor.goto("/solar_pro/estimate?lang=es");
+    await expect(visitor).toHaveURL(/\/forms\/solar\?lang=es$/);
+    await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("¿Cuánto podría ahorrar con energía solar?");
+    await visitor.locator('input[name="first_name"]').fill("Luis");
+    await visitor.locator('input[name="last_name"]').fill("Ortega");
+    await visitor.locator('input[name="email"]').fill("luis.ortega@example.test");
+    await visitor.locator('input[name="phone"]').fill("(727) 555-0199");
+    await visitor.locator('input[name="address"]').fill("40 Bay Drive");
+    await visitor.locator('input[name="city"]').fill("Clearwater");
+    await visitor.locator('input[name="zip"]').fill("33755");
+    await visitor.locator('input[name="average_monthly_bill"]').fill("210");
+    await visitor.locator('select[name="utility_id"]').selectOption({ label: "Tampa Electric" });
+    await assertNoHorizontalScroll(visitor);
+    await visitor.getByRole("button", { name: "Ver mi estimado" }).click();
+    await expect(visitor).toHaveURL(/\/solar\/report\/[a-f0-9]{48}\?lang=es$/);
+    await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Luis, esto es lo que la energía solar puede hacer por su casa");
+    await expect(visitor.locator(".solar-month")).toHaveCount(12);
+    await assertNoHorizontalScroll(visitor);
+    if (process.env.E2E_SHOTS) await visitor.screenshot({ path: `${process.env.E2E_SHOTS}/solar-report-es.png`, fullPage: true });
+    await visitorCrashes.assertHealthy();
+
+    // The estimate became a lead from the Solar Portal, and the analysis is on the Solar page.
+    await page.goto("/admin/solar");
+    await page.getByRole("link", { name: "Luis Ortega" }).click();
+    await expect(page.getByRole("link", { name: "Luis Ortega" })).toBeVisible();
+    await expect(page.getByText("The public calculator")).toBeVisible();
     await crashes.assertHealthy();
   });
 });

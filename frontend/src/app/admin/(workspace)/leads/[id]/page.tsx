@@ -1,7 +1,7 @@
 import { RecordHistory } from "@/components/history/record-history";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarPlus, Mail, Phone } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Mail, Phone, Sun } from "lucide-react";
 import { CallLogPanel } from "@/components/follow-up/call-log-panel";
 import { PhonePanel } from "@/components/phone/phone-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
@@ -45,6 +45,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       <div className="calendar-tools">
         <LeadStatusForm lead={lead} catalog={catalog} />
         <Link className={buttonClass()} href={`/admin/calendar/new?lead=${lead.id}`}><CalendarPlus size={16} aria-hidden="true" />Book appointment</Link>
+        {can(user, "solar.manage") && <Link className={buttonClass()} href={`/admin/solar?lead=${lead.id}`}><Sun size={16} aria-hidden="true" />Solar analysis</Link>}
         {can(user, "customers.manage") && lead.status !== "lost" && <Link className={buttonClass({ variant: "primary" })} href={`/admin/customers/convert/${lead.id}`}>Convert to customer</Link>}
       </div>
     </div>

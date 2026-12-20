@@ -52,6 +52,16 @@ return [
         'api_base' => env('TELEGRAM_API_BASE', 'https://api.telegram.org'),
     ],
 
+    'google_solar' => [
+        // Google Maps Platform key with the Solar API and Geocoding API turned on. Without it,
+        // solar analyses use the quick estimate (kWh per panel per day) instead of roof data.
+        'key' => env('GOOGLE_SOLAR_API_KEY', ''),
+        // Optional separate key for the Geocoding API; the Solar key is used when blank.
+        'geocoding_key' => env('GOOGLE_GEOCODING_API_KEY', ''),
+        'solar_base' => env('GOOGLE_SOLAR_API_BASE', 'https://solar.googleapis.com'),
+        'maps_base' => env('GOOGLE_MAPS_API_BASE', 'https://maps.googleapis.com'),
+    ],
+
     'square' => [
         'environment' => env('SQUARE_ENVIRONMENT', 'sandbox'),
         'application_id' => env('SQUARE_APPLICATION_ID', ''),
