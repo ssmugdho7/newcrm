@@ -34,6 +34,8 @@ export async function saveIntegration(key: string, names: string[], _: Integrati
     const value = data.get(name);
     body[name] = typeof value === "string" ? value.trim() : "";
   }
+  const password = data.get("current_password");
+  body.current_password = typeof password === "string" ? password : "";
   let result: { data: Integration; check: { ok: boolean; message: string } | null };
   try {
     result = await crmApi<{ data: Integration; check: { ok: boolean; message: string } | null }>(`/integrations/${key}`, { method: "PUT", body });
@@ -61,8 +63,9 @@ export async function disconnectIntegration(key: string, _: IntegrationState, da
   await requireAdmin();
   if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
   if (!validKey(key)) return { message: "That service isn't available." };
+  const password = data.get("current_password");
   try {
-    await crmApi(`/integrations/${key}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+    await crmApi(`/integrations/${key}`, { method: "DELETE", body: { confirmation: "DELETE", current_password: typeof password === "string" ? password : "" } });
   } catch (error) {
     return failure(error, "It wasn't disconnected. Try again.");
   }

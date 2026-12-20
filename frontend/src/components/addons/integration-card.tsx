@@ -23,6 +23,14 @@ function CopyValue({ label, value }: { label: string; value: string }) {
   </div>;
 }
 
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { dateStyle: "medium" });
+
+/** What the latest daily check (or Test connection) found. */
+function LastCheck({ check }: { check: NonNullable<Integration["last_check"]> }) {
+  if (check.ok) return <p className={styles.help}>Checked {day(check.checked_at)}: working.</p>;
+  return <p className="notice error" role="status">Not working since {day(check.failing_since ?? check.checked_at)}: {check.message} Check the keys below, or press Test connection after fixing them.</p>;
+}
+
 /** One outside service: what it gives, how to connect it step by step, a check, and disconnecting. */
 export function IntegrationCard({ integration }: { integration: Integration }) {
   const [state, save, saving] = useActionState<IntegrationState, FormData>(saveIntegration.bind(null, integration.key, integration.fields.map((field) => field.key)), {});
@@ -54,10 +62,10 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
       {connected && integration.testable && <form action={runTest}><Button disabled={testing}><ShieldCheck size={16} aria-hidden="true" />{testing ? "Checking…" : "Test connection"}</Button></form>}
       {integration.saved_in_crm && <DeleteDialog quiet label="Disconnect" title={`Disconnect ${integration.name}?`}
         description={`The keys saved here are erased. ${integration.off} Keys in the server settings file, if any, still apply.`}
-        action={disconnectIntegration.bind(null, integration.key)} submitLabel="Disconnect" />}
+        action={disconnectIntegration.bind(null, integration.key)} submitLabel="Disconnect" confirmPassword />}
     </div>}
-    {test.message && <Message state={test} />}
-    <details className={styles.settings} open={integration.status === "incomplete" || Boolean(state.message)}>
+    {test.message ? <Message state={test} /> : connected && integration.last_check && <LastCheck check={integration.last_check} />}
+    <details className={styles.settings} open={integration.status === "incomplete" || integration.last_check?.ok === false || Boolean(state.message)}>
       <summary>{connected ? "Change keys" : "Connect"}</summary>
       <ol className={styles.steps}>
         <li>Open the service in a new tab: <a href={integration.console.url} target="_blank" rel="noopener noreferrer">{integration.console.label}<ExternalLink size={14} aria-hidden="true" /></a></li>
@@ -81,10 +89,17 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
             {error(field.key) && <small className="field-error">{error(field.key)}</small>}
           </div>;
         })}
+        <div className="field">
+          <label htmlFor={`${integration.key}-current_password`}>Your CRM password</label>
+          <input id={`${integration.key}-current_password`} name="current_password" type="password" required autoComplete="current-password" maxLength={255}
+            aria-invalid={Boolean(error("current_password"))} aria-describedby={`${integration.key}-current_password-help`} />
+          <small id={`${integration.key}-current_password-help`} className="muted">Asked every time keys are saved or removed, so nobody can change them from a computer left signed in.</small>
+          {error("current_password") && <small className="field-error">{error("current_password")}</small>}
+        </div>
         <Message state={state} />
         <div><Button variant="primary" disabled={saving}><ShieldCheck size={16} aria-hidden="true" />{saving ? "Saving and checking…" : integration.testable ? "Save and test" : "Save"}</Button></div>
       </form>
-      {integration.updated_at && <p className={styles.help}>Last changed{integration.updated_by ? ` by ${integration.updated_by}` : ""} on {new Date(integration.updated_at).toLocaleDateString("en-US", { dateStyle: "medium" })}.</p>}
+      {integration.updated_at && <p className={styles.help}>Last changed{integration.updated_by ? ` by ${integration.updated_by}` : ""} on {day(integration.updated_at)}.</p>}
     </details>
   </Panel>;
 }

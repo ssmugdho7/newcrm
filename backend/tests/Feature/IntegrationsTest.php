@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\CrmNotification;
 use App\Models\IntegrationCredential;
 use App\Models\User;
 use App\Support\Integrations\Integrations;
@@ -57,7 +58,7 @@ class IntegrationsTest extends TestCase
         ]);
         $staff = User::factory()->create(['role' => UserRole::Staff, 'permissions' => ['phone.use', 'solar.manage']]);
         $this->as($staff)->getJson('/api/v1/integrations')->assertForbidden();
-        $this->as($staff)->putJson('/api/v1/integrations/twilio', ['account_sid' => self::SID])->assertForbidden();
+        $this->as($staff)->putJson('/api/v1/integrations/twilio', ['current_password' => 'password', 'account_sid' => self::SID])->assertForbidden();
 
         $admin = $this->admin();
         $list = $this->as($admin)->getJson('/api/v1/integrations')->assertOk();
@@ -67,15 +68,15 @@ class IntegrationsTest extends TestCase
         $this->assertNotEmpty($list->json('data.0.cost'));
         $this->assertStringEndsWith('/sms', $list->json('data.0.extra.sms_url'));
         $this->assertStringEndsWith('/auth/google/callback', $list->json('data.4.extra.redirect_uri'));
-        $this->as($admin)->putJson('/api/v1/integrations/nope', [])->assertNotFound();
+        $this->as($admin)->putJson('/api/v1/integrations/nope', ['current_password' => 'password'])->assertNotFound();
 
-        $this->as($admin)->putJson('/api/v1/integrations/twilio', ['account_sid' => 'nope', 'auth_token' => self::TOKEN, 'from' => '813 555 0100'])
+        $this->as($admin)->putJson('/api/v1/integrations/twilio', ['current_password' => 'password', 'account_sid' => 'nope', 'auth_token' => self::TOKEN, 'from' => '813 555 0100'])
             ->assertUnprocessable()->assertJsonValidationErrors('account_sid');
-        $this->as($admin)->putJson('/api/v1/integrations/twilio', ['account_sid' => self::SID])
+        $this->as($admin)->putJson('/api/v1/integrations/twilio', ['current_password' => 'password', 'account_sid' => self::SID])
             ->assertUnprocessable()->assertJsonValidationErrors(['auth_token', 'from']);
         $this->assertFalse(Twilio::enabled());
 
-        $saved = $this->as($admin)->putJson('/api/v1/integrations/twilio', ['account_sid' => self::SID, 'auth_token' => self::TOKEN, 'from' => '(813) 555-0100'])->assertOk();
+        $saved = $this->as($admin)->putJson('/api/v1/integrations/twilio', ['current_password' => 'password', 'account_sid' => self::SID, 'auth_token' => self::TOKEN, 'from' => '(813) 555-0100'])->assertOk();
         $this->assertSame('connected', $saved->json('data.status'));
         $this->assertTrue($saved->json('check.ok'));
         $this->assertStringContainsString('still go elsewhere', $saved->json('check.message'));
@@ -89,7 +90,7 @@ class IntegrationsTest extends TestCase
         $this->assertNotSame(self::TOKEN, config('services.twilio.auth_token'));
 
         // A blank secret keeps the saved one; the plain values can change.
-        $this->as($admin)->putJson('/api/v1/integrations/twilio', ['account_sid' => self::SID, 'auth_token' => '', 'from' => '+1 727 555 0199'])->assertOk();
+        $this->as($admin)->putJson('/api/v1/integrations/twilio', ['current_password' => 'password', 'account_sid' => self::SID, 'auth_token' => '', 'from' => '+1 727 555 0199'])->assertOk();
         Integrations::forget();
         $this->assertSame(self::TOKEN, Integrations::value('services.twilio.auth_token'));
         $this->assertSame('+17275550199', Integrations::value('services.twilio.from'));
@@ -102,6 +103,74 @@ class IntegrationsTest extends TestCase
         $this->as($admin)->getJson('/api/v1/integrations')->assertOk()->assertJsonPath('data.0.status', 'off');
     }
 
+    public function test_saving_or_removing_keys_asks_for_the_admins_password_again(): void
+    {
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['username' => 'SmartChoiceBot']])]);
+        $admin = $this->admin();
+        $this->as($admin)->putJson('/api/v1/integrations/telegram', ['bot_token' => self::BOT])
+            ->assertUnprocessable()->assertJsonValidationErrors(['current_password' => 'Enter your CRM password to confirm.']);
+        $this->as($admin)->putJson('/api/v1/integrations/telegram', ['current_password' => 'wrong-password', 'bot_token' => 'nope'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['current_password' => 'That password is incorrect.', 'bot_token']);
+        Http::assertNothingSent();
+        $this->assertSame(0, IntegrationCredential::query()->count());
+
+        // An imported admin who hasn't signed in with a password yet can confirm with the old CRM password.
+        $imported = User::factory()->create(['role' => UserRole::Admin, 'legacy_password_hash' => password_hash('old-crm-pass', PASSWORD_BCRYPT)]);
+        $this->as($imported)->putJson('/api/v1/integrations/telegram', ['current_password' => 'old-crm-pass', 'bot_token' => self::BOT])->assertOk();
+
+        $this->as($admin)->deleteJson('/api/v1/integrations/telegram', ['confirmation' => 'DELETE'])->assertUnprocessable()->assertJsonValidationErrors('current_password');
+        $this->as($admin)->deleteJson('/api/v1/integrations/telegram', ['confirmation' => 'DELETE', 'current_password' => 'nope'])->assertUnprocessable();
+        $this->assertSame(1, IntegrationCredential::query()->count());
+        $this->as($admin)->deleteJson('/api/v1/integrations/telegram', ['confirmation' => 'DELETE', 'current_password' => 'password'])->assertNoContent();
+    }
+
+    public function test_the_daily_check_tells_admins_once_when_a_service_stops_accepting_its_keys(): void
+    {
+        $working = true;
+        Http::fake(function () use (&$working) {
+            return $working ? Http::response(['ok' => true, 'result' => ['username' => 'SmartChoiceBot']]) : Http::response(['ok' => false], 401);
+        });
+        $admin = $this->admin();
+        $other = $this->admin();
+        $staff = User::factory()->create(['role' => UserRole::Staff]);
+        $this->as($admin)->putJson('/api/v1/integrations/telegram', ['current_password' => 'password', 'bot_token' => self::BOT])->assertOk();
+
+        $this->artisan('crm:check-integrations')->assertSuccessful();
+        $this->assertSame(0, CrmNotification::query()->count());
+        $this->assertTrue(Integrations::lastChecks()['telegram']['ok']);
+
+        $working = false;
+        $this->artisan('crm:check-integrations')->assertSuccessful();
+        $this->assertEqualsCanonicalizing([$admin->id, $other->id], CrmNotification::query()->where('kind', 'integration')->pluck('user_id')->all());
+        $this->assertSame('Telegram alerts stopped working', CrmNotification::query()->value('title'));
+        $card = $this->as($admin)->getJson('/api/v1/integrations')->json('data.1.last_check');
+        $this->assertFalse($card['ok']);
+        $this->assertNotNull($card['failing_since']);
+
+        // Still broken the next day: no second notice within the week.
+        $this->artisan('crm:check-integrations')->assertSuccessful();
+        $this->assertSame(2, CrmNotification::query()->count());
+        $this->travel(8)->days();
+        $this->artisan('crm:check-integrations')->assertSuccessful();
+        $this->assertSame(4, CrmNotification::query()->count());
+        $this->assertSame(0, CrmNotification::query()->where('user_id', $staff->id)->count());
+
+        // Fixed: the history clears, and a later failure is reported again.
+        $working = true;
+        $this->artisan('crm:check-integrations')->assertSuccessful();
+        $this->assertTrue(Integrations::lastChecks()['telegram']['ok']);
+        $this->assertNull(Integrations::lastChecks()['telegram']['alerted_at']);
+
+        // Test connection records the answer for the card but doesn't send notices: the admin is looking at it.
+        $working = false;
+        $this->as($admin)->postJson('/api/v1/integrations/telegram/test')->assertOk()->assertJsonPath('data.ok', false);
+        $this->assertSame(4, CrmNotification::query()->count());
+        $this->assertFalse(Integrations::lastChecks()['telegram']['ok']);
+
+        $this->as($admin)->deleteJson('/api/v1/integrations/telegram', ['confirmation' => 'DELETE', 'current_password' => 'password'])->assertNoContent();
+        $this->assertArrayNotHasKey('telegram', Integrations::lastChecks());
+    }
+
     public function test_keys_the_service_turns_down_are_not_saved_and_sets_never_mix(): void
     {
         $accepted = false;
@@ -111,24 +180,24 @@ class IntegrationsTest extends TestCase
         $admin = $this->admin();
         $this->as($admin)->postJson('/api/v1/integrations/telegram/test')->assertOk()->assertJsonPath('data.ok', false);
 
-        $this->as($admin)->putJson('/api/v1/integrations/telegram', ['bot_token' => self::BOT])
+        $this->as($admin)->putJson('/api/v1/integrations/telegram', ['current_password' => 'password', 'bot_token' => self::BOT])
             ->assertUnprocessable()->assertJsonValidationErrors('keys');
         $this->assertSame(0, IntegrationCredential::query()->count());
         $this->assertFalse(TelegramAlerts::configured());
 
         $accepted = true;
-        $this->as($admin)->putJson('/api/v1/integrations/telegram', ['bot_token' => self::BOT])->assertOk()
+        $this->as($admin)->putJson('/api/v1/integrations/telegram', ['current_password' => 'password', 'bot_token' => self::BOT])->assertOk()
             ->assertJsonPath('data.status', 'connected')->assertJsonPath('check.message', 'Connected to the bot @SmartChoiceBot.');
         $this->assertTrue(TelegramAlerts::configured());
         $this->as($admin)->postJson('/api/v1/integrations/telegram/test')->assertOk()->assertJsonPath('data.ok', true);
 
-        $this->as($admin)->deleteJson('/api/v1/integrations/telegram', ['confirmation' => 'delete'])->assertUnprocessable();
-        $this->as($admin)->deleteJson('/api/v1/integrations/telegram', ['confirmation' => 'DELETE'])->assertNoContent();
+        $this->as($admin)->deleteJson('/api/v1/integrations/telegram', ['current_password' => 'password', 'confirmation' => 'delete'])->assertUnprocessable();
+        $this->as($admin)->deleteJson('/api/v1/integrations/telegram', ['current_password' => 'password', 'confirmation' => 'DELETE'])->assertNoContent();
         $this->assertFalse(TelegramAlerts::configured());
         $this->assertSame(0, IntegrationCredential::query()->count());
 
         // Square: test keys in live mode are caught before anything is sent.
-        $this->as($admin)->putJson('/api/v1/integrations/square', ['environment' => 'production', 'application_id' => 'sandbox-sq0idb-abcdefghijklmnop',
+        $this->as($admin)->putJson('/api/v1/integrations/square', ['current_password' => 'password', 'environment' => 'production', 'application_id' => 'sandbox-sq0idb-abcdefghijklmnop',
             'location_id' => 'L1234567890', 'access_token' => 'EAAAabcdefghijklmnopqrstuvwxyz0123456789'])
             ->assertUnprocessable()->assertJsonValidationErrors('environment');
 
@@ -137,9 +206,9 @@ class IntegrationsTest extends TestCase
         $this->getJson('/api/v1/public/google-sign-in')->assertOk()->assertJsonPath('data.client_id', null);
         $list = $this->as($admin)->getJson('/api/v1/integrations')->json('data.4');
         $this->assertSame(['incomplete', 'server'], [$list['status'], $list['fields'][0]['source']]);
-        $this->as($admin)->putJson('/api/v1/integrations/google_signin', ['client_secret' => 'GOCSPX-abcdefghijklmnopqrstu'])
+        $this->as($admin)->putJson('/api/v1/integrations/google_signin', ['current_password' => 'password', 'client_secret' => 'GOCSPX-abcdefghijklmnopqrstu'])
             ->assertUnprocessable()->assertJsonValidationErrors('client_id');
-        $this->as($admin)->putJson('/api/v1/integrations/google_signin', ['client_id' => '5678-xyz.apps.googleusercontent.com', 'client_secret' => 'GOCSPX-abcdefghijklmnopqrstu'])
+        $this->as($admin)->putJson('/api/v1/integrations/google_signin', ['current_password' => 'password', 'client_id' => '5678-xyz.apps.googleusercontent.com', 'client_secret' => 'GOCSPX-abcdefghijklmnopqrstu'])
             ->assertOk()->assertJsonPath('data.status', 'connected');
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/v1/public/google-sign-in')->assertOk()->assertJsonPath('data.client_id', '5678-xyz.apps.googleusercontent.com');

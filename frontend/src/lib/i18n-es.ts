@@ -327,6 +327,7 @@ export const es: Record<string, string> = {
   "Try different filters.": "Pruebe con otros filtros.",
   "Try other words, or browse the groups below.": "Pruebe con otras palabras o vea los grupos de abajo.",
   "Type DELETE to confirm": "Escriba DELETE para confirmar",
+  "Your CRM password": "Su contraseña del CRM",
   "Unit price": "Precio unitario",
   "Unpaid": "Sin pagar",
   "Up to {count} files, 10 MB together.": "Hasta {count} archivos, 10 MB en total.",
