@@ -101,7 +101,7 @@ class TelegramAlertsTest extends TestCase
         $this->configure();
         Http::fake(['telegram.test/*' => Http::response(['ok' => true, 'result' => []])]);
         TelegramAlerts::save(['chats' => [['id' => '-100555', 'name' => 'Office'], ['id' => '42', 'name' => 'Owner']],
-            'events' => ['lead_created' => true, 'invoice_published' => true, 'payment_received' => true, 'ticket_created' => false, 'booking_requested' => false]], null);
+            'events' => ['lead_created' => true, 'invoice_published' => true, 'payment_received' => true, 'ticket_created' => false, 'booking_requested' => false, 'job_application' => false]], null);
         config(['crm.frontend_url' => 'https://app.example.test']);
         $staff = User::factory()->create(['role' => UserRole::Staff, 'name' => 'Dana', 'permissions' => [Permissions::SALES_MANAGE]]);
         Sanctum::actingAs($staff);

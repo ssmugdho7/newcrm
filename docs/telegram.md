@@ -25,6 +25,7 @@ Up to 5 chats. Each alert goes to every chat.
 | Payment received | Staff record a payment or a customer pays online by card (applying a credit note doesn't send) | amount, customer, invoice, method |
 | New support ticket | A customer opens a ticket in the portal or by email | subject, who |
 | Booking request | A customer asks for a visit on the booking page | service, name, time, staff member |
+| Job application | Someone applies through the [job application](job-applications.md) | name, position |
 
 Each alert ends with a link to the record in the CRM (`CRM_FRONTEND_URL`). Alerts are plain text, without formatting.
 
@@ -40,4 +41,4 @@ The old CRM keeps sending its own Telegram notices until its cron and module are
 
 ## Import from the old CRM
 
-`crm:import-legacy --only=telegram` copies the one chat the old CRM sent notices to (`tbltelegram_info.chat_id`, or the `telegram_chat_default_chat_id` option) as "Old CRM chat", and turns on the notices that were on there: new leads, invoices, payments and (if `telegram_chat_enable_ticket_notice` was on) tickets. Booking requests stay off. It only runs while nobody has saved the Telegram page by hand. The bot token is not imported: copy it from the old CRM's Telegram settings into the server `.env` yourself.
+`crm:import-legacy --only=telegram` copies the one chat the old CRM sent notices to (`tbltelegram_info.chat_id`, or the `telegram_chat_default_chat_id` option) as "Old CRM chat", and turns on the notices that were on there: new leads, invoices, payments and (if `telegram_chat_enable_ticket_notice` was on) tickets. Booking requests stay off. Job application alerts are turned on, since the old recruitment form always sent applications to that chat. It only runs while nobody has saved the Telegram page by hand. The bot token is not imported: copy it from the old CRM's Telegram settings into the server `.env` yourself.

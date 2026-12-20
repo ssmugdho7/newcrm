@@ -36,6 +36,7 @@ final class TelegramAlerts
             'payment_received' => ['label' => 'Payment received', 'description' => 'Recorded by staff or paid online by card.'],
             'ticket_created' => ['label' => 'New support ticket', 'description' => 'Opened by a customer in the portal or by email.'],
             'booking_requested' => ['label' => 'Booking request', 'description' => 'A customer asks for a visit on the booking page.'],
+            'job_application' => ['label' => 'Job application', 'description' => 'Someone applies for a job through the application form.'],
         ];
     }
 

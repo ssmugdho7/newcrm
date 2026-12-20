@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\ContentImageController;
 use App\Http\Controllers\Api\V1\FacebookLeadWebhookController;
 use App\Http\Controllers\Api\V1\IntegrationController;
+use App\Http\Controllers\Api\V1\JobApplicationController;
 use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\MediaLibraryController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
@@ -78,6 +79,9 @@ Route::post('public/vendor-contracts/{contract}/{hash}/answer', [VendorContractC
     ->whereNumber('contract')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:10,1', 'cache.headers:private;no_store']);
 
 // The subcontractor application form (also embeddable on the company website).
+// The public job application (also at the legacy /recruitment/forms/application).
+Route::get('public/job-application', [JobApplicationController::class, 'publicShow'])->middleware(['throttle:60,1']);
+Route::post('public/job-application', [JobApplicationController::class, 'publicSubmit'])->middleware(['throttle:crm-job-application', 'cache.headers:private;no_store']);
 Route::get('public/vendor-application', [VendorApplicationController::class, 'publicShow'])->middleware(['throttle:60,1']);
 Route::post('public/vendor-application', [VendorApplicationController::class, 'publicSubmit'])->middleware(['throttle:crm-vendor-application', 'cache.headers:private;no_store']);
 

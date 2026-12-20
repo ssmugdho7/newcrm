@@ -11,7 +11,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/applicants", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
@@ -329,6 +329,40 @@ test("staff share a vendor portal link and the vendor sends their insurance cert
   const response = await gone.goto(href);
   expect(response?.status()).toBe(404);
   await gone.close();
+  await crashes.assertHealthy();
+});
+
+test("someone applies for a job on a phone and the team reviews them", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const last = `Applicant${Date.now() % 100000}`;
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  await visitor.goto("/recruitment/forms/application");
+  await expect(visitor).toHaveURL(/\/forms\/job-application$/);
+  await visitor.locator('input[name="first_name"]').fill("Jordan");
+  await visitor.locator('input[name="last_name"]').fill(last);
+  await visitor.locator('input[name="email"]').fill(`jordan${Date.now() % 100000}@example.test`);
+  await visitor.locator('input[name="phone"]').fill("555-0142");
+  await visitor.locator('select[name="position"]').selectOption("Roofer");
+  await visitor.locator('select[name="employment_type"]').selectOption("Full time");
+  await visitor.locator('input[name="experience"]').fill("4 years");
+  for (const radio of await visitor.locator('input[type="radio"][value="yes"]').all()) await radio.check();
+  await visitor.locator('input[name="resume"]').setInputFiles({ name: "resume.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+  await visitor.locator('input[name="agree"]').check();
+  await visitor.locator('input[name="signed_name"]').fill(`Jordan ${last}`);
+  await assertNoHorizontalScroll(visitor);
+  await visitor.getByRole("button", { name: "Send application" }).click();
+  await expect(visitor.getByRole("status")).toContainText("Thank you for applying");
+  await visitor.close();
+
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto(`/admin/applicants?q=${last}`);
+  await page.getByRole("link", { name: `Jordan ${last}` }).click();
+  await expect(page.getByText("Can you lift 50 pounds?")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Resume: resume\.pdf/ })).toBeVisible();
+  await page.locator('select[name="status"]').selectOption("interview");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved.");
   await crashes.assertHealthy();
 });
 

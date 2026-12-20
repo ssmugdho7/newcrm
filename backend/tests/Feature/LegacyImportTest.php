@@ -13,6 +13,7 @@ use App\Models\CustomerFile;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\EmployeeRecord;
+use App\Models\JobApplication;
 use App\Models\LeadForm;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
@@ -2055,7 +2056,7 @@ class LegacyImportTest extends TestCase
 
         $telegram = TelegramAlerts::settings();
         $this->assertSame([['id' => '-100123456', 'name' => 'Old CRM chat']], $telegram['chats']);
-        $this->assertSame(['lead_created' => true, 'invoice_published' => true, 'payment_received' => true, 'ticket_created' => false, 'booking_requested' => false], $telegram['events']);
+        $this->assertSame(['lead_created' => true, 'invoice_published' => true, 'payment_received' => true, 'ticket_created' => false, 'booking_requested' => false, 'job_application' => true], $telegram['events']);
 
         // Choices made by hand in the new CRM win over a later import.
         TelegramAlerts::save(['chats' => [], 'events' => []], $crew);
@@ -2684,6 +2685,18 @@ class LegacyImportTest extends TestCase
             ['id' => 2, 'title' => '', 'subject' => 'Plan', 'meet_link' => 'javascript:alert(1)', 'status' => 'scheduled', 'start_time' => '2036-01-05 09:00:00', 'created_by' => 1],
         ]);
         $make('google_meet_attendees', ['meeting_id', 'staff_id'], [['meeting_id' => 1, 'staff_id' => 2]]);
+        $make('rec_candidate', ['candidate_name', 'last_name', 'email', 'phonenumber', 'application_position', 'status', 'date_add', 'legal_authorized_answer', 'screening_answers', 'skill', 'identification', 'religion', 'password'], [
+            ['id' => 1, 'candidate_name' => 'Sam', 'last_name' => 'Rivera', 'email' => 'sam@example.test', 'phonenumber' => '555-0101', 'application_position' => 'Roofer', 'status' => 1,
+                'date_add' => '2026-10-01', 'legal_authorized_answer' => 'Yes', 'screening_answers' => '{"heights":"no"}', 'skill' => '["shingles"]', 'identification' => 'X-123', 'religion' => 'x', 'password' => 'hash'],
+            ['id' => 2, 'candidate_name' => '', 'email' => 'nobody@example.test'],
+        ]);
+        $make('rec_candidate_assessments', ['candidate_id', 'assessment_type', 'score', 'summary'], [['candidate_id' => 1, 'assessment_type' => 'safety', 'score' => '66.67', 'summary' => 'Moderate result']]);
+        File::ensureDirectoryExists($this->uploads.'/recruitment/candidate/files/1');
+        File::put($this->uploads.'/recruitment/candidate/files/1/cv.pdf', '%PDF cv');
+        DB::connection('legacy')->table('tblfiles')->insert([
+            ['id' => 97, 'rel_id' => 1, 'rel_type' => 'rec_cadidate_file', 'file_name' => 'cv.pdf', 'visible_to_customer' => 0, 'staffid' => 0, 'contact_id' => 0, 'dateadded' => '2026-10-01 10:00:00'],
+            ['id' => 98, 'rel_id' => 1, 'rel_type' => 'rec_candidate_driver', 'file_name' => 'lost.jpg', 'visible_to_customer' => 0, 'staffid' => 0, 'contact_id' => 0, 'dateadded' => '2026-10-01 10:00:00'],
+        ]);
         // File 90 was shared with one contact; file 95 is a Dropbox link nobody was given.
         $make('shared_customer_files', ['file_id', 'contact_id'], [['file_id' => 90, 'contact_id' => 20], ['file_id' => 90, 'contact_id' => 999]]);
         $db->table('tblfiles')->insert([
@@ -2700,6 +2713,13 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['https://meet.example.test/abc', 'completed', '2026-01-05T14:00:00+00:00'], [$meeting->meeting_url, $meeting->status, $meeting->starts_at->utc()->toIso8601String()]);
         $this->assertSame(['crew@example.test', 'owner@example.test'], $meeting->attendees()->orderBy('email')->pluck('email')->all());
         $this->assertSame([null, 'scheduled'], [Appointment::where('title', 'Plan')->value('meeting_url'), Appointment::where('title', 'Plan')->value('status')]);
+        $applicant = JobApplication::sole();
+        $this->assertSame(['Sam Rivera', 'Roofer', ['legally_authorized' => 'yes', 'heights' => 'no'], ['shingles'], 67], [$applicant->name(), $applicant->position, $applicant->answers, $applicant->skills, (int) $applicant->assessments['safety']['score']]);
+        $this->assertStringNotContainsString('X-123', json_encode(DB::table('job_applications')->get()));
+        $this->assertSame(['cv.pdf'], $applicant->files()->pluck('name')->all());
+        Storage::disk('local')->assertExists($applicant->files()->sole()->storagePath());
+        $this->assertContains('job applicant #2 has no name or email', $importer->warnings);
+        $this->assertContains('applicant file #98: recruitment/candidate/driver_licenses/1/lost.jpg was not found in the uploads copy', $importer->warnings);
         $this->assertSame(5, DB::table('staff_links')->count());
         $glass = StaffLink::where('title', 'Glass & Doors')->firstOrFail();
         $this->assertSame(['https://glass.example.test', 'Pasco County', '813-555-0100', ['glass', 'windows'], false],

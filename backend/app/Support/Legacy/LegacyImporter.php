@@ -506,6 +506,7 @@ class LegacyImporter
             'booking' => fn () => $this->bookingPage(),
             'visits' => fn () => $this->visits(),
             'meetings' => fn () => $this->videoMeetings(),
+            'applicants' => fn () => $this->jobApplications(),
             'reminders' => fn () => $this->reminders(),
             'events' => fn () => $this->calendarEvents(),
             'todos' => fn () => $this->todos(),
@@ -3616,6 +3617,8 @@ class LegacyImporter
                 'payment_received' => $on('telegram_notify_payments_received'),
                 'ticket_created' => $on('telegram_chat_enable_ticket_notice'),
                 'booking_requested' => false,
+                // The old recruitment form always sent its applications to the Telegram chat.
+                'job_application' => true,
             ],
         ];
         if (! $this->dryRun) {
@@ -4398,6 +4401,90 @@ class LegacyImporter
             }
             foreach (array_unique(array_filter(array_map(fn ($person) => $this->target('staff', $person), $staff))) as $user) {
                 DB::table('appointment_attendees')->insertOrIgnore(['appointment_id' => $id, 'user_id' => $user]);
+            }
+        }
+    }
+
+    /**
+     * Job applicants (tblrec_candidate) with their screening answers, test scores, resumes and licenses. ID numbers,
+     * religion, passwords and the other profile fields the form never asked for are left behind. Files come from
+     * the module's own folder (modules/recruitment/uploads), copied into the uploads copy as recruitment/.
+     */
+    private function jobApplications(): void
+    {
+        if (! $this->hasTable('rec_candidate')) {
+            return;
+        }
+        $statuses = [1 => 'new', 2 => 'reviewing', 3 => 'interview', 4 => 'interview', 5 => 'reviewing', 6 => 'hired', 7 => 'declined', 8 => 'declined'];
+        $yes = fn (mixed $value): ?string => match (strtolower(trim((string) $value))) {
+            'yes', '1', 'y', 'true' => 'yes', 'no', '0', 'n', 'false' => 'no', default => null
+        };
+        foreach ($this->rows('rec_candidate', 'id') as $row) {
+            $email = $this->email($row->email ?? null);
+            $first = $this->clip($this->plain($row->candidate_name ?? null), 100);
+            if ($email === null || $first === null) {
+                $this->skip('rec_candidate', "job applicant #{$row->id} has no name or email");
+
+                continue;
+            }
+            $screening = json_decode((string) ($row->screening_answers ?? ''), true);
+            $answers = array_filter([
+                'legally_authorized' => $yes($row->legal_authorized_answer ?? null), 'driver_license' => $yes($row->driver_license_answer ?? null),
+                'heights' => $yes($screening['heights'] ?? null), 'lift_50' => $yes($screening['lift_weight'] ?? null), 'overtime' => $yes($screening['overtime'] ?? null),
+            ], fn (?string $answer): bool => $answer !== null);
+            $scores = [];
+            foreach ($this->hasTable('rec_candidate_assessments') ? $this->rowsWhere('rec_candidate_assessments', 'candidate_id', $row->id) : [] as $test) {
+                $scores[(string) $test->assessment_type] = ['score' => round((float) $test->score), 'summary' => $this->clip($test->summary ?? null, 100)];
+            }
+            $skills = json_decode((string) ($row->skill ?? ''), true);
+            $skills = is_array($skills) ? $skills : array_filter(array_map('trim', explode(',', (string) ($row->skill ?? ''))));
+            $notes = array_filter([
+                filled($row->criminal_record_answer ?? null) ? 'Criminal record question on the old form: '.$this->clip($row->criminal_record_answer, 200) : null,
+                filled($row->construction_certificate ?? null) ? 'Construction certificate: '.$this->clip($row->construction_certificate, 200) : null,
+                filled($row->vehicle_type ?? null) ? 'Vehicle: '.$this->clip($row->vehicle_type, 100) : null,
+            ]);
+            $id = $this->upsert('rec_candidate', (int) $row->id, 'job_applications', [
+                'first_name' => $first, 'last_name' => $this->clip($this->plain($row->last_name ?? null), 100), 'email' => $email,
+                'phone' => $this->clip($row->phonenumber ?? null, 50) ?? '', 'address' => $this->clip(trim((string) ($row->resident ?? ''), ' ,'), 300),
+                'position' => $this->clip($row->application_position ?? null, 100) ?? 'Other', 'experience' => $this->clip($row->year_experience ?? null, 50),
+                'available_on' => $this->date($row->available_date ?? null)?->toDateString(), 'employment_type' => $this->clip($row->employment_type ?? null, 50),
+                'education' => $this->clip($row->education_level ?? null, 100),
+                'skills' => json_encode(array_slice(array_values(array_map(fn ($skill): string => Str::limit((string) $skill, 60, ''), array_filter((array) $skills, 'is_scalar'))), 0, 20)),
+                'answers' => json_encode($answers), 'about' => $this->clip($this->plain($row->introduce_yourself ?? null), 3000),
+                'reference' => $this->clip(implode(' · ', array_filter([$row->reference_name ?? null, $row->reference_phone ?? null])), 200),
+                'emergency_contact' => $this->clip(implode(' · ', array_filter([$row->emergency_name ?? null, $row->emergency_relation ?? null, $row->emergency_phone ?? null])), 200),
+                'signed_name' => null, 'signed_at' => $this->date($row->signature_datetime ?? null), 'signed_ip' => $this->clip($row->signature_ip ?? null, 45),
+                'assessments' => $scores === [] ? null : json_encode($scores),
+                'status' => $statuses[(int) ($row->status ?? 1)] ?? 'new',
+                'staff_notes' => $notes === [] ? null : implode("\n", $notes),
+                'created_at' => $this->date($row->date_add ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            foreach (['rec_cadidate_file' => ['resume', 'candidate/files'], 'rec_candidate_driver' => ['license', 'candidate/driver_licenses']] as $type => [$kind, $folder]) {
+                foreach ($this->hasTable('files') ? $this->legacy->table($this->prefix.'files')->where('rel_type', $type)->where('rel_id', $row->id)->orderBy('id')->get() : [] as $file) {
+                    $name = basename((string) ($file->file_name ?? ''));
+                    $source = $this->uploads === null ? null : rtrim($this->uploads, '/')."/recruitment/{$folder}/{$row->id}/{$name}";
+                    if ($source === null || $name === '' || ! is_file($source)) {
+                        $this->skip('rec_candidate', "applicant file #{$file->id}: recruitment/{$folder}/{$row->id}/{$name} was not found in the uploads copy");
+
+                        continue;
+                    }
+                    $existing = $this->target('rec_files', $file->id);
+                    $blob = $existing ? DB::table('job_application_files')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
+                    if (! $this->dryRun && ! Storage::disk('local')->exists('job-applications/'.$blob)) {
+                        $stream = fopen($source, 'rb');
+                        Storage::disk('local')->writeStream('job-applications/'.$blob, $stream);
+                        is_resource($stream) && fclose($stream);
+                    }
+                    $this->upsert('rec_files', (int) $file->id, 'job_application_files', [
+                        'job_application_id' => $id, 'kind' => $kind, 'name' => Str::limit($name, 180, ''), 'blob_id' => $blob,
+                        'size' => (int) min(filesize($source), 4294967295), 'created_at' => $this->date($file->dateadded ?? null) ?? $this->now, 'updated_at' => $this->now,
+                    ]);
+                }
+            }
+        }
+        foreach (['rec_campaign' => 'job openings', 'rec_interview' => 'interview schedules', 'job_position' => 'job positions'] as $table => $label) {
+            if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
+                $this->notImported[] = "{$count} legacy {$label} are not imported: applicants choose a position on the new form, and interviews go on the calendar.";
             }
         }
     }
