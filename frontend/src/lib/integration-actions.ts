@@ -22,7 +22,10 @@ async function check(key: string): Promise<{ ok: boolean; message: string }> {
   return (await crmApi<{ data: { ok: boolean; message: string } }>(`/integrations/${key}/test`, { method: "POST" })).data;
 }
 
-/** Saves the keys typed in (blank secrets keep the saved ones), then checks them with the service. */
+/**
+ * Saves the keys typed in (a blank secret keeps the saved one). The API checks them with the service first:
+ * keys the service turns down come back as a 422 on "keys" and nothing is saved.
+ */
 export async function saveIntegration(key: string, names: string[], _: IntegrationState, data: FormData): Promise<IntegrationState> {
   await requireAdmin();
   if (!validKey(key)) return { message: "That service isn't available." };
@@ -31,16 +34,16 @@ export async function saveIntegration(key: string, names: string[], _: Integrati
     const value = data.get(name);
     body[name] = typeof value === "string" ? value.trim() : "";
   }
-  let saved: Integration;
+  let result: { data: Integration; check: { ok: boolean; message: string } | null };
   try {
-    saved = (await crmApi<{ data: Integration }>(`/integrations/${key}`, { method: "PUT", body })).data;
+    result = await crmApi<{ data: Integration; check: { ok: boolean; message: string } | null }>(`/integrations/${key}`, { method: "PUT", body });
   } catch (error) {
     return failure(error, "The keys weren't saved. Try again.");
   }
   revalidatePath("/admin", "layout");
-  if (saved.status !== "connected" || !saved.testable) return { saved: true, ok: true, message: "Saved.", stamp: Date.now() };
-  const result = await check(key).catch(() => ({ ok: false, message: "Saved, but the check couldn't run. Press Test connection." }));
-  return { saved: true, ok: result.ok, message: result.ok ? `Saved. ${result.message}` : `Saved, but the check failed: ${result.message}`, stamp: Date.now() };
+  const { data: saved, check } = result;
+  if (!check) return { saved: true, ok: true, message: saved.status === "connected" ? "Saved." : "Saved. Add the missing keys to switch it on.", stamp: Date.now() };
+  return { saved: true, ok: check.ok, message: check.ok ? `Saved. ${check.message}` : `Saved, but the service couldn't be reached to check them: ${check.message}`, stamp: Date.now() };
 }
 
 export async function testIntegration(key: string): Promise<IntegrationState> {

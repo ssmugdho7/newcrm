@@ -31,6 +31,7 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
   const connected = integration.status === "connected";
   const error = (name: string) => state.fields?.[name]?.[0];
   const headingId = `${integration.key}-heading`;
+  const fromServer = !integration.saved_in_crm && integration.fields.some((field) => field.source === "server");
 
   return <Panel className={styles.card} aria-labelledby={headingId}>
     <div className={styles.cardSummary}>
@@ -44,7 +45,9 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
     <div className={styles.gain}>
       <strong>What you get</strong>
       <ul>{integration.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul>
+      <p><strong>Cost:</strong> {integration.cost}</p>
       <p><strong>If you disconnect:</strong> {integration.off}</p>
+      {connected && integration.next && <p><strong>Next step:</strong> {integration.next}</p>}
     </div>
     {(connected || integration.saved_in_crm) && <div className={styles.actions}>
       {connected && integration.page && <Link className={buttonClass({ variant: "primary" })} href={integration.page.href}>{integration.page.label}<ArrowRight size={15} aria-hidden="true" /></Link>}
@@ -60,8 +63,9 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
         <li>Open the service in a new tab: <a href={integration.console.url} target="_blank" rel="noopener noreferrer">{integration.console.label}<ExternalLink size={14} aria-hidden="true" /></a></li>
         {Object.keys(integration.extra).length > 0 && <li>Give the service this address:
           {Object.entries(integration.extra).map(([name, value]) => <CopyValue key={name} label={extraLabels[name] ?? name} value={value} />)}</li>}
-        <li>Copy each key below and press <strong>Save and test</strong>. Keys are stored encrypted and are never shown again.</li>
+        <li>Copy each key below and press <strong>{integration.testable ? "Save and test" : "Save"}</strong>. {integration.testable ? "The CRM checks the keys with the service first and saves nothing if it turns them down. " : ""}Keys are stored encrypted and are never shown again.</li>
       </ol>
+      {fromServer && <p className={styles.help}>This service uses keys from the server settings file. To manage it here instead, type in all of its keys.</p>}
       <form action={save} key={state.stamp} className={`form-stack ${styles.fields}`}>
         {integration.fields.map((field) => {
           const id = `${integration.key}-${field.key}`;

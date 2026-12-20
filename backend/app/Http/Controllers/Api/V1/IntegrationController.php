@@ -17,7 +17,7 @@ class IntegrationController extends Controller
 {
     public function googleSignIn(): JsonResponse
     {
-        return response()->json(['data' => ['client_id' => GoogleSignInController::configured() ? (string) config('services.google.client_id') : null]]);
+        return response()->json(['data' => ['client_id' => GoogleSignInController::configured() ? (string) Integrations::value('services.google.client_id') : null]]);
     }
 
     public function index(Request $request): JsonResponse
@@ -29,12 +29,16 @@ class IntegrationController extends Controller
             ->map(fn (string $provider) => Integrations::present($provider, $saved->get($provider)))->values()->all()]);
     }
 
+    /**
+     * Saves a service's keys as one set (never mixed with .env keys), after asking the service whether it
+     * accepts them: keys it turns down are not saved, so working keys aren't replaced by wrong ones.
+     */
     public function update(Request $request, string $provider): JsonResponse
     {
         $this->requireAdmin($request);
         $definition = $this->definition($provider);
         $record = IntegrationCredential::query()->firstOrNew(['provider' => $provider]);
-        $values = $record->values ?? [];
+        $values = Integrations::saved()[$provider] ?? [];
         $errors = [];
         foreach ($definition['fields'] as $field) {
             $input = $request->input($field['key']);
@@ -54,49 +58,41 @@ class IntegrationController extends Controller
             }
             if (mb_strlen($input) > 500) {
                 $errors[$field['key']] = 'That is too long.';
-
-                continue;
-            }
-            if (isset($field['options']) && ! array_key_exists($input, $field['options'])) {
+            } elseif (isset($field['options']) && ! array_key_exists($input, $field['options'])) {
                 $errors[$field['key']] = 'Choose one of the options.';
-
-                continue;
-            }
-            if (isset($field['rule']) && ! preg_match($field['rule'], $input)) {
+            } elseif (isset($field['rule']) && ! preg_match($field['rule'], $input)) {
                 $errors[$field['key']] = $field['message'] ?? 'Check this value.';
-
-                continue;
-            }
-            $normalized = Integrations::normalize($provider, $field['key'], $input);
-            if ($normalized === null) {
+            } elseif (($normalized = Integrations::normalize($provider, $field['key'], $input)) === null) {
                 $errors[$field['key']] = 'Enter a full phone number, such as +1 813 555 0100.';
-
-                continue;
+            } else {
+                $values[$field['key']] = $normalized;
             }
-            $values[$field['key']] = $normalized;
-        }
-        if ($errors !== []) {
-            throw ValidationException::withMessages($errors);
         }
         foreach ($definition['fields'] as $field) {
-            $fromServer = Integrations::serverHas($field['config']);
-            if ($field['required'] && ! isset($values[$field['key']]) && ! $fromServer) {
+            if ($field['required'] && ! isset($values[$field['key']]) && ! isset($errors[$field['key']])) {
                 $errors[$field['key']] = 'Enter the '.mb_strtolower($field['label']).'.';
             }
         }
+        if ($errors === [] && ($mismatch = Integrations::mismatch($provider, $values)) !== null) {
+            $errors[$mismatch[0]] = $mismatch[1];
+        }
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
 
-        if ($values === []) {
-            $record->exists && $record->delete();
-        } else {
-            $record->forceFill(['values' => $values, 'updated_by' => $request->user()->id])->save();
+        $check = null;
+        if ($provider !== 'google_signin') {
+            $check = Integrations::testWith($provider, $values);
+            if (! $check['ok'] && $check['refused']) {
+                throw ValidationException::withMessages(['keys' => $check['message'].' Nothing was saved.']);
+            }
         }
-        Log::info('Integration keys saved', ['provider' => $provider, 'by' => $request->user()->id, 'fields' => array_keys($values)]);
-        Integrations::apply();
 
-        return response()->json(['data' => Integrations::present($provider, $record->exists ? $record->fresh('editor') : null)]);
+        $record->forceFill(['values' => $values, 'updated_by' => $request->user()->id])->save();
+        Integrations::forget();
+        Log::info('Integration keys saved', ['provider' => $provider, 'by' => $request->user()->id, 'fields' => array_keys($values)]);
+
+        return response()->json(['data' => Integrations::present($provider, $record->fresh('editor')), 'check' => $check]);
     }
 
     public function test(Request $request, string $provider): JsonResponse
@@ -119,7 +115,7 @@ class IntegrationController extends Controller
         $request->validate(['confirmation' => ['required', 'in:DELETE']], ['confirmation.in' => 'Type DELETE to confirm.']);
         IntegrationCredential::query()->where('provider', $provider)->delete();
         Log::info('Integration keys removed', ['provider' => $provider, 'by' => $request->user()->id]);
-        Integrations::apply();
+        Integrations::forget();
 
         return response()->noContent();
     }

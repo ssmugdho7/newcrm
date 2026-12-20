@@ -2,6 +2,7 @@
 
 namespace App\Support\Phone;
 
+use App\Support\Integrations\Integrations;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
@@ -16,13 +17,13 @@ final class Twilio
 {
     public static function enabled(): bool
     {
-        return config('services.twilio.account_sid') !== '' && config('services.twilio.auth_token') !== ''
-            && PhoneNumber::normalize((string) config('services.twilio.from')) !== null;
+        return Integrations::value('services.twilio.account_sid') !== '' && Integrations::value('services.twilio.auth_token') !== ''
+            && PhoneNumber::normalize((string) Integrations::value('services.twilio.from')) !== null;
     }
 
     public static function from(): string
     {
-        return (string) PhoneNumber::normalize((string) config('services.twilio.from'));
+        return (string) PhoneNumber::normalize((string) Integrations::value('services.twilio.from'));
     }
 
     /** The public URL Twilio calls for one of our webhook paths, such as "sms" or "voice/incoming". */
@@ -40,7 +41,7 @@ final class Twilio
      */
     public static function validRequest(Request $request, string $path): bool
     {
-        $token = (string) config('services.twilio.auth_token');
+        $token = (string) Integrations::value('services.twilio.auth_token');
         $signature = $request->header('X-Twilio-Signature');
         if ($token === '' || ! is_string($signature) || $signature === '') {
             return false;
@@ -125,12 +126,12 @@ final class Twilio
     private static function client(): PendingRequest
     {
         return Http::baseUrl(rtrim((string) config('services.twilio.api_base'), '/'))
-            ->withBasicAuth((string) config('services.twilio.account_sid'), (string) config('services.twilio.auth_token'))
+            ->withBasicAuth((string) Integrations::value('services.twilio.account_sid'), (string) Integrations::value('services.twilio.auth_token'))
             ->acceptJson()->timeout(15);
     }
 
     private static function accountPath(string $path): string
     {
-        return '/2010-04-01/Accounts/'.rawurlencode((string) config('services.twilio.account_sid')).'/'.$path;
+        return '/2010-04-01/Accounts/'.rawurlencode((string) Integrations::value('services.twilio.account_sid')).'/'.$path;
     }
 }

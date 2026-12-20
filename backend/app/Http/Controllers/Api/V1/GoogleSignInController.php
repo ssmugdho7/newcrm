@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Integrations\Integrations;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -23,8 +24,8 @@ class GoogleSignInController extends Controller
 
     public static function configured(): bool
     {
-        return config('services.google.client_id') !== '' && config('services.google.client_secret') !== ''
-            && config('services.google.client_id') !== null && config('services.google.client_secret') !== null;
+        return Integrations::value('services.google.client_id') !== '' && Integrations::value('services.google.client_secret') !== ''
+            && Integrations::value('services.google.client_id') !== null && Integrations::value('services.google.client_secret') !== null;
     }
 
     public static function redirectUri(): string
@@ -45,8 +46,8 @@ class GoogleSignInController extends Controller
 
         $token = Http::asForm()->timeout(10)->post(self::TOKEN_URL, [
             'code' => $input['code'],
-            'client_id' => config('services.google.client_id'),
-            'client_secret' => config('services.google.client_secret'),
+            'client_id' => Integrations::value('services.google.client_id'),
+            'client_secret' => Integrations::value('services.google.client_secret'),
             'redirect_uri' => $input['redirect_uri'],
             'grant_type' => 'authorization_code',
             'code_verifier' => $input['code_verifier'],

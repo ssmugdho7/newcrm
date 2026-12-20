@@ -8,6 +8,7 @@ use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Models\User;
+use App\Support\Integrations\Integrations;
 use App\Support\Phone\AutomaticTexts;
 use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Http\Client\ConnectionException;
@@ -26,20 +27,19 @@ class SquarePayments
 {
     public static function enabled(): bool
     {
-        $config = config('services.square');
-
-        return filled($config['access_token']) && filled($config['application_id']) && filled($config['location_id'])
-            && in_array($config['environment'], ['sandbox', 'production'], true);
+        return filled(Integrations::value('services.square.access_token')) && filled(Integrations::value('services.square.application_id'))
+            && filled(Integrations::value('services.square.location_id'))
+            && in_array(Integrations::value('services.square.environment'), ['sandbox', 'production'], true);
     }
 
     /** What the browser needs to show the card form. None of it is secret. */
     public static function clientConfig(): array
     {
-        $sandbox = config('services.square.environment') !== 'production';
+        $sandbox = Integrations::value('services.square.environment') !== 'production';
 
         return [
-            'application_id' => (string) config('services.square.application_id'),
-            'location_id' => (string) config('services.square.location_id'),
+            'application_id' => (string) Integrations::value('services.square.application_id'),
+            'location_id' => (string) Integrations::value('services.square.location_id'),
             'environment' => $sandbox ? 'sandbox' : 'production',
             'script_url' => $sandbox ? 'https://sandbox.web.squarecdn.com/v1/square.js' : 'https://web.squarecdn.com/v1/square.js',
         ];
@@ -95,7 +95,7 @@ class SquarePayments
             $amount = $choices[$choice]['amount_cents'] ?? throw ValidationException::withMessages(['choice' => 'Choose what to pay.']);
 
             try {
-                $response = Http::withToken((string) config('services.square.access_token'))
+                $response = Http::withToken((string) Integrations::value('services.square.access_token'))
                     ->withHeaders(['Square-Version' => (string) config('services.square.version')])
                     ->acceptJson()->timeout(30)
                     ->post(self::apiBase().'/v2/payments', [
@@ -103,7 +103,7 @@ class SquarePayments
                         // Square keeps the key for 24 hours: the same key never charges twice.
                         'idempotency_key' => $idempotencyKey,
                         'amount_money' => ['amount' => $amount, 'currency' => 'USD'],
-                        'location_id' => (string) config('services.square.location_id'),
+                        'location_id' => (string) Integrations::value('services.square.location_id'),
                         'reference_id' => 'invoice-'.$invoice->id,
                         'note' => mb_substr('Invoice '.$invoice->number(), 0, 500),
                         'autocomplete' => true,
@@ -138,8 +138,8 @@ class SquarePayments
     /** True when the body was signed with the webhook subscription's key for the configured URL. */
     public static function validWebhook(string $body, ?string $signature): bool
     {
-        $key = (string) config('services.square.webhook_signature_key');
-        $url = (string) config('services.square.webhook_url');
+        $key = (string) Integrations::value('services.square.webhook_signature_key');
+        $url = Integrations::squareWebhookUrl();
         if ($key === '' || $url === '' || ! is_string($signature) || $signature === '') {
             return false;
         }
@@ -154,7 +154,7 @@ class SquarePayments
             return;
         }
         $payment = $event['data']['object']['payment'] ?? null;
-        if (! is_array($payment) || ($payment['status'] ?? '') !== 'COMPLETED' || ($payment['location_id'] ?? '') !== config('services.square.location_id')
+        if (! is_array($payment) || ($payment['status'] ?? '') !== 'COMPLETED' || ($payment['location_id'] ?? '') !== Integrations::value('services.square.location_id')
             || ($payment['amount_money']['currency'] ?? '') !== 'USD' || ! preg_match('/\Ainvoice-(\d{1,18})\z/', (string) ($payment['reference_id'] ?? ''), $match)) {
             return;
         }
@@ -199,7 +199,7 @@ class SquarePayments
 
     private static function apiBase(): string
     {
-        return config('services.square.environment') === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com';
+        return Integrations::value('services.square.environment') === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com';
     }
 
     private static function cardNote(array $payment): string

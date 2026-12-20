@@ -2865,42 +2865,46 @@ test.describe("solar on a phone", () => {
 test.describe("add-ons on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test("an administrator reads what each add-on gives, connects Telegram with its key and disconnects it", async ({ page }) => {
+  test("an administrator reads what each add-on gives, checks a key's format and connects and disconnects Google sign-in", async ({ page }) => {
     const crashes = watchForCrashes(page);
     await signIn(page, "staff", accounts.admin);
     await expect(page).toHaveURL(/\/admin$/);
     await page.goto("/admin/addons");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add-ons and connections");
     await expect(page.getByText("0 of 6 services connected")).toBeVisible();
-    const card = page.getByRole("region", { name: "Telegram alerts" });
-    await expect(card).toContainText("What you get");
-    await expect(card).toContainText("If you disconnect:");
+    const telegram = page.getByRole("region", { name: "Telegram alerts" });
+    await expect(telegram).toContainText("What you get");
+    await expect(telegram).toContainText("Cost:");
+    await expect(telegram).toContainText("If you disconnect:");
     await expect(page.getByRole("region", { name: "Quick resources" })).toContainText("If you uninstall:");
     await assertNoHorizontalScroll(page);
 
-    await card.getByText("Connect", { exact: true }).click();
-    await expect(card.getByRole("link", { name: /BotFather/ })).toHaveAttribute("href", "https://t.me/BotFather");
-    await card.locator('input[name="bot_token"]').fill("not a token");
-    await card.getByRole("button", { name: "Save and test" }).click();
-    await expect(card.getByRole("alert")).toContainText("A bot token looks like");
-    await card.locator('input[name="bot_token"]').fill("123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw1");
-    await card.getByRole("button", { name: "Save and test" }).click();
-    // The demo token isn't a real bot, so Telegram (or the missing network) turns it down: it is saved, and the check says why.
-    await expect(card.getByText(/^Saved, but the check failed/)).toBeVisible({ timeout: 20_000 });
-    await expect(card.locator(".pill")).toHaveText("Connected");
-    await expect(card.locator('input[name="bot_token"]')).toHaveValue("");
+    // A key in the wrong shape is caught before anything is sent to the service.
+    await telegram.getByText("Connect", { exact: true }).click();
+    await expect(telegram.getByRole("link", { name: /BotFather/ })).toHaveAttribute("href", "https://t.me/BotFather");
+    await telegram.locator('input[name="bot_token"]').fill("not a token");
+    await telegram.getByRole("button", { name: "Save and test" }).click();
+    await expect(telegram.getByRole("alert")).toContainText("A bot token looks like");
+    await expect(telegram.locator(".pill")).toHaveText("Not connected");
+
+    // Google sign-in has no live check (Google only checks keys when someone signs in), so it saves straight away.
+    const google = page.getByRole("region", { name: "Sign in with Google" });
+    await google.getByText("Connect", { exact: true }).click();
+    await expect(google.locator("input[readonly]").first()).toHaveValue(/\/auth\/google\/callback$/);
+    await google.locator('input[name="client_id"]').fill("1234-demo.apps.googleusercontent.com");
+    await google.locator('input[name="client_secret"]').fill("GOCSPX-demo-secret-0123456789");
+    await google.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(google.getByRole("status")).toHaveText("Saved.");
+    await expect(google.locator(".pill")).toHaveText("Connected");
+    await expect(google.locator('input[name="client_secret"]')).toHaveValue("");
     await expect(page.getByText("1 of 6 services connected")).toBeVisible();
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/addons.png`, fullPage: true });
 
-    await page.goto("/admin/telegram");
-    await expect(page.getByText("Not connected.")).toHaveCount(0);
-    await page.goto("/admin/addons");
-    await page.getByRole("region", { name: "Telegram alerts" }).getByRole("button", { name: "Disconnect" }).click();
+    await google.getByRole("button", { name: "Disconnect" }).click();
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByText("0 of 6 services connected")).toBeVisible();
-    await page.goto("/admin/telegram");
-    await expect(page.getByText("Not connected.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Sign in with Google" }).locator(".pill")).toHaveText("Not connected");
     await crashes.assertHealthy();
   });
 });
