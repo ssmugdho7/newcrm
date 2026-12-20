@@ -36,15 +36,16 @@ export async function saveIntegration(key: string, names: string[], _: Integrati
   }
   const password = data.get("current_password");
   body.current_password = typeof password === "string" ? password : "";
-  let result: { data: Integration; check: { ok: boolean; message: string } | null };
+  let result: { data: Integration; check: { ok: boolean; message: string } };
   try {
-    result = await crmApi<{ data: Integration; check: { ok: boolean; message: string } | null }>(`/integrations/${key}`, { method: "PUT", body });
+    result = await crmApi<{ data: Integration; check: { ok: boolean; message: string } }>(`/integrations/${key}`, { method: "PUT", body });
   } catch (error) {
+    // No answer in time: the API may still have finished the job, so don't claim it didn't.
+    if (error instanceof ApiError && error.status === 503) return { message: "The CRM didn't answer in time, so the keys may or may not be saved. Reload the page to see." };
     return failure(error, "The keys weren't saved. Try again.");
   }
   revalidatePath("/admin", "layout");
-  const { data: saved, check } = result;
-  if (!check) return { saved: true, ok: true, message: saved.status === "connected" ? "Saved." : "Saved. Add the missing keys to switch it on.", stamp: Date.now() };
+  const { check } = result;
   return { saved: true, ok: check.ok, message: check.ok ? `Saved. ${check.message}` : `Saved, but the service couldn't be reached to check them: ${check.message}`, stamp: Date.now() };
 }
 

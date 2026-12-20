@@ -2867,7 +2867,7 @@ test.describe("solar on a phone", () => {
 test.describe("add-ons on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test("an administrator reads what each add-on gives, checks a key's format and connects and disconnects Google sign-in", async ({ page }) => {
+  test("an administrator reads what each add-on gives, checks a key's format and connects and disconnects Telegram", async ({ page }) => {
     const crashes = watchForCrashes(page);
     await signIn(page, "staff", accounts.admin);
     await expect(page).toHaveURL(/\/admin$/);
@@ -2890,32 +2890,35 @@ test.describe("add-ons on a phone", () => {
     await expect(telegram.getByRole("alert")).toContainText("A bot token looks like");
     await expect(telegram.locator(".pill")).toHaveText("Not connected");
 
-    // Google sign-in has no live check (Google only checks keys when someone signs in), so it saves straight away.
+    // A wrong CRM password also stops before anything is sent.
     const google = page.getByRole("region", { name: "Sign in with Google" });
     await google.getByText("Connect", { exact: true }).click();
     await expect(google.locator("input[readonly]").first()).toHaveValue(/\/auth\/google\/callback$/);
     await google.locator('input[name="client_id"]').fill("1234-demo.apps.googleusercontent.com");
     await google.locator('input[name="client_secret"]').fill("GOCSPX-demo-secret-0123456789");
     await google.locator('input[name="current_password"]').fill("not my password");
-    await google.getByRole("button", { name: "Save", exact: true }).click();
+    await google.getByRole("button", { name: "Save and test" }).click();
     await expect(google.getByRole("alert")).toContainText("That password is incorrect.");
     await expect(google.locator(".pill")).toHaveText("Not connected");
-    await google.locator('input[name="client_id"]').fill("1234-demo.apps.googleusercontent.com");
-    await google.locator('input[name="client_secret"]').fill("GOCSPX-demo-secret-0123456789");
-    await google.locator('input[name="current_password"]').fill(demoPassword);
-    await google.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(google.getByRole("status")).toHaveText("Saved.");
-    await expect(google.locator(".pill")).toHaveText("Connected");
-    await expect(google.locator('input[name="client_secret"]')).toHaveValue("");
+
+    // ops/e2e-local.sh points Telegram at a closed port, so the keys are saved with a note that the check couldn't run.
+    await telegram.locator('input[name="bot_token"]').fill(`123456789:${"demo-token".repeat(4)}`);
+    await telegram.locator('input[name="current_password"]').fill(demoPassword);
+    await telegram.getByRole("button", { name: "Save and test" }).click();
+    await expect(telegram.getByRole("alert")).toContainText("Saved, but the service couldn't be reached");
+    await expect(telegram.locator(".pill")).toHaveText("Connected");
+    await expect(telegram.locator('input[name="bot_token"]')).toHaveValue("");
     await expect(page.getByText("1 of 6 services connected")).toBeVisible();
+    await expect(page.getByText("Automatic jobs aren't running")).toBeVisible();
+    await assertNoHorizontalScroll(page);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/addons.png`, fullPage: true });
 
-    await google.getByRole("button", { name: "Disconnect" }).click();
+    await telegram.getByRole("button", { name: "Disconnect" }).click();
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.locator('dialog input[name="current_password"]').fill(demoPassword);
     await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByText("0 of 6 services connected")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Sign in with Google" }).locator(".pill")).toHaveText("Not connected");
+    await expect(page.getByRole("region", { name: "Telegram alerts" }).locator(".pill")).toHaveText("Not connected");
     await crashes.assertHealthy();
   });
 });

@@ -213,4 +213,84 @@ class IntegrationsTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/v1/public/google-sign-in')->assertOk()->assertJsonPath('data.client_id', '5678-xyz.apps.googleusercontent.com');
     }
+
+    public function test_twilio_says_separately_where_calls_and_texts_go(): void
+    {
+        $number = [];
+        $numbersStatus = 200;
+        Http::fake([
+            'api.twilio.com/2010-04-01/Accounts/*/IncomingPhoneNumbers.json*' => function () use (&$number, &$numbersStatus) {
+                return Http::response(['incoming_phone_numbers' => $number === [] ? [] : [$number]], $numbersStatus);
+            },
+            'api.twilio.com/2010-04-01/Accounts/*' => Http::response(['friendly_name' => 'Smart Choice']),
+        ]);
+        $admin = $this->admin();
+        $number = ['voice_url' => Twilio::webhookUrl('voice/incoming'), 'sms_url' => 'https://old.test/sms'];
+        $saved = $this->as($admin)->putJson('/api/v1/integrations/twilio', ['current_password' => 'password', 'account_sid' => self::SID, 'auth_token' => self::TOKEN, 'from' => '+18135550100'])->assertOk();
+        $this->assertStringContainsString('texts still go elsewhere', $saved->json('check.message'));
+
+        $message = fn (): string => $this->as($admin)->postJson('/api/v1/integrations/twilio/test')->assertOk()->json('data.message');
+        $number = ['voice_url' => 'https://old.test/voice', 'sms_url' => Twilio::webhookUrl('sms')];
+        $this->assertStringContainsString('calls still go elsewhere', $message());
+        $number = ['voice_url' => Twilio::webhookUrl('voice/incoming'), 'sms_url' => Twilio::webhookUrl('sms')];
+        $this->assertStringContainsString('already come to this CRM', $message());
+        // A TwiML app on the number wins over its address.
+        $number['sms_application_sid'] = 'AP123';
+        $this->assertStringContainsString('texts still go elsewhere', $message());
+
+        // When Twilio doesn't list the number's settings, the check doesn't guess.
+        $numbersStatus = 503;
+        $this->assertStringContainsString('didn\'t say where', $message());
+        [$number, $numbersStatus] = [[], 200];
+        $this->assertStringContainsString('isn\'t in this Twilio account', $message());
+    }
+
+    public function test_keys_are_saved_with_a_note_when_the_service_cannot_be_reached(): void
+    {
+        Http::fake(['api.twilio.com/*' => Http::failedConnection()]);
+        $this->as($this->admin())->putJson('/api/v1/integrations/twilio', ['current_password' => 'password', 'account_sid' => self::SID, 'auth_token' => self::TOKEN, 'from' => '+18135550100'])
+            ->assertOk()->assertJsonPath('data.status', 'connected')->assertJsonPath('check.ok', false)->assertJsonPath('check.refused', false);
+    }
+
+    public function test_google_sign_in_and_facebook_keys_are_checked(): void
+    {
+        $google = 'invalid_client';
+        $facebook = Http::response(['error' => ['message' => 'Invalid appsecret_proof provided in the API argument']], 400);
+        Http::fake([
+            'oauth2.googleapis.com/*' => function () use (&$google) {
+                return Http::response(['error' => $google], 400);
+            },
+            'graph.facebook.com/*' => function () use (&$facebook) {
+                return $facebook;
+            },
+        ]);
+        $admin = $this->admin();
+        $keys = ['current_password' => 'password', 'client_id' => '5678-xyz.apps.googleusercontent.com', 'client_secret' => 'GOCSPX-abcdefghijklmnopqrstu'];
+        $this->as($admin)->putJson('/api/v1/integrations/google_signin', $keys)->assertUnprocessable()->assertJsonValidationErrors('keys');
+        $google = 'redirect_uri_mismatch';
+        $refused = $this->as($admin)->putJson('/api/v1/integrations/google_signin', $keys)->assertUnprocessable();
+        $this->assertStringContainsString('redirect address', $refused->json('errors.keys.0'));
+        $this->assertSame(0, IntegrationCredential::query()->count());
+        $google = 'invalid_grant';
+        $this->as($admin)->putJson('/api/v1/integrations/google_signin', $keys)->assertOk()->assertJsonPath('check.ok', true);
+
+        $keys = ['current_password' => 'password', 'app_secret' => str_repeat('a', 32), 'verify_token' => 'a-long-verify-token', 'page_access_token' => str_repeat('B', 60)];
+        $refused = $this->as($admin)->putJson('/api/v1/integrations/facebook_leads', $keys)->assertUnprocessable();
+        $this->assertStringContainsString('app secret', $refused->json('errors.keys.0'));
+        $facebook = Http::response(['id' => '1', 'name' => 'Smart Choice']);
+        $this->as($admin)->putJson('/api/v1/integrations/facebook_leads', $keys)->assertOk()->assertJsonPath('check.ok', true);
+    }
+
+    public function test_the_page_knows_whether_automatic_jobs_run_and_email_is_set_up(): void
+    {
+        config(['mail.default' => 'log']);
+        $admin = $this->admin();
+        $this->as($admin)->getJson('/api/v1/integrations')->assertOk()->assertJsonPath('meta', ['jobs_running' => false, 'email_ready' => false]);
+
+        config(['mail.default' => 'smtp']);
+        $this->artisan('schedule:test', ['--name' => 'crm-heartbeat'])->assertSuccessful();
+        $this->as($admin)->getJson('/api/v1/integrations')->assertJsonPath('meta', ['jobs_running' => true, 'email_ready' => true]);
+        $this->travel(11)->minutes();
+        $this->as($admin)->getJson('/api/v1/integrations')->assertJsonPath('meta.jobs_running', false);
+    }
 }

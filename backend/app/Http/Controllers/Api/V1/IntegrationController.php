@@ -10,6 +10,7 @@ use App\Support\Legacy\LegacyPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +18,9 @@ use Illuminate\Validation\ValidationException;
 /** Keys for outside services, typed in on the Add-ons page. Administrators only; secrets are write-only. */
 class IntegrationController extends Controller
 {
+    /** The scheduler stamps the time here every minute (routes/console.php). */
+    public const HEARTBEAT = 'crm:scheduler-heartbeat';
+
     public function googleSignIn(): JsonResponse
     {
         return response()->json(['data' => ['client_id' => GoogleSignInController::configured() ? (string) Integrations::value('services.google.client_id') : null]]);
@@ -27,8 +31,16 @@ class IntegrationController extends Controller
         $this->requireAdmin($request);
         $saved = IntegrationCredential::query()->with('editor:id,name')->get()->keyBy('provider');
 
-        return response()->json(['data' => collect(array_keys(Integrations::catalog()))
-            ->map(fn (string $provider) => Integrations::present($provider, $saved->get($provider)))->values()->all()]);
+        $beat = Cache::get(self::HEARTBEAT);
+
+        return response()->json([
+            'data' => collect(array_keys(Integrations::catalog()))
+                ->map(fn (string $provider) => Integrations::present($provider, $saved->get($provider)))->values()->all(),
+            'meta' => [
+                'jobs_running' => is_int($beat) && $beat > now()->subMinutes(10)->getTimestamp(),
+                'email_ready' => ! in_array(config('mail.default'), ['log', 'array', null, ''], true),
+            ],
+        ]);
     }
 
     /**
@@ -86,20 +98,15 @@ class IntegrationController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
-        $check = null;
-        if ($provider !== 'google_signin') {
-            $check = Integrations::testWith($provider, $values);
-            if (! $check['ok'] && $check['refused']) {
-                throw ValidationException::withMessages(['keys' => $check['message'].' Nothing was saved.']);
-            }
+        $check = Integrations::testWith($provider, $values);
+        if (! $check['ok'] && $check['refused']) {
+            throw ValidationException::withMessages(['keys' => $check['message'].' Nothing was saved.']);
         }
 
         $record->forceFill(['values' => $values, 'updated_by' => $request->user()->id])->save();
         Integrations::forget();
         Integrations::clearCheck($provider);
-        if ($check !== null) {
-            Integrations::recordCheck($provider, $check, mayAlert: false);
-        }
+        Integrations::recordCheck($provider, $check, mayAlert: false);
         Log::info('Integration keys saved', ['provider' => $provider, 'by' => $request->user()->id, 'fields' => array_keys($values)]);
 
         return response()->json(['data' => Integrations::present($provider, $record->fresh('editor')), 'check' => $check]);

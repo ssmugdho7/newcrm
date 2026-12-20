@@ -6,18 +6,20 @@ Open **Admin → Add-ons** (`/admin/addons`) as a CRM administrator. The page ha
 
 | Service | Keys | Check | Settings page |
 | --- | --- | --- | --- |
-| Phone calls and texts (Twilio) | Account SID, auth token, business number | Reads the account, finds the number in it, says whether its calls already come to this CRM | Phone settings |
+| Phone calls and texts (Twilio) | Account SID, auth token, business number | Reads the account, finds the number in it, says separately whether its calls and its texts already come to this CRM | Phone settings |
 | Telegram alerts | Bot token | Telegram `getMe` | Telegram alerts |
 | Google roof data for Solar | API key (Solar and Geocoding APIs) | Geocodes a fixed address, then asks the Solar API for that roof | Solar settings |
 | Card payments (Square) | Mode (test or live), application ID, location ID, access token, webhook signature key (optional) | Reads the location | Sales settings |
-| Sign in with Google | Client ID, client secret | None (try it on the sign-in page) | — |
-| Facebook lead ads | App secret, verify token, page access token | Reads the page | Web forms |
+| Sign in with Google | Client ID, client secret | Sends Google a made-up sign-in code and reads why it is refused | — |
+| Facebook lead ads | App secret, verify token, page access token | Reads the page, with proof that the app secret belongs to the token's app | Web forms |
 
 Each card also says what the service costs and, once connected, the next step (for example, point the Twilio number's call and message addresses at the CRM).
 
 **Connect** opens numbered steps: a link to where the keys are on the service's own site, any address to paste there (the Twilio call and message addresses, the Square and Facebook webhook addresses, the Google redirect address), then the key fields with a line on where to find each one. **Save and test** checks the format of each key, then asks the service whether it accepts them **before saving**. Keys the service turns down are not saved, and the card says why. If the service can't be reached, the keys are saved and the card says the check couldn't run (press **Test connection** later). Square test-mode keys in live mode, or the other way round, are caught before anything is sent. Keys are saved encrypted with `APP_KEY` in `integration_credentials`. Secret keys are never sent back to the browser: a saved one shows as saved, and leaving its field blank keeps it. **Disconnect** (typed `DELETE`) erases the keys saved on this page.
 
 Saving or removing keys also asks for the administrator's own CRM password (`current_password`), so a computer left signed in isn't enough to change them. A wrong password is refused before anything is sent to the service, and is logged. An imported admin who hasn't signed in with a password yet can use their old CRM password.
+
+**Warnings at the top:** the page says when the server's every-minute cron job hasn't run in 10 minutes (with the command to add, and a reminder to wait until the old CRM's own job is off) and when the server has no way to send email. The scheduler stamps the cache every minute. A check takes at most 6 seconds, because the page waits 8 for an answer. If the page gives up first, it says the keys may or may not be saved.
 
 **Daily check:** `crm:check-integrations` runs every day at 8 AM New York time (needs the scheduler cron). It asks each connected service whether it still accepts its keys. When a service turns them down, or can't be reached two days running, every active administrator gets a bell notice "… stopped working" (and an email, unless they turned emails off), at most once a week per service while it stays broken. The card shows the latest answer ("Checked Dec 21: working", or "Not working since …" with the reason). **Test connection** updates that line too, without sending notices. The history is kept in `crm_settings` key `integration_checks` and cleared when the keys are saved again or removed.
 

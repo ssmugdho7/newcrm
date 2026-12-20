@@ -7,10 +7,12 @@ export type IntegrationField = {
 export type Integration = {
   key: string; name: string; summary: string; benefits: string[]; off: string; cost: string; next: string;
   console: { label: string; url: string }; page: { label: string; href: string } | null;
-  status: "connected" | "incomplete" | "off"; saved_in_crm: boolean; testable: boolean;
+  status: "connected" | "incomplete" | "off"; saved_in_crm: boolean;
   fields: IntegrationField[]; extra: Record<string, string>; updated_at: string | null; updated_by: string | null;
   last_check: { ok: boolean; message: string; checked_at: string; failing_since: string | null } | null;
 };
+
+export type IntegrationList = { data: Integration[]; meta: { jobs_running: boolean; email_ready: boolean } };
 
 export const integrationStatus: Record<Integration["status"], { label: string; tone: string }> = {
   connected: { label: "Connected", tone: "pill-won" },
