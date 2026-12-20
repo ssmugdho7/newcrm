@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock3, Eye, Globe, Lock, Mail, MapPin, Pencil, Plus, UserRound, UsersRound, Wrench } from "lucide-react";
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock3, Eye, Globe, Lock, Mail, MapPin, Pencil, Plus, UserRound, UsersRound, Video, Wrench } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
 import { appointmentStatuses, dateTime, dayKey, longDay, monthGrid, shiftMonth, shortTime, timeRange, type Appointment } from "@/lib/follow-up";
@@ -154,6 +154,7 @@ function AppointmentCard({ appointment: a, back }: { appointment: Appointment; b
     <dl className="appointment-facts">
       <div><dt><Clock3 size={15} aria-label="When" /></dt><dd>{longDay(dayKey(a.starts_at))}<small>{timeRange(a.starts_at, a.ends_at)}</small></dd></div>
       {a.location && <div><dt><MapPin size={15} aria-label="Where" /></dt><dd>{a.location}</dd></div>}
+      {a.meeting_url && a.status !== "cancelled" && <div><dt><Video size={15} aria-label="Video call" /></dt><dd><a href={a.meeting_url} target="_blank" rel="noopener noreferrer">Join the video call</a></dd></div>}
       <div><dt><UsersRound size={15} aria-label="Who" /></dt><dd>{a.attendees.map((p) => p.name).join(", ") || "No one yet"}</dd></div>
       {a.service_type && <div><dt><Wrench size={15} aria-label="Type of work" /></dt><dd>{a.service_type}</dd></div>}
       {a.client_visible && <div><dt><Eye size={15} aria-label="Portal" /></dt><dd>Visible in the customer portal</dd></div>}

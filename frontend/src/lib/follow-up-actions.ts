@@ -35,7 +35,7 @@ export async function saveAppointment(id: number | null, _: FollowUpState, data:
   const number = (name: string) => (text(data, name) ? Number(text(data, name)) : null);
   const body = {
     title: text(data, "title"), starts_at: startsAt, ends_at: endsAt,
-    location: text(data, "location") || null, notes: text(data, "notes") || null,
+    location: text(data, "location") || null, meeting_url: text(data, "meeting_url") || null, notes: text(data, "notes") || null,
     customer_account_id: number("customer"), lead_id: number("lead"), project_id: number("project"),
     client_visible: data.get("client_visible") === "on",
     service_type: text(data, "service_type") || null,

@@ -2064,3 +2064,7 @@ ul.solar-list details[open] summary { margin-bottom: 12px; }
 .signup-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .sign-in-register { margin-top: 14px; text-align: center; color: var(--muted); font-size: 14px; }
 .sign-in-register a { font-weight: 700; }
+
+/* Video call link on an appointment */
+.meeting-field > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.meeting-field input { flex: 1 1 200px; min-width: 0; }

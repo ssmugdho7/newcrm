@@ -35,7 +35,8 @@ The legacy importer brings over tags from `tbltags` and `tbltaggables` (run alon
 
 - Tags on leads are imported with the lead, as before.
 - A tag whose record was not imported is skipped and listed in the warnings.
-- Tags on records the new CRM has no place for (bookmarks, deals, project templates, purchase orders) are counted under "not imported".
+- Tags on bookmarks are imported with the [link](links.md).
+- Tags on records the new CRM has no place for (deals, project templates, purchase orders) are counted under "not imported".
 
 The local copy of the old CRM from 5 December 2026 had 147 tags, used on 72 tasks, 13 estimates, 11 projects, 4 proposals and 2 invoices, plus 68 bookmarks, 17 leads and 3 other records.
 

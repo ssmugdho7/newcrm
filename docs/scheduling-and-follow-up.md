@@ -10,6 +10,7 @@ This group replaces the legacy `appointly`, `reminder`, `smartchoice_daily_remin
 - The creator, any attendee or a grant holder can edit. Deleting moves it to Trash; cancelling keeps it on the calendar, struck through.
 - Staff can link only leads they can see and projects they work on. Choosing a customer directly needs a customer-picking grant.
 - **Show it in the customer's portal** publishes the title, time, location, status and attendee names on the portal home page under **Upcoming visits**. Team notes stay internal.
+- **Video call link** takes any `https://` link (Google Meet, Zoom) or makes a new Jitsi Meet room with a name nobody can guess, as the old CRM's meetings did. Attendees see **Join the video call** on the calendar and in My jobs, and the customer sees it in the portal when the appointment is shown there. Anyone who has the link can join.
 - Attendees get a notification when they're added, and existing attendees are told when the time or status changes.
 
 Lead, customer and project pages have a **Book appointment** button that pre-fills the link.

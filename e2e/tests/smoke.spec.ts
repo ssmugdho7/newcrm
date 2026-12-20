@@ -6,12 +6,12 @@ import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signI
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
-  "/admin", "/admin/notes", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
+  "/admin", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/applicants", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
@@ -332,6 +332,40 @@ test("staff share a vendor portal link and the vendor sends their insurance cert
   await crashes.assertHealthy();
 });
 
+test("someone applies for a job on a phone and the team reviews them", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const last = `Applicant${Date.now() % 100000}`;
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  await visitor.goto("/recruitment/forms/application");
+  await expect(visitor).toHaveURL(/\/forms\/job-application$/);
+  await visitor.locator('input[name="first_name"]').fill("Jordan");
+  await visitor.locator('input[name="last_name"]').fill(last);
+  await visitor.locator('input[name="email"]').fill(`jordan${Date.now() % 100000}@example.test`);
+  await visitor.locator('input[name="phone"]').fill("555-0142");
+  await visitor.locator('select[name="position"]').selectOption("Roofer");
+  await visitor.locator('select[name="employment_type"]').selectOption("Full time");
+  await visitor.locator('input[name="experience"]').fill("4 years");
+  for (const radio of await visitor.locator('input[type="radio"][value="yes"]').all()) await radio.check();
+  await visitor.locator('input[name="resume"]').setInputFiles({ name: "resume.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+  await visitor.locator('input[name="agree"]').check();
+  await visitor.locator('input[name="signed_name"]').fill(`Jordan ${last}`);
+  await assertNoHorizontalScroll(visitor);
+  await visitor.getByRole("button", { name: "Send application" }).click();
+  await expect(visitor.getByRole("status")).toContainText("Thank you for applying");
+  await visitor.close();
+
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto(`/admin/applicants?q=${last}`);
+  await page.getByRole("link", { name: `Jordan ${last}` }).click();
+  await expect(page.getByText("Can you lift 50 pounds?")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Resume: resume\.pdf/ })).toBeVisible();
+  await page.locator('select[name="status"]').selectOption("interview");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved.");
+  await crashes.assertHealthy();
+});
+
 test("a subcontractor applies through the public form and purchasing staff approve them", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const company = `E2E Gutters ${Date.now() % 100000}`;
@@ -551,8 +585,10 @@ test.describe("crew on a phone", () => {
     await page.locator('select[name="project"]').selectOption({ label: "Morgan Kitchen Renovation" });
     await page.locator('input[name="client_visible"]').check();
     await page.locator('input[name="notify_client"]').check();
+    await page.getByRole("button", { name: "Make a room" }).click();
     await page.getByRole("button", { name: "Book appointment" }).click();
     await expect(page.getByRole("heading", { name: "E2E gutter install" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Join the video call" })).toHaveAttribute("href", /^https:\/\/meet\.jit\.si\/SmartChoice-[0-9a-f]{20}$/);
 
     await page.goto("/admin/my-jobs");
     const job = page.locator(".crew-job").filter({ hasText: "E2E gutter install" });
@@ -3011,6 +3047,82 @@ test.describe("customer sign-up on a phone", () => {
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.getByRole("dialog").getByRole("button", { name: /Uninstall/ }).click();
     await expect(page.getByRole("region", { name: "Customer sign-up" }).getByRole("button", { name: "Install Customer sign-up" })).toBeVisible();
+    await crashes.assertHealthy();
+  });
+});
+
+test.describe("links and shared files on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("staff add a supplier link, find it by tag and keep a private one to themselves", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    const name = `Tampa Glass ${Date.now()}`;
+    await signIn(page, "staff", accounts.staff);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/links");
+    await page.getByText("Add a link", { exact: true }).click();
+    await page.locator('input[name="title"]').fill(name);
+    await page.locator('input[name="url"]').fill("not an address");
+    await page.locator('input[name="tags"]').fill("glass, windows");
+    await page.getByRole("button", { name: "Add link" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("Enter a web address");
+    await expect(page.locator('input[name="title"]')).toHaveValue(name);
+    await page.locator('input[name="url"]').fill("tampa-glass.example.test");
+    await page.locator('input[name="group"]').fill("Hillsborough County");
+    await page.getByRole("button", { name: "Add link" }).click();
+    await expect(page.getByText("Link added.")).toBeVisible();
+    await expect(page.getByRole("link", { name })).toHaveAttribute("href", "https://tampa-glass.example.test");
+    await assertNoHorizontalScroll(page);
+    await page.locator('input[name="q"]').fill("windows");
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.getByRole("link", { name })).toBeVisible();
+
+    await page.getByRole("button", { name: `Edit ${name}` }).click();
+    const edit = page.getByRole("form", { name: `Edit ${name}` });
+    await edit.locator('input[name="phone"]').fill("813-555-0100");
+    await edit.locator('input[name="is_private"]').check();
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/links-edit.png`, fullPage: true });
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Only you")).toBeVisible();
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/links.png`, fullPage: true });
+    await crashes.assertHealthy();
+
+    await page.context().clearCookies();
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/links");
+    await expect(page.getByRole("link", { name })).toHaveCount(0);
+  });
+
+  test("a file reaches only the contact it is shared with", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    const name = `Kitchen plan ${Date.now()}`;
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/files?q=Morgan");
+    await page.getByRole("link", { name: "Morgan Household (Demo)" }).click();
+    await page.getByText("Add a Dropbox or Google Drive link").click();
+    await page.locator('input[name="name"]').fill(name);
+    await page.locator('input[name="link_url"]').fill("https://www.dropbox.com/scl/fi/demo/plan.pdf");
+    await page.getByRole("button", { name: "Add link" }).click();
+    const row = page.getByRole("row", { name: new RegExp(name) });
+    await expect(row).toContainText("Staff only");
+    await row.getByText("Sharing", { exact: true }).click();
+    await row.getByLabel("Only some contacts").check();
+    await row.getByLabel("Jamie Morgan").check();
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/files.png`, fullPage: true });
+    await row.getByRole("button", { name: "Save sharing" }).click();
+    await expect(row).toContainText("Shared with Jamie Morgan");
+    await assertNoHorizontalScroll(page);
+
+    for (const [email, count] of [[accounts.customer, 1], [accounts.siteContact, 0]] as const) {
+      await page.context().clearCookies();
+      await signIn(page, "customer", email);
+      await expect(page).toHaveURL(/\/portal/);
+      await page.goto("/portal/files");
+      await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(count);
+    }
     await crashes.assertHealthy();
   });
 });

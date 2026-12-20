@@ -60,6 +60,8 @@ const nextConfig: NextConfig = {
       { source: "/solar_pro/estimate", destination: "/forms/solar", permanent: false },
       { source: "/solar_pro/portal/:token", destination: "/solar/report/:token", permanent: false },
       { source: "/solar_pro/proposal/:token", destination: "/solar/proposal/:token", permanent: false },
+      // The old job application form.
+      { source: "/recruitment/forms/application", destination: "/forms/job-application", permanent: false },
       // The old customer sign-up page.
       { source: "/authentication/register", destination: "/register", permanent: false },
     ];

@@ -4,9 +4,11 @@ namespace App\Support\Legacy;
 
 use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Models\Alarm;
+use App\Models\Appointment;
 use App\Models\ChatRoom;
 use App\Models\ContentImage;
 use App\Models\CrmSetting;
+use App\Models\CustomerFile;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\DocumentNumberSequence;
@@ -18,6 +20,7 @@ use App\Models\ProjectPhoto;
 use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
+use App\Models\StaffLink;
 use App\Models\StaffPersonalDetail;
 use App\Models\Task;
 use App\Models\TimeEntry;
@@ -502,9 +505,12 @@ class LegacyImporter
             'work' => fn () => $this->work(),
             'booking' => fn () => $this->bookingPage(),
             'visits' => fn () => $this->visits(),
+            'meetings' => fn () => $this->videoMeetings(),
+            'applicants' => fn () => $this->jobApplications(),
             'reminders' => fn () => $this->reminders(),
             'events' => fn () => $this->calendarEvents(),
             'todos' => fn () => $this->todos(),
+            'bookmarks' => fn () => $this->staffLinks(),
             'timeline' => fn () => $this->timeline(),
             'notes' => fn () => $this->recordNotes(),
             'knowledge' => fn () => $this->knowledgeBase(),
@@ -2505,14 +2511,18 @@ class LegacyImporter
                 continue;
             }
             $account = $link['customer_account_id'];
+            $cloud = null;
             if (filled($row->external ?? null) || filled($row->external_link ?? null)) {
-                $this->skip('files', "file #{$row->id} is a {$row->external} link, not a stored file");
+                $cloud = CustomerFile::cloudLink($row->external_link ?? null);
+                if ($cloud === null) {
+                    $this->skip('files', "file #{$row->id} is a {$row->external} link, not a stored file");
 
-                continue;
+                    continue;
+                }
             }
             $name = basename((string) ($row->file_name ?? ''));
             $source = $this->uploads === null ? null : rtrim($this->uploads, '/').'/'.$folders[$type].'/'.(int) $row->rel_id.'/'.$name;
-            if ($source === null || $name === '' || ! is_file($source) || ! is_readable($source)) {
+            if ($cloud === null && ($source === null || $name === '' || ! is_file($source) || ! is_readable($source))) {
                 $this->skip('files', "file #{$row->id}: {$folders[$type]}/{$row->rel_id}/{$name} was not found in the uploads copy");
 
                 continue;
@@ -2520,23 +2530,34 @@ class LegacyImporter
 
             $existing = $this->target('files', $row->id);
             $blob = $existing ? DB::table('customer_files')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
-            if (! $this->dryRun && ! Storage::disk('local')->exists('customer-files/'.$blob)) {
+            if ($cloud === null && ! $this->dryRun && ! Storage::disk('local')->exists('customer-files/'.$blob)) {
                 $stream = fopen($source, 'rb');
                 Storage::disk('local')->writeStream('customer-files/'.$blob, $stream);
                 is_resource($stream) && fclose($stream);
             }
             $contact = $this->target('contacts', $row->contact_id ?? null);
-            $this->upsert('files', (int) $row->id, 'customer_files', $link + [
+            // A customer's own files reached only the contacts ticked on each file, never the whole account.
+            $picked = $type === 'customer' && $this->hasTable('shared_customer_files');
+            $file = $this->upsert('files', (int) $row->id, 'customer_files', $link + [
                 'customer_account_id' => $account,
                 'uploaded_by' => $contact ?? $this->target('staff', $row->staffid ?? null) ?? $this->fallbackStaff(),
                 'name' => Str::limit(preg_replace('/[\p{Cc}\/\\\\]+/u', '-', $name) ?? 'Document', 180, ''),
                 'blob_id' => $blob,
-                'size' => (int) min(filesize($source), 4294967295),
-                'customer_visible' => $contact !== null || (int) ($row->visible_to_customer ?? 0) === 1,
+                'size' => $cloud !== null ? 0 : (int) min(filesize($source), 4294967295),
+                'link_url' => $cloud,
+                'customer_visible' => ! $picked && ($contact !== null || (int) ($row->visible_to_customer ?? 0) === 1),
                 'customer_upload' => $contact !== null,
                 'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
                 'updated_at' => $this->now,
             ]);
+            if ($picked) {
+                DB::table('customer_file_contacts')->where('customer_file_id', $file)->delete();
+                foreach ((int) ($row->visible_to_customer ?? 0) === 1 ? $this->rowsWhere('shared_customer_files', 'file_id', $row->id) : [] as $share) {
+                    if ($person = $this->target('contacts', $share->contact_id)) {
+                        DB::table('customer_file_contacts')->insertOrIgnore(['customer_file_id' => $file, 'user_id' => $person]);
+                    }
+                }
+            }
         }
     }
 
@@ -3016,8 +3037,8 @@ class LegacyImporter
         foreach ($rows as $row) {
             $this->count('taggables', 'read');
             $kind = (string) ($row->rel_type ?? '');
-            if ($kind === 'lead') {
-                $this->count('taggables', 'updated'); // Imported with the lead itself.
+            if ($kind === 'lead' || ($kind === 'bookmark' && $this->hasTable('bookmarks'))) {
+                $this->count('taggables', 'updated'); // Imported with the lead or link itself.
 
                 continue;
             }
@@ -3596,6 +3617,8 @@ class LegacyImporter
                 'payment_received' => $on('telegram_notify_payments_received'),
                 'ticket_created' => $on('telegram_chat_enable_ticket_notice'),
                 'booking_requested' => false,
+                // The old recruitment form always sent its applications to the Telegram chat.
+                'job_application' => true,
             ],
         ];
         if (! $this->dryRun) {
@@ -4382,6 +4405,134 @@ class LegacyImporter
         }
     }
 
+    /**
+     * Job applicants (tblrec_candidate) with their screening answers, test scores, resumes and licenses. ID numbers,
+     * religion, passwords and the other profile fields the form never asked for are left behind. Files come from
+     * the module's own folder (modules/recruitment/uploads), copied into the uploads copy as recruitment/.
+     */
+    private function jobApplications(): void
+    {
+        if (! $this->hasTable('rec_candidate')) {
+            return;
+        }
+        $statuses = [1 => 'new', 2 => 'reviewing', 3 => 'interview', 4 => 'interview', 5 => 'reviewing', 6 => 'hired', 7 => 'declined', 8 => 'declined'];
+        $yes = fn (mixed $value): ?string => match (strtolower(trim((string) $value))) {
+            'yes', '1', 'y', 'true' => 'yes', 'no', '0', 'n', 'false' => 'no', default => null
+        };
+        foreach ($this->rows('rec_candidate', 'id') as $row) {
+            $email = $this->email($row->email ?? null);
+            $first = $this->clip($this->plain($row->candidate_name ?? null), 100);
+            if ($email === null || $first === null) {
+                $this->skip('rec_candidate', "job applicant #{$row->id} has no name or email");
+
+                continue;
+            }
+            $screening = json_decode((string) ($row->screening_answers ?? ''), true);
+            $answers = array_filter([
+                'legally_authorized' => $yes($row->legal_authorized_answer ?? null), 'driver_license' => $yes($row->driver_license_answer ?? null),
+                'heights' => $yes($screening['heights'] ?? null), 'lift_50' => $yes($screening['lift_weight'] ?? null), 'overtime' => $yes($screening['overtime'] ?? null),
+            ], fn (?string $answer): bool => $answer !== null);
+            $scores = [];
+            foreach ($this->hasTable('rec_candidate_assessments') ? $this->rowsWhere('rec_candidate_assessments', 'candidate_id', $row->id) : [] as $test) {
+                $scores[(string) $test->assessment_type] = ['score' => round((float) $test->score), 'summary' => $this->clip($test->summary ?? null, 100)];
+            }
+            $skills = json_decode((string) ($row->skill ?? ''), true);
+            $skills = is_array($skills) ? $skills : array_filter(array_map('trim', explode(',', (string) ($row->skill ?? ''))));
+            $notes = array_filter([
+                filled($row->criminal_record_answer ?? null) ? 'Criminal record question on the old form: '.$this->clip($row->criminal_record_answer, 200) : null,
+                filled($row->construction_certificate ?? null) ? 'Construction certificate: '.$this->clip($row->construction_certificate, 200) : null,
+                filled($row->vehicle_type ?? null) ? 'Vehicle: '.$this->clip($row->vehicle_type, 100) : null,
+            ]);
+            $id = $this->upsert('rec_candidate', (int) $row->id, 'job_applications', [
+                'first_name' => $first, 'last_name' => $this->clip($this->plain($row->last_name ?? null), 100), 'email' => $email,
+                'phone' => $this->clip($row->phonenumber ?? null, 50) ?? '', 'address' => $this->clip(trim((string) ($row->resident ?? ''), ' ,'), 300),
+                'position' => $this->clip($row->application_position ?? null, 100) ?? 'Other', 'experience' => $this->clip($row->year_experience ?? null, 50),
+                'available_on' => $this->date($row->available_date ?? null)?->toDateString(), 'employment_type' => $this->clip($row->employment_type ?? null, 50),
+                'education' => $this->clip($row->education_level ?? null, 100),
+                'skills' => json_encode(array_slice(array_values(array_map(fn ($skill): string => Str::limit((string) $skill, 60, ''), array_filter((array) $skills, 'is_scalar'))), 0, 20)),
+                'answers' => json_encode($answers), 'about' => $this->clip($this->plain($row->introduce_yourself ?? null), 3000),
+                'reference' => $this->clip(implode(' · ', array_filter([$row->reference_name ?? null, $row->reference_phone ?? null])), 200),
+                'emergency_contact' => $this->clip(implode(' · ', array_filter([$row->emergency_name ?? null, $row->emergency_relation ?? null, $row->emergency_phone ?? null])), 200),
+                'signed_name' => null, 'signed_at' => $this->date($row->signature_datetime ?? null), 'signed_ip' => $this->clip($row->signature_ip ?? null, 45),
+                'assessments' => $scores === [] ? null : json_encode($scores),
+                'status' => $statuses[(int) ($row->status ?? 1)] ?? 'new',
+                'staff_notes' => $notes === [] ? null : implode("\n", $notes),
+                'created_at' => $this->date($row->date_add ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            foreach (['rec_cadidate_file' => ['resume', 'candidate/files'], 'rec_candidate_driver' => ['license', 'candidate/driver_licenses']] as $type => [$kind, $folder]) {
+                foreach ($this->hasTable('files') ? $this->legacy->table($this->prefix.'files')->where('rel_type', $type)->where('rel_id', $row->id)->orderBy('id')->get() : [] as $file) {
+                    $name = basename((string) ($file->file_name ?? ''));
+                    $source = $this->uploads === null ? null : rtrim($this->uploads, '/')."/recruitment/{$folder}/{$row->id}/{$name}";
+                    if ($source === null || $name === '' || ! is_file($source)) {
+                        $this->skip('rec_candidate', "applicant file #{$file->id}: recruitment/{$folder}/{$row->id}/{$name} was not found in the uploads copy");
+
+                        continue;
+                    }
+                    $existing = $this->target('rec_files', $file->id);
+                    $blob = $existing ? DB::table('job_application_files')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
+                    if (! $this->dryRun && ! Storage::disk('local')->exists('job-applications/'.$blob)) {
+                        $stream = fopen($source, 'rb');
+                        Storage::disk('local')->writeStream('job-applications/'.$blob, $stream);
+                        is_resource($stream) && fclose($stream);
+                    }
+                    $this->upsert('rec_files', (int) $file->id, 'job_application_files', [
+                        'job_application_id' => $id, 'kind' => $kind, 'name' => Str::limit($name, 180, ''), 'blob_id' => $blob,
+                        'size' => (int) min(filesize($source), 4294967295), 'created_at' => $this->date($file->dateadded ?? null) ?? $this->now, 'updated_at' => $this->now,
+                    ]);
+                }
+            }
+        }
+        foreach (['rec_campaign' => 'job openings', 'rec_interview' => 'interview schedules', 'job_position' => 'job positions'] as $table => $label) {
+            if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
+                $this->notImported[] = "{$count} legacy {$label} are not imported: applicants choose a position on the new form, and interviews go on the calendar.";
+            }
+        }
+    }
+
+    /**
+     * Video meetings become appointments with their join link and the staff who were in them. One that
+     * was started but never closed in the old CRM counts as completed once its time has passed.
+     */
+    private function videoMeetings(): void
+    {
+        foreach ($this->hasTable('google_meet_meetings') ? $this->rows('google_meet_meetings', 'id') : [] as $row) {
+            $start = $this->date($row->start_time ?? null);
+            if ($start === null) {
+                $this->skip('google_meet_meetings', "video meeting #{$row->id} has no start time");
+
+                continue;
+            }
+            $end = $this->date($row->end_time ?? null);
+            $end = $end !== null && $end->greaterThan($start) && $end->lessThanOrEqualTo($start->addDays(14)) ? $end : $start->addHour();
+            $url = trim((string) ($row->meet_link ?? ''));
+            $project = $this->target('projects', $row->project_id ?? null);
+            $id = $this->upsert('google_meet_meetings', (int) $row->id, 'appointments', [
+                'title' => $this->clip($this->plain($row->title ?? null) ?: $this->plain($row->subject ?? null), 150) ?? 'Video meeting',
+                'starts_at' => $start, 'ends_at' => $end,
+                'meeting_url' => Appointment::meetingUrl($url),
+                'notes' => $this->clip(implode("\n\n", array_filter([
+                    $this->plain($row->description ?? null), $this->plain($row->notes ?? null),
+                    filled($row->recording_url ?? null) ? 'Recording: '.trim($row->recording_url) : null,
+                ])), 20000),
+                'status' => match (true) {
+                    in_array($row->status ?? '', ['cancelled', 'canceled'], true) => 'cancelled',
+                    ($row->status ?? '') === 'completed' || $end->isPast() => 'completed',
+                    default => 'scheduled',
+                },
+                'project_id' => $project, 'customer_account_id' => $this->projectAccount($project),
+                'client_visible' => false, 'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            $staff = [$row->created_by ?? null, $row->assigned_staff_id ?? null];
+            foreach ($this->rowsWhere('google_meet_attendees', 'meeting_id', $row->id) as $attendee) {
+                $staff[] = $attendee->staff_id ?? null;
+            }
+            foreach (array_unique(array_filter(array_map(fn ($person) => $this->target('staff', $person), $staff))) as $user) {
+                DB::table('appointment_attendees')->insertOrIgnore(['appointment_id' => $id, 'user_id' => $user]);
+            }
+        }
+    }
+
     /** Reminders on a lead, customer, project or task. Past ones arrive as already sent, so nobody is notified again. */
     /** Personal calendar events. Events of staff who were not imported have no calendar to go on. */
     private function calendarEvents(): void
@@ -4409,6 +4560,75 @@ class LegacyImporter
                 'color' => $color,
                 'created_at' => $starts,
                 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /**
+     * Bookmarks (suppliers, websites and phone numbers) and the sidebar links that lead outside the old
+     * CRM. Sidebar links to the old CRM's own pages are left behind: those pages are in this CRM's menu.
+     */
+    private function staffLinks(): void
+    {
+        if ($this->hasTable('bookmarks')) {
+            $places = $this->hasTable('bookmark_locations') ? $this->legacy->table($this->prefix.'bookmark_locations')->pluck('location_name', 'id')->all() : [];
+            $tags = $this->hasTable('taggables') && $this->hasTable('tags') ? $this->legacy->table($this->prefix.'taggables')
+                ->join($this->prefix.'tags', $this->prefix.'tags.id', '=', $this->prefix.'taggables.tag_id')->where('rel_type', 'bookmark')
+                ->orderBy('tag_order')->get(['rel_id', 'name'])->groupBy('rel_id') : collect();
+            foreach ($this->rows('bookmarks', 'id') as $row) {
+                $title = $this->clip($this->plain($row->title ?? null), 150);
+                if ($title === null) {
+                    $this->skip('bookmarks', "bookmark #{$row->id} has no title");
+
+                    continue;
+                }
+                $typed = trim((string) ($row->url ?? ''));
+                $url = StaffLink::address($typed);
+                $signup = StaffLink::address($row->registration_url ?? null);
+                $this->upsert('bookmarks', (int) $row->id, 'staff_links', [
+                    'title' => $title, 'url' => $url,
+                    'group_name' => $this->clip($places[$row->location_id ?? 0] ?? null, 100),
+                    'phone' => $this->clip($row->vendor_phone ?? null, 50), 'email' => $this->email($row->vendor_email ?? null),
+                    'notes' => $this->clip(implode("\n\n", array_filter([
+                        // The address box often held "N/A" or a name instead of an address.
+                        $url === null && ! in_array(strtolower($typed), ['', 'n/a', 'na', '-'], true) ? $typed : null,
+                        $this->plain($row->description ?? null), $this->plain($row->notes ?? null),
+                        $signup === null ? null : 'Registration: '.$signup,
+                    ])), 5000),
+                    'tags' => json_encode(array_slice(RecordTag::clean([
+                        ...collect($tags[$row->id] ?? [])->map(fn ($tag): string => Str::limit((string) $tag->name, 40, ''))->all(),
+                        Str::limit((string) ($row->trade ?? ''), 40, ''), Str::limit((string) ($row->vendor_type ?? ''), 40, ''),
+                    ]), 0, RecordTag::MAX)),
+                    'is_private' => (int) ($row->only_me ?? 0) === 1,
+                    'created_by' => $this->staffId($row->staff_id ?? null),
+                    'created_at' => $this->date($row->created_date ?? null) ?? $this->now, 'updated_at' => $this->now,
+                ]);
+            }
+            if ($this->hasTable('bookmark_vendor_documents') && ($count = $this->legacy->table($this->prefix.'bookmark_vendor_documents')->count()) > 0) {
+                $this->notImported[] = "{$count} legacy document(s) on bookmarks are not imported: add them to the vendor's page under Vendors.";
+            }
+        }
+        if (! $this->hasTable('smart_choice_links')) {
+            return;
+        }
+        $old = strtolower(trim((string) $this->oldHost));
+        foreach ($this->rows('smart_choice_links', 'id') as $row) {
+            $url = StaffLink::address($row->url ?? null);
+            $title = $this->clip($this->plain($row->title ?? null), 150);
+            if ($url === null || $title === null || (int) ($row->is_active ?? 1) !== 1 || strtolower((string) parse_url($url, PHP_URL_HOST)) === $old
+                || preg_match('~^/admin(/|$)~', (string) parse_url($url, PHP_URL_PATH)) === 1) {
+                $this->skip('smart_choice_links', "sidebar link #{$row->id} is off or leads to a page of the old CRM");
+
+                continue;
+            }
+            $limited = array_filter([$row->visible_to_roles ?? null, $row->visible_to_staff ?? null], fn ($list) => ! in_array(trim((string) $list), ['', 'NULL'], true));
+            $this->upsert('smart_choice_links', (int) $row->id, 'staff_links', [
+                'title' => $title, 'url' => $url, 'group_name' => $this->clip($row->category ?? null, 100),
+                'notes' => $this->clip($this->plain($row->notes ?? null), 5000), 'tags' => '[]',
+                // A link meant for some people stays with whoever added it, who can open it to everyone.
+                'is_private' => $limited !== [],
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now, 'updated_at' => $this->now,
             ]);
         }
     }

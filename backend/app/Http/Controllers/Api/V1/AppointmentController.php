@@ -151,6 +151,7 @@ class AppointmentController extends Controller
             'starts_at' => $a->starts_at->toISOString(),
             'ends_at' => $a->ends_at->toISOString(),
             'location' => $a->location,
+            'meeting_url' => $a->meeting_url,
             'status' => $a->status,
             'service_type' => $a->service_type,
             'staff' => $a->attendees->pluck('name')->values(),
@@ -168,6 +169,7 @@ class AppointmentController extends Controller
             'starts_at' => ['required', 'date'],
             'ends_at' => ['required', 'date', 'after:starts_at'],
             'location' => ['nullable', 'string', 'max:255'],
+            'meeting_url' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'customer_account_id' => ['nullable', 'integer', Rule::exists('customer_accounts', 'id')],
             'lead_id' => ['nullable', 'integer'],
@@ -180,6 +182,9 @@ class AppointmentController extends Controller
             'attendee_ids.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('users', 'id')
                 ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
+        if (filled($input['meeting_url'] ?? null) && Appointment::meetingUrl($input['meeting_url']) === null) {
+            throw ValidationException::withMessages(['meeting_url' => 'Paste the video call link, starting with https://.']);
+        }
         $user = $request->user();
         $starts = CarbonImmutable::parse($input['starts_at']);
         if (CarbonImmutable::parse($input['ends_at'])->greaterThan($starts->addDays(14))) {
@@ -219,6 +224,7 @@ class AppointmentController extends Controller
             'starts_at' => CarbonImmutable::parse($input['starts_at']),
             'ends_at' => CarbonImmutable::parse($input['ends_at']),
             'location' => isset($input['location']) ? trim($input['location']) ?: null : null,
+            'meeting_url' => Appointment::meetingUrl($input['meeting_url'] ?? null),
             'notes' => isset($input['notes']) ? trim($input['notes']) ?: null : null,
             'customer_account_id' => $input['customer_account_id'] ?? null,
             'lead_id' => $input['lead_id'] ?? null,
@@ -243,6 +249,7 @@ class AppointmentController extends Controller
             'starts_at' => $a->starts_at->toISOString(),
             'ends_at' => $a->ends_at->toISOString(),
             'location' => $a->location,
+            'meeting_url' => $a->meeting_url,
             'notes' => $a->notes,
             'status' => $a->status,
             'client_visible' => $a->client_visible,

@@ -2,12 +2,16 @@ export type CustomerFile = {
   id: number;
   name: string;
   size: number;
+  link_url: string | null;
   uploaded_at: string;
   deleted_at: string | null;
   can_delete: boolean;
   account?: string;
   customer_visible?: boolean;
   customer_upload?: boolean;
+  /** Contacts it is shared with one by one, and everyone who could be picked. Staff only. */
+  shared_with?: number[];
+  contacts?: { id: number; name: string }[];
 };
 export type CustomerFileState = { message?: string; saved?: boolean };
 export type Account = { id: number; name: string };

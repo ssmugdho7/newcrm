@@ -34,6 +34,18 @@ class FollowUpTest extends TestCase
         $this->project->members()->attach([$this->staff->id, $this->colleague->id]);
     }
 
+    public function test_a_video_call_link_reaches_the_crew_and_the_customer(): void
+    {
+        $this->authenticate($this->staff);
+        $visit = ['title' => 'Design call', 'starts_at' => now()->addDay()->toISOString(), 'ends_at' => now()->addDay()->addHour()->toISOString(), 'project_id' => $this->project->id, 'client_visible' => true];
+        foreach (['http://meet.example.test/a', 'javascript:alert(1)', 'a call'] as $url) {
+            $this->postJson('/api/v1/appointments', $visit + ['meeting_url' => $url])->assertUnprocessable()->assertJsonValidationErrors('meeting_url');
+        }
+        $this->postJson('/api/v1/appointments', $visit + ['meeting_url' => 'https://meet.example.test/abc'])->assertCreated()->assertJsonPath('data.meeting_url', 'https://meet.example.test/abc');
+        $this->authenticate(User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => $this->project->customer_account_id]));
+        $this->getJson('/api/v1/portal/appointments')->assertOk()->assertJsonPath('data.0.meeting_url', 'https://meet.example.test/abc');
+    }
+
     public function test_appointments_are_private_to_attendees_and_notify_them(): void
     {
         $this->authenticate($this->staff);

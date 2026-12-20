@@ -107,6 +107,54 @@ class CustomerFilesTest extends TestCase
         $this->getJson($path.'/download')->assertNotFound();
     }
 
+    public function test_a_file_can_be_shared_with_one_contact_only(): void
+    {
+        Storage::fake('local');
+        [$owner, $peer, $outsider, $admin] = $this->users();
+        $this->login($admin);
+        $id = $this->postJson('/api/v1/files', ['file' => $this->text('offer.txt'), 'customer_account_id' => $owner->customer_account_id])->assertCreated()
+            ->assertJsonPath('data.shared_with', [])->assertJsonCount(2, 'data.contacts')->json('data.id');
+        $path = '/api/v1/files/'.$id;
+        // Only this customer's contacts can be picked.
+        $this->patchJson($path.'/sharing', ['customer_visible' => false, 'contact_ids' => [$owner->id, $outsider->id]])->assertUnprocessable()->assertJsonValidationErrors('contact_ids');
+        $this->patchJson($path.'/sharing', ['customer_visible' => false, 'contact_ids' => [$admin->id]])->assertUnprocessable();
+        $this->patchJson($path.'/sharing', ['customer_visible' => false, 'contact_ids' => [$owner->id]])->assertNoContent();
+        $this->getJson('/api/v1/files')->assertJsonPath('data.0.shared_with', [$owner->id]);
+
+        $this->login($owner);
+        $this->getJson('/api/v1/files')->assertJsonPath('data.0.id', $id)->assertJsonMissingPath('data.0.contacts')->assertJsonMissingPath('data.0.shared_with');
+        $this->get($path.'/download')->assertOk();
+        foreach ([$peer, $outsider] as $other) {
+            $this->login($other);
+            $this->getJson('/api/v1/files')->assertJsonCount(0, 'data');
+            $this->getJson($path.'/download')->assertNotFound();
+        }
+
+        // A contact who moved to another customer loses it, and turning sharing off clears the picks.
+        $owner->forceFill(['customer_account_id' => $outsider->customer_account_id])->save();
+        $this->login($owner);
+        $this->getJson($path.'/download')->assertNotFound();
+        $this->login($admin);
+        $this->patchJson($path.'/sharing', ['customer_visible' => false])->assertNoContent();
+        $this->assertDatabaseCount('customer_file_contacts', 0);
+    }
+
+    public function test_staff_keep_a_dropbox_or_drive_link_among_the_files(): void
+    {
+        Storage::fake('local');
+        [$owner, , , $admin] = $this->users();
+        $link = ['customer_account_id' => $owner->customer_account_id, 'name' => 'Kitchen plan', 'customer_visible' => true];
+        $this->login($admin);
+        foreach (['http://www.dropbox.com/s/a', 'https://dropbox.com.evil.example/a', 'https://x@www.dropbox.com/a', 'javascript:alert(1)', 'https://example.test/a'] as $url) {
+            $this->postJson('/api/v1/files/links', $link + ['link_url' => $url])->assertUnprocessable()->assertJsonValidationErrors('link_url');
+        }
+        $id = $this->postJson('/api/v1/files/links', $link + ['link_url' => 'https://www.dropbox.com/scl/fi/abc/plan.html?rlkey=1'])->assertCreated()->json('data.id');
+        $this->login($owner);
+        $this->postJson('/api/v1/files/links', $link + ['link_url' => 'https://drive.google.com/file/d/1'])->assertForbidden();
+        $this->getJson('/api/v1/files')->assertJsonPath('data.0.link_url', 'https://www.dropbox.com/scl/fi/abc/plan.html?rlkey=1');
+        $this->getJson("/api/v1/files/{$id}/download")->assertNotFound();
+    }
+
     private function text(string $name): UploadedFile
     {
         return UploadedFile::fake()->createWithContent($name, 'Ordinary fixture document.');

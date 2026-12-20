@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\CrewJobController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\RecordNoteController;
 use App\Http\Controllers\Api\V1\ReminderController;
+use App\Http\Controllers\Api\V1\StaffLinkController;
 use App\Http\Controllers\Api\V1\TodoController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +52,11 @@ Route::delete('record-notes/{note}', [RecordNoteController::class, 'destroy'])->
 Route::get('notifications', [NotificationController::class, 'index']);
 Route::post('notifications/read', [NotificationController::class, 'read']);
 
+// Links and suppliers staff keep at hand.
+Route::get('links', [StaffLinkController::class, 'index']);
+Route::post('links', [StaffLinkController::class, 'store'])->middleware('throttle:60,1,staff-links');
+Route::patch('links/{link}', [StaffLinkController::class, 'update'])->whereNumber('link');
+Route::delete('links/{link}', [StaffLinkController::class, 'destroy'])->whereNumber('link');
 Route::get('todos', [TodoController::class, 'index']);
 Route::post('todos', [TodoController::class, 'store'])->middleware('throttle:60,1,todos');
 Route::post('todos/reorder', [TodoController::class, 'reorder'])->middleware('throttle:120,1,todo-moves');

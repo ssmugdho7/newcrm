@@ -1,11 +1,11 @@
-import { Download, Paperclip } from "lucide-react";
+import { Download, ExternalLink, Paperclip } from "lucide-react";
 import { RecordFileDelete, RecordFileUpload } from "@/components/record-file-controls";
 import { Panel } from "@/components/ui";
 import { crmApi } from "@/lib/api";
 import type { RecordFileType } from "@/lib/record-file-actions";
 
 export type { RecordFileType };
-type RecordFile = { id: number; name: string; size: number; customer_visible: boolean };
+type RecordFile = { id: number; name: string; size: number; link_url: string | null; customer_visible: boolean; shared_contacts: number };
 
 const size = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
@@ -18,8 +18,9 @@ export async function RecordFiles({ type, id, shareable, editable }: { type: Rec
   return <Panel className="vendor-files no-print">
     <h2><Paperclip size={17} aria-hidden="true" /> {type === "expense" ? "Receipts and files" : "Attachments"}</h2>
     {data.length ? <ul className="vendor-file-list">{data.map((file) => <li key={file.id}>
-      <a href={`/record-file/${type}/${id}/${file.id}`} className="vendor-file-name"><Download size={15} aria-hidden="true" />{file.name}</a>
-      <small className="muted">{size(file.size)}{file.customer_visible ? " · Shared with the customer" : ""}</small>
+      {file.link_url ? <a href={file.link_url} target="_blank" rel="noopener noreferrer" className="vendor-file-name"><ExternalLink size={15} aria-hidden="true" />{file.name}</a>
+        : <a href={`/record-file/${type}/${id}/${file.id}`} className="vendor-file-name"><Download size={15} aria-hidden="true" />{file.name}</a>}
+      <small className="muted">{file.link_url ? "Link" : size(file.size)}{file.customer_visible ? " · Shared with the customer" : file.shared_contacts ? ` · Shared with ${file.shared_contacts} ${file.shared_contacts === 1 ? "contact" : "contacts"}` : ""}</small>
       {editable && <RecordFileDelete type={type} id={id} file={file.id} name={file.name} />}
     </li>)}</ul> : <p className="muted">No files yet.</p>}
     {editable && <RecordFileUpload type={type} id={id} shareable={shareable} />}

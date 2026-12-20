@@ -1,4 +1,4 @@
-import { AlarmClock, Sun, Send, PhoneCall, Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { AlarmClock, Sun, Send, PhoneCall, Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UserRoundSearch, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -17,6 +17,7 @@ const workspaceLinks: NavLink[] = [
   { href: "/admin/todos", label: "My to-dos", icon: ListTodo },
   { href: "/admin/notes", label: "My notes", icon: StickyNote },
   { href: "/admin/time", label: "Timesheet", icon: Timer },
+  { href: "/admin/links", label: "Links", icon: Link2 },
   { href: "/admin/calculators", label: "Calculators", icon: Calculator },
   { href: "/admin/media", label: "Media", icon: Images },
   { href: "/admin/time-off", label: "Time off", icon: Plane },
@@ -42,6 +43,7 @@ const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
   { href: "/admin/vendor-bills", label: "Vendor bills", icon: ReceiptText, access: "purchasing.view" },
   { href: "/admin/vendor-contracts", label: "Subcontracts", icon: FileSignature, access: "purchasing.view" },
   { href: "/admin/team", label: "Team and payroll", icon: BadgeDollarSign, access: "hr.manage" },
+  { href: "/admin/applicants", label: "Job applicants", icon: UserRoundSearch, access: "hr.manage" },
   { href: "/admin/reports", label: "Reports", icon: ChartColumn, access: "sales.view" },
   { href: "/admin/accounting", label: "Accounting", icon: Landmark, access: "accounting.view" },
   { href: "/admin/files", label: "Files", icon: Files, access: "files.manage" },

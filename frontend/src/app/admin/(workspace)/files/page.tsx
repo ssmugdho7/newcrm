@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { FileTable } from "@/components/customer-files/file-table";
-import { UploadFileForm } from "@/components/customer-files/forms";
+import { AddLinkForm, UploadFileForm } from "@/components/customer-files/forms";
 import { crmApi, requirePermission } from "@/lib/api";
 import { fileId, filePage, type Account, type CustomerFile, type FilesQuery } from "@/lib/customer-files";
 import type { Page } from "@/lib/crm";
@@ -38,6 +38,7 @@ export default async function AdminFiles({ searchParams }: { searchParams: Promi
         {selected ? <>
           <p><Link href="/admin/files">Choose a different account</Link></p>
           <UploadFileForm accountId={selected.id} />
+          <AddLinkForm accountId={selected.id} />
         </> : <>
           <form action="/admin/files" className={styles.actions}>
             <label htmlFor="find-account" className="visually-hidden">Find a customer account</label>

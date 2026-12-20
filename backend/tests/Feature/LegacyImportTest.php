@@ -6,11 +6,14 @@ use App\Enums\UserRole;
 use App\Models\Agreement;
 use App\Models\AgreementTemplate;
 use App\Models\Alarm;
+use App\Models\Appointment;
 use App\Models\CallLog;
 use App\Models\CustomerAccount;
+use App\Models\CustomerFile;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\EmployeeRecord;
+use App\Models\JobApplication;
 use App\Models\LeadForm;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
@@ -19,6 +22,7 @@ use App\Models\SalesDocument;
 use App\Models\SolarAnalysis;
 use App\Models\SolarEquipment;
 use App\Models\SolarProposal;
+use App\Models\StaffLink;
 use App\Models\TextMessage;
 use App\Models\TimeOffRequest;
 use App\Models\User;
@@ -2052,7 +2056,7 @@ class LegacyImportTest extends TestCase
 
         $telegram = TelegramAlerts::settings();
         $this->assertSame([['id' => '-100123456', 'name' => 'Old CRM chat']], $telegram['chats']);
-        $this->assertSame(['lead_created' => true, 'invoice_published' => true, 'payment_received' => true, 'ticket_created' => false, 'booking_requested' => false], $telegram['events']);
+        $this->assertSame(['lead_created' => true, 'invoice_published' => true, 'payment_received' => true, 'ticket_created' => false, 'booking_requested' => false, 'job_application' => true], $telegram['events']);
 
         // Choices made by hand in the new CRM win over a later import.
         TelegramAlerts::save(['chats' => [], 'events' => []], $crew);
@@ -2639,5 +2643,102 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['read' => 1, 'created' => 0, 'updated' => 0, 'skipped' => 0], $run()->report['old CRM links']);
         $this->assertSame([1, 1], [DB::table('media_files')->count(), DB::table('content_images')->where('source_key', sha1('media/Logos and Banners/smartchoice logo.png'))->count()]);
         File::deleteDirectory($media);
+    }
+
+    public function test_bookmarks_sidebar_links_and_per_contact_file_sharing_come_across(): void
+    {
+        $s = Schema::connection('legacy');
+        $make = function (string $table, array $columns, array $rows) use ($s): void {
+            $s->create('tbl'.$table, function (Blueprint $t) use ($columns): void {
+                $t->increments('id');
+                foreach ($columns as $column) {
+                    $t->text($column)->nullable();
+                }
+            });
+            foreach ($rows as $row) {
+                DB::connection('legacy')->table('tbl'.$table)->insert($row);
+            }
+        };
+        $make('bookmark_locations', ['location_name'], [['id' => 1, 'location_name' => 'Pasco County']]);
+        $make('bookmarks', ['url', 'title', 'description', 'vendor_phone', 'vendor_email', 'trade', 'vendor_type', 'registration_url', 'notes', 'created_date', 'staff_id', 'location_id', 'only_me'], [
+            ['id' => 1, 'url' => 'glass.example.test', 'title' => 'Glass &amp; Doors', 'vendor_phone' => '813-555-0100', 'trade' => 'Glass', 'created_date' => '2026-03-01 10:00:00', 'staff_id' => 2, 'location_id' => 1, 'only_me' => 0],
+            ['id' => 2, 'url' => 'N/A', 'title' => 'Plywood yard', 'description' => '<p>Ask for Dana</p>', 'staff_id' => 1, 'only_me' => 1],
+            ['id' => 3, 'url' => 'Dana at the counter', 'title' => 'Tool desk', 'staff_id' => 999, 'only_me' => 0],
+        ]);
+        $make('tags', ['name'], [['id' => 1, 'name' => 'glass'], ['id' => 2, 'name' => 'windows']]);
+        $s->create('tbltaggables', function (Blueprint $t): void {
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->integer('tag_id');
+            $t->integer('tag_order')->default(0);
+        });
+        $db = DB::connection('legacy');
+        $db->table('tbltaggables')->insert([['rel_id' => 1, 'rel_type' => 'bookmark', 'tag_id' => 1], ['rel_id' => 1, 'rel_type' => 'bookmark', 'tag_id' => 2]]);
+        $make('smart_choice_links', ['title', 'url', 'category', 'notes', 'is_active', 'visible_to_roles', 'visible_to_staff', 'created_by', 'datecreated'], [
+            ['id' => 1, 'title' => 'Meet', 'url' => 'https://meet.example.test/', 'category' => 'Meetings', 'is_active' => 1, 'visible_to_roles' => 'NULL', 'created_by' => 1],
+            ['id' => 2, 'title' => 'Staff', 'url' => 'https://old.example.test/admin/staff', 'is_active' => 1, 'created_by' => 1],
+            ['id' => 3, 'title' => 'Menu', 'url' => '/templates/index', 'is_active' => 1, 'created_by' => 1],
+            ['id' => 4, 'title' => 'Bank', 'url' => 'https://bank.example.test', 'is_active' => 1, 'visible_to_staff' => '1', 'created_by' => 1],
+        ]);
+        $make('google_meet_meetings', ['title', 'subject', 'meet_link', 'status', 'start_time', 'end_time', 'created_by', 'assigned_staff_id', 'created_at'], [
+            ['id' => 1, 'title' => 'Daily meeting', 'meet_link' => 'https://meet.example.test/abc', 'status' => 'live', 'start_time' => '2026-01-05 09:00:00', 'end_time' => '2026-01-05 09:30:00', 'created_by' => 1, 'assigned_staff_id' => 1],
+            ['id' => 2, 'title' => '', 'subject' => 'Plan', 'meet_link' => 'javascript:alert(1)', 'status' => 'scheduled', 'start_time' => '2036-01-05 09:00:00', 'created_by' => 1],
+        ]);
+        $make('google_meet_attendees', ['meeting_id', 'staff_id'], [['meeting_id' => 1, 'staff_id' => 2]]);
+        $make('rec_candidate', ['candidate_name', 'last_name', 'email', 'phonenumber', 'application_position', 'status', 'date_add', 'legal_authorized_answer', 'screening_answers', 'skill', 'identification', 'religion', 'password'], [
+            ['id' => 1, 'candidate_name' => 'Sam', 'last_name' => 'Rivera', 'email' => 'sam@example.test', 'phonenumber' => '555-0101', 'application_position' => 'Roofer', 'status' => 1,
+                'date_add' => '2026-10-01', 'legal_authorized_answer' => 'Yes', 'screening_answers' => '{"heights":"no"}', 'skill' => '["shingles"]', 'identification' => 'X-123', 'religion' => 'x', 'password' => 'hash'],
+            ['id' => 2, 'candidate_name' => '', 'email' => 'nobody@example.test'],
+        ]);
+        $make('rec_candidate_assessments', ['candidate_id', 'assessment_type', 'score', 'summary'], [['candidate_id' => 1, 'assessment_type' => 'safety', 'score' => '66.67', 'summary' => 'Moderate result']]);
+        File::ensureDirectoryExists($this->uploads.'/recruitment/candidate/files/1');
+        File::put($this->uploads.'/recruitment/candidate/files/1/cv.pdf', '%PDF cv');
+        DB::connection('legacy')->table('tblfiles')->insert([
+            ['id' => 97, 'rel_id' => 1, 'rel_type' => 'rec_cadidate_file', 'file_name' => 'cv.pdf', 'visible_to_customer' => 0, 'staffid' => 0, 'contact_id' => 0, 'dateadded' => '2026-10-01 10:00:00'],
+            ['id' => 98, 'rel_id' => 1, 'rel_type' => 'rec_candidate_driver', 'file_name' => 'lost.jpg', 'visible_to_customer' => 0, 'staffid' => 0, 'contact_id' => 0, 'dateadded' => '2026-10-01 10:00:00'],
+        ]);
+        // File 90 was shared with one contact; file 95 is a Dropbox link nobody was given.
+        $make('shared_customer_files', ['file_id', 'contact_id'], [['file_id' => 90, 'contact_id' => 20], ['file_id' => 90, 'contact_id' => 999]]);
+        $db->table('tblfiles')->insert([
+            ['id' => 95, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'Plan.html', 'external' => 'dropbox', 'external_link' => 'https://www.dropbox.com/scl/fi/x/Plan.html', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => '2026-03-01 10:00:00'],
+            ['id' => 96, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'logo.svg', 'external' => 'media', 'external_link' => 'https://old.example.test/media/logo.svg', 'visible_to_customer' => 0, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => '2026-03-01 10:00:00'],
+        ]);
+
+        foreach ([1, 2] as $run) {
+            $importer = new LegacyImporter($db, 'tbl', $this->uploads, oldHost: 'old.example.test');
+            $importer->run();
+        }
+
+        $meeting = Appointment::where('title', 'Daily meeting')->firstOrFail();
+        $this->assertSame(['https://meet.example.test/abc', 'completed', '2026-01-05T14:00:00+00:00'], [$meeting->meeting_url, $meeting->status, $meeting->starts_at->utc()->toIso8601String()]);
+        $this->assertSame(['crew@example.test', 'owner@example.test'], $meeting->attendees()->orderBy('email')->pluck('email')->all());
+        $this->assertSame([null, 'scheduled'], [Appointment::where('title', 'Plan')->value('meeting_url'), Appointment::where('title', 'Plan')->value('status')]);
+        $applicant = JobApplication::sole();
+        $this->assertSame(['Sam Rivera', 'Roofer', ['legally_authorized' => 'yes', 'heights' => 'no'], ['shingles'], 67], [$applicant->name(), $applicant->position, $applicant->answers, $applicant->skills, (int) $applicant->assessments['safety']['score']]);
+        $this->assertStringNotContainsString('X-123', json_encode(DB::table('job_applications')->get()));
+        $this->assertSame(['cv.pdf'], $applicant->files()->pluck('name')->all());
+        Storage::disk('local')->assertExists($applicant->files()->sole()->storagePath());
+        $this->assertContains('job applicant #2 has no name or email', $importer->warnings);
+        $this->assertContains('applicant file #98: recruitment/candidate/driver_licenses/1/lost.jpg was not found in the uploads copy', $importer->warnings);
+        $this->assertSame(5, DB::table('staff_links')->count());
+        $glass = StaffLink::where('title', 'Glass & Doors')->firstOrFail();
+        $this->assertSame(['https://glass.example.test', 'Pasco County', '813-555-0100', ['glass', 'windows'], false],
+            [$glass->url, $glass->group_name, $glass->phone, $glass->tags, $glass->is_private]);
+        $this->assertSame('crew@example.test', $glass->creator->email);
+        $yard = StaffLink::where('title', 'Plywood yard')->firstOrFail();
+        $this->assertSame([null, 'Ask for Dana', true], [$yard->url, $yard->notes, $yard->is_private]);
+        $this->assertSame('Dana at the counter', StaffLink::where('title', 'Tool desk')->value('notes'));
+        $this->assertSame('Meetings', StaffLink::where('title', 'Meet')->value('group_name'));
+        $this->assertTrue(StaffLink::where('title', 'Bank')->firstOrFail()->is_private);
+        $this->assertSame(2, $importer->report['smart_choice_links']['skipped']);
+        $this->assertSame([], array_filter($importer->notImported, fn (string $line) => str_contains($line, 'bookmark')));
+
+        $file = fn (int $id): CustomerFile => CustomerFile::findOrFail(DB::table('legacy_records')->where(['source' => 'files', 'source_id' => $id])->value('target_id'));
+        $contact = DB::table('legacy_records')->where(['source' => 'contacts', 'source_id' => 20])->value('target_id');
+        $this->assertFalse($file(90)->customer_visible);
+        $this->assertEquals([$contact], $file(90)->contacts()->pluck('users.id')->all());
+        $this->assertSame('https://www.dropbox.com/scl/fi/x/Plan.html', $file(95)->link_url);
+        $this->assertSame([false, 0], [$file(95)->customer_visible, $file(95)->contacts()->count()]);
+        $this->assertContains('file #96 is a media link, not a stored file', $importer->warnings);
     }
 }

@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use Database\Factories\CustomerAccountFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['name'])]
 class CustomerAccount extends Model
@@ -17,6 +19,12 @@ class CustomerAccount extends Model
     public function groups(): BelongsToMany
     {
         return $this->belongsToMany(CustomerGroup::class, 'customer_group_members')->orderBy('name');
+    }
+
+    /** People at the customer who can sign in to the portal. */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(User::class)->where('role', UserRole::Customer)->whereNull('disabled_at')->orderBy('name')->orderBy('id');
     }
 
     /** Account managers: the staff responsible for this customer (legacy "customer admins"). */
