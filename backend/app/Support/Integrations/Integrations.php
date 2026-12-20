@@ -3,13 +3,16 @@
 namespace App\Support\Integrations;
 
 use App\Http\Controllers\Api\V1\GoogleSignInController;
+use App\Models\CrmSetting;
 use App\Models\IntegrationCredential;
 use App\Support\Phone\PhoneNumber;
 use App\Support\Phone\Twilio;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -258,7 +261,60 @@ class Integrations
             'extra' => self::extra($provider),
             'updated_at' => $saved?->updated_at?->toIso8601String(),
             'updated_by' => $saved?->editor?->name,
+            'last_check' => self::lastChecks()[$provider] ?? null,
         ];
+    }
+
+    /**
+     * The latest check of each service (daily check or Test connection), kept so the card can say when it last
+     * worked and so admins are told once, not every day, when one stops working.
+     *
+     * @return array<string, array{ok: bool, message: string, checked_at: string, failing_since: ?string, alerted_at: ?string}>
+     */
+    public static function lastChecks(): array
+    {
+        $checks = CrmSetting::read('integration_checks', []);
+
+        return is_array($checks) ? $checks : [];
+    }
+
+    /**
+     * Remembers a check's answer. Returns true when admins should be told: the service turned the keys down,
+     * or couldn't be reached on two checks in a row, and nobody was told in the last week.
+     *
+     * An admin who pressed Test connection or saved keys has already seen the answer, so those pass $mayAlert false.
+     *
+     * @param  array{ok: bool, refused: bool, message: string}  $result
+     */
+    public static function recordCheck(string $provider, array $result, bool $mayAlert = true): bool
+    {
+        $checks = self::lastChecks();
+        $before = $checks[$provider] ?? null;
+        $now = now();
+        $failingSince = $result['ok'] ? null : ($before !== null && ! $before['ok'] ? ($before['failing_since'] ?? $before['checked_at']) : $now->toIso8601String());
+        $alertedAt = $result['ok'] ? null : ($before['alerted_at'] ?? null);
+        $alert = $mayAlert && ! $result['ok'] && ($result['refused'] || ($before !== null && ! $before['ok']))
+            && ($alertedAt === null || Carbon::parse($alertedAt)->lt($now->copy()->subDays(7)));
+        $checks[$provider] = [
+            'ok' => $result['ok'],
+            'message' => Str::limit($result['message'], 250),
+            'checked_at' => $now->toIso8601String(),
+            'failing_since' => $failingSince,
+            'alerted_at' => $alert ? $now->toIso8601String() : $alertedAt,
+        ];
+        CrmSetting::write('integration_checks', $checks, null);
+
+        return $alert;
+    }
+
+    /** Forgets a service's check history, after its keys change or are removed. */
+    public static function clearCheck(string $provider): void
+    {
+        $checks = self::lastChecks();
+        if (isset($checks[$provider])) {
+            unset($checks[$provider]);
+            CrmSetting::write('integration_checks', $checks, null);
+        }
     }
 
     /** @return array<string, string> addresses to copy into the provider's own settings */

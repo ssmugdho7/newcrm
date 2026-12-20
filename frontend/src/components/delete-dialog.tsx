@@ -14,9 +14,11 @@ type DeleteDialogProps = {
   action: (state: DeleteState, data: FormData) => Promise<DeleteState>;
   submitLabel?: string;
   quiet?: boolean;
+  /** Also asks for the person's own password, for changes that need it (sent as current_password). */
+  confirmPassword?: boolean;
 };
 
-export function DeletePrompt({ title, description, action, submitLabel, onClose }: Omit<DeleteDialogProps, "label" | "quiet"> & { onClose: () => void }) {
+export function DeletePrompt({ title, description, action, submitLabel, confirmPassword, onClose }: Omit<DeleteDialogProps, "label" | "quiet"> & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState("");
   const [state, formAction, pending] = useActionState(action, {});
@@ -42,6 +44,9 @@ export function DeletePrompt({ title, description, action, submitLabel, onClose 
         <input name="confirmation" value={value} onChange={(event) => setValue(event.target.value)}
           autoFocus required autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={12} />
       </label>
+      {confirmPassword && <label className="field">{t("Your CRM password")}
+        <input name="current_password" type="password" required autoComplete="current-password" maxLength={255} />
+      </label>}
       {state.message && <p className="notice error" role="alert">{state.message}</p>}
       <div className="form-actions">
         <Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>{t("Cancel")}</Button>

@@ -13,6 +13,7 @@ Schedule::command('crm:fire-alarms')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:invoice-reminders')->dailyAt('09:00')->withoutOverlapping();
 Schedule::command('crm:text-appointment-reminders')->dailyAt('10:00')->timezone('America/New_York')->withoutOverlapping();
 Schedule::command('crm:close-stale-tickets')->dailyAt('03:00')->withoutOverlapping();
+Schedule::command('crm:check-integrations')->dailyAt('08:00')->timezone('America/New_York')->withoutOverlapping();
 Schedule::command('crm:fetch-support-mail')->everyFiveMinutes()->withoutOverlapping(10);
 // Sends queued email (QUEUE_CONNECTION=database) from the same every-minute cron, without a long-running worker.
 Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping();

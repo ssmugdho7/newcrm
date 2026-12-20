@@ -6,9 +6,11 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\IntegrationCredential;
 use App\Support\Integrations\Integrations;
+use App\Support\Legacy\LegacyPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -76,6 +78,10 @@ class IntegrationController extends Controller
         if ($errors === [] && ($mismatch = Integrations::mismatch($provider, $values)) !== null) {
             $errors[$mismatch[0]] = $mismatch[1];
         }
+        // Checked last, so a wrong password never reaches the outside service, and every other mistake shows with it.
+        if (($wrong = $this->passwordError($request)) !== null) {
+            $errors['current_password'] = $wrong;
+        }
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
@@ -90,6 +96,10 @@ class IntegrationController extends Controller
 
         $record->forceFill(['values' => $values, 'updated_by' => $request->user()->id])->save();
         Integrations::forget();
+        Integrations::clearCheck($provider);
+        if ($check !== null) {
+            Integrations::recordCheck($provider, $check, mayAlert: false);
+        }
         Log::info('Integration keys saved', ['provider' => $provider, 'by' => $request->user()->id, 'fields' => array_keys($values)]);
 
         return response()->json(['data' => Integrations::present($provider, $record->fresh('editor')), 'check' => $check]);
@@ -105,7 +115,10 @@ class IntegrationController extends Controller
             return response()->json(['data' => ['ok' => false, 'message' => 'Fill in every required key first.']]);
         }
 
-        return response()->json(['data' => Integrations::test($provider)]);
+        $result = Integrations::test($provider);
+        Integrations::recordCheck($provider, $result, mayAlert: false);
+
+        return response()->json(['data' => $result]);
     }
 
     public function destroy(Request $request, string $provider): Response
@@ -113,7 +126,11 @@ class IntegrationController extends Controller
         $this->requireAdmin($request);
         $this->definition($provider);
         $request->validate(['confirmation' => ['required', 'in:DELETE']], ['confirmation.in' => 'Type DELETE to confirm.']);
+        if (($wrong = $this->passwordError($request)) !== null) {
+            throw ValidationException::withMessages(['current_password' => $wrong]);
+        }
         IntegrationCredential::query()->where('provider', $provider)->delete();
+        Integrations::clearCheck($provider);
         Log::info('Integration keys removed', ['provider' => $provider, 'by' => $request->user()->id]);
         Integrations::forget();
 
@@ -127,6 +144,26 @@ class IntegrationController extends Controller
         abort_unless(isset($catalog[$provider]), 404);
 
         return $catalog[$provider];
+    }
+
+    /**
+     * Keys open the business's phone, payments and ad accounts, so saving or removing them asks for the admin's
+     * own password again: a session left open on a shared computer isn't enough.
+     */
+    private function passwordError(Request $request): ?string
+    {
+        $password = $request->input('current_password');
+        if (! is_string($password) || $password === '' || strlen($password) > 255) {
+            return 'Enter your CRM password to confirm.';
+        }
+        $user = $request->user();
+        if (Hash::check($password, (string) $user->password)
+            || ($user->legacy_password_hash !== null && LegacyPassword::verify($password, $user->legacy_password_hash))) {
+            return null;
+        }
+        Log::notice('Integration change refused: wrong password', ['by' => $user->id]);
+
+        return 'That password is incorrect.';
     }
 
     private function requireAdmin(Request $request): void

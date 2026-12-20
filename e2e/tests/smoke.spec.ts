@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { accounts, assertNoHorizontalScroll, demoTotpSecret, signIn, totp, watchForCrashes } from "./helpers";
+import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signIn, totp, watchForCrashes } from "./helpers";
 
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
@@ -2883,6 +2883,7 @@ test.describe("add-ons on a phone", () => {
     await telegram.getByText("Connect", { exact: true }).click();
     await expect(telegram.getByRole("link", { name: /BotFather/ })).toHaveAttribute("href", "https://t.me/BotFather");
     await telegram.locator('input[name="bot_token"]').fill("not a token");
+    await telegram.locator('input[name="current_password"]').fill(demoPassword);
     await telegram.getByRole("button", { name: "Save and test" }).click();
     await expect(telegram.getByRole("alert")).toContainText("A bot token looks like");
     await expect(telegram.locator(".pill")).toHaveText("Not connected");
@@ -2893,6 +2894,13 @@ test.describe("add-ons on a phone", () => {
     await expect(google.locator("input[readonly]").first()).toHaveValue(/\/auth\/google\/callback$/);
     await google.locator('input[name="client_id"]').fill("1234-demo.apps.googleusercontent.com");
     await google.locator('input[name="client_secret"]').fill("GOCSPX-demo-secret-0123456789");
+    await google.locator('input[name="current_password"]').fill("not my password");
+    await google.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(google.getByRole("alert")).toContainText("That password is incorrect.");
+    await expect(google.locator(".pill")).toHaveText("Not connected");
+    await google.locator('input[name="client_id"]').fill("1234-demo.apps.googleusercontent.com");
+    await google.locator('input[name="client_secret"]').fill("GOCSPX-demo-secret-0123456789");
+    await google.locator('input[name="current_password"]').fill(demoPassword);
     await google.getByRole("button", { name: "Save", exact: true }).click();
     await expect(google.getByRole("status")).toHaveText("Saved.");
     await expect(google.locator(".pill")).toHaveText("Connected");
@@ -2902,6 +2910,7 @@ test.describe("add-ons on a phone", () => {
 
     await google.getByRole("button", { name: "Disconnect" }).click();
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+    await page.locator('dialog input[name="current_password"]').fill(demoPassword);
     await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByText("0 of 6 services connected")).toBeVisible();
     await expect(page.getByRole("region", { name: "Sign in with Google" }).locator(".pill")).toHaveText("Not connected");

@@ -9,6 +9,7 @@ export type Integration = {
   console: { label: string; url: string }; page: { label: string; href: string } | null;
   status: "connected" | "incomplete" | "off"; saved_in_crm: boolean; testable: boolean;
   fields: IntegrationField[]; extra: Record<string, string>; updated_at: string | null; updated_by: string | null;
+  last_check: { ok: boolean; message: string; checked_at: string; failing_since: string | null } | null;
 };
 
 export const integrationStatus: Record<Integration["status"], { label: string; tone: string }> = {
