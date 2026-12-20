@@ -23,6 +23,14 @@ class Appointment extends Model
         return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'client_visible' => 'boolean', 'notify_client' => 'boolean', 'booked_online' => 'boolean'];
     }
 
+    /** A secure address of a video call, or null. */
+    public static function meetingUrl(?string $value): ?string
+    {
+        $url = StaffLink::address($value);
+
+        return $url !== null && strlen($url) <= 500 && stripos($url, 'https://') === 0 ? $url : null;
+    }
+
     public function attendees(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'appointment_attendees');

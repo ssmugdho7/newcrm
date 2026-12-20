@@ -55,6 +55,7 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
         <ol className="visit-list">{upcoming.map((visit) => <li key={visit.id}>
           <span className="visit-date" aria-hidden="true"><small>{monthShort(visit.starts_at, t)}</small><strong>{dayNumber(visit.starts_at)}</strong></span>
           <div><strong>{visit.title}</strong><p>{dayLabel(visit.starts_at, t)} · {timeRange(visit.starts_at, visit.ends_at, t.locale)}{visit.location && <> · {visit.location}</>}</p>
+            {visit.meeting_url && visit.status !== "cancelled" && <p><a href={visit.meeting_url} target="_blank" rel="noopener noreferrer">{t("Join the video call")}</a></p>}
             {visit.staff.length > 0 && <small>{t("With {names}", { names: visit.staff.join(", ") })}</small>}
             {visit.crew_update && dayKey(visit.crew_update.created_at) === today && <p className="visit-crew" role="status">{crewLine(visit.crew_update, t)}</p>}</div>
         </li>)}</ol>

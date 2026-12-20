@@ -104,6 +104,7 @@ class CrewJobController extends Controller
             'starts_at' => $a->starts_at->toISOString(),
             'ends_at' => $a->ends_at->toISOString(),
             'location' => $a->location,
+            'meeting_url' => $a->meeting_url,
             // Where to drive: the visit's own location, else the customer's service address.
             'address' => $a->location ?: $a->customer?->service_address,
             'notes' => $a->notes,

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useActionState, useState } from "react";
+import { Video } from "lucide-react";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { deleteAppointment, saveAppointment } from "@/lib/follow-up-actions";
@@ -12,7 +13,7 @@ type Defaults = { starts_at?: string; ends_at?: string; project?: string; lead?:
 export function AppointmentForm({ appointment, options, viewerId, defaults = {} }: { appointment?: Appointment; options: AppointmentOptions; viewerId: number; defaults?: Defaults }) {
   const [state, action, pending] = useActionState(saveAppointment.bind(null, appointment?.id ?? null), {});
   const [values, setValues] = useState({
-    title: appointment?.title ?? "", location: appointment?.location ?? "", notes: appointment?.notes ?? "",
+    title: appointment?.title ?? "", location: appointment?.location ?? "", meeting_url: appointment?.meeting_url ?? "", notes: appointment?.notes ?? "",
     starts_at: appointment ? toLocalInput(appointment.starts_at) : defaults.starts_at ?? "",
     ends_at: appointment ? toLocalInput(appointment.ends_at) : defaults.ends_at ?? "",
     project: appointment?.project ? String(appointment.project.id) : defaults.project ?? "",
@@ -42,7 +43,11 @@ export function AppointmentForm({ appointment, options, viewerId, defaults = {} 
       <label className="field">Ends<input type="datetime-local" name="ends_at" required value={values.ends_at} min={values.starts_at || undefined} onChange={set("ends_at")} />{error("ends_at")}</label>
       <label className="field span-2">Type of work (optional)<input name="service_type" maxLength={100} list="service-types" value={values.service_type} onChange={set("service_type")} placeholder="Install, inspection, repair…" />{error("service_type")}</label>
       <datalist id="service-types">{["Measurement", "Install", "Inspection", "Repair", "Delivery", "Estimate visit"].map((type) => <option key={type} value={type} />)}</datalist>
-      <label className="field span-2">Where<input name="location" maxLength={255} value={values.location} onChange={set("location")} placeholder="Address, phone or video link" />{error("location")}</label>
+      <label className="field span-2">Where<input name="location" maxLength={255} value={values.location} onChange={set("location")} placeholder="Address or phone" />{error("location")}</label>
+      <div className="field span-2 meeting-field"><label htmlFor="meeting-url">Video call link (optional)</label>
+        <div><input id="meeting-url" name="meeting_url" type="url" inputMode="url" maxLength={500} value={values.meeting_url} onChange={set("meeting_url")} placeholder="Paste a Google Meet or Zoom link" autoComplete="off" aria-describedby="meeting-hint" />
+          <Button type="button" onClick={() => setValues({ ...values, meeting_url: newRoom() })}><Video size={16} aria-hidden="true" />Make a room</Button></div>
+        {error("meeting_url")}<small id="meeting-hint" className="field-hint">Make a room creates a free Jitsi Meet link. Anyone with the link can join, and the first person in may have to sign in to Jitsi to start the call.</small></div>
       {appointment && <label className="field">Status<select name="status" value={values.status} onChange={set("status")}>
         {Object.entries(appointmentStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>{error("status")}</label>}
     </div>
@@ -83,6 +88,12 @@ export function AppointmentForm({ appointment, options, viewerId, defaults = {} 
       <Button variant="primary" disabled={pending}>{pending ? "Saving…" : appointment ? "Save changes" : "Book appointment"}</Button>
     </div>
   </form></Panel>;
+}
+
+/** A room name nobody can guess: 80 random bits. */
+function newRoom() {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return `https://meet.jit.si/SmartChoice-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
 function shiftHour(value: string) {

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Agreement;
 use App\Models\AgreementTemplate;
 use App\Models\Alarm;
+use App\Models\Appointment;
 use App\Models\CallLog;
 use App\Models\CustomerAccount;
 use App\Models\CustomerFile;
@@ -2678,6 +2679,11 @@ class LegacyImportTest extends TestCase
             ['id' => 3, 'title' => 'Menu', 'url' => '/templates/index', 'is_active' => 1, 'created_by' => 1],
             ['id' => 4, 'title' => 'Bank', 'url' => 'https://bank.example.test', 'is_active' => 1, 'visible_to_staff' => '1', 'created_by' => 1],
         ]);
+        $make('google_meet_meetings', ['title', 'subject', 'meet_link', 'status', 'start_time', 'end_time', 'created_by', 'assigned_staff_id', 'created_at'], [
+            ['id' => 1, 'title' => 'Daily meeting', 'meet_link' => 'https://meet.example.test/abc', 'status' => 'live', 'start_time' => '2026-01-05 09:00:00', 'end_time' => '2026-01-05 09:30:00', 'created_by' => 1, 'assigned_staff_id' => 1],
+            ['id' => 2, 'title' => '', 'subject' => 'Plan', 'meet_link' => 'javascript:alert(1)', 'status' => 'scheduled', 'start_time' => '2036-01-05 09:00:00', 'created_by' => 1],
+        ]);
+        $make('google_meet_attendees', ['meeting_id', 'staff_id'], [['meeting_id' => 1, 'staff_id' => 2]]);
         // File 90 was shared with one contact; file 95 is a Dropbox link nobody was given.
         $make('shared_customer_files', ['file_id', 'contact_id'], [['file_id' => 90, 'contact_id' => 20], ['file_id' => 90, 'contact_id' => 999]]);
         $db->table('tblfiles')->insert([
@@ -2690,6 +2696,10 @@ class LegacyImportTest extends TestCase
             $importer->run();
         }
 
+        $meeting = Appointment::where('title', 'Daily meeting')->firstOrFail();
+        $this->assertSame(['https://meet.example.test/abc', 'completed', '2026-01-05T14:00:00+00:00'], [$meeting->meeting_url, $meeting->status, $meeting->starts_at->utc()->toIso8601String()]);
+        $this->assertSame(['crew@example.test', 'owner@example.test'], $meeting->attendees()->orderBy('email')->pluck('email')->all());
+        $this->assertSame([null, 'scheduled'], [Appointment::where('title', 'Plan')->value('meeting_url'), Appointment::where('title', 'Plan')->value('status')]);
         $this->assertSame(5, DB::table('staff_links')->count());
         $glass = StaffLink::where('title', 'Glass & Doors')->firstOrFail();
         $this->assertSame(['https://glass.example.test', 'Pasco County', '813-555-0100', ['glass', 'windows'], false],

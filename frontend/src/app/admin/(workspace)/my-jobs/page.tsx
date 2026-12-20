@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, Clock3, FolderOpen, MapPin, Phone, Truck, UsersRound } from "lucide-react";
+import { CalendarDays, Clock3, FolderOpen, MapPin, Video, Phone, Truck, UsersRound } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { CrewUpdateButtons } from "@/components/follow-up/crew-jobs";
 import { crmApi, requireUser } from "@/lib/api";
@@ -46,6 +46,7 @@ function CrewJobCard({ job, viewerId }: { job: CrewJob; viewerId: number }) {
     </header>
     <dl className="appointment-facts">
       <div><dt><Clock3 size={15} aria-label="When" /></dt><dd>{timeRange(job.starts_at, job.ends_at)}</dd></div>
+      {job.meeting_url && <div><dt><Video size={15} aria-label="Video call" /></dt><dd><a href={job.meeting_url} target="_blank" rel="noopener noreferrer">Join the video call</a></dd></div>}
       {job.address && <div><dt><MapPin size={15} aria-label="Where" /></dt><dd>{job.address}
         <small><a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(job.address)}`} target="_blank" rel="noopener noreferrer">Directions</a></small></dd></div>}
       {(job.customer || job.lead) && <div><dt><Phone size={15} aria-label="Customer" /></dt><dd>{job.customer?.name ?? job.lead?.name}

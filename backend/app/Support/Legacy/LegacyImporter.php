@@ -4,6 +4,7 @@ namespace App\Support\Legacy;
 
 use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Models\Alarm;
+use App\Models\Appointment;
 use App\Models\ChatRoom;
 use App\Models\ContentImage;
 use App\Models\CrmSetting;
@@ -504,6 +505,7 @@ class LegacyImporter
             'work' => fn () => $this->work(),
             'booking' => fn () => $this->bookingPage(),
             'visits' => fn () => $this->visits(),
+            'meetings' => fn () => $this->videoMeetings(),
             'reminders' => fn () => $this->reminders(),
             'events' => fn () => $this->calendarEvents(),
             'todos' => fn () => $this->todos(),
@@ -4400,6 +4402,50 @@ class LegacyImporter
         }
     }
 
+    /**
+     * Video meetings become appointments with their join link and the staff who were in them. One that
+     * was started but never closed in the old CRM counts as completed once its time has passed.
+     */
+    private function videoMeetings(): void
+    {
+        foreach ($this->hasTable('google_meet_meetings') ? $this->rows('google_meet_meetings', 'id') : [] as $row) {
+            $start = $this->date($row->start_time ?? null);
+            if ($start === null) {
+                $this->skip('google_meet_meetings', "video meeting #{$row->id} has no start time");
+
+                continue;
+            }
+            $end = $this->date($row->end_time ?? null);
+            $end = $end !== null && $end->greaterThan($start) && $end->lessThanOrEqualTo($start->addDays(14)) ? $end : $start->addHour();
+            $url = trim((string) ($row->meet_link ?? ''));
+            $project = $this->target('projects', $row->project_id ?? null);
+            $id = $this->upsert('google_meet_meetings', (int) $row->id, 'appointments', [
+                'title' => $this->clip($this->plain($row->title ?? null) ?: $this->plain($row->subject ?? null), 150) ?? 'Video meeting',
+                'starts_at' => $start, 'ends_at' => $end,
+                'meeting_url' => Appointment::meetingUrl($url),
+                'notes' => $this->clip(implode("\n\n", array_filter([
+                    $this->plain($row->description ?? null), $this->plain($row->notes ?? null),
+                    filled($row->recording_url ?? null) ? 'Recording: '.trim($row->recording_url) : null,
+                ])), 20000),
+                'status' => match (true) {
+                    in_array($row->status ?? '', ['cancelled', 'canceled'], true) => 'cancelled',
+                    ($row->status ?? '') === 'completed' || $end->isPast() => 'completed',
+                    default => 'scheduled',
+                },
+                'project_id' => $project, 'customer_account_id' => $this->projectAccount($project),
+                'client_visible' => false, 'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->created_at ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+            $staff = [$row->created_by ?? null, $row->assigned_staff_id ?? null];
+            foreach ($this->rowsWhere('google_meet_attendees', 'meeting_id', $row->id) as $attendee) {
+                $staff[] = $attendee->staff_id ?? null;
+            }
+            foreach (array_unique(array_filter(array_map(fn ($person) => $this->target('staff', $person), $staff))) as $user) {
+                DB::table('appointment_attendees')->insertOrIgnore(['appointment_id' => $id, 'user_id' => $user]);
+            }
+        }
+    }
+
     /** Reminders on a lead, customer, project or task. Past ones arrive as already sent, so nobody is notified again. */
     /** Personal calendar events. Events of staff who were not imported have no calendar to go on. */
     private function calendarEvents(): void
@@ -4478,11 +4524,12 @@ class LegacyImporter
         if (! $this->hasTable('smart_choice_links')) {
             return;
         }
-        $old = strtolower(trim((string) $this->oldHost)) ?: 'crm.justsmartchoice.com';
+        $old = strtolower(trim((string) $this->oldHost));
         foreach ($this->rows('smart_choice_links', 'id') as $row) {
             $url = StaffLink::address($row->url ?? null);
             $title = $this->clip($this->plain($row->title ?? null), 150);
-            if ($url === null || $title === null || (int) ($row->is_active ?? 1) !== 1 || strtolower((string) parse_url($url, PHP_URL_HOST)) === $old) {
+            if ($url === null || $title === null || (int) ($row->is_active ?? 1) !== 1 || strtolower((string) parse_url($url, PHP_URL_HOST)) === $old
+                || preg_match('~^/admin(/|$)~', (string) parse_url($url, PHP_URL_PATH)) === 1) {
                 $this->skip('smart_choice_links', "sidebar link #{$row->id} is off or leads to a page of the old CRM");
 
                 continue;

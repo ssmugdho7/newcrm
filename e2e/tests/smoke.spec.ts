@@ -551,8 +551,10 @@ test.describe("crew on a phone", () => {
     await page.locator('select[name="project"]').selectOption({ label: "Morgan Kitchen Renovation" });
     await page.locator('input[name="client_visible"]').check();
     await page.locator('input[name="notify_client"]').check();
+    await page.getByRole("button", { name: "Make a room" }).click();
     await page.getByRole("button", { name: "Book appointment" }).click();
     await expect(page.getByRole("heading", { name: "E2E gutter install" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Join the video call" })).toHaveAttribute("href", /^https:\/\/meet\.jit\.si\/SmartChoice-[0-9a-f]{20}$/);
 
     await page.goto("/admin/my-jobs");
     const job = page.locator(".crew-job").filter({ hasText: "E2E gutter install" });
