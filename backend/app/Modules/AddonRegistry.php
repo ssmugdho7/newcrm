@@ -12,6 +12,8 @@ class AddonRegistry
 
     public const CUSTOMER_SIGNUP = 'customer-signup';
 
+    public const ONLINE_STORE = 'online-store';
+
     private const MODULES = [
         'quick-resources' => [
             'name' => 'Quick resources',
@@ -45,6 +47,14 @@ class AddonRegistry
             'href' => null,
             'fields' => [
                 'intro' => ['label' => 'Note on the sign-up page (optional)', 'type' => 'textarea', 'required' => false, 'max_length' => 300, 'default' => null],
+            ],
+        ],
+        self::ONLINE_STORE => [
+            'name' => 'Online store',
+            'description' => 'Let customers order services from a price list on /store and in the portal. Each order becomes an invoice they can pay online.',
+            'href' => '/admin/store',
+            'fields' => [
+                'intro' => ['label' => 'Note at the top of the store (optional)', 'type' => 'textarea', 'required' => false, 'max_length' => 400, 'default' => null],
             ],
         ],
         self::HOSTING => [

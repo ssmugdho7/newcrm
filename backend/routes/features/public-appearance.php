@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
 use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
+use App\Http\Controllers\Api\V1\StoreController;
 use App\Http\Controllers\Api\V1\TwilioWebhookController;
 use App\Http\Controllers\Api\V1\VendorApplicationController;
 use App\Http\Controllers\Api\V1\VendorContractController;
@@ -79,6 +80,9 @@ Route::post('public/vendor-contracts/{contract}/{hash}/answer', [VendorContractC
     ->whereNumber('contract')->where('hash', '[A-Za-z0-9]{40}')->middleware(['throttle:10,1', 'cache.headers:private;no_store']);
 
 // The subcontractor application form (also embeddable on the company website).
+// The online store catalog (404 while the add-on is off).
+Route::get('public/store', [StoreController::class, 'catalog'])->middleware(['throttle:120,1']);
+Route::get('public/store/products/{product}/image', [StoreController::class, 'image'])->whereNumber('product')->middleware(['throttle:600,1']);
 // The public job application (also at the legacy /recruitment/forms/application).
 Route::get('public/job-application', [JobApplicationController::class, 'publicShow'])->middleware(['throttle:60,1']);
 Route::post('public/job-application', [JobApplicationController::class, 'publicSubmit'])->middleware(['throttle:crm-job-application', 'cache.headers:private;no_store']);

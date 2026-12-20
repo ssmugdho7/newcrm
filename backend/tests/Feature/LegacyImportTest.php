@@ -23,6 +23,8 @@ use App\Models\SolarAnalysis;
 use App\Models\SolarEquipment;
 use App\Models\SolarProposal;
 use App\Models\StaffLink;
+use App\Models\StoreOrder;
+use App\Models\StoreProduct;
 use App\Models\TextMessage;
 use App\Models\TimeOffRequest;
 use App\Models\User;
@@ -2697,6 +2699,23 @@ class LegacyImportTest extends TestCase
             ['id' => 97, 'rel_id' => 1, 'rel_type' => 'rec_cadidate_file', 'file_name' => 'cv.pdf', 'visible_to_customer' => 0, 'staffid' => 0, 'contact_id' => 0, 'dateadded' => '2026-10-01 10:00:00'],
             ['id' => 98, 'rel_id' => 1, 'rel_type' => 'rec_candidate_driver', 'file_name' => 'lost.jpg', 'visible_to_customer' => 0, 'staffid' => 0, 'contact_id' => 0, 'dateadded' => '2026-10-01 10:00:00'],
         ]);
+        $make('product_categories', ['p_category_id', 'p_category_name'], [['p_category_id' => 3, 'p_category_name' => ' Cleaning ']]);
+        $make('product_master', ['product_name', 'product_description', 'product_category_id', 'rate', 'sale_price', 'sale_price_end', 'product_image'], [
+            ['id' => 1, 'product_name' => 'Gutter Cleaning', 'product_description' => '<p>1-story homes</p>', 'product_category_id' => 3, 'rate' => '450.00', 'sale_price' => '0', 'product_image' => 'gutters.jpg'],
+            ['id' => 2, 'product_name' => 'Window Cleaning', 'product_category_id' => 9, 'rate' => '185.00', 'sale_price' => '150.00', 'sale_price_end' => '2030-01-01', 'product_image' => 'missing.jpg'],
+            ['id' => 3, 'product_name' => '', 'rate' => '10'],
+        ]);
+        File::ensureDirectoryExists($this->uploads.'/products');
+        File::put($this->uploads.'/products/gutters.jpg', 'jpeg');
+        $make('order_master', ['invoice_id', 'clientid', 'datecreated', 'total', 'status'], [['id' => 1, 'invoice_id' => 70, 'clientid' => 10, 'datecreated' => '2025-10-12 09:00:00', 'total' => '900.00', 'status' => 1]]);
+        $make('order_items', ['order_id', 'product_id', 'product_variation_id', 'qty', 'rate'], [['order_id' => 1, 'product_id' => 1, 'product_variation_id' => 5, 'qty' => '2', 'rate' => '450.00']]);
+        $make('product_reviews', ['rating'], [['rating' => 5]]);
+        $make('variations', ['name'], [['id' => 6, 'name' => 'Door size']]);
+        $make('variation_values', ['value'], [['id' => 8, 'value' => '2 Car garage'], ['id' => 9, 'value' => 'No Selection']]);
+        $make('product_variations', ['product_id', 'variation_id', 'variation_value_id', 'rate'], [
+            ['id' => 5, 'product_id' => 1, 'variation_id' => 6, 'variation_value_id' => 8, 'rate' => '2900.00'],
+            ['id' => 6, 'product_id' => 1, 'variation_id' => 6, 'variation_value_id' => 9, 'rate' => '450.00'],
+        ]);
         // File 90 was shared with one contact; file 95 is a Dropbox link nobody was given.
         $make('shared_customer_files', ['file_id', 'contact_id'], [['file_id' => 90, 'contact_id' => 20], ['file_id' => 90, 'contact_id' => 999]]);
         $db->table('tblfiles')->insert([
@@ -2720,6 +2739,16 @@ class LegacyImportTest extends TestCase
         Storage::disk('local')->assertExists($applicant->files()->sole()->storagePath());
         $this->assertContains('job applicant #2 has no name or email', $importer->warnings);
         $this->assertContains('applicant file #98: recruitment/candidate/driver_licenses/1/lost.jpg was not found in the uploads copy', $importer->warnings);
+        $this->assertSame([['Gutter Cleaning', 'Cleaning', '1-story homes', 45000, null, true], ['Window Cleaning', null, null, 18500, 15000, false]],
+            StoreProduct::query()->orderBy('name')->get()->map(fn (StoreProduct $p): array => [$p->name, $p->category, $p->description, $p->price_cents, $p->sale_price_cents, $p->image_blob !== null])->all());
+        Storage::disk('local')->assertExists(StoreProduct::query()->where('name', 'Gutter Cleaning')->sole()->imagePath());
+        $order = StoreOrder::sole();
+        $this->assertSame([90000, 'Gutter Cleaning (Door size: 2 Car garage)', 2], [$order->total_cents, $order->items[0]['name'], $order->items[0]['quantity']]);
+        $this->assertSame([['Door size', '2 Car garage', 290000]], DB::table('store_product_options')->get()->map(fn ($o): array => [$o->group_name, $o->label, $o->price_cents])->all());
+        $this->assertNotNull($order->sales_document_id);
+        $this->assertContains('store picture products/missing.jpg was not found in the uploads copy', $importer->warnings);
+        $this->assertContains('1 legacy store product reviews are not imported.', $importer->notImported);
+        $this->assertTrue(DB::table('module_installations')->where('module_key', 'online-store')->exists());
         $this->assertSame(5, DB::table('staff_links')->count());
         $glass = StaffLink::where('title', 'Glass & Doors')->firstOrFail();
         $this->assertSame(['https://glass.example.test', 'Pasco County', '813-555-0100', ['glass', 'windows'], false],
