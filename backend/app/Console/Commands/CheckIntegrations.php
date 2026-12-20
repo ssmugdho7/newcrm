@@ -25,7 +25,7 @@ class CheckIntegrations extends Command
         $records = IntegrationCredential::query()->get()->keyBy('provider');
         foreach (Integrations::catalog() as $provider => $definition) {
             $present = Integrations::present($provider, $records->get($provider));
-            if ($present['status'] !== 'connected' || ! $present['testable']) {
+            if ($present['status'] !== 'connected') {
                 Integrations::clearCheck($provider);
 
                 continue;

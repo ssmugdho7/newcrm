@@ -1,11 +1,14 @@
 import { AddonCard } from "@/components/addons/addon-card";
 import styles from "@/components/addons/addon-card.module.css";
-import { IntegrationCard } from "@/components/addons/integration-card";
+import { CopyValue, IntegrationCard } from "@/components/addons/integration-card";
 import { crmApi, requireAdmin } from "@/lib/api";
 import type { Addon } from "@/lib/addons";
-import type { Integration } from "@/lib/integrations";
+import type { IntegrationList } from "@/lib/integrations";
 
 export const metadata = { title: "Add-ons and connections" };
+
+/** As in docs/email.md, for cPanel's Cron Jobs form (the schedule is chosen there). */
+const CRON = "/opt/cpanel/ea-php83/root/usr/bin/php ~/newcrm-api/current/artisan schedule:run";
 
 /**
  * Two plain lists: outside services to connect (with their keys, typed in here) and optional features to install.
@@ -13,9 +16,9 @@ export const metadata = { title: "Add-ons and connections" };
  */
 export default async function AddonsPage() {
   await requireAdmin();
-  const [{ data: modules }, { data: services }] = await Promise.all([
+  const [{ data: modules }, { data: services, meta }] = await Promise.all([
     crmApi<{ data: Addon[] }>("/addons"),
-    crmApi<{ data: Integration[] }>("/integrations"),
+    crmApi<IntegrationList>("/integrations"),
   ]);
   const connected = services.filter((service) => service.status === "connected").length;
   const installed = modules.filter((module) => module.installed && !module.dependency_only).length;
@@ -32,6 +35,13 @@ export default async function AddonsPage() {
       <span className={`pill ${connected ? "pill-won" : ""}`}>{connected} of {services.length} services connected</span>
       <span className="pill">{installed} optional {installed === 1 ? "feature" : "features"} installed</span>
     </p>
+    {!meta.jobs_running && <details className="notice warning">
+      <summary>Automatic jobs aren&apos;t running, so reminders, queued emails and repeating invoices wait.</summary>
+      <p className={styles.help}>They start when the server runs the command below every minute. If your team is still moving over from the old CRM, wait until its own reminder job is off, so nobody gets the same message twice. Then open cPanel, choose Cron Jobs and Once Per Minute, and add it.</p>
+      <CopyValue label="Cron command" value={CRON} />
+      <p className={styles.help}>This message disappears within two minutes of the first run.</p>
+    </details>}
+    {!meta.email_ready && <p className="notice warning">Email isn&apos;t set up on the server, so the CRM can&apos;t send any.</p>}
     <section className={styles.section} aria-labelledby="services-heading">
       <h2 id="services-heading">Services</h2>
       <p>Each service needs keys from its own website. Press <strong>Connect</strong>, follow the steps, then <strong>Save and test</strong>: the CRM checks the keys straight away.</p>

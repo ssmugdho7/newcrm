@@ -14,7 +14,7 @@ function Message({ state }: { state: IntegrationState }) {
   return <p className={`notice ${state.ok ? "success" : "error"}`} role={state.ok ? "status" : "alert"}>{state.message}</p>;
 }
 
-function CopyValue({ label, value }: { label: string; value: string }) {
+export function CopyValue({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   return <div className="copy-link">
     <label className="field">{label}<input readOnly value={value} onFocus={(event) => event.currentTarget.select()} /></label>
@@ -59,7 +59,7 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
     </div>
     {(connected || integration.saved_in_crm) && <div className={styles.actions}>
       {connected && integration.page && <Link className={buttonClass({ variant: "primary" })} href={integration.page.href}>{integration.page.label}<ArrowRight size={15} aria-hidden="true" /></Link>}
-      {connected && integration.testable && <form action={runTest}><Button disabled={testing}><ShieldCheck size={16} aria-hidden="true" />{testing ? "Checking…" : "Test connection"}</Button></form>}
+      {connected && <form action={runTest}><Button disabled={testing}><ShieldCheck size={16} aria-hidden="true" />{testing ? "Checking…" : "Test connection"}</Button></form>}
       {integration.saved_in_crm && <DeleteDialog quiet label="Disconnect" title={`Disconnect ${integration.name}?`}
         description={`The keys saved here are erased. ${integration.off} Keys in the server settings file, if any, still apply.`}
         action={disconnectIntegration.bind(null, integration.key)} submitLabel="Disconnect" confirmPassword />}
@@ -71,7 +71,7 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
         <li>Open the service in a new tab: <a href={integration.console.url} target="_blank" rel="noopener noreferrer">{integration.console.label}<ExternalLink size={14} aria-hidden="true" /></a></li>
         {Object.keys(integration.extra).length > 0 && <li>Give the service this address:
           {Object.entries(integration.extra).map(([name, value]) => <CopyValue key={name} label={extraLabels[name] ?? name} value={value} />)}</li>}
-        <li>Copy each key below and press <strong>{integration.testable ? "Save and test" : "Save"}</strong>. {integration.testable ? "The CRM checks the keys with the service first and saves nothing if it turns them down. " : ""}Keys are stored encrypted and are never shown again.</li>
+        <li>Copy each key below and press <strong>Save and test</strong>. The CRM checks the keys with the service first and saves nothing if it turns them down. Keys are stored encrypted and are never shown again.</li>
       </ol>
       {fromServer && <p className={styles.help}>This service uses keys from the server settings file. To manage it here instead, type in all of its keys.</p>}
       <form action={save} key={state.stamp} className={`form-stack ${styles.fields}`}>
@@ -97,7 +97,7 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
           {error("current_password") && <small className="field-error">{error("current_password")}</small>}
         </div>
         <Message state={state} />
-        <div><Button variant="primary" disabled={saving}><ShieldCheck size={16} aria-hidden="true" />{saving ? "Saving and checking…" : integration.testable ? "Save and test" : "Save"}</Button></div>
+        <div><Button variant="primary" disabled={saving}><ShieldCheck size={16} aria-hidden="true" />{saving ? "Saving and checking…" : "Save and test"}</Button></div>
       </form>
       {integration.updated_at && <p className={styles.help}>Last changed{integration.updated_by ? ` by ${integration.updated_by}` : ""} on {day(integration.updated_at)}.</p>}
     </details>

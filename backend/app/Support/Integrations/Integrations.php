@@ -7,6 +7,8 @@ use App\Models\CrmSetting;
 use App\Models\IntegrationCredential;
 use App\Support\Phone\PhoneNumber;
 use App\Support\Phone\Twilio;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,9 @@ use Throwable;
  */
 class Integrations
 {
+    /** Seconds a check may take. The Add-ons page waits 8 for its answer, so every check sends its requests at once. */
+    private const TIMEOUT = 6;
+
     /** @var array<string, array<string, string>>|null the keys saved on the Add-ons page, by service, for this process */
     private static ?array $saved = null;
 
@@ -256,7 +261,6 @@ class Integrations
             'saved_in_crm' => isset(self::saved()[$provider]),
             'cost' => $definition['cost'],
             'next' => $definition['next'],
-            'testable' => $provider !== 'google_signin',
             'fields' => $fields,
             'extra' => self::extra($provider),
             'updated_at' => $saved?->updated_at?->toIso8601String(),
@@ -350,7 +354,8 @@ class Integrations
                 'google_solar' => self::testGoogleSolar(),
                 'square' => self::testSquare(),
                 'facebook_leads' => self::testFacebook(),
-                default => self::answer(false, 'This one can\'t be tested from here. Try it on the sign-in page.', false),
+                'google_signin' => self::testGoogleSignIn(),
+                default => self::answer(false, 'This service has no check.', false),
             };
         } catch (Throwable $error) {
             // The message can hold the request URL, which carries the key: log only the kind of error.
@@ -419,30 +424,70 @@ class Integrations
     private static function testTwilio(): array
     {
         $sid = (string) self::value('services.twilio.account_sid');
+        $token = (string) self::value('services.twilio.auth_token');
+        $number = (string) self::value('services.twilio.from');
         $account = rtrim((string) config('services.twilio.api_base'), '/').'/2010-04-01/Accounts/'.rawurlencode($sid);
-        $client = Http::timeout(10)->withBasicAuth($sid, (string) self::value('services.twilio.auth_token'));
-        $response = $client->get($account.'.json');
+        // Both at once, so the answer arrives before the Add-ons page stops waiting.
+        [$response, $numbers] = self::together(fn (Pool $pool) => [
+            $pool->timeout(self::TIMEOUT)->withBasicAuth($sid, $token)->get($account.'.json'),
+            $pool->timeout(self::TIMEOUT)->withBasicAuth($sid, $token)->get($account.'/IncomingPhoneNumbers.json', ['PhoneNumber' => $number]),
+        ]);
         if ($response->serverError()) {
             return self::unreachable();
         }
         if (! $response->successful()) {
             return self::answer(false, 'Twilio refused the Account SID and auth token. Copy them again from the console.');
         }
-        $number = (string) self::value('services.twilio.from');
-        $numbers = $client->get($account.'/IncomingPhoneNumbers.json', ['PhoneNumber' => $number]);
-        if ($numbers->successful() && $numbers->json('incoming_phone_numbers') === []) {
+        $connected = 'Connected to the Twilio account "'.($response->json('friendly_name') ?? $sid).'". ';
+        if (! $numbers->successful()) {
+            return self::answer(true, $connected.'Twilio didn\'t say where calls and texts to '.$number.' go. Press Test connection again in a minute.');
+        }
+        if ($numbers->json('incoming_phone_numbers') === []) {
             return self::answer(false, 'The number '.$number.' isn\'t in this Twilio account. Copy it from Phone Numbers > Active numbers.');
         }
-        $voice = (string) $numbers->json('incoming_phone_numbers.0.voice_url');
-        $here = $voice !== '' && str_starts_with($voice, (string) config('services.twilio.webhook_base'));
+        $details = (array) $numbers->json('incoming_phone_numbers.0');
+        $calls = self::reachesUs($details, 'voice', 'voice/incoming');
+        $texts = self::reachesUs($details, 'sms', 'sms');
 
-        return self::answer(true, 'Connected to the Twilio account "'.($response->json('friendly_name') ?? $sid).'". '
-            .($here ? 'Calls and texts to '.$number.' already come to this CRM.' : 'Calls and texts to '.$number.' still go elsewhere until you paste the two addresses below into the number\'s settings in Twilio.'));
+        return self::answer(true, $connected.match (true) {
+            $calls && $texts => 'Calls and texts to '.$number.' already come to this CRM.',
+            $calls => 'Calls to '.$number.' come to this CRM, but texts still go elsewhere until you paste the messaging address below into the number\'s settings in Twilio.',
+            $texts => 'Texts to '.$number.' come to this CRM, but calls still go elsewhere until you paste the voice address below into the number\'s settings in Twilio.',
+            default => 'Calls and texts to '.$number.' still go elsewhere until you paste the two addresses below into the number\'s settings in Twilio.',
+        });
+    }
+
+    /**
+     * Whether a Twilio number sends its calls ("voice") or texts ("sms") here. A TwiML app set on the number
+     * wins over its address, so the address alone isn't proof.
+     *
+     * @param  array<string, mixed>  $number
+     */
+    private static function reachesUs(array $number, string $kind, string $path): bool
+    {
+        return (string) ($number[$kind.'_application_sid'] ?? '') === '' && ($number[$kind.'_url'] ?? null) === Twilio::webhookUrl($path);
+    }
+
+    /**
+     * Sends requests at the same time. A request that got no answer throws, like a single one does.
+     *
+     * @return list<Response>
+     */
+    private static function together(callable $requests): array
+    {
+        $answers = array_values(Http::pool($requests));
+        foreach ($answers as $answer) {
+            if ($answer instanceof Throwable) {
+                throw $answer;
+            }
+        }
+
+        return $answers;
     }
 
     private static function testTelegram(): array
     {
-        $response = Http::timeout(10)->get(rtrim((string) config('services.telegram.api_base'), '/').'/bot'.self::value('services.telegram.bot_token').'/getMe');
+        $response = Http::timeout(self::TIMEOUT)->get(rtrim((string) config('services.telegram.api_base'), '/').'/bot'.self::value('services.telegram.bot_token').'/getMe');
         if ($response->serverError()) {
             return self::unreachable();
         }
@@ -456,8 +501,13 @@ class Integrations
     private static function testGoogleSolar(): array
     {
         $key = (string) self::value('services.google_solar.key');
-        $geocode = Http::timeout(10)->get(rtrim((string) config('services.google_solar.maps_base'), '/').'/maps/api/geocode/json', [
-            'address' => '1600 Amphitheatre Parkway, Mountain View, CA', 'key' => (string) (self::value('services.google_solar.geocoding_key') ?: $key),
+        [$geocode, $roof] = self::together(fn (Pool $pool) => [
+            $pool->timeout(self::TIMEOUT)->get(rtrim((string) config('services.google_solar.maps_base'), '/').'/maps/api/geocode/json', [
+                'address' => '1600 Amphitheatre Parkway, Mountain View, CA', 'key' => (string) (self::value('services.google_solar.geocoding_key') ?: $key),
+            ]),
+            $pool->timeout(self::TIMEOUT)->get(rtrim((string) config('services.google_solar.solar_base'), '/').'/v1/buildingInsights:findClosest', [
+                'location.latitude' => 37.4220, 'location.longitude' => -122.0841, 'requiredQuality' => 'BASE', 'key' => $key,
+            ]),
         ]);
         if ($geocode->serverError()) {
             return self::unreachable();
@@ -468,9 +518,6 @@ class Integrations
                 ? 'Google refused the key for address lookups. Turn on the Geocoding API for it, and check that billing is set up.'
                 : 'Google answered "'.($status ?: 'no answer').'" to an address lookup. Check the key in Google Cloud.');
         }
-        $roof = Http::timeout(10)->get(rtrim((string) config('services.google_solar.solar_base'), '/').'/v1/buildingInsights:findClosest', [
-            'location.latitude' => 37.4220, 'location.longitude' => -122.0841, 'requiredQuality' => 'BASE', 'key' => $key,
-        ]);
         if ($roof->serverError()) {
             return self::unreachable();
         }
@@ -484,7 +531,7 @@ class Integrations
     private static function testSquare(): array
     {
         $base = self::value('services.square.environment') === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com';
-        $response = Http::timeout(10)->withToken((string) self::value('services.square.access_token'))
+        $response = Http::timeout(self::TIMEOUT)->withToken((string) self::value('services.square.access_token'))
             ->withHeaders(['Square-Version' => (string) config('services.square.version')])
             ->get($base.'/v2/locations/'.rawurlencode((string) self::value('services.square.location_id')));
         if ($response->serverError()) {
@@ -502,16 +549,39 @@ class Integrations
 
     private static function testFacebook(): array
     {
-        $response = Http::timeout(10)->get('https://graph.facebook.com/'.config('services.facebook_leads.graph_version', 'v25.0').'/me', [
-            'access_token' => (string) self::value('services.facebook_leads.page_access_token'), 'fields' => 'id,name',
+        $token = (string) self::value('services.facebook_leads.page_access_token');
+        $response = Http::timeout(self::TIMEOUT)->get('https://graph.facebook.com/'.config('services.facebook_leads.graph_version', 'v25.0').'/me', [
+            'access_token' => $token, 'fields' => 'id,name',
+            // Facebook refuses the call when the app secret isn't the one of the app that made the token.
+            'appsecret_proof' => hash_hmac('sha256', $token, (string) self::value('services.facebook_leads.app_secret')),
         ]);
         if ($response->serverError()) {
             return self::unreachable();
         }
         if (! $response->successful()) {
-            return self::answer(false, 'Facebook refused the page access token. Create a new long-lived token.');
+            return self::answer(false, str_contains((string) $response->json('error.message'), 'appsecret_proof')
+                ? 'The app secret doesn\'t belong to the app that made this page access token. Copy both from the same Meta app.'
+                : 'Facebook refused the page access token. Create a new long-lived token.');
         }
 
         return self::answer(true, 'Connected to the Facebook page "'.($response->json('name') ?? $response->json('id')).'".');
+    }
+
+    /** Sends a made-up sign-in code: Google checks the client first, so the kind of refusal says whether the keys are right. */
+    private static function testGoogleSignIn(): array
+    {
+        $response = Http::asForm()->timeout(self::TIMEOUT)->post(GoogleSignInController::TOKEN_URL, [
+            'code' => 'connection-check', 'grant_type' => 'authorization_code',
+            'client_id' => (string) self::value('services.google.client_id'),
+            'client_secret' => (string) self::value('services.google.client_secret'),
+            'redirect_uri' => GoogleSignInController::redirectUri(),
+        ]);
+
+        return match ($response->json('error')) {
+            'invalid_grant' => self::answer(true, 'Google accepted the client ID and secret.'),
+            'redirect_uri_mismatch' => self::answer(false, 'Google knows these keys, but not this CRM\'s address. Add the redirect address below to the client in Google, wait a few minutes and try again.'),
+            'invalid_client', 'unauthorized_client' => self::answer(false, 'Google refused the client ID and secret. Copy both again from the same client.'),
+            default => self::unreachable(),
+        };
     }
 }

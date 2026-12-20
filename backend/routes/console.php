@@ -1,10 +1,14 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Api\V1\IntegrationController;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
+// Lets the Add-ons page say whether the server's every-minute cron job is running.
+Schedule::call(fn () => Cache::forever(IntegrationController::HEARTBEAT, now()->getTimestamp()))->everyMinute()->name('crm-heartbeat');
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::command('crm:recurring-invoices')->dailyAt('06:00')->withoutOverlapping();
 Schedule::command('crm:recurring-tasks')->dailyAt('05:30')->withoutOverlapping();
