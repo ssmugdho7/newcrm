@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AppearanceController;
 use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\ContentImageController;
 use App\Http\Controllers\Api\V1\FacebookLeadWebhookController;
+use App\Http\Controllers\Api\V1\IntegrationController;
 use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\MediaLibraryController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
@@ -19,6 +20,8 @@ use App\Http\Controllers\Api\V1\VendorPortalController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('public/appearance', [AppearanceController::class, 'published']);
+// The Google OAuth client ID (public by nature) when Sign in with Google is set up, so the sign-in page can offer it.
+Route::get('public/google-sign-in', [IntegrationController::class, 'googleSignIn'])->middleware('throttle:120,1');
 Route::get('public/appearance/media/{id}', [AppearanceController::class, 'image'])->whereUuid('id');
 
 // Customer document links from emails (also the legacy CRM's /invoice/{id}/{hash} links).

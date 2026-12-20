@@ -4,7 +4,7 @@ This replaces the old CRM's core Twilio SMS triggers and the Smart Choice Call C
 
 ## Turning it on
 
-1. In the server's `~/newcrm-api/.env`, set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM` (the business number, for example `+15551234567`). Then run `php artisan config:cache`. These values are never typed into the CRM screens.
+1. Under **Add-ons → Phone calls and texts (Twilio) → Connect**, paste the Account SID, auth token and business number. They are checked with Twilio and saved encrypted. (Or set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM` in the server `~/newcrm-api/.env` and run `php artisan config:cache`.)
 2. `TWILIO_WEBHOOK_BASE` is optional. It defaults to `APP_URL` + `/api/v1/public/webhooks/twilio`. Twilio signs every request against this exact URL, so it must be the public address.
 3. In the Twilio console, set the number's webhooks (HTTP POST) to the two addresses shown on **Phone settings**:
    - **A message comes in** → `…/sms`

@@ -2861,3 +2861,46 @@ test.describe("solar on a phone", () => {
     await crashes.assertHealthy();
   });
 });
+
+test.describe("add-ons on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("an administrator reads what each add-on gives, connects Telegram with its key and disconnects it", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/addons");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add-ons and connections");
+    await expect(page.getByText("0 of 6 services connected")).toBeVisible();
+    const card = page.getByRole("region", { name: "Telegram alerts" });
+    await expect(card).toContainText("What you get");
+    await expect(card).toContainText("If you disconnect:");
+    await expect(page.getByRole("region", { name: "Quick resources" })).toContainText("If you uninstall:");
+    await assertNoHorizontalScroll(page);
+
+    await card.getByText("Connect", { exact: true }).click();
+    await expect(card.getByRole("link", { name: /BotFather/ })).toHaveAttribute("href", "https://t.me/BotFather");
+    await card.locator('input[name="bot_token"]').fill("not a token");
+    await card.getByRole("button", { name: "Save and test" }).click();
+    await expect(card.getByRole("alert")).toContainText("A bot token looks like");
+    await card.locator('input[name="bot_token"]').fill("123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw1");
+    await card.getByRole("button", { name: "Save and test" }).click();
+    // The demo token isn't a real bot, so Telegram (or the missing network) turns it down: it is saved, and the check says why.
+    await expect(card.getByText(/^Saved, but the check failed/)).toBeVisible({ timeout: 20_000 });
+    await expect(card.locator(".pill")).toHaveText("Connected");
+    await expect(card.locator('input[name="bot_token"]')).toHaveValue("");
+    await expect(page.getByText("1 of 6 services connected")).toBeVisible();
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/addons.png`, fullPage: true });
+
+    await page.goto("/admin/telegram");
+    await expect(page.getByText("Not connected.")).toHaveCount(0);
+    await page.goto("/admin/addons");
+    await page.getByRole("region", { name: "Telegram alerts" }).getByRole("button", { name: "Disconnect" }).click();
+    await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+    await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+    await expect(page.getByText("0 of 6 services connected")).toBeVisible();
+    await page.goto("/admin/telegram");
+    await expect(page.getByText("Not connected.")).toBeVisible();
+    await crashes.assertHealthy();
+  });
+});

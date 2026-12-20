@@ -1,52 +1,46 @@
-import Link from "next/link";
-import { Blocks, Plug } from "lucide-react";
 import { AddonCard } from "@/components/addons/addon-card";
 import styles from "@/components/addons/addon-card.module.css";
-import { Button, Panel, buttonClass } from "@/components/ui";
+import { IntegrationCard } from "@/components/addons/integration-card";
 import { crmApi, requireAdmin } from "@/lib/api";
 import type { Addon } from "@/lib/addons";
+import type { Integration } from "@/lib/integrations";
 
-export const metadata = { title: "Add-ons and integrations" };
+export const metadata = { title: "Add-ons and connections" };
 
-export default async function AddonsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+/**
+ * Two plain lists: outside services to connect (with their keys, typed in here) and optional features to install.
+ * Each card says what it gives and what changes when it is turned off.
+ */
+export default async function AddonsPage() {
   await requireAdmin();
-  const { data } = await crmApi<{ data: Addon[] }>("/addons");
-  const params = await searchParams;
-  const view = params.view === "modules" ? "modules" : "integrations";
-  const search = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-  const filter = typeof params.status === "string" ? params.status : "";
-  const catalogue = view === "integrations" ? data.filter((addon) => addon.provider) : data;
-  const visible = catalogue.filter((addon) => {
-    if (filter === "installed" && !addon.installed) return false;
-    if (filter === "available" && addon.installed) return false;
-    if (filter === "setup" && (!addon.provider || addon.provider.configured)) return false;
-    return !search || `${addon.name} ${addon.description}`.toLowerCase().includes(search.toLowerCase());
-  });
+  const [{ data: modules }, { data: services }] = await Promise.all([
+    crmApi<{ data: Addon[] }>("/addons"),
+    crmApi<{ data: Integration[] }>("/integrations"),
+  ]);
+  const connected = services.filter((service) => service.status === "connected").length;
+  const installed = modules.filter((module) => module.installed && !module.dependency_only).length;
+  const features = modules.filter((module) => !module.dependency_only || module.installed);
+  const order = { incomplete: 0, off: 1, connected: 2 };
+  const sorted = [...services].sort((a, b) => order[a.status] - order[b.status]);
 
   return <div className={styles.catalogue}>
     <div className="page-heading">
-      <div><h1>Add-ons and integrations</h1><p>Install modules and connect the services they use.</p></div>
+      <div><h1>Add-ons and connections</h1>
+        <p>Connect the outside services the CRM works with, and choose which optional features to use. Each card says what you get and what changes if you turn it off. Nothing here deletes your records.</p></div>
     </div>
-    <nav className={styles.tabs} aria-label="Add-on views">
-      <Link href="/admin/addons?view=integrations" aria-current={view === "integrations" ? "page" : undefined}
-        className={buttonClass({ variant: view === "integrations" ? "primary" : "secondary" })}><Plug size={16} /> Integrations</Link>
-      <Link href="/admin/addons?view=modules" aria-current={view === "modules" ? "page" : undefined}
-        className={buttonClass({ variant: view === "modules" ? "primary" : "secondary" })}><Blocks size={16} /> Modules ({data.length})</Link>
-    </nav>
-    <Panel>
-      <form action="/admin/addons" className="filter-bar">
-        <input type="hidden" name="view" value={view} />
-        <input type="search" name="q" placeholder={view === "modules" ? "Search modules" : "Search integrations"} aria-label="Search add-ons" defaultValue={search} maxLength={100} />
-        <select name="status" aria-label="Filter by installation status" defaultValue={filter}>
-          <option value="">All statuses</option><option value="installed">Installed</option><option value="available">Not installed</option>
-          {view === "integrations" && <option value="setup">Needs setup</option>}
-        </select>
-        <Button>Apply filters</Button>
-        {(search || filter) && <Link className={buttonClass({ variant: "ghost" })} href={`/admin/addons?view=${view}`}>Clear</Link>}
-      </form>
-    </Panel>
-    {visible.length ? <section className={styles.grid} aria-label={view === "modules" ? "Modules" : "Integrations"}>
-      {visible.map((addon) => <AddonCard key={addon.key} addon={addon} />)}
-    </section> : <Panel className="empty-state"><h2>No matching add-ons</h2><p>Change the filters to see more results.</p></Panel>}
+    <p className={styles.summary}>
+      <span className={`pill ${connected ? "pill-won" : ""}`}>{connected} of {services.length} services connected</span>
+      <span className="pill">{installed} optional {installed === 1 ? "feature" : "features"} installed</span>
+    </p>
+    <section className={styles.section} aria-labelledby="services-heading">
+      <h2 id="services-heading">Services</h2>
+      <p>Each service needs keys from its own website. Press <strong>Connect</strong>, follow the steps, then <strong>Save and test</strong>: the CRM checks the keys straight away.</p>
+      <div className={styles.grid}>{sorted.map((service) => <IntegrationCard key={service.key} integration={service} />)}</div>
+    </section>
+    <section className={styles.section} aria-labelledby="features-heading">
+      <h2 id="features-heading">Optional features</h2>
+      <p>Install a feature to add it to the staff workspace. Uninstalling hides it and keeps its settings for next time.</p>
+      <div className={styles.grid}>{features.map((addon) => <AddonCard key={addon.key} addon={addon} />)}</div>
+    </section>
   </div>;
 }

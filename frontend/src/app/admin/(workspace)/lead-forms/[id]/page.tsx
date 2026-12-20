@@ -36,7 +36,7 @@ export default async function EditLeadForm({ params }: { params: Promise<{ id: s
       <h2 id="share-heading">Connect Facebook</h2>
       {forms.meta.facebook.configured
         ? <p className="notice success" role="status">The server has its Facebook keys. New leads arrive within a minute or two of someone sending your ad&apos;s form.</p>
-        : <p className="notice" role="status">Facebook intake is off until the server administrator adds the Facebook app secret, verify token and page access token to the server settings. See the lead forms guide.</p>}
+        : <p className="notice" role="status">Facebook intake is off until an administrator connects Facebook lead ads under <Link href="/admin/addons">Add-ons and connections</Link>.</p>}
       <label className="field">Callback URL for your Facebook app&apos;s Webhooks (Page, leadgen field)<input readOnly value={forms.meta.facebook.webhook_url} /></label>
       <p className="field-hint">Then subscribe your Facebook page to the app for the leadgen field. Test with Facebook&apos;s Lead Ads Testing Tool: test leads create real leads here.</p>
     </Panel> : <Panel className="lead-form" aria-labelledby="share-heading">

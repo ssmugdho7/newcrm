@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarCheck2, FileCheck2, FolderKanban, Headphones, LockKeyhole, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
 import { Brand } from "./brand";
 import { SignInForm } from "./sign-in-form";
-import { googleEnabled } from "@/lib/google-auth";
+import { googleClientId } from "@/lib/google-auth";
 import { ThemeToggle } from "./shell/theme-toggle";
 import { AppearanceImage } from "@/components/appearance/appearance-image";
 import { getAppearance } from "@/lib/appearance-server";
@@ -85,6 +85,6 @@ export async function SignInPage({ area, notice, googleError, twoStep }: { area:
     {googleError && <p className="notice error" role="alert">{googleError === "no-account"
       ? `No ${area === "staff" ? "staff" : "customer"} account uses that Google address. Sign in with your email and password, or use the Google account with the same email.`
       : "Google sign-in didn't finish. Try again, or sign in with your email and password."}</p>}
-    <SignInForm area={area} google={googleEnabled()} twoStep={twoStep} />
+    <SignInForm area={area} google={Boolean(await googleClientId())} twoStep={twoStep} />
   </AuthShell>;
 }

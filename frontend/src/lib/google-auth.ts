@@ -1,11 +1,17 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import { crmApi } from "./api";
 
 export const googleStateCookie = "smart_choice_google";
 
-/** Google sign-in shows only when the frontend knows the OAuth client id (the secret lives in the API). */
-export function googleEnabled() {
-  return Boolean(process.env.GOOGLE_CLIENT_ID);
+/**
+ * The OAuth client id, from the frontend's own settings or, when it was set up on the Add-ons page, from the API.
+ * Google sign-in shows only when there is one (the secret lives in the API).
+ */
+export async function googleClientId(): Promise<string | null> {
+  if (process.env.GOOGLE_CLIENT_ID) return process.env.GOOGLE_CLIENT_ID;
+  return crmApi<{ data: { client_id: string | null } }>("/public/google-sign-in", { authenticated: false })
+    .then((response) => response.data.client_id).catch(() => null);
 }
 
 /** Must equal the API's CRM_FRONTEND_URL + /auth/google/callback and the URI registered with Google. */

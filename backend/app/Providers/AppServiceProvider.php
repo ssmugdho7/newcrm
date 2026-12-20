@@ -7,6 +7,7 @@ use App\Models\Expense;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Models\User;
+use App\Support\Integrations\Integrations;
 use App\Support\Ledger\LedgerPosting;
 use App\Support\Permissions;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -20,6 +21,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        Integrations::apply(booting: true);
         Gate::define('manage-crm', fn (User $user): bool => $user->role === UserRole::Admin);
         Gate::define('view-staff-directory', fn (User $user): bool => $user->isStaff());
 

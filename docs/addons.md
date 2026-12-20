@@ -1,6 +1,23 @@
 # Add-ons and integrations
 
-Open **Admin → Add-ons** as a CRM administrator. The Integrations view shows providers that require setup. The Modules view lists installable features and their dependencies. Both views support search and status filters. The old `/admin/sc_addons` path opens the new page.
+Open **Admin → Add-ons** (`/admin/addons`) as a CRM administrator. The page has two lists: **Services** to connect and **Optional features** to install. Every card says what you get and what changes if you disconnect or uninstall it. A line at the top counts the connected services and installed features. The old `/admin/sc_addons` path opens the new page.
+
+## Services
+
+| Service | Keys | Check | Settings page |
+| --- | --- | --- | --- |
+| Phone calls and texts (Twilio) | Account SID, auth token, business number | Reads the Twilio account | Phone settings |
+| Telegram alerts | Bot token | Telegram `getMe` | Telegram alerts |
+| Google roof data for Solar | API key (Solar and Geocoding APIs) | Geocodes a fixed address | Solar settings |
+| Card payments (Square) | Mode (test or live), application ID, location ID, access token, webhook signature key (optional) | Reads the location | Sales settings |
+| Sign in with Google | Client ID, client secret | None (try it on the sign-in page) | — |
+| Facebook lead ads | App secret, verify token, page access token | Reads the page | Web forms |
+
+**Connect** opens numbered steps: a link to where the keys are on the service's own site, any address to paste there (the Square and Facebook webhook addresses, the Google redirect address), then the key fields with a line on where to find each one. **Save and test** checks the format of each key, saves them and asks the service whether it accepts them. The answer shows on the card ("Connected to the bot @…", or why it was refused). Keys are saved encrypted with `APP_KEY` in `integration_credentials`. Secret keys are never sent back to the browser: a saved one shows as saved, and leaving its field blank keeps it. **Disconnect** (typed `DELETE`) erases the keys saved on this page.
+
+A key saved here takes the place of the same key in the server `.env` (`TWILIO_*`, `TELEGRAM_BOT_TOKEN`, `GOOGLE_SOLAR_API_KEY`, `SQUARE_*`, `GOOGLE_CLIENT_*`, `FACEBOOK_*`). Keys only in the `.env` still work and show as "Set in the server settings file". After a disconnect, any `.env` value applies again. The Google client ID for the sign-in button comes from the frontend's `GOOGLE_CLIENT_ID` or, when it is set here, from `GET /api/v1/public/google-sign-in` (the ID is public; the secret is not). Saving and removing keys is logged with who did it, never the values. API: `GET /api/v1/integrations`, `PUT /api/v1/integrations/{service}` (20 a minute), `POST /api/v1/integrations/{service}/test` (10 a minute), `DELETE /api/v1/integrations/{service}`, all administrators only.
+
+## Optional features
 
 | Module | Setup | What installation adds |
 | --- | --- | --- |
