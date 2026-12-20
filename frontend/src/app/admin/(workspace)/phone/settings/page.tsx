@@ -15,7 +15,7 @@ export default async function PhoneSettingsPage() {
     <Panel className="lead-form phone-connection">
       <h2>Twilio connection</h2>
       {data.enabled ? <p>Connected. Business number <strong>{data.number}</strong>.</p>
-        : <p>Not connected. Calling and texting stay off until <code>TWILIO_ACCOUNT_SID</code>, <code>TWILIO_AUTH_TOKEN</code> and <code>TWILIO_FROM</code> are set in the server settings. These are never typed here.</p>}
+        : <p>Not connected. Calling and texting stay off until an administrator connects Twilio under <Link href="/admin/addons">Add-ons and connections</Link>.</p>}
       <p className="muted">In Twilio, point the number&apos;s webhooks here (HTTP POST). This moves the number off the old CRM.</p>
       <dl className="phone-webhooks"><div><dt>A message comes in</dt><dd><code>{data.webhooks.sms}</code></dd></div><div><dt>A call comes in</dt><dd><code>{data.webhooks.voice}</code></dd></div></dl>
     </Panel>

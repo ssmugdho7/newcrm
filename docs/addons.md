@@ -1,6 +1,25 @@
 # Add-ons and integrations
 
-Open **Admin → Add-ons** as a CRM administrator. The Integrations view shows providers that require setup. The Modules view lists installable features and their dependencies. Both views support search and status filters. The old `/admin/sc_addons` path opens the new page.
+Open **Admin → Add-ons** (`/admin/addons`) as a CRM administrator. The page has two lists: **Services** to connect and **Optional features** to install. Every card says what you get and what changes if you disconnect or uninstall it. A line at the top counts the connected services and installed features. The old `/admin/sc_addons` path opens the new page.
+
+## Services
+
+| Service | Keys | Check | Settings page |
+| --- | --- | --- | --- |
+| Phone calls and texts (Twilio) | Account SID, auth token, business number | Reads the account, finds the number in it, says whether its calls already come to this CRM | Phone settings |
+| Telegram alerts | Bot token | Telegram `getMe` | Telegram alerts |
+| Google roof data for Solar | API key (Solar and Geocoding APIs) | Geocodes a fixed address, then asks the Solar API for that roof | Solar settings |
+| Card payments (Square) | Mode (test or live), application ID, location ID, access token, webhook signature key (optional) | Reads the location | Sales settings |
+| Sign in with Google | Client ID, client secret | None (try it on the sign-in page) | — |
+| Facebook lead ads | App secret, verify token, page access token | Reads the page | Web forms |
+
+Each card also says what the service costs and, once connected, the next step (for example, point the Twilio number's call and message addresses at the CRM).
+
+**Connect** opens numbered steps: a link to where the keys are on the service's own site, any address to paste there (the Twilio call and message addresses, the Square and Facebook webhook addresses, the Google redirect address), then the key fields with a line on where to find each one. **Save and test** checks the format of each key, then asks the service whether it accepts them **before saving**. Keys the service turns down are not saved, and the card says why. If the service can't be reached, the keys are saved and the card says the check couldn't run (press **Test connection** later). Square test-mode keys in live mode, or the other way round, are caught before anything is sent. Keys are saved encrypted with `APP_KEY` in `integration_credentials`. Secret keys are never sent back to the browser: a saved one shows as saved, and leaving its field blank keeps it. **Disconnect** (typed `DELETE`) erases the keys saved on this page.
+
+A service saved here uses only the keys saved here, so keys from two accounts never mix: to take over a service set in the server `.env` (`TWILIO_*`, `TELEGRAM_BOT_TOKEN`, `GOOGLE_SOLAR_API_KEY`, `SQUARE_*`, `GOOGLE_CLIENT_*`, `FACEBOOK_*`), type in all of its keys. A service with nothing saved here still uses the `.env` and its keys show as "Set in the server settings file". After a disconnect, the `.env` applies again. Saved keys are read from the database when needed and never copied into Laravel's config, so `php artisan config:cache` doesn't write them to a plain file. If a saved row can't be decrypted (for example after `APP_KEY` changed), that service counts as not connected and the error is logged; the rest of the CRM keeps working. The Google client ID for the sign-in button comes from the frontend's `GOOGLE_CLIENT_ID` or, when it is set here, from `GET /api/v1/public/google-sign-in` (the ID is public; the secret is not). Saving and removing keys is logged with who did it, never the values. API: `GET /api/v1/integrations`, `PUT /api/v1/integrations/{service}` (20 a minute; answers with the saved service and the check result, or a 422 on `keys` when the service refused them), `POST /api/v1/integrations/{service}/test` (10 a minute), `DELETE /api/v1/integrations/{service}`, all administrators only.
+
+## Optional features
 
 | Module | Setup | What installation adds |
 | --- | --- | --- |

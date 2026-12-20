@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { TelegramSettingsForm } from "@/components/telegram/settings-form";
 import { Panel } from "@/components/ui";
 import { crmApi, requireAdmin } from "@/lib/api";
@@ -13,7 +14,7 @@ export default async function TelegramPage() {
     <Panel className="lead-form">
       <h2>Telegram bot</h2>
       {data.configured ? <p>Connected. Alerts go out through your bot as soon as a chat and an event are saved.</p>
-        : <p>Not connected. Alerts stay off until <code>TELEGRAM_BOT_TOKEN</code> is set in the server settings. It comes from @BotFather in Telegram and is never typed here. You can still choose the chats and events now.</p>}
+        : <p>Not connected. Alerts stay off until the bot token from @BotFather is added under <Link href="/admin/addons">Add-ons and connections</Link>. You can still choose the chats and events now.</p>}
     </Panel>
     <TelegramSettingsForm settings={data} />
   </>;

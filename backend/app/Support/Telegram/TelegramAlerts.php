@@ -9,6 +9,7 @@ use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Models\User;
+use App\Support\Integrations\Integrations;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -206,6 +207,6 @@ final class TelegramAlerts
 
     private static function token(): string
     {
-        return (string) config('services.telegram.bot_token');
+        return (string) Integrations::value('services.telegram.bot_token');
     }
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bell, Blocks, ExternalLink, Plus, Save, Server } from "lucide-react";
 import { installAddon, saveAddonSettings, uninstallAddon } from "@/lib/addons-actions";
 import type { Addon } from "@/lib/addons";
+import { moduleCopy } from "@/lib/integrations";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { ProviderSetup } from "./provider-setup";
@@ -63,29 +64,33 @@ function InstallAddon({ addon }: { addon: Addon }) {
 export function AddonCard({ addon }: { addon: Addon }) {
   const Icon = addon.provider ? Server : addon.key === "workspace-notice" ? Bell : Blocks;
   const ready = !addon.provider || addon.provider.configured;
-  const status = addon.installed
-    ? ready ? "Installed" : "Needs setup"
-    : addon.dependency_only ? "Not installed" : "Available";
+  const status = addon.installed ? ready ? "Installed" : "Needs setup" : "Not installed";
+  const copy = moduleCopy[addon.key];
 
   return <Panel className={styles.card} aria-labelledby={`${addon.key}-heading`}>
     <div className={styles.cardSummary}>
       <span className="metric-icon blue" aria-hidden="true"><Icon size={19} /></span>
       <div>
-        <h2 id={`${addon.key}-heading`}>{addon.name}</h2>
+        <h3 id={`${addon.key}-heading`}>{addon.name}</h3>
         <p>{addon.description}</p>
         <span className={`pill ${addon.installed ? ready ? "pill-won" : "pill-qualified" : ""} ${styles.status}`}>{status}</span>
       </div>
     </div>
+    {copy && <div className={styles.gain}>
+      <strong>What you get</strong>
+      <ul>{copy.gain.map((line) => <li key={line}>{line}</li>)}</ul>
+      <p><strong>If you uninstall:</strong> {copy.off}</p>
+    </div>}
     {addon.requires.length > 0 && <div className={styles.dependencies}>
       <strong>Required modules</strong>
       <ul>{addon.requires.map((dependency) => <li key={dependency.key}>{dependency.name} · {dependency.installed ? "Installed" : "Installs automatically"}</li>)}</ul>
     </div>}
-    {addon.used_by.length > 0 && <p className={styles.dependencies}>Required by {addon.used_by.join(", ")}.</p>}
+    {addon.used_by.length > 0 && <p className={styles.dependencies}>Needed by {addon.used_by.join(", ")}, so it can&apos;t be uninstalled on its own.</p>}
     <div className={styles.actions}>
       {addon.installed ? <>
         {addon.href && ready && <Link className={buttonClass()} href={addon.href}>Open page <ExternalLink size={15} /></Link>}
         {addon.used_by.length === 0 && <DeleteDialog label={`Uninstall ${addon.name}`} title={`Uninstall ${addon.name}?`}
-          description="The add-on will be removed from the workspace. Its saved settings will be available when you reinstall it."
+          description={copy?.off ?? "The add-on will be removed from the workspace. Its saved settings will be available when you reinstall it."}
           action={uninstallAddon.bind(null, addon.key)} submitLabel="Uninstall" quiet />}
       </> : !addon.dependency_only && ready && <InstallAddon addon={addon} />}
     </div>

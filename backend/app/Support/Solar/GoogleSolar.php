@@ -2,6 +2,7 @@
 
 namespace App\Support\Solar;
 
+use App\Support\Integrations\Integrations;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -16,13 +17,13 @@ final class GoogleSolar
 {
     public static function enabled(): bool
     {
-        return (string) config('services.google_solar.key') !== '';
+        return (string) Integrations::value('services.google_solar.key') !== '';
     }
 
     /** @return array{lat: float, lng: float}|null */
     public static function geocode(string $address): ?array
     {
-        $key = (string) (config('services.google_solar.geocoding_key') ?: config('services.google_solar.key'));
+        $key = (string) (Integrations::value('services.google_solar.geocoding_key') ?: Integrations::value('services.google_solar.key'));
         if ($key === '' || trim($address) === '') {
             return null;
         }
@@ -52,7 +53,7 @@ final class GoogleSolar
         }
         try {
             $response = Http::timeout(15)->acceptJson()->get(rtrim((string) config('services.google_solar.solar_base'), '/').'/v1/buildingInsights:findClosest', [
-                'location.latitude' => $lat, 'location.longitude' => $lng, 'requiredQuality' => $quality, 'key' => (string) config('services.google_solar.key'),
+                'location.latitude' => $lat, 'location.longitude' => $lng, 'requiredQuality' => $quality, 'key' => (string) Integrations::value('services.google_solar.key'),
             ]);
             if (! $response->successful()) {
                 Log::info('Solar: no roof data', ['status' => $response->status()]);

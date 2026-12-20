@@ -10,7 +10,7 @@ Short messages posted to Telegram chats by a bot, replacing the old CRM's Telegr
 ## Setup
 
 1. In Telegram, talk to @BotFather, create a bot and copy its token.
-2. Put it in the server `.env` as `TELEGRAM_BOT_TOKEN=…`, then `php artisan config:cache`. Never type the token into the CRM or chat. The page says "Not connected" until it is set, and nothing is sent.
+2. Paste it under **Add-ons → Telegram alerts → Connect** (it is checked with Telegram and saved encrypted), or put it in the server `.env` as `TELEGRAM_BOT_TOKEN=…` and run `php artisan config:cache`. Never paste it in chat. The page says "Not connected" until it is set, and nothing is sent.
 3. Add the bot to the team group (or have each person message the bot), send any message there, then press **Look for chats** and **Use this chat**. Chats seen in the last 24 hours are listed. A chat ID can also be typed: groups and channels start with a minus sign, and a public channel can be named as `@channelname`.
 4. Tick the events and save. **Send a test** posts a test message to a saved chat right away and shows Telegram's reason if it refuses (for example "chat not found" when the bot isn't in the group).
 

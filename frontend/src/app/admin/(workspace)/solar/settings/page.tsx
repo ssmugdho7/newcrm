@@ -16,7 +16,7 @@ export default async function SolarSettingsPage() {
     <Panel className="lead-form">
       <h2>Google roof data</h2>
       {data.google_enabled ? <p>Connected. New analyses use Google&apos;s roof data when it has the address, and the quick estimate otherwise.</p>
-        : <p>Not connected. Analyses use the quick estimate until <code>GOOGLE_SOLAR_API_KEY</code> is set in the server settings. The key is never typed here.</p>}
+        : <p>Not connected. Analyses use the quick estimate until a Google key is added under <Link href="/admin/addons">Add-ons and connections</Link>.</p>}
       <h2>Public calculator</h2>
       <p>{data.settings.public_enabled ? "On. Share this link, or put it on your website:" : "Off. When it is on, customers get an estimate at:"} <a href={data.calculator_url} target="_blank" rel="noopener noreferrer">{data.calculator_url}</a>
         {" "}(Spanish: <a href={`${data.calculator_url}?lang=es`} target="_blank" rel="noopener noreferrer">{`${data.calculator_url}?lang=es`}</a>)</p>

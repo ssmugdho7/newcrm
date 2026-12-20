@@ -7,6 +7,7 @@ use App\Models\CrmNotification;
 use App\Models\Lead;
 use App\Models\LeadForm;
 use App\Models\User;
+use App\Support\Integrations\Integrations;
 use App\Support\Leads\FacebookLeads;
 use App\Support\Permissions;
 use App\Support\Telegram\TelegramAlerts;
@@ -45,7 +46,7 @@ class ImportFacebookLead implements ShouldQueue
             return;
         }
         $response = Http::timeout(20)->acceptJson()->get(FacebookLeads::graphUrl($this->leadgenId), [
-            'access_token' => config('services.facebook_leads.page_access_token'),
+            'access_token' => Integrations::value('services.facebook_leads.page_access_token'),
             'fields' => 'field_data,created_time,form_id,ad_name,campaign_name,platform',
         ]);
         if ($response->clientError()) {

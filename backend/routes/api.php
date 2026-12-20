@@ -69,6 +69,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('trash/{type}/{id}/restore', [TrashController::class, 'restore'])->whereNumber('id');
 
         require __DIR__.'/features/addons.php';
+        require __DIR__.'/features/integrations.php';
         require __DIR__.'/features/appearance.php';
         require __DIR__.'/features/hosting.php';
         require __DIR__.'/features/customers.php';

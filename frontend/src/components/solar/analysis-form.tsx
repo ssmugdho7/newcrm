@@ -56,7 +56,7 @@ export function SolarAnalysisForm({ leadId, prefill, equipment, utilities, googl
         <option value="quick_estimate">Quick estimate</option>
       </select></label>
     </fieldset>
-    {!googleEnabled && <p className="muted">Google roof data is off until a Google Solar key is set in the server settings, so analyses use the quick estimate.</p>}
+    {!googleEnabled && <p className="muted">Google roof data is off until an administrator adds a Google key under Add-ons and connections, so analyses use the quick estimate.</p>}
     {state.message && <p className="notice error" role="alert">{state.message}</p>}
     <div className="form-actions"><Button variant="primary" disabled={pending}><Sun size={16} aria-hidden="true" /> {pending ? "Working it out…" : "Run the analysis"}</Button></div>
   </form>;

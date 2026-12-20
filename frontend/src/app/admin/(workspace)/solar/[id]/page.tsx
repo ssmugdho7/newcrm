@@ -29,7 +29,7 @@ export default async function SolarAnalysisPage({ params }: { params: Promise<{ 
     <div className="page-heading"><div><p className="eyebrow">Solar analysis</p><h1>{analysis.name}</h1><p>{analysis.address}</p></div>
       <a className="button secondary" href={analysis.report_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} aria-hidden="true" />Customer report</a></div>
     {analysis.method === "google_solar" && analysis.source !== "google_solar" && <p className="notice" role="status">
-      {analysis.google_enabled ? "Google had no roof data for this address, so the quick estimate was used." : "Google roof data is off (no key in the server settings), so the quick estimate was used."}</p>}
+      {analysis.google_enabled ? "Google had no roof data for this address, so the quick estimate was used." : "Google roof data is off (no Google key under Add-ons), so the quick estimate was used."}</p>}
     <div className="solar-columns">
       <Panel>
         <h2>Customer</h2>

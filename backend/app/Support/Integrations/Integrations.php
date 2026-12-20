@@ -1,0 +1,461 @@
+<?php
+
+namespace App\Support\Integrations;
+
+use App\Http\Controllers\Api\V1\GoogleSignInController;
+use App\Models\IntegrationCredential;
+use App\Support\Phone\PhoneNumber;
+use App\Support\Phone\Twilio;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * The outside services the CRM can use, and their keys. A key typed in on the Add-ons page is saved encrypted
+ * and replaces that whole service's keys from the server .env; a service with nothing saved here still uses the .env.
+ * Secret values are write-only: the API only says whether one is saved.
+ */
+class Integrations
+{
+    /** @var array<string, array<string, string>>|null the keys saved on the Add-ons page, by service, for this process */
+    private static ?array $saved = null;
+
+    /**
+     * @return array<string, array{name: string, summary: string, benefits: list<string>, off: string, cost: string, next: string, console: array{label: string, url: string}, page: ?array{label: string, href: string}, fields: list<array{key: string, label: string, help: string, secret: bool, required: bool, config: string, type?: string, options?: array<string, string>, rule?: string, message?: string}>}>
+     */
+    public static function catalog(): array
+    {
+        return [
+            'twilio' => [
+                'name' => 'Phone calls and texts (Twilio)',
+                'summary' => 'Call and text customers from the CRM using your business number.',
+                'benefits' => [
+                    'Two-way texting with leads and customers, with STOP handled for you',
+                    'Calls placed from the CRM ring your phone first, then the customer',
+                    'Incoming calls, voicemail and recordings saved on the right record',
+                    'Automatic appointment and payment texts (each one off until you turn it on)',
+                ],
+                'off' => 'No texts or calls go out or come in through the CRM. Past calls and texts stay.',
+                'cost' => 'Twilio bills monthly for the number and per text and call minute. About 15 minutes to set up.',
+                'next' => 'Paste the two addresses below into your number\'s settings in Twilio, then choose who answers on Phone settings.',
+                'console' => ['label' => 'Open the Twilio console', 'url' => 'https://console.twilio.com/'],
+                'page' => ['label' => 'Phone settings', 'href' => '/admin/phone/settings'],
+                'fields' => [
+                    ['key' => 'account_sid', 'label' => 'Account SID', 'help' => 'On the Twilio console home page, under Account Info. It starts with AC.', 'secret' => false, 'required' => true,
+                        'config' => 'services.twilio.account_sid', 'rule' => '/\AAC[0-9a-f]{32}\z/', 'message' => 'An Account SID is AC followed by 32 letters and numbers.'],
+                    ['key' => 'auth_token', 'label' => 'Auth token', 'help' => 'Under Account Info too: press Show, then copy it.', 'secret' => true, 'required' => true,
+                        'config' => 'services.twilio.auth_token', 'rule' => '/\A[0-9a-f]{32}\z/', 'message' => 'An auth token is 32 letters and numbers.'],
+                    ['key' => 'from', 'label' => 'Business phone number', 'help' => 'Your Twilio number, under Phone Numbers > Active numbers. For example +1 813 555 0100.', 'secret' => false, 'required' => true,
+                        'config' => 'services.twilio.from', 'type' => 'tel'],
+                ],
+            ],
+            'telegram' => [
+                'name' => 'Telegram alerts',
+                'summary' => 'Short messages in Telegram when something happens in the CRM.',
+                'benefits' => [
+                    'A message as soon as a lead comes in, an invoice goes out or a payment arrives',
+                    'New support tickets and booking requests too, if you want them',
+                    'Up to 5 chats, such as the office group',
+                ],
+                'off' => 'No alerts are sent. The chats and events you chose are kept.',
+                'cost' => 'Free. About 5 minutes to set up.',
+                'next' => 'Choose the chats that get the alerts and the events to send.',
+                'console' => ['label' => 'Open @BotFather in Telegram', 'url' => 'https://t.me/BotFather'],
+                'page' => ['label' => 'Choose chats and events', 'href' => '/admin/telegram'],
+                'fields' => [
+                    ['key' => 'bot_token', 'label' => 'Bot token', 'help' => 'In Telegram, message @BotFather, send /mybots (or /newbot), choose the bot and press API Token.', 'secret' => true, 'required' => true,
+                        'config' => 'services.telegram.bot_token', 'rule' => '/\A\d{5,15}:[A-Za-z0-9_-]{30,60}\z/', 'message' => 'A bot token looks like 123456789:ABC… (numbers, a colon, then letters).'],
+                ],
+            ],
+            'google_solar' => [
+                'name' => 'Google roof data for Solar',
+                'summary' => 'Size solar systems from Google\'s satellite view of each roof.',
+                'benefits' => [
+                    'Panel layouts that fit the actual roof, not a rule of thumb',
+                    'Addresses checked and placed on the map',
+                    'Works for staff analyses and the public calculator',
+                ],
+                'off' => 'Solar analyses use the quick estimate (a set amount per panel). Nothing else changes.',
+                'cost' => 'Google bills per address lookup and roof request after its monthly free credit. About 15 minutes to set up.',
+                'next' => 'Run a solar analysis to see the roof data.',
+                'console' => ['label' => 'Open Google Cloud credentials', 'url' => 'https://console.cloud.google.com/apis/credentials'],
+                'page' => ['label' => 'Solar settings', 'href' => '/admin/solar/settings'],
+                'fields' => [
+                    ['key' => 'key', 'label' => 'API key', 'help' => 'In Google Cloud, turn on the Solar API and the Geocoding API, then create an API key under Credentials. Google bills these per request.', 'secret' => true, 'required' => true,
+                        'config' => 'services.google_solar.key', 'rule' => '/\A[A-Za-z0-9_-]{30,60}\z/', 'message' => 'A Google API key is about 39 letters and numbers.'],
+                ],
+            ],
+            'square' => [
+                'name' => 'Card payments (Square)',
+                'summary' => 'Customers pay invoices by card from the portal or the invoice link.',
+                'benefits' => [
+                    'A Pay by card button on unpaid invoices',
+                    'Payments recorded on the invoice automatically, with the card brand and last digits',
+                    'The money goes to your Square account',
+                ],
+                'off' => 'The Pay by card button disappears. Recorded payments stay.',
+                'cost' => 'Square takes a fee from each card payment; no monthly cost. About 20 minutes to set up.',
+                'next' => 'Make a small test payment on an invoice before sending real ones.',
+                'console' => ['label' => 'Open the Square developer dashboard', 'url' => 'https://developer.squareup.com/apps'],
+                'page' => ['label' => 'Sales settings', 'href' => '/admin/sales/settings'],
+                'fields' => [
+                    ['key' => 'environment', 'label' => 'Mode', 'help' => 'Use Test first with the sandbox keys, then Live with the production keys.', 'secret' => false, 'required' => false,
+                        'config' => 'services.square.environment', 'default' => 'sandbox', 'type' => 'select', 'options' => ['sandbox' => 'Test (sandbox)', 'production' => 'Live (real cards)']],
+                    ['key' => 'application_id', 'label' => 'Application ID', 'help' => 'In your Square app, under Credentials.', 'secret' => false, 'required' => true,
+                        'config' => 'services.square.application_id', 'rule' => '/\A(sandbox-sq0id[bp]|sq0idp)-[A-Za-z0-9_-]{10,60}\z/', 'message' => 'An application ID starts with sq0idp- (live) or sandbox-sq0idb- (test).'],
+                    ['key' => 'location_id', 'label' => 'Location ID', 'help' => 'In your Square app, under Locations.', 'secret' => false, 'required' => true,
+                        'config' => 'services.square.location_id', 'rule' => '/\A[A-Z0-9]{8,40}\z/', 'message' => 'A location ID is capital letters and numbers.'],
+                    ['key' => 'access_token', 'label' => 'Access token', 'help' => 'In your Square app, under Credentials.', 'secret' => true, 'required' => true,
+                        'config' => 'services.square.access_token', 'rule' => '/\A[A-Za-z0-9_-]{30,120}\z/', 'message' => 'That doesn\'t look like a Square access token.'],
+                    ['key' => 'webhook_signature_key', 'label' => 'Webhook signature key', 'help' => 'In your Square app, under Webhooks, add a subscription to the address below for payment.created and payment.updated, then copy its signature key.', 'secret' => true, 'required' => false,
+                        'config' => 'services.square.webhook_signature_key', 'rule' => '/\A[A-Za-z0-9_-]{10,120}\z/', 'message' => 'That doesn\'t look like a signature key.'],
+                ],
+            ],
+            'google_signin' => [
+                'name' => 'Sign in with Google',
+                'summary' => 'Staff and customers sign in with their Google account instead of a password.',
+                'benefits' => [
+                    'One click to sign in, for staff and for customers on the portal',
+                    'Works only when the CRM email matches the Google email',
+                ],
+                'off' => 'The Continue with Google button disappears. Passwords and two-step codes keep working.',
+                'cost' => 'Free. About 15 minutes to set up.',
+                'next' => 'Try Continue with Google on the sign-in page.',
+                'console' => ['label' => 'Open Google Cloud credentials', 'url' => 'https://console.cloud.google.com/apis/credentials'],
+                'page' => null,
+                'fields' => [
+                    ['key' => 'client_id', 'label' => 'Client ID', 'help' => 'Create an OAuth client ID of type Web application and add the redirect address below. It ends with .apps.googleusercontent.com.', 'secret' => false, 'required' => true,
+                        'config' => 'services.google.client_id', 'rule' => '/\A[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com\z/', 'message' => 'A client ID ends with .apps.googleusercontent.com.'],
+                    ['key' => 'client_secret', 'label' => 'Client secret', 'help' => 'Shown next to the client ID when you create it.', 'secret' => true, 'required' => true,
+                        'config' => 'services.google.client_secret', 'rule' => '/\A[A-Za-z0-9_-]{20,80}\z/', 'message' => 'That doesn\'t look like a client secret.'],
+                ],
+            ],
+            'facebook_leads' => [
+                'name' => 'Facebook lead ads',
+                'summary' => 'People who fill in your Facebook or Instagram lead ads become leads.',
+                'benefits' => [
+                    'New leads arrive within a minute of the form being sent',
+                    'Each form can go to its own source and staff member (set on Web forms)',
+                ],
+                'off' => 'New Facebook leads stop arriving. Leads already in the CRM stay.',
+                'cost' => 'Free. About 30 minutes to set up, as Meta reviews the app\'s permissions.',
+                'next' => 'Choose where each lead ad form\'s leads go on Web forms.',
+                'console' => ['label' => 'Open Meta for Developers', 'url' => 'https://developers.facebook.com/apps/'],
+                'page' => ['label' => 'Web forms', 'href' => '/admin/lead-forms'],
+                'fields' => [
+                    ['key' => 'app_secret', 'label' => 'App secret', 'help' => 'In your Meta app, under App settings > Basic.', 'secret' => true, 'required' => true,
+                        'config' => 'services.facebook_leads.app_secret', 'rule' => '/\A[0-9a-f]{32}\z/', 'message' => 'An app secret is 32 letters and numbers.'],
+                    ['key' => 'verify_token', 'label' => 'Verify token', 'help' => 'Any long phrase you make up. Type the same one in Meta when you add the webhook address below.', 'secret' => true, 'required' => true,
+                        'config' => 'services.facebook_leads.verify_token', 'rule' => '/\A\S{16,120}\z/', 'message' => 'Use at least 16 characters with no spaces.'],
+                    ['key' => 'page_access_token', 'label' => 'Page access token', 'help' => 'A long-lived token for your Facebook page with the leads_retrieval permission.', 'secret' => true, 'required' => true,
+                        'config' => 'services.facebook_leads.page_access_token', 'rule' => '/\A[A-Za-z0-9]{40,400}\z/', 'message' => 'That doesn\'t look like a page access token.'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * The value the CRM uses for one of the services' config keys (such as services.twilio.auth_token).
+     * A service saved on the Add-ons page uses only its saved keys, so keys from two accounts never mix;
+     * otherwise the server .env applies. Keys are never written into the config, so `config:cache` can't copy them.
+     */
+    public static function value(string $config, mixed $default = null): mixed
+    {
+        foreach (self::catalog() as $provider => $definition) {
+            foreach ($definition['fields'] as $field) {
+                if ($field['config'] !== $config) {
+                    continue;
+                }
+                $saved = self::saved()[$provider] ?? null;
+                if ($saved === null) {
+                    return config($config, $default);
+                }
+
+                return $saved[$field['key']] ?? ($field['default'] ?? '');
+            }
+        }
+
+        return config($config, $default);
+    }
+
+    /** True when the server .env (not this page) has a value for that config key. */
+    public static function serverHas(string $config): bool
+    {
+        return (string) config($config) !== '';
+    }
+
+    /** Forgets the keys read in this process, after a change. */
+    public static function forget(): void
+    {
+        self::$saved = null;
+    }
+
+    /**
+     * @return array<string, array<string, string>> saved keys by service. A service whose keys can't be decrypted
+     *                                              (APP_KEY changed) counts as not saved, instead of breaking every request.
+     */
+    public static function saved(): array
+    {
+        if (self::$saved !== null) {
+            return self::$saved;
+        }
+        $saved = [];
+        try {
+            $rows = DB::table('integration_credentials')->get(['provider', 'values']);
+        } catch (Throwable) {
+            return [];
+        }
+        foreach ($rows as $row) {
+            try {
+                $values = json_decode(Crypt::decryptString((string) $row->values), true, 4, JSON_THROW_ON_ERROR);
+                $saved[$row->provider] = is_array($values) ? array_map('strval', $values) : [];
+            } catch (Throwable) {
+                Log::warning('Saved integration keys could not be decrypted', ['provider' => $row->provider]);
+            }
+        }
+
+        return self::$saved = $saved;
+    }
+
+    /** @return array<string, mixed> what the Add-ons page shows: never a secret's value */
+    public static function present(string $provider, ?IntegrationCredential $saved): array
+    {
+        $definition = self::catalog()[$provider];
+        $values = self::saved()[$provider] ?? [];
+        $fields = [];
+        $filled = 0;
+        $required = 0;
+        foreach ($definition['fields'] as $field) {
+            $inCrm = isset($values[$field['key']]) && $values[$field['key']] !== '';
+            $current = (string) self::value($field['config']);
+            $set = $current !== '';
+            $required += $field['required'] ? 1 : 0;
+            $filled += $field['required'] && $set ? 1 : 0;
+            $fields[] = [
+                'key' => $field['key'], 'label' => $field['label'], 'help' => $field['help'], 'secret' => $field['secret'], 'required' => $field['required'],
+                'type' => $field['type'] ?? 'text', 'options' => $field['options'] ?? null,
+                'set' => $set, 'source' => $inCrm ? 'crm' : ($set ? 'server' : null),
+                'value' => $field['secret'] ? null : ($set ? $current : null),
+            ];
+        }
+
+        return [
+            'key' => $provider,
+            'name' => $definition['name'],
+            'summary' => $definition['summary'],
+            'benefits' => $definition['benefits'],
+            'off' => $definition['off'],
+            'console' => $definition['console'],
+            'page' => $definition['page'],
+            'status' => $filled === $required ? 'connected' : ($filled > 0 ? 'incomplete' : 'off'),
+            'saved_in_crm' => isset(self::saved()[$provider]),
+            'cost' => $definition['cost'],
+            'next' => $definition['next'],
+            'testable' => $provider !== 'google_signin',
+            'fields' => $fields,
+            'extra' => self::extra($provider),
+            'updated_at' => $saved?->updated_at?->toIso8601String(),
+            'updated_by' => $saved?->editor?->name,
+        ];
+    }
+
+    /** @return array<string, string> addresses to copy into the provider's own settings */
+    public static function extra(string $provider): array
+    {
+        $api = rtrim((string) config('app.url'), '/').'/api/v1/public/webhooks';
+
+        return match ($provider) {
+            'square' => ['webhook_url' => self::squareWebhookUrl()],
+            'twilio' => ['voice_url' => Twilio::webhookUrl('voice/incoming'), 'sms_url' => Twilio::webhookUrl('sms')],
+            'google_signin' => ['redirect_uri' => GoogleSignInController::redirectUri()],
+            'facebook_leads' => ['webhook_url' => $api.'/facebook-leads'],
+            default => [],
+        };
+    }
+
+    public static function squareWebhookUrl(): string
+    {
+        return (string) config('services.square.webhook_url') ?: rtrim((string) config('app.url'), '/').'/api/v1/public/webhooks/square';
+    }
+
+    /**
+     * Checks the keys with a harmless read-only request to the provider.
+     *
+     * @return array{ok: bool, refused: bool, message: string} refused = the service answered and turned the keys down
+     */
+    public static function test(string $provider): array
+    {
+        try {
+            return match ($provider) {
+                'twilio' => self::testTwilio(),
+                'telegram' => self::testTelegram(),
+                'google_solar' => self::testGoogleSolar(),
+                'square' => self::testSquare(),
+                'facebook_leads' => self::testFacebook(),
+                default => self::answer(false, 'This one can\'t be tested from here. Try it on the sign-in page.', false),
+            };
+        } catch (Throwable $error) {
+            // The message can hold the request URL, which carries the key: log only the kind of error.
+            Log::warning('Integration test failed', ['provider' => $provider, 'error' => $error::class]);
+
+            return self::unreachable();
+        }
+    }
+
+    /**
+     * Tests keys that aren't saved yet.
+     *
+     * @param  array<string, string>  $values
+     * @return array{ok: bool, refused: bool, message: string}
+     */
+    public static function testWith(string $provider, array $values): array
+    {
+        $before = self::saved();
+        self::$saved = [$provider => $values] + $before;
+        try {
+            return self::test($provider);
+        } finally {
+            self::$saved = $before;
+        }
+    }
+
+    /**
+     * A key set that can't work together, such as sandbox keys in live mode.
+     *
+     * @param  array<string, string>  $values
+     * @return array{0: string, 1: string}|null the field and the message
+     */
+    public static function mismatch(string $provider, array $values): ?array
+    {
+        if ($provider === 'square' && isset($values['application_id'])) {
+            $sandbox = str_starts_with($values['application_id'], 'sandbox-');
+            if ($sandbox !== (($values['environment'] ?? 'sandbox') === 'sandbox')) {
+                return ['environment', $sandbox ? 'These are test (sandbox) keys: choose Test mode, or copy the production keys.' : 'These are live keys: choose Live mode, or copy the sandbox keys.'];
+            }
+        }
+
+        return null;
+    }
+
+    public static function normalize(string $provider, string $key, string $value): ?string
+    {
+        if ($provider === 'twilio' && $key === 'from') {
+            return PhoneNumber::normalize($value);
+        }
+
+        return $value;
+    }
+
+    /** @return array{ok: bool, refused: bool, message: string} */
+    private static function answer(bool $ok, string $message, bool $refused = true): array
+    {
+        return ['ok' => $ok, 'refused' => ! $ok && $refused, 'message' => $message];
+    }
+
+    /** @return array{ok: bool, refused: bool, message: string} */
+    private static function unreachable(): array
+    {
+        return self::answer(false, 'The service couldn\'t be reached to check the keys. Try Test connection in a minute.', false);
+    }
+
+    private static function testTwilio(): array
+    {
+        $sid = (string) self::value('services.twilio.account_sid');
+        $account = rtrim((string) config('services.twilio.api_base'), '/').'/2010-04-01/Accounts/'.rawurlencode($sid);
+        $client = Http::timeout(10)->withBasicAuth($sid, (string) self::value('services.twilio.auth_token'));
+        $response = $client->get($account.'.json');
+        if ($response->serverError()) {
+            return self::unreachable();
+        }
+        if (! $response->successful()) {
+            return self::answer(false, 'Twilio refused the Account SID and auth token. Copy them again from the console.');
+        }
+        $number = (string) self::value('services.twilio.from');
+        $numbers = $client->get($account.'/IncomingPhoneNumbers.json', ['PhoneNumber' => $number]);
+        if ($numbers->successful() && $numbers->json('incoming_phone_numbers') === []) {
+            return self::answer(false, 'The number '.$number.' isn\'t in this Twilio account. Copy it from Phone Numbers > Active numbers.');
+        }
+        $voice = (string) $numbers->json('incoming_phone_numbers.0.voice_url');
+        $here = $voice !== '' && str_starts_with($voice, (string) config('services.twilio.webhook_base'));
+
+        return self::answer(true, 'Connected to the Twilio account "'.($response->json('friendly_name') ?? $sid).'". '
+            .($here ? 'Calls and texts to '.$number.' already come to this CRM.' : 'Calls and texts to '.$number.' still go elsewhere until you paste the two addresses below into the number\'s settings in Twilio.'));
+    }
+
+    private static function testTelegram(): array
+    {
+        $response = Http::timeout(10)->get(rtrim((string) config('services.telegram.api_base'), '/').'/bot'.self::value('services.telegram.bot_token').'/getMe');
+        if ($response->serverError()) {
+            return self::unreachable();
+        }
+        if (! $response->successful() || $response->json('ok') !== true) {
+            return self::answer(false, 'Telegram refused the bot token. Copy it again from @BotFather.');
+        }
+
+        return self::answer(true, 'Connected to the bot @'.$response->json('result.username').'.');
+    }
+
+    private static function testGoogleSolar(): array
+    {
+        $key = (string) self::value('services.google_solar.key');
+        $geocode = Http::timeout(10)->get(rtrim((string) config('services.google_solar.maps_base'), '/').'/maps/api/geocode/json', [
+            'address' => '1600 Amphitheatre Parkway, Mountain View, CA', 'key' => (string) (self::value('services.google_solar.geocoding_key') ?: $key),
+        ]);
+        if ($geocode->serverError()) {
+            return self::unreachable();
+        }
+        $status = (string) $geocode->json('status');
+        if ($status !== 'OK') {
+            return self::answer(false, $status === 'REQUEST_DENIED'
+                ? 'Google refused the key for address lookups. Turn on the Geocoding API for it, and check that billing is set up.'
+                : 'Google answered "'.($status ?: 'no answer').'" to an address lookup. Check the key in Google Cloud.');
+        }
+        $roof = Http::timeout(10)->get(rtrim((string) config('services.google_solar.solar_base'), '/').'/v1/buildingInsights:findClosest', [
+            'location.latitude' => 37.4220, 'location.longitude' => -122.0841, 'requiredQuality' => 'BASE', 'key' => $key,
+        ]);
+        if ($roof->serverError()) {
+            return self::unreachable();
+        }
+        if ($roof->status() === 403 || $roof->status() === 400) {
+            return self::answer(false, 'Google refused the key for roof data. Turn on the Solar API for it in Google Cloud.');
+        }
+
+        return self::answer(true, 'Google accepted the key for address lookups and roof data.');
+    }
+
+    private static function testSquare(): array
+    {
+        $base = self::value('services.square.environment') === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com';
+        $response = Http::timeout(10)->withToken((string) self::value('services.square.access_token'))
+            ->withHeaders(['Square-Version' => (string) config('services.square.version')])
+            ->get($base.'/v2/locations/'.rawurlencode((string) self::value('services.square.location_id')));
+        if ($response->serverError()) {
+            return self::unreachable();
+        }
+        if ($response->status() === 401) {
+            return self::answer(false, 'Square refused the access token. Check it belongs to the chosen mode (Test or Live).');
+        }
+        if (! $response->successful()) {
+            return self::answer(false, 'Square couldn\'t find that location. Copy the location ID again.');
+        }
+
+        return self::answer(true, 'Connected to the Square location "'.($response->json('location.name') ?? 'your location').'".');
+    }
+
+    private static function testFacebook(): array
+    {
+        $response = Http::timeout(10)->get('https://graph.facebook.com/'.config('services.facebook_leads.graph_version', 'v25.0').'/me', [
+            'access_token' => (string) self::value('services.facebook_leads.page_access_token'), 'fields' => 'id,name',
+        ]);
+        if ($response->serverError()) {
+            return self::unreachable();
+        }
+        if (! $response->successful()) {
+            return self::answer(false, 'Facebook refused the page access token. Create a new long-lived token.');
+        }
+
+        return self::answer(true, 'Connected to the Facebook page "'.($response->json('name') ?? $response->json('id')).'".');
+    }
+}
