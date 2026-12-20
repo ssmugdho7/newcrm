@@ -20,6 +20,8 @@ const adminPages = [
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
 
 test("every administrator page renders", async ({ page }) => {
+  // Over a hundred pages in one test: the default 30 s budget is per test, not per page, and the list keeps growing.
+  test.setTimeout(Math.max(30_000, adminPages.length * 1_500));
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
