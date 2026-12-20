@@ -1252,6 +1252,7 @@ class LegacyImportTest extends TestCase
         $invoice = DB::table('sales_documents')->where('kind', 'invoice')->first();
         $estimate = DB::table('sales_documents')->where('kind', 'estimate')->first();
         $this->assertSame('INV-000012', $invoice->number);
+        $this->assertSame('Invoice INV-000012', $invoice->title);
         $this->assertSame('invhash0123456789abcdef', $invoice->public_hash);
         $this->assertSame(107000, (int) $invoice->total_cents);
         $this->assertSame(65000, (int) $invoice->paid_cents, '500.00 paid plus 150.00 of credit');

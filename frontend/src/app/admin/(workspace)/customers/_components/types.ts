@@ -26,7 +26,9 @@ export type Contact = {
 export type Conversion = {
   id: number;
   name: string;
+  company: string | null;
   email: string | null;
   phone: string | null;
+  address: string | null;
   customer_id: number | null;
 };

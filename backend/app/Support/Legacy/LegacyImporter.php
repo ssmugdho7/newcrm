@@ -1464,6 +1464,16 @@ class LegacyImporter
         return [2 => 'year_number', 3 => 'number_yy', 4 => 'number_mm_yy'][(int) $legacy] ?? 'number';
     }
 
+    /** "Invoice INV-000713", without repeating the word when the legacy prefix already says it ("Invoice|713-11-26"). */
+    private function documentTitle(string $kind, string $number): string
+    {
+        $word = match ($kind) {
+            'invoice' => 'Invoice', 'credit_note' => 'Credit note', default => 'Estimate'
+        };
+
+        return Str::startsWith(Str::lower($number), Str::lower($word)) ? $number : "{$word} {$number}";
+    }
+
     private function documents(string $table, string $kind, callable $status, string $dueColumn): void
     {
         foreach ($this->rows($table, 'id') as $row) {
@@ -1494,9 +1504,7 @@ class LegacyImporter
                 'created_by' => $this->staffId($row->addedfrom ?? null),
                 'kind' => $kind,
                 'status' => $mapped,
-                'title' => $this->clip(match ($kind) {
-                    'invoice' => 'Invoice ', 'credit_note' => 'Credit note ', default => 'Estimate '
-                }.$number, 180),
+                'title' => $this->clip($this->documentTitle($kind, $number), 180),
                 'number' => $this->clip($number, 40),
                 'public_hash' => $this->clip($row->hash ?? null, 64),
                 'notes' => $this->clip($this->plain($row->clientnote ?? null), 3000),

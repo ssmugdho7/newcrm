@@ -100,7 +100,7 @@ export function ConversionForm({ lead }: { lead: Conversion }) {
   const [state, action, pending] = useActionState(convertLead.bind(null, lead.id), {});
   const [createContact, setCreateContact] = useState(false);
   return <FormShell action={action} pending={pending} state={state} cancel="/admin/leads" button="Convert lead">
-    <AccountFields account={lead} state={state} />
+    <AccountFields account={{ name: lead.company ?? lead.name, phone: lead.phone, billing_address: lead.address, service_address: lead.address }} state={state} />
     <label className={styles.check}><input type="checkbox" name="create_contact" checked={createContact}
       onChange={(event) => setCreateContact(event.target.checked)} /> Add a customer contact now</label>
     {createContact && <ContactFields contact={{ name: lead.name, email: lead.email ?? "", phone: lead.phone }} state={state} prefix="contact." />}

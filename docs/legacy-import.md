@@ -4,7 +4,7 @@
 
 ## What the owner exports
 
-1. A full SQL dump of the legacy CRM database (phpMyAdmin → Export, or `mysqldump --single-transaction`). Export only; don't change anything there.
+1. A full SQL dump of the legacy CRM database (phpMyAdmin → Export, or `mysqldump --default-character-set=utf8mb4 --single-transaction`). Export only; don't change anything there. Without `utf8mb4`, MySQL 5.7's `mysqldump` turns emoji and other 4-byte characters into `?`.
 2. A copy (zip) of the legacy CRM's `uploads` folder, for file attachments (see the table for the folders read). Add the contents of `modules/prchat/uploads` to it as a `prchat` folder for [team chat](team-chat.md#import) files.
 
 Restore the dump into a separate, private MySQL database that the new API can reach (for a rehearsal, a local MySQL). Unzip the uploads somewhere private on the same machine, outside any web root.

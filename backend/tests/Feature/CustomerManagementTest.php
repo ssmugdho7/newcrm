@@ -76,9 +76,12 @@ class CustomerManagementTest extends TestCase
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         User::factory()->create(['email' => 'already@example.test', 'role' => UserRole::Staff]);
-        $lead = Lead::factory()->create(['created_by' => $admin->id, 'status' => 'qualified']);
+        $lead = Lead::factory()->create(['created_by' => $admin->id, 'status' => 'qualified', 'company' => 'Harbor Homes LLC',
+            'address' => '12 Bay St', 'city' => 'Tampa', 'state' => 'FL', 'zip' => '33602', 'country' => null]);
         Sanctum::actingAs($admin);
         $path = "/api/v1/leads/{$lead->id}/conversion";
+        // The form starts from the lead's company and address, as the old CRM did.
+        $this->getJson($path)->assertOk()->assertJsonPath('data.company', 'Harbor Homes LLC')->assertJsonPath('data.address', "12 Bay St\nTampa, FL 33602");
         $input = [
             'name' => 'Harbor Household',
             'contact' => [

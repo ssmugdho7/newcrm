@@ -60,7 +60,7 @@ foreach (['host'=>'host', 'user'=>'username', 'password'=>'password', 'port'=>'p
 }
 PHP
     backup="$root/backups/$release.sql.gz"
-    mysqldump --defaults-extra-file="$db_options" --single-transaction --quick --no-tablespaces \
+    mysqldump --defaults-extra-file="$db_options" --default-character-set=utf8mb4 --single-transaction --quick --no-tablespaces \
         --skip-lock-tables scusawco_newcrm | gzip -c > "$backup"
     gzip -t "$backup"
     printf 'Private database backup created at %s\n' "$backup"

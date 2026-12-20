@@ -284,7 +284,8 @@ tbody tr { animation: fade var(--dur-2) var(--ease) both; }
 .page-heading p:not(.eyebrow), .panel-heading p { color: var(--muted); margin-top: 5px; }
 
 /* ---------- Tables ---------- */
-.table-scroll { width: 100%; overflow-x: auto; }
+.table-scroll { position: relative; width: 100%; overflow-x: auto; }
+/* Keeps hidden header labels (position: absolute) inside the scroll box, so they can't widen the page. */
 .table-scroll table { border-collapse: collapse; width: 100%; min-width: 650px; text-align: left; font-size: 13px; }
 thead { background: var(--table-header-background); color: var(--table-header-ink); }
 thead th { font-size: 11px; letter-spacing: .06em; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
@@ -362,7 +363,7 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--danger
 .staff-option:hover { border-color: var(--line-strong); }
 .staff-option:has(input:checked) { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--accent); }
-.form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .form-actions-secondary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); justify-content: flex-start; }
 .form-stack { display: grid; gap: 14px; }
 
@@ -635,7 +636,9 @@ dialog::backdrop { background: rgb(8 14 24 / .5); backdrop-filter: blur(3px); }
 .kb-related h2 { margin: 0 0 10px; font-size: 15px; }
 .kb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .kb-group-name { display: inline-flex; align-items: center; white-space: nowrap; }
-.select-inline select { height: 100%; min-height: 40px; margin-right: 8px; }
+.select-inline { min-width: 0; max-width: 100%; }
+/* A long group name must not stretch the select past a phone's width. */
+.select-inline select { height: 100%; min-height: 40px; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .kb-body { max-width: 72ch; line-height: 1.7; overflow-wrap: anywhere; }
 .kb-body > :first-child { margin-top: 0; }
 .kb-body > :last-child { margin-bottom: 0; }
@@ -863,8 +866,8 @@ th.numeric { text-align: right; }
 .segmented .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--paper); color: var(--muted); font-size: 11px; font-weight: 700; }
 .segmented a[aria-current="page"] .count { background: var(--surface-3); }
 .segmented .count.alert { background: var(--red-bg); color: var(--red-ink); }
-.search-inline { flex: 1 1 240px; display: flex; }
-.search-inline .search-field { flex: 1; }
+.search-inline { flex: 1 1 240px; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.search-inline .search-field { flex: 1 1 180px; min-width: 0; }
 .expense-filters { align-items: end; border-bottom: 1px solid var(--line); }
 .compact-field { display: grid; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .compact-field select, .compact-field input { min-height: 36px; padding-block: 5px; }
@@ -1300,8 +1303,8 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
 /* Purchasing */
 .order-total { margin: 0; text-align: right; color: var(--muted); }
 .order-total strong { margin-left: 8px; color: var(--ink); font-size: 1.15rem; }
-.vendor-files { padding: 18px; display: grid; gap: 12px; margin-bottom: 18px; }
-.vendor-files h2 { margin: 0; }
+.vendor-files, .vendor-portal { padding: 18px; display: grid; gap: 12px; margin-bottom: 18px; }
+.vendor-files h2, .vendor-portal h2 { margin: 0; }
 .vendor-file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .vendor-file-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .vendor-file-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; flex: 1 1 180px; }
