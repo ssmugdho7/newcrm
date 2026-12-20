@@ -103,6 +103,8 @@ export const es: Record<string, string> = {
   "Document pages": "Páginas de documentos",
   "Documents": "Documentos",
   "Download": "Descargar",
+  "Open link": "Abrir enlace",
+  "Link": "Enlace",
   "Download PDF": "Descargar PDF",
   "Draft": "Borrador",
   "Due": "Vence",

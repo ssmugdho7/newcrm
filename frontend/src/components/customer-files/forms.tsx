@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { RotateCcw, Upload } from "lucide-react";
-import { Button } from "@/components/ui";
-import { changeCustomerSharing, restoreCustomerFile, uploadCustomerFile } from "@/lib/customer-file-actions";
-import type { CustomerFileState } from "@/lib/customer-files";
+import { Button, buttonClass } from "@/components/ui";
+import { addCustomerFileLink, changeCustomerSharing, restoreCustomerFile, uploadCustomerFile } from "@/lib/customer-file-actions";
+import type { CustomerFile, CustomerFileState } from "@/lib/customer-files";
 import { useUploadTypes } from "@/components/upload-types-context";
 import styles from "./files.module.css";
 import { useT } from "@/components/i18n-provider";
@@ -29,12 +29,42 @@ export function UploadFileForm({ accountId = null }: { accountId?: number | null
   </form>;
 }
 
-export function ShareFileButton({ id, visible }: { id: number; visible: boolean }) {
-  const [state, action, pending] = useActionState(changeCustomerSharing.bind(null, id, !visible), {});
-  return <form action={action}>
-    <Button size="compact" disabled={pending}>{pending ? "Saving…" : visible ? "Stop sharing" : "Share with customer"}</Button>
-    <Feedback state={state} />
-  </form>;
+export function AddLinkForm({ accountId }: { accountId: number }) {
+  const [state, action, pending] = useActionState(addCustomerFileLink.bind(null, accountId), {});
+  return <details className={styles.linkForm} open={Boolean(state.message) || undefined}>
+    <summary>Add a Dropbox or Google Drive link</summary>
+    <form action={action} className={styles.uploadForm}>
+      <label className="field">Name<input name="name" required maxLength={180} placeholder="Kitchen plans" autoComplete="off" /></label>
+      <label className="field">Link<input name="link_url" type="url" required maxLength={2048} placeholder="https://www.dropbox.com/…" autoComplete="off" aria-describedby="link-hint" /></label>
+      <p id="link-hint" className={styles.muted}>The file stays in Dropbox or Drive. Check there that the customer is allowed to open it.</p>
+      <label className={styles.checkbox}><input type="checkbox" name="customer_visible" value="yes" /> Share with this customer account</label>
+      <Feedback state={state} />
+      {state.saved && <p className="notice success" role="status">Link added.</p>}
+      <div><Button disabled={pending}>{pending ? "Adding…" : "Add link"}</Button></div>
+    </form>
+  </details>;
+}
+
+/** Who at the customer sees a file: nobody, everyone, or the contacts ticked here. */
+export function ShareFileForm({ file }: { file: CustomerFile }) {
+  const [state, action, pending] = useActionState(changeCustomerSharing.bind(null, file.id), {});
+  const contacts = file.contacts ?? [];
+  const [who, setWho] = useState(file.customer_visible ? "everyone" : file.shared_with?.length ? "some" : "nobody");
+  return <details className={styles.share}>
+    <summary className={buttonClass({ size: "compact" })} aria-label={`Sharing for ${file.name}`}>Sharing</summary>
+    <form action={action} className={styles.shareForm}>
+      <fieldset className="checkbox-group"><legend>Who can see it in the portal?</legend>
+        <label className={styles.checkbox}><input type="radio" name="who" value="nobody" checked={who === "nobody"} onChange={() => setWho("nobody")} /> {file.customer_upload ? "Only the person who uploaded it" : "Nobody, staff only"}</label>
+        <label className={styles.checkbox}><input type="radio" name="who" value="everyone" checked={who === "everyone"} onChange={() => setWho("everyone")} /> Everyone at this customer</label>
+        {contacts.length > 0 && <label className={styles.checkbox}><input type="radio" name="who" value="some" checked={who === "some"} onChange={() => setWho("some")} /> Only some contacts</label>}
+      </fieldset>
+      {who === "some" && <fieldset className={`checkbox-group ${styles.contacts}`}><legend>Contacts</legend>
+        {contacts.map((contact) => <label key={contact.id} className={styles.checkbox}><input type="checkbox" name="contact" value={contact.id} defaultChecked={file.shared_with?.includes(contact.id)} /> {contact.name}</label>)}
+      </fieldset>}
+      <Feedback state={state} />
+      <div><Button size="compact" variant="primary" disabled={pending}>{pending ? "Saving…" : "Save sharing"}</Button></div>
+    </form>
+  </details>;
 }
 
 export function RestoreFileButton({ id, name }: { id: number; name: string }) {

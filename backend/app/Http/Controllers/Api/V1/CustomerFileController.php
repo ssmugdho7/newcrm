@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -30,7 +31,7 @@ class CustomerFileController extends Controller
             'page' => ['sometimes', 'integer', 'min:1', 'max:999999'],
             'customer_account_id' => ['sometimes', 'integer', 'min:1'],
         ]);
-        $query = CustomerFile::query()->visibleTo($user)->with('account:id,name');
+        $query = CustomerFile::query()->visibleTo($user)->with($this->details($user));
         if ($user->hasPermission(Permissions::FILES_MANAGE) && isset($input['customer_account_id'])) {
             $query->where('customer_account_id', $input['customer_account_id']);
         }
@@ -86,7 +87,30 @@ class CustomerFileController extends Controller
             throw $error;
         }
 
-        return response()->json(['data' => $this->summary($record->load('account:id,name'), $user)], 201);
+        return response()->json(['data' => $this->summary($record->load($this->details($user)), $user)], 201);
+    }
+
+    /** Keeps a Dropbox or Google Drive link among the customer's files. Nothing is downloaded or stored. */
+    public function link(Request $request): JsonResponse
+    {
+        Gate::authorize(Permissions::FILES_MANAGE);
+        $input = $request->validate([
+            'customer_account_id' => ['required', 'integer', Rule::exists('customer_accounts', 'id')],
+            'name' => ['required', 'string', 'max:180'],
+            'link_url' => ['required', 'string', 'max:2048'],
+            'customer_visible' => ['sometimes', 'boolean'],
+        ]);
+        $url = CustomerFile::cloudLink($input['link_url']);
+        if ($url === null) {
+            throw ValidationException::withMessages(['link_url' => 'Paste a Dropbox or Google Drive link that starts with https://.']);
+        }
+        $record = CustomerFile::create([
+            'customer_account_id' => $input['customer_account_id'], 'uploaded_by' => $request->user()->id, 'name' => trim($input['name']),
+            'blob_id' => (string) Str::uuid(), 'size' => 0, 'link_url' => $url,
+            'customer_visible' => $request->boolean('customer_visible'), 'customer_upload' => false,
+        ]);
+
+        return response()->json(['data' => $this->summary($record->load($this->details($request->user())), $request->user())], 201);
     }
 
     public function download(Request $request, int $id): StreamedResponse
@@ -106,12 +130,24 @@ class CustomerFileController extends Controller
     public function share(Request $request, int $id): Response
     {
         Gate::authorize(Permissions::FILES_MANAGE);
-        $request->validate(['customer_visible' => ['required', 'boolean']]);
+        $input = $request->validate([
+            'customer_visible' => ['required', 'boolean'],
+            // Only these contacts, when the whole account shouldn't see it.
+            'contact_ids' => ['sometimes', 'array', 'max:100'],
+            'contact_ids.*' => ['integer', 'distinct'],
+        ]);
 
-        DB::transaction(function () use ($request, $id): void {
+        DB::transaction(function () use ($request, $input, $id): void {
             $file = CustomerFile::query()->lockForUpdate()->findOrFail($id);
+            $contacts = $request->boolean('customer_visible') ? [] : $input['contact_ids'] ?? [];
+            $known = $contacts === [] || $file->customer_account_id === null ? 0 : User::query()->where('role', UserRole::Customer)
+                ->where('customer_account_id', $file->customer_account_id)->whereIn('id', $contacts)->count();
+            if ($known !== count($contacts)) {
+                throw ValidationException::withMessages(['contact_ids' => 'Choose contacts of this file\'s customer.']);
+            }
             $file->customer_visible = $request->boolean('customer_visible');
             $file->save();
+            $file->contacts()->sync($contacts);
         });
 
         return response()->noContent();
@@ -155,6 +191,12 @@ class CustomerFileController extends Controller
         return response()->noContent();
     }
 
+    /** @return list<string> */
+    private function details(User $user): array
+    {
+        return $user->hasPermission(Permissions::FILES_MANAGE) ? ['account:id,name', 'account.contacts:id,name,customer_account_id', 'contacts:id,name'] : [];
+    }
+
     private function contact(Request $request): User
     {
         $user = $request->user();
@@ -189,6 +231,7 @@ class CustomerFileController extends Controller
             'id' => $file->id,
             'name' => $file->name,
             'size' => $file->size,
+            'link_url' => $file->link_url,
             'uploaded_at' => $file->created_at->toISOString(),
             'deleted_at' => $file->deleted_at?->toISOString(),
             'can_delete' => $user->hasPermission(Permissions::FILES_MANAGE) || ($file->customer_upload && (int) $file->uploaded_by === $user->id),
@@ -198,6 +241,8 @@ class CustomerFileController extends Controller
             $data['account'] = $file->account?->name;
             $data['customer_visible'] = $file->customer_visible;
             $data['customer_upload'] = $file->customer_upload;
+            $data['shared_with'] = $file->contacts->pluck('id')->all();
+            $data['contacts'] = $file->account?->contacts->map(fn (User $contact): array => ['id' => $contact->id, 'name' => $contact->name])->all() ?? [];
         }
 
         return $data;

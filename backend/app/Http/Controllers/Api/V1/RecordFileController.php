@@ -33,7 +33,7 @@ class RecordFileController extends Controller
 {
     public function index(string $type, int $id): JsonResponse
     {
-        $files = $this->files($type, $id)->orderBy('name')->orderBy('id')->get(['id', 'name', 'size', 'customer_visible', 'created_at']);
+        $files = $this->files($type, $id)->orderBy('name')->orderBy('id')->withCount('contacts')->get();
 
         return response()->json(['data' => $files->map(fn (CustomerFile $file) => $this->summary($file))->all()]);
     }
@@ -102,6 +102,7 @@ class RecordFileController extends Controller
     {
         return [
             'id' => $file->id, 'name' => $file->name, 'size' => $file->size, 'customer_visible' => (bool) $file->customer_visible,
+            'link_url' => $file->link_url, 'shared_contacts' => (int) $file->contacts_count,
             'created_at' => $file->created_at?->toISOString(),
         ];
     }

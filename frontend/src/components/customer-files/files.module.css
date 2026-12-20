@@ -8,3 +8,10 @@
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .accounts { list-style: none; display: flex; flex-wrap: wrap; padding: 12px 0; gap: 8px; margin: 0; }
 .filesNav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.linkForm { margin-top: 14px; }
+.linkForm > summary { cursor: pointer; font-weight: 650; min-height: 32px; }
+.linkForm > form { margin-top: 10px; }
+.share > summary { list-style: none; cursor: pointer; }
+.share > summary::-webkit-details-marker { display: none; }
+.shareForm { display: grid; gap: 12px; width: min(280px, 70vw); margin-top: 8px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); white-space: normal; }
+.contacts { max-height: 220px; overflow-y: auto; }

@@ -6,7 +6,7 @@ import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signI
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
-  "/admin", "/admin/notes", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
+  "/admin", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
@@ -3011,6 +3011,82 @@ test.describe("customer sign-up on a phone", () => {
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.getByRole("dialog").getByRole("button", { name: /Uninstall/ }).click();
     await expect(page.getByRole("region", { name: "Customer sign-up" }).getByRole("button", { name: "Install Customer sign-up" })).toBeVisible();
+    await crashes.assertHealthy();
+  });
+});
+
+test.describe("links and shared files on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("staff add a supplier link, find it by tag and keep a private one to themselves", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    const name = `Tampa Glass ${Date.now()}`;
+    await signIn(page, "staff", accounts.staff);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/links");
+    await page.getByText("Add a link", { exact: true }).click();
+    await page.locator('input[name="title"]').fill(name);
+    await page.locator('input[name="url"]').fill("not an address");
+    await page.locator('input[name="tags"]').fill("glass, windows");
+    await page.getByRole("button", { name: "Add link" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("Enter a web address");
+    await expect(page.locator('input[name="title"]')).toHaveValue(name);
+    await page.locator('input[name="url"]').fill("tampa-glass.example.test");
+    await page.locator('input[name="group"]').fill("Hillsborough County");
+    await page.getByRole("button", { name: "Add link" }).click();
+    await expect(page.getByText("Link added.")).toBeVisible();
+    await expect(page.getByRole("link", { name })).toHaveAttribute("href", "https://tampa-glass.example.test");
+    await assertNoHorizontalScroll(page);
+    await page.locator('input[name="q"]').fill("windows");
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.getByRole("link", { name })).toBeVisible();
+
+    await page.getByRole("button", { name: `Edit ${name}` }).click();
+    const edit = page.getByRole("form", { name: `Edit ${name}` });
+    await edit.locator('input[name="phone"]').fill("813-555-0100");
+    await edit.locator('input[name="is_private"]').check();
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/links-edit.png`, fullPage: true });
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Only you")).toBeVisible();
+    await assertNoHorizontalScroll(page);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/links.png`, fullPage: true });
+    await crashes.assertHealthy();
+
+    await page.context().clearCookies();
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/links");
+    await expect(page.getByRole("link", { name })).toHaveCount(0);
+  });
+
+  test("a file reaches only the contact it is shared with", async ({ page }) => {
+    const crashes = watchForCrashes(page);
+    const name = `Kitchen plan ${Date.now()}`;
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/files?q=Morgan");
+    await page.getByRole("link", { name: "Morgan Household (Demo)" }).click();
+    await page.getByText("Add a Dropbox or Google Drive link").click();
+    await page.locator('input[name="name"]').fill(name);
+    await page.locator('input[name="link_url"]').fill("https://www.dropbox.com/scl/fi/demo/plan.pdf");
+    await page.getByRole("button", { name: "Add link" }).click();
+    const row = page.getByRole("row", { name: new RegExp(name) });
+    await expect(row).toContainText("Staff only");
+    await row.getByText("Sharing", { exact: true }).click();
+    await row.getByLabel("Only some contacts").check();
+    await row.getByLabel("Jamie Morgan").check();
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/files.png`, fullPage: true });
+    await row.getByRole("button", { name: "Save sharing" }).click();
+    await expect(row).toContainText("Shared with Jamie Morgan");
+    await assertNoHorizontalScroll(page);
+
+    for (const [email, count] of [[accounts.customer, 1], [accounts.siteContact, 0]] as const) {
+      await page.context().clearCookies();
+      await signIn(page, "customer", email);
+      await expect(page).toHaveURL(/\/portal/);
+      await page.goto("/portal/files");
+      await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(count);
+    }
     await crashes.assertHealthy();
   });
 });

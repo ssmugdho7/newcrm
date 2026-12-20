@@ -8,6 +8,7 @@ use App\Models\AgreementTemplate;
 use App\Models\Alarm;
 use App\Models\CallLog;
 use App\Models\CustomerAccount;
+use App\Models\CustomerFile;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\EmployeeRecord;
@@ -19,6 +20,7 @@ use App\Models\SalesDocument;
 use App\Models\SolarAnalysis;
 use App\Models\SolarEquipment;
 use App\Models\SolarProposal;
+use App\Models\StaffLink;
 use App\Models\TextMessage;
 use App\Models\TimeOffRequest;
 use App\Models\User;
@@ -2639,5 +2641,74 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['read' => 1, 'created' => 0, 'updated' => 0, 'skipped' => 0], $run()->report['old CRM links']);
         $this->assertSame([1, 1], [DB::table('media_files')->count(), DB::table('content_images')->where('source_key', sha1('media/Logos and Banners/smartchoice logo.png'))->count()]);
         File::deleteDirectory($media);
+    }
+
+    public function test_bookmarks_sidebar_links_and_per_contact_file_sharing_come_across(): void
+    {
+        $s = Schema::connection('legacy');
+        $make = function (string $table, array $columns, array $rows) use ($s): void {
+            $s->create('tbl'.$table, function (Blueprint $t) use ($columns): void {
+                $t->increments('id');
+                foreach ($columns as $column) {
+                    $t->text($column)->nullable();
+                }
+            });
+            foreach ($rows as $row) {
+                DB::connection('legacy')->table('tbl'.$table)->insert($row);
+            }
+        };
+        $make('bookmark_locations', ['location_name'], [['id' => 1, 'location_name' => 'Pasco County']]);
+        $make('bookmarks', ['url', 'title', 'description', 'vendor_phone', 'vendor_email', 'trade', 'vendor_type', 'registration_url', 'notes', 'created_date', 'staff_id', 'location_id', 'only_me'], [
+            ['id' => 1, 'url' => 'glass.example.test', 'title' => 'Glass &amp; Doors', 'vendor_phone' => '813-555-0100', 'trade' => 'Glass', 'created_date' => '2026-03-01 10:00:00', 'staff_id' => 2, 'location_id' => 1, 'only_me' => 0],
+            ['id' => 2, 'url' => 'N/A', 'title' => 'Plywood yard', 'description' => '<p>Ask for Dana</p>', 'staff_id' => 1, 'only_me' => 1],
+            ['id' => 3, 'url' => 'Dana at the counter', 'title' => 'Tool desk', 'staff_id' => 999, 'only_me' => 0],
+        ]);
+        $make('tags', ['name'], [['id' => 1, 'name' => 'glass'], ['id' => 2, 'name' => 'windows']]);
+        $s->create('tbltaggables', function (Blueprint $t): void {
+            $t->integer('rel_id');
+            $t->string('rel_type');
+            $t->integer('tag_id');
+            $t->integer('tag_order')->default(0);
+        });
+        $db = DB::connection('legacy');
+        $db->table('tbltaggables')->insert([['rel_id' => 1, 'rel_type' => 'bookmark', 'tag_id' => 1], ['rel_id' => 1, 'rel_type' => 'bookmark', 'tag_id' => 2]]);
+        $make('smart_choice_links', ['title', 'url', 'category', 'notes', 'is_active', 'visible_to_roles', 'visible_to_staff', 'created_by', 'datecreated'], [
+            ['id' => 1, 'title' => 'Meet', 'url' => 'https://meet.example.test/', 'category' => 'Meetings', 'is_active' => 1, 'visible_to_roles' => 'NULL', 'created_by' => 1],
+            ['id' => 2, 'title' => 'Staff', 'url' => 'https://old.example.test/admin/staff', 'is_active' => 1, 'created_by' => 1],
+            ['id' => 3, 'title' => 'Menu', 'url' => '/templates/index', 'is_active' => 1, 'created_by' => 1],
+            ['id' => 4, 'title' => 'Bank', 'url' => 'https://bank.example.test', 'is_active' => 1, 'visible_to_staff' => '1', 'created_by' => 1],
+        ]);
+        // File 90 was shared with one contact; file 95 is a Dropbox link nobody was given.
+        $make('shared_customer_files', ['file_id', 'contact_id'], [['file_id' => 90, 'contact_id' => 20], ['file_id' => 90, 'contact_id' => 999]]);
+        $db->table('tblfiles')->insert([
+            ['id' => 95, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'Plan.html', 'external' => 'dropbox', 'external_link' => 'https://www.dropbox.com/scl/fi/x/Plan.html', 'visible_to_customer' => 1, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => '2026-03-01 10:00:00'],
+            ['id' => 96, 'rel_id' => 10, 'rel_type' => 'customer', 'file_name' => 'logo.svg', 'external' => 'media', 'external_link' => 'https://old.example.test/media/logo.svg', 'visible_to_customer' => 0, 'staffid' => 1, 'contact_id' => 0, 'dateadded' => '2026-03-01 10:00:00'],
+        ]);
+
+        foreach ([1, 2] as $run) {
+            $importer = new LegacyImporter($db, 'tbl', $this->uploads, oldHost: 'old.example.test');
+            $importer->run();
+        }
+
+        $this->assertSame(5, DB::table('staff_links')->count());
+        $glass = StaffLink::where('title', 'Glass & Doors')->firstOrFail();
+        $this->assertSame(['https://glass.example.test', 'Pasco County', '813-555-0100', ['glass', 'windows'], false],
+            [$glass->url, $glass->group_name, $glass->phone, $glass->tags, $glass->is_private]);
+        $this->assertSame('crew@example.test', $glass->creator->email);
+        $yard = StaffLink::where('title', 'Plywood yard')->firstOrFail();
+        $this->assertSame([null, 'Ask for Dana', true], [$yard->url, $yard->notes, $yard->is_private]);
+        $this->assertSame('Dana at the counter', StaffLink::where('title', 'Tool desk')->value('notes'));
+        $this->assertSame('Meetings', StaffLink::where('title', 'Meet')->value('group_name'));
+        $this->assertTrue(StaffLink::where('title', 'Bank')->firstOrFail()->is_private);
+        $this->assertSame(2, $importer->report['smart_choice_links']['skipped']);
+        $this->assertSame([], array_filter($importer->notImported, fn (string $line) => str_contains($line, 'bookmark')));
+
+        $file = fn (int $id): CustomerFile => CustomerFile::findOrFail(DB::table('legacy_records')->where(['source' => 'files', 'source_id' => $id])->value('target_id'));
+        $contact = DB::table('legacy_records')->where(['source' => 'contacts', 'source_id' => 20])->value('target_id');
+        $this->assertFalse($file(90)->customer_visible);
+        $this->assertEquals([$contact], $file(90)->contacts()->pluck('users.id')->all());
+        $this->assertSame('https://www.dropbox.com/scl/fi/x/Plan.html', $file(95)->link_url);
+        $this->assertSame([false, 0], [$file(95)->customer_visible, $file(95)->contacts()->count()]);
+        $this->assertContains('file #96 is a media link, not a stored file', $importer->warnings);
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Alarm;
 use App\Models\ChatRoom;
 use App\Models\ContentImage;
 use App\Models\CrmSetting;
+use App\Models\CustomerFile;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\DocumentNumberSequence;
@@ -18,6 +19,7 @@ use App\Models\ProjectPhoto;
 use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
+use App\Models\StaffLink;
 use App\Models\StaffPersonalDetail;
 use App\Models\Task;
 use App\Models\TimeEntry;
@@ -505,6 +507,7 @@ class LegacyImporter
             'reminders' => fn () => $this->reminders(),
             'events' => fn () => $this->calendarEvents(),
             'todos' => fn () => $this->todos(),
+            'bookmarks' => fn () => $this->staffLinks(),
             'timeline' => fn () => $this->timeline(),
             'notes' => fn () => $this->recordNotes(),
             'knowledge' => fn () => $this->knowledgeBase(),
@@ -2505,14 +2508,18 @@ class LegacyImporter
                 continue;
             }
             $account = $link['customer_account_id'];
+            $cloud = null;
             if (filled($row->external ?? null) || filled($row->external_link ?? null)) {
-                $this->skip('files', "file #{$row->id} is a {$row->external} link, not a stored file");
+                $cloud = CustomerFile::cloudLink($row->external_link ?? null);
+                if ($cloud === null) {
+                    $this->skip('files', "file #{$row->id} is a {$row->external} link, not a stored file");
 
-                continue;
+                    continue;
+                }
             }
             $name = basename((string) ($row->file_name ?? ''));
             $source = $this->uploads === null ? null : rtrim($this->uploads, '/').'/'.$folders[$type].'/'.(int) $row->rel_id.'/'.$name;
-            if ($source === null || $name === '' || ! is_file($source) || ! is_readable($source)) {
+            if ($cloud === null && ($source === null || $name === '' || ! is_file($source) || ! is_readable($source))) {
                 $this->skip('files', "file #{$row->id}: {$folders[$type]}/{$row->rel_id}/{$name} was not found in the uploads copy");
 
                 continue;
@@ -2520,23 +2527,34 @@ class LegacyImporter
 
             $existing = $this->target('files', $row->id);
             $blob = $existing ? DB::table('customer_files')->where('id', $existing)->value('blob_id') : (string) Str::uuid();
-            if (! $this->dryRun && ! Storage::disk('local')->exists('customer-files/'.$blob)) {
+            if ($cloud === null && ! $this->dryRun && ! Storage::disk('local')->exists('customer-files/'.$blob)) {
                 $stream = fopen($source, 'rb');
                 Storage::disk('local')->writeStream('customer-files/'.$blob, $stream);
                 is_resource($stream) && fclose($stream);
             }
             $contact = $this->target('contacts', $row->contact_id ?? null);
-            $this->upsert('files', (int) $row->id, 'customer_files', $link + [
+            // A customer's own files reached only the contacts ticked on each file, never the whole account.
+            $picked = $type === 'customer' && $this->hasTable('shared_customer_files');
+            $file = $this->upsert('files', (int) $row->id, 'customer_files', $link + [
                 'customer_account_id' => $account,
                 'uploaded_by' => $contact ?? $this->target('staff', $row->staffid ?? null) ?? $this->fallbackStaff(),
                 'name' => Str::limit(preg_replace('/[\p{Cc}\/\\\\]+/u', '-', $name) ?? 'Document', 180, ''),
                 'blob_id' => $blob,
-                'size' => (int) min(filesize($source), 4294967295),
-                'customer_visible' => $contact !== null || (int) ($row->visible_to_customer ?? 0) === 1,
+                'size' => $cloud !== null ? 0 : (int) min(filesize($source), 4294967295),
+                'link_url' => $cloud,
+                'customer_visible' => ! $picked && ($contact !== null || (int) ($row->visible_to_customer ?? 0) === 1),
                 'customer_upload' => $contact !== null,
                 'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
                 'updated_at' => $this->now,
             ]);
+            if ($picked) {
+                DB::table('customer_file_contacts')->where('customer_file_id', $file)->delete();
+                foreach ((int) ($row->visible_to_customer ?? 0) === 1 ? $this->rowsWhere('shared_customer_files', 'file_id', $row->id) : [] as $share) {
+                    if ($person = $this->target('contacts', $share->contact_id)) {
+                        DB::table('customer_file_contacts')->insertOrIgnore(['customer_file_id' => $file, 'user_id' => $person]);
+                    }
+                }
+            }
         }
     }
 
@@ -3016,8 +3034,8 @@ class LegacyImporter
         foreach ($rows as $row) {
             $this->count('taggables', 'read');
             $kind = (string) ($row->rel_type ?? '');
-            if ($kind === 'lead') {
-                $this->count('taggables', 'updated'); // Imported with the lead itself.
+            if ($kind === 'lead' || ($kind === 'bookmark' && $this->hasTable('bookmarks'))) {
+                $this->count('taggables', 'updated'); // Imported with the lead or link itself.
 
                 continue;
             }
@@ -4409,6 +4427,74 @@ class LegacyImporter
                 'color' => $color,
                 'created_at' => $starts,
                 'updated_at' => $this->now,
+            ]);
+        }
+    }
+
+    /**
+     * Bookmarks (suppliers, websites and phone numbers) and the sidebar links that lead outside the old
+     * CRM. Sidebar links to the old CRM's own pages are left behind: those pages are in this CRM's menu.
+     */
+    private function staffLinks(): void
+    {
+        if ($this->hasTable('bookmarks')) {
+            $places = $this->hasTable('bookmark_locations') ? $this->legacy->table($this->prefix.'bookmark_locations')->pluck('location_name', 'id')->all() : [];
+            $tags = $this->hasTable('taggables') && $this->hasTable('tags') ? $this->legacy->table($this->prefix.'taggables')
+                ->join($this->prefix.'tags', $this->prefix.'tags.id', '=', $this->prefix.'taggables.tag_id')->where('rel_type', 'bookmark')
+                ->orderBy('tag_order')->get(['rel_id', 'name'])->groupBy('rel_id') : collect();
+            foreach ($this->rows('bookmarks', 'id') as $row) {
+                $title = $this->clip($this->plain($row->title ?? null), 150);
+                if ($title === null) {
+                    $this->skip('bookmarks', "bookmark #{$row->id} has no title");
+
+                    continue;
+                }
+                $typed = trim((string) ($row->url ?? ''));
+                $url = StaffLink::address($typed);
+                $signup = StaffLink::address($row->registration_url ?? null);
+                $this->upsert('bookmarks', (int) $row->id, 'staff_links', [
+                    'title' => $title, 'url' => $url,
+                    'group_name' => $this->clip($places[$row->location_id ?? 0] ?? null, 100),
+                    'phone' => $this->clip($row->vendor_phone ?? null, 50), 'email' => $this->email($row->vendor_email ?? null),
+                    'notes' => $this->clip(implode("\n\n", array_filter([
+                        // The address box often held "N/A" or a name instead of an address.
+                        $url === null && ! in_array(strtolower($typed), ['', 'n/a', 'na', '-'], true) ? $typed : null,
+                        $this->plain($row->description ?? null), $this->plain($row->notes ?? null),
+                        $signup === null ? null : 'Registration: '.$signup,
+                    ])), 5000),
+                    'tags' => json_encode(array_slice(RecordTag::clean([
+                        ...collect($tags[$row->id] ?? [])->map(fn ($tag): string => Str::limit((string) $tag->name, 40, ''))->all(),
+                        Str::limit((string) ($row->trade ?? ''), 40, ''), Str::limit((string) ($row->vendor_type ?? ''), 40, ''),
+                    ]), 0, RecordTag::MAX)),
+                    'is_private' => (int) ($row->only_me ?? 0) === 1,
+                    'created_by' => $this->staffId($row->staff_id ?? null),
+                    'created_at' => $this->date($row->created_date ?? null) ?? $this->now, 'updated_at' => $this->now,
+                ]);
+            }
+            if ($this->hasTable('bookmark_vendor_documents') && ($count = $this->legacy->table($this->prefix.'bookmark_vendor_documents')->count()) > 0) {
+                $this->notImported[] = "{$count} legacy document(s) on bookmarks are not imported: add them to the vendor's page under Vendors.";
+            }
+        }
+        if (! $this->hasTable('smart_choice_links')) {
+            return;
+        }
+        $old = strtolower(trim((string) $this->oldHost)) ?: 'crm.justsmartchoice.com';
+        foreach ($this->rows('smart_choice_links', 'id') as $row) {
+            $url = StaffLink::address($row->url ?? null);
+            $title = $this->clip($this->plain($row->title ?? null), 150);
+            if ($url === null || $title === null || (int) ($row->is_active ?? 1) !== 1 || strtolower((string) parse_url($url, PHP_URL_HOST)) === $old) {
+                $this->skip('smart_choice_links', "sidebar link #{$row->id} is off or leads to a page of the old CRM");
+
+                continue;
+            }
+            $limited = array_filter([$row->visible_to_roles ?? null, $row->visible_to_staff ?? null], fn ($list) => ! in_array(trim((string) $list), ['', 'NULL'], true));
+            $this->upsert('smart_choice_links', (int) $row->id, 'staff_links', [
+                'title' => $title, 'url' => $url, 'group_name' => $this->clip($row->category ?? null, 100),
+                'notes' => $this->clip($this->plain($row->notes ?? null), 5000), 'tags' => '[]',
+                // A link meant for some people stays with whoever added it, who can open it to everyone.
+                'is_private' => $limited !== [],
+                'created_by' => $this->staffId($row->created_by ?? null),
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->now, 'updated_at' => $this->now,
             ]);
         }
     }

@@ -43,11 +43,26 @@ export async function uploadCustomerFile(accountId: number | null, _: CustomerFi
   return { saved: true };
 }
 
-export async function changeCustomerSharing(id: number, share: boolean): Promise<CustomerFileState> {
+export async function addCustomerFileLink(accountId: number, _: CustomerFileState, data: FormData): Promise<CustomerFileState> {
   await requirePermission("files.manage");
-  if (fileId(id) === null || typeof share !== "boolean") return { message: "Invalid file setting." };
+  if (fileId(accountId) === null) return { message: "Choose a valid account." };
   try {
-    await crmApi(`/files/${id}/sharing`, { method: "PATCH", body: { customer_visible: share } });
+    await crmApi("/files/links", { method: "POST", body: { customer_account_id: accountId, name: String(data.get("name") ?? ""), link_url: String(data.get("link_url") ?? ""), customer_visible: data.get("customer_visible") === "yes" } });
+  } catch (error) {
+    return errorState(error);
+  }
+  refresh();
+  return { saved: true };
+}
+
+export async function changeCustomerSharing(id: number, _: CustomerFileState, data: FormData): Promise<CustomerFileState> {
+  await requirePermission("files.manage");
+  const who = String(data.get("who") ?? "");
+  if (fileId(id) === null || !["nobody", "everyone", "some"].includes(who)) return { message: "Choose who can see this file." };
+  const contacts = who === "some" ? data.getAll("contact").map(fileId).filter((contact) => contact !== null) : [];
+  if (who === "some" && !contacts.length) return { message: "Tick at least one contact." };
+  try {
+    await crmApi(`/files/${id}/sharing`, { method: "PATCH", body: { customer_visible: who === "everyone", contact_ids: contacts } });
   } catch (error) {
     return errorState(error);
   }

@@ -17,6 +17,7 @@ const workspaceLinks: NavLink[] = [
   { href: "/admin/todos", label: "My to-dos", icon: ListTodo },
   { href: "/admin/notes", label: "My notes", icon: StickyNote },
   { href: "/admin/time", label: "Timesheet", icon: Timer },
+  { href: "/admin/links", label: "Links", icon: Link2 },
   { href: "/admin/calculators", label: "Calculators", icon: Calculator },
   { href: "/admin/media", label: "Media", icon: Images },
   { href: "/admin/time-off", label: "Time off", icon: Plane },

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('files')->controller(CustomerFileController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::post('/', 'store')->middleware('throttle:12,1,customer-files-upload');
+    Route::post('links', 'link')->middleware('throttle:30,1,customer-file-links');
     Route::get('accounts', 'accounts');
     Route::get('trash', 'trash');
     Route::post('trash/{id}/restore', 'restore')->whereNumber('id');

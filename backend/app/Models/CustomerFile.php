@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-#[Fillable(['customer_account_id', 'uploaded_by', 'name', 'blob_id', 'size', 'customer_visible', 'customer_upload'])]
+#[Fillable(['customer_account_id', 'uploaded_by', 'name', 'blob_id', 'size', 'link_url', 'customer_visible', 'customer_upload'])]
 #[Hidden(['blob_id', 'uploaded_by', 'deleted_by'])]
 class CustomerFile extends Model
 {
@@ -39,7 +40,8 @@ class CustomerFile extends Model
 
         $query->where('customer_account_id', $user->customer_account_id)
             ->where(fn (Builder $scope) => $scope->where('customer_visible', true)
-                ->orWhere(fn (Builder $owner) => $owner->where('customer_upload', true)->where('uploaded_by', $user->id)));
+                ->orWhere(fn (Builder $owner) => $owner->where('customer_upload', true)->where('uploaded_by', $user->id))
+                ->orWhereHas('contacts', fn (Builder $contact) => $contact->whereKey($user->id)));
     }
 
     #[Scope]
@@ -48,6 +50,22 @@ class CustomerFile extends Model
         $query->where('customer_account_id', $user->customer_account_id)
             ->where('customer_upload', true)
             ->where('uploaded_by', $user->id);
+    }
+
+    /** Contacts this file is shared with one by one, while customer_visible is off. */
+    public function contacts(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'customer_file_contacts');
+    }
+
+    /** A Dropbox or Google Drive address over https, or null. */
+    public static function cloudLink(?string $url): ?string
+    {
+        $url = trim((string) $url);
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        return str_starts_with(strtolower($url), 'https://') && filter_var($url, FILTER_VALIDATE_URL) && strlen($url) <= 2048
+            && preg_match('/^((www|dl)\.)?dropbox\.com$|^(drive|docs)\.google\.com$/', $host) === 1 && parse_url($url, PHP_URL_USER) === null ? $url : null;
     }
 
     public function account(): BelongsTo

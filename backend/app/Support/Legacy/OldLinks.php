@@ -44,6 +44,8 @@ final class OldLinks
         ['vendors', 'notes', 'text'],
         ['projects', 'summary', 'text'],
         ['record_notes', 'body', 'text'],
+        ['staff_links', 'url', 'text'],
+        ['staff_links', 'notes', 'text'],
     ];
 
     /** Old files bigger than this stay behind: the media library takes uploads up to this size. */
