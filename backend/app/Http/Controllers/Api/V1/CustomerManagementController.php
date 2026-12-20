@@ -164,11 +164,17 @@ class CustomerManagementController extends Controller
         Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $lead = Lead::findOrFail($lead);
 
+        // As in the old CRM, the customer starts with the lead's company (or name), phone and address.
+        $place = trim(implode(' ', array_filter([trim(implode(', ', array_filter([$lead->city, $lead->state], 'filled'))), $lead->zip], 'filled')));
+        $address = implode("\n", array_filter([$lead->address, $place, $lead->country], 'filled'));
+
         return response()->json(['data' => [
             'id' => $lead->id,
             'name' => $lead->name,
+            'company' => filled($lead->company) ? $lead->company : null,
             'email' => $lead->email,
             'phone' => $lead->phone,
+            'address' => $address !== '' ? Str::limit($address, 1000, '') : null,
             'customer_id' => CustomerAccount::where('source_lead_id', $lead->id)->value('id'),
         ]]);
     }
