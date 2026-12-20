@@ -2953,3 +2953,61 @@ test.describe("long names on a phone", () => {
     await crashes.assertHealthy();
   });
 });
+
+test.describe("customer sign-up on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("an administrator opens sign-up, a new customer creates an account and lands in the portal", async ({ page, browser }) => {
+    const crashes = watchForCrashes(page);
+    const visitor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    await visitor.goto("/register");
+    await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Online sign-up is closed");
+    await visitor.goto("/sign-in");
+    await expect(visitor.getByRole("link", { name: "Create an account" })).toHaveCount(0);
+
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/addons");
+    const card = page.getByRole("region", { name: "Customer sign-up" });
+    await expect(card).toContainText("Create an account");
+    await card.getByRole("button", { name: "Install Customer sign-up" }).click();
+    await expect(card.locator(".pill").first()).toHaveText("Installed");
+
+    await visitor.goto("/sign-in");
+    await visitor.getByRole("link", { name: "Create an account" }).click();
+    await expect(visitor).toHaveURL(/\/register$/);
+    await assertNoHorizontalScroll(visitor);
+    await visitor.locator('input[name="name"]').fill("Riley Park");
+    await visitor.locator('input[name="email"]').fill(`riley.${Date.now()}@example.test`);
+    await visitor.locator('input[name="phone"]').fill("813 555 0177");
+    await visitor.locator('input[name="address"]').fill("9 Harbor Way");
+    await visitor.locator('input[name="city"]').fill("Tampa");
+    await visitor.locator('input[name="state"]').fill("FL");
+    await visitor.locator('input[name="zip"]').fill("33602");
+    await visitor.locator('input[name="password"]').fill("short");
+    await visitor.locator('input[name="password_confirmation"]').fill("short");
+    // The browser itself asks for 12 characters before anything is sent.
+    await visitor.getByRole("button", { name: "Create account" }).click();
+    await expect(visitor).toHaveURL(/\/register$/);
+    await visitor.locator('input[name="password"]').fill("Riley's portal password 1");
+    await visitor.locator('input[name="password_confirmation"]').fill("A different password 1");
+    await visitor.getByRole("button", { name: "Create account" }).click();
+    await expect(visitor.getByText("The two passwords don't match.").first()).toBeVisible();
+    await expect(visitor.locator('input[name="city"]')).toHaveValue("Tampa");
+    await visitor.locator('input[name="password"]').fill("Riley's portal password 1");
+    await visitor.locator('input[name="password_confirmation"]').fill("Riley's portal password 1");
+    await visitor.getByRole("button", { name: "Create account" }).click();
+    await expect(visitor).toHaveURL(/\/portal$/, { timeout: 15_000 });
+    if (process.env.E2E_SHOTS) await visitor.screenshot({ path: `${process.env.E2E_SHOTS}/signup-portal.png`, fullPage: true });
+    await visitor.close();
+
+    await page.goto("/admin/customers");
+    await expect(page.getByText("Riley Park").first()).toBeVisible();
+    await page.goto("/admin/addons");
+    await page.getByRole("region", { name: "Customer sign-up" }).getByRole("button", { name: "Uninstall Customer sign-up" }).click();
+    await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+    await page.getByRole("dialog").getByRole("button", { name: /Uninstall/ }).click();
+    await expect(page.getByRole("region", { name: "Customer sign-up" }).getByRole("button", { name: "Install Customer sign-up" })).toBeVisible();
+    await crashes.assertHealthy();
+  });
+});

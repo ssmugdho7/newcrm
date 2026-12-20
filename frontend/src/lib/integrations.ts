@@ -35,6 +35,10 @@ export const moduleCopy: Record<string, { gain: string[]; off: string }> = {
     gain: ["A message at the top of every staff member's overview", "Choose its style: information, success or attention"],
     off: "The message stops showing. Its text is kept.",
   },
+  "customer-signup": {
+    gain: ["A \"Create an account\" link on the customer sign-in page", "New customers sign themselves up, with their phone and address, and can use the portal straight away", "A welcome email to them and a bell notice to administrators for each new sign-up"],
+    off: "The sign-up page closes and the link disappears. Accounts already created keep working.",
+  },
   "bluehost-mail": {
     gain: ["A Hosting page to manage email boxes, forwarders and domains on Bluehost", "No need to sign in to cPanel for everyday email changes"],
     off: "The Hosting page disappears. Mailboxes and forwarding keep working on Bluehost.",

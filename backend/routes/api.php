@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CustomerSignupController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DirectoryController;
 use App\Http\Controllers\Api\V1\GoogleSignInController;
@@ -24,6 +25,8 @@ Route::prefix('v1')->group(function (): void {
     Route::post('auth/google', GoogleSignInController::class)->middleware('throttle:crm-two-factor');
     Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:crm-password');
     Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:crm-password');
+    Route::get('public/customer-signup', [CustomerSignupController::class, 'show'])->middleware('throttle:120,1');
+    Route::post('auth/register', [CustomerSignupController::class, 'store'])->middleware('throttle:crm-signup');
 
     Route::middleware(['auth:sanctum', EnsureAccountActive::class, 'cache.headers:private;no_store'])->group(function (): void {
         Route::get('auth/me', [AuthController::class, 'me']);

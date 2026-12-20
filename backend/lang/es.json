@@ -44,5 +44,6 @@
     "Qty": "Cant.",
     "Rate": "Precio",
     "Tax ID": "N.º de identificación fiscal",
-    "Page {PAGE_NUM} of {PAGE_COUNT}": "Página {PAGE_NUM} de {PAGE_COUNT}"
+    "Page {PAGE_NUM} of {PAGE_COUNT}": "Página {PAGE_NUM} de {PAGE_COUNT}",
+    "Open the customer portal": "Abrir el portal de clientes"
 }
