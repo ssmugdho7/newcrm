@@ -7,6 +7,7 @@ use App\Models\CallLog;
 use App\Models\PhoneOptOut;
 use App\Models\TextMessage;
 use App\Models\User;
+use App\Support\Integrations\Integrations;
 use App\Support\Permissions;
 use App\Support\Phone\PhoneNumber;
 use App\Support\Phone\PhoneSettings;
@@ -21,6 +22,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Twilio\Jwt\AccessToken;
+use Twilio\Jwt\Grants\VoiceGrant;
 
 /**
  * Calling and texting customers through the business number (legacy core Twilio SMS and the
@@ -30,6 +33,23 @@ use Symfony\Component\HttpFoundation\Response;
 class PhoneController extends Controller
 {
     private const PAGE = 30;
+
+    public function browserToken(Request $request): JsonResponse
+    {
+        $this->authorizeUse($request);
+        abort_unless(Twilio::browserEnabled(), 409, 'Browser calling is not configured yet.');
+        $token = new AccessToken(
+            Integrations::value('services.twilio.account_sid'),
+            config('services.twilio.api_key_sid'), config('services.twilio.api_key_secret'),
+            3600, Twilio::identity($request->user()->id)
+        );
+        $grant = new VoiceGrant;
+        $grant->setOutgoingApplicationSid(config('services.twilio.application_sid'));
+        $grant->setIncomingAllow(true);
+        $token->addGrant($grant);
+
+        return response()->json(['data' => ['token' => $token->toJWT()]], 200, ['Cache-Control' => 'no-store, private']);
+    }
 
     public function overview(Request $request): JsonResponse
     {
@@ -42,6 +62,7 @@ class PhoneController extends Controller
             'number' => Twilio::enabled() ? PhoneNumber::display(Twilio::from()) : null,
             'can_use' => $canUse,
             'call_phone' => $user->call_phone,
+            'browser_enabled' => Twilio::browserEnabled(),
             'unread' => $canUse ? TextMessage::query()->where('direction', 'inbound')->whereNull('read_at')->count() : 0,
             'dispositions' => PhoneSettings::read()['dispositions'],
         ]]);
@@ -172,11 +193,14 @@ class PhoneController extends Controller
         $user = $request->user();
         $input = $request->validate([
             'phone' => ['required', 'string', 'max:30'],
+            'browser' => ['sometimes', 'boolean'],
             'subject_type' => ['nullable', Rule::in(['lead', 'customer'])],
             'subject_id' => ['required_with:subject_type', 'nullable', 'integer'],
         ]);
         $own = PhoneNumber::normalize($user->call_phone);
-        if ($own === null) {
+        if ($request->boolean('browser')) {
+            abort_unless(Twilio::browserEnabled(), 409);
+        } elseif ($own === null) {
             throw ValidationException::withMessages(['call_phone' => 'Add your own phone number on the Phone page first. The CRM rings it, then connects the customer.']);
         }
         $phone = PhoneNumber::normalize($input['phone']);
@@ -199,6 +223,9 @@ class PhoneController extends Controller
             'called_at' => now(),
             'status' => 'queued',
         ])->save();
+        if ($request->boolean('browser')) {
+            return response()->json(['data' => ['id' => $call->id]], 201);
+        }
         try {
             $started = Twilio::startCall($own, Twilio::webhookUrl('voice/connect', ['call' => $call->id]), Twilio::webhookUrl('voice/status', ['call' => $call->id]));
             $call->forceFill(['provider_sid' => $started['sid'] ?: null, 'status' => $started['status']])->save();

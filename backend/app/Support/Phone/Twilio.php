@@ -21,6 +21,19 @@ final class Twilio
             && PhoneNumber::normalize((string) Integrations::value('services.twilio.from')) !== null;
     }
 
+    public static function browserEnabled(): bool
+    {
+        return self::enabled() && config('services.twilio.browser_enabled')
+            && filled(config('services.twilio.api_key_sid'))
+            && filled(config('services.twilio.api_key_secret'))
+            && filled(config('services.twilio.application_sid'));
+    }
+
+    public static function identity(int $user): string
+    {
+        return 'newcrm_staff_'.$user;
+    }
+
     public static function from(): string
     {
         return (string) PhoneNumber::normalize((string) Integrations::value('services.twilio.from'));

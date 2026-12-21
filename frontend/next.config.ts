@@ -46,6 +46,14 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
+// Only staff workspace pages can use the microphone and Twilio signaling/audio.
+function browserPhoneHeaders(policy: string) {
+  const voicePolicy = policy.replace("connect-src 'self'", "connect-src 'self' https://*.twilio.com wss://*.twilio.com")
+    + "; media-src 'self' blob: https://sdk.twilio.com; worker-src 'self' blob:";
+  return securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: voicePolicy }
+    : header.key === "Permissions-Policy" ? { ...header, value: "camera=(), microphone=(self), geolocation=(), payment=()" } : header);
+}
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "11mb" } },
@@ -72,13 +80,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/((?!forms/|invoice/|portal/documents/|knowledge-base|portal/help|admin/knowledge-base|admin/agreements|portal/agreements|contract/|proposal/).*)", headers: securityHeaders },
+      { source: "/admin/:path*", headers: browserPhoneHeaders(contentSecurityPolicy) },
       ...agreementPaths.map((source) => ({
         source,
-        headers: securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: agreementPolicy } : header),
+        headers: source.startsWith("/admin/") ? browserPhoneHeaders(agreementPolicy) : securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: agreementPolicy } : header),
       })),
       ...articlePaths.map((source) => ({
         source,
-        headers: securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: articlePolicy } : header),
+        headers: source.startsWith("/admin/") ? browserPhoneHeaders(articlePolicy) : securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: articlePolicy } : header),
       })),
       ...["/invoice/:path*", "/portal/documents/:path*"].map((source) => ({
         source,

@@ -10,12 +10,12 @@ export function PhoneSettingsForm({ settings }: { settings: PhoneSettings }) {
   return <form action={action} className="form-stack phone-settings">
     <Panel className="lead-form">
       <h2>Incoming calls</h2>
-      <p className="muted">Callers hear the greeting, then these people&apos;s phones ring together. If nobody answers, the caller can leave a voicemail.</p>
+      <p className="muted">Callers hear the greeting, then these people&apos;s enabled browser phones ring together. If nobody answers, the caller can leave a voicemail.</p>
       <fieldset className="permission-grid">
         <legend>Ring these people</legend>
         {settings.staff.map((person) => <label key={person.id} className="permission-option">
           <input type="checkbox" name="ring_user_ids" value={person.id} defaultChecked={settings.ring_user_ids.includes(person.id)} />
-          <span><strong>{person.name}</strong><small>{person.has_phone ? "Phone number saved" : "No phone number yet: they add it on the Phone page"}</small></span>
+          <span><strong>{person.name}</strong><small>Enable Browser phone in the CRM to receive calls</small></span>
         </label>)}
       </fieldset>
       {error("ring_user_ids") && <small className="field-error">{error("ring_user_ids")}</small>}
@@ -30,7 +30,7 @@ export function PhoneSettingsForm({ settings }: { settings: PhoneSettings }) {
     </Panel>
     <Panel className="lead-form">
       <h2>Direct lines</h2>
-      <p className="muted">A Twilio number of a person&apos;s own. Calls to it ring only that person&apos;s phone, without the greeting, then go to voicemail. Leave empty for none.</p>
+      <p className="muted">A Twilio number of a person&apos;s own. Calls to it ring only that person&apos;s browser phone, without the greeting, then go to voicemail. Leave empty for none.</p>
       <div className="direct-lines">{settings.staff.map((person) => <label key={person.id} className="field">{person.name}
         <input name={`direct_${person.id}`} type="tel" inputMode="tel" maxLength={30} defaultValue={person.direct_number ?? ""} placeholder="(555) 123-4567"
           aria-invalid={Boolean(error(`direct_numbers.${person.id}`))} />

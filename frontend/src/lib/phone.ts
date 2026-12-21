@@ -1,7 +1,7 @@
 import type { Ref } from "./follow-up";
 
 /** Calling and texting through the business number (Twilio). Off until the server has Twilio keys. */
-export type PhoneOverview = { enabled: boolean; number: string | null; can_use: boolean; call_phone: string | null; unread: number; dispositions: string[] };
+export type PhoneOverview = { enabled: boolean; number: string | null; can_use: boolean; browser_enabled?: boolean; call_phone: string | null; unread: number; dispositions: string[] };
 export type PhoneSubject = { type: "lead" | "customer"; id: number; name: string; url: string };
 export type TextMessage = {
   id: number; direction: "outbound" | "inbound"; phone: string; body: string; status: string; error: string | null; trigger: string;

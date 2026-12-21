@@ -37,6 +37,10 @@ return [
     // Online card payments. Off until the access token, application and location IDs are set.
     // Texting and calling. Off until the account SID, auth token and number are set.
     'twilio' => [
+        'browser_enabled' => env('TWILIO_BROWSER_ENABLED', false),
+        'api_key_sid' => env('TWILIO_API_KEY_SID', ''),
+        'api_key_secret' => env('TWILIO_API_KEY_SECRET', ''),
+        'application_sid' => env('TWILIO_APPLICATION_SID', ''),
         'account_sid' => env('TWILIO_ACCOUNT_SID', ''),
         'auth_token' => env('TWILIO_AUTH_TOKEN', ''),
         // The business number in E.164 form, for example +15551234567.

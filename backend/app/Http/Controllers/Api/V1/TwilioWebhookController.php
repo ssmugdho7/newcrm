@@ -15,6 +15,7 @@ use App\Support\Phone\Twilio;
 use App\Support\RecordSubject;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -79,7 +80,46 @@ class TwilioWebhookController extends Controller
         return response()->noContent();
     }
 
-    /** An incoming call: log it, greet, ring the chosen staff phones together, then voicemail. */
+    /** Twilio's signed request for an authenticated browser's previously authorized call. */
+    public function browser(Request $request): Response
+    {
+        $this->verify($request, 'voice/browser');
+        abort_unless(Twilio::browserEnabled(), 409);
+        $input = $request->validate(['Call' => ['required', 'integer'], 'CallSid' => ['required', 'regex:/^CA[0-9a-f]{32}$/i'], 'From' => ['required', 'string']]);
+        $call = DB::transaction(function () use ($input) {
+            $call = CallLog::query()->lockForUpdate()->findOrFail($input['Call']);
+            $user = User::query()->whereNull('disabled_at')->find($call->user_id);
+            abort_unless($user && $user->isStaff() && $user->hasPermission(Permissions::PHONE_USE)
+                && $input['From'] === 'client:'.Twilio::identity($user->id)
+                && $call->direction === 'outbound' && $call->called_at->gt(now()->subMinutes(5))
+                && in_array($call->status, ['queued', 'ringing'], true)
+                && ($call->provider_sid === null || $call->provider_sid === $input['CallSid']), 403);
+            $call->forceFill(['provider_sid' => $input['CallSid'], 'status' => 'ringing'])->save();
+
+            return $call;
+        });
+        $settings = PhoneSettings::read();
+        $record = $settings['record_calls'] ? ' record="record-from-answer-dual" recordingStatusCallback="'.$this->attr(Twilio::webhookUrl('voice/recording', ['call' => $call->id])).'"' : '';
+
+        return $this->twiml('<Dial callerId="'.$this->attr(Twilio::from()).'" timeout="30" action="'.$this->attr(Twilio::webhookUrl('voice/dialed', ['call' => $call->id])).'"'.$record.'><Number>'.$this->attr($call->phone).'</Number></Dial>');
+    }
+
+    public function browserAnswer(Request $request): Response
+    {
+        $this->verify($request, 'voice/browser-answer');
+        $call = $this->callFrom($request);
+        $user = User::query()->whereNull('disabled_at')->find((int) $request->query('user'));
+        abort_unless($call && $user && $user->hasPermission(Permissions::PHONE_USE)
+            && $request->input('ParentCallSid') === $call->provider_sid
+            && $request->input('To') === 'client:'.Twilio::identity($user->id), 403);
+        if ($request->input('CallStatus') === 'in-progress') {
+            $call->forceFill(['user_id' => $user->id, 'outcome' => 'answered', 'status' => 'in-progress'])->save();
+        }
+
+        return response()->noContent();
+    }
+
+    /** Log, greet, ring the selected browsers, then fall through to voicemail. */
     public function incoming(Request $request): Response
     {
         $this->verify($request, 'voice/incoming');
@@ -103,20 +143,25 @@ class TwilioWebhookController extends Controller
         }
         // A staff member's direct line rings only them, without the business greeting.
         $dialled = PhoneNumber::normalize((string) $request->input('To', ''));
-        $direct = $dialled ? User::query()->where('direct_number', $dialled)->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')->first() : null;
+        $direct = $dialled && $dialled !== Twilio::from() ? User::query()->where('direct_number', $dialled)->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')->first() : null;
         if ($direct !== null && $call->user_id === null) {
             $call->forceFill(['user_id' => $direct->id])->save();
         }
         $ring = $direct !== null ? [$direct->id] : $settings['ring_user_ids'];
         $numbers = User::query()->whereKey($ring)->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')
-            ->whereNotNull('call_phone')->pluck('call_phone')->map(fn ($number) => PhoneNumber::normalize($number))->filter()->unique()->take(10);
+            ->get()->filter(fn (User $person) => ! Twilio::browserEnabled() || $person->hasPermission(Permissions::PHONE_USE));
+        $numbers = Twilio::browserEnabled()
+            ? $numbers->map(fn (User $person) => Twilio::identity($person->id))->take(10)
+            : $numbers->pluck('call_phone')->map(fn ($number) => PhoneNumber::normalize($number))->filter()->unique()->take(10);
         $xml = $direct === null && $settings['greeting'] !== '' ? $this->say($settings['greeting']) : '';
         if ($numbers->isEmpty()) {
             return $this->twiml($xml.$this->voicemail($call, $settings));
         }
         $record = $settings['record_calls'] ? ' record="record-from-answer-dual" recordingStatusCallback="'.$this->attr(Twilio::webhookUrl('voice/recording', ['call' => $call->id])).'"' : '';
         $dial = '<Dial timeout="'.(int) $settings['ring_seconds'].'" answerOnBridge="true" action="'.$this->attr(Twilio::webhookUrl('voice/after', ['call' => $call->id])).'"'.$record.'>'
-            .$numbers->map(fn (string $number): string => '<Number>'.$this->attr($number).'</Number>')->implode('').'</Dial>';
+            .(Twilio::browserEnabled()
+                ? $numbers->map(fn (string $identity): string => '<Client statusCallback="'.$this->attr(Twilio::webhookUrl('voice/browser-answer', ['call' => $call->id, 'user' => (int) str_replace('newcrm_staff_', '', $identity)])).'" statusCallbackEvent="answered" statusCallbackMethod="POST"><Identity>'.$this->attr($identity).'</Identity></Client>')->implode('')
+                : $numbers->map(fn (string $number): string => '<Number>'.$this->attr($number).'</Number>')->implode('')).'</Dial>';
 
         return $this->twiml($xml.$dial);
     }
@@ -186,6 +231,7 @@ class TwilioWebhookController extends Controller
         $call = $this->callFrom($request);
         $status = (string) $request->input('DialCallStatus', '');
         $call?->forceFill([
+            'status' => in_array($status, ['completed', 'busy', 'no-answer', 'failed', 'canceled'], true) ? $status : 'completed',
             'outcome' => match ($status) {
                 'completed', 'answered' => 'answered', 'busy' => 'busy', default => 'no_answer'
             },

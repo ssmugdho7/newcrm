@@ -1,3 +1,4 @@
+import { BrowserPhone } from "@/components/phone/browser-phone";
 import { Brand } from "@/components/brand";
 import { WorkspaceFrame } from "@/components/shell/workspace-frame";
 import { TimerChip } from "@/components/delivery/task-work";
@@ -28,6 +29,6 @@ export default async function Layout({ children }: { children: React.ReactNode }
     user={{ name: user.name, initials: initials(user.name), role: user.role === "admin" ? "Administrator" : "Staff" }}
     signOut={signOut.bind(null, "staff")}>
     <ActivityTracker />
-    <UploadTypesProvider value={uploads}>{children}</UploadTypesProvider>
+    <UploadTypesProvider value={uploads}>{user.role === "admin" || (user.permissions ?? []).includes("phone.use") ? <BrowserPhone>{children}</BrowserPhone> : children}</UploadTypesProvider>
   </WorkspaceFrame>;
 }
