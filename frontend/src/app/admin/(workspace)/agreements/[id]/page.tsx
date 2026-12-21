@@ -1,3 +1,4 @@
+import { CustomerViews } from "@/components/views/customer-views";
 import { RecordTags } from "@/components/tags/record-tags";
 import { CustomFields } from "@/components/custom-fields/custom-fields";
 import { can } from "@/lib/crm";
@@ -35,6 +36,7 @@ export default async function AgreementDetail({ params }: { params: Promise<{ id
       {editable && <Link className={buttonClass()} href={`/admin/agreements/new?kind=${data.kind}${data.customer ? `&customer=${data.customer.id}` : ""}`}><Plus size={16} aria-hidden="true" />New {data.kind}</Link>}
       {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Signing link<span className="visually-hidden"> (opens the page the customer sees without signing in)</span></a>}
     </div>
+    {data.status !== "draft" && <CustomerViews type={data.kind} id={data.id} />}
     <AgreementBody agreement={data} />
     <RecordTags type={data.kind} id={data.id} />
     <CustomFields type={data.kind} id={data.id} />

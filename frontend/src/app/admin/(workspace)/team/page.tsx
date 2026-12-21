@@ -22,7 +22,8 @@ export default async function Team({ searchParams }: { searchParams: Promise<Rec
   const totalGross = data.reduce((sum, row) => sum + (row.estimated_gross_cents ?? 0), 0);
   return <>
     <div className="page-heading"><div><h1>Team and payroll</h1><p>Hours from the timesheet and estimated pay for each pay period.</p></div>
-      <a className={buttonClass()} href={`/team-export?${new URLSearchParams(period)}`}><Download size={16} aria-hidden="true" />Export CSV</a></div>
+      <div className="heading-actions"><Link className={buttonClass()} href="/admin/team/activity">Active time</Link>
+        <a className={buttonClass()} href={`/team-export?${new URLSearchParams(period)}`}><Download size={16} aria-hidden="true" />Export CSV</a></div></div>
     {invalid && <p className="notice error" role="alert">Choose a period of up to 3 months. Showing the last two weeks instead.</p>}
     <Panel>
       <form className="filter-bar" action="/admin/team">

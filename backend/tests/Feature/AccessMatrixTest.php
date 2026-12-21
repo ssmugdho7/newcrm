@@ -57,6 +57,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/purchase-orders/{order}/{hash}',
         'GET api/v1/public/vendor-application',
         'GET api/v1/public/job-application',
+        'POST api/v1/public/record-views/{kind}/{record}/{hash}',
         'GET api/v1/public/store',
         'GET api/v1/public/store/products/{product}/image',
         'POST api/v1/public/job-application',
@@ -93,6 +94,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/portal/documents/{document}/payment',
         'POST api/v1/portal/documents/{document}/payment',
         'POST api/v1/portal/store/orders',
+        'POST api/v1/portal/record-views/{kind}/{record}',
         'GET api/v1/auth/me',
         'POST api/v1/auth/logout',
         'GET api/v1/settings/upload-types',
@@ -309,6 +311,8 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/alarms/{alarm}/audio',
         'GET api/v1/alarms/{alarm}/audio',
         // Each staff member's own personal details.
+        'POST api/v1/staff-activity',
+        'GET api/v1/profile/staff-activity',
         'GET api/v1/profile/personal-details',
         'PUT api/v1/profile/personal-details',
         // Phone: the overview, a staff member's own number, texts and calls on records they can open.
@@ -381,6 +385,8 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/knowledge-base/groups',
         'PATCH api/v1/knowledge-base/groups/{group}',
         'DELETE api/v1/knowledge-base/groups/{group}',
+        'GET api/v1/record-views',
+        'GET api/v1/team/activity',
         'GET api/v1/job-applications',
         'GET api/v1/job-applications/{application}',
         'PATCH api/v1/job-applications/{application}',

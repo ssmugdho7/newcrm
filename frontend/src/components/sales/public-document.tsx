@@ -1,3 +1,4 @@
+import { RecordOpened } from "@/components/views/record-opened";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Brand } from "@/components/brand";
@@ -25,7 +26,7 @@ export async function PublicDocument({ kind, params }: { kind: "invoice" | "esti
   });
   const payment = kind === "invoice" && data.status === "published"
     ? await crmApi<{ data: PaymentOptions }>(`/public/documents/invoice/${id}/${hash}/payment`, { authenticated: false }).then((r) => r.data).catch(() => null) : null;
-  return <div className="portal">
+  return <div className="portal"><RecordOpened kind={data.kind} id={data.id} hash={hash} />
     <header className="portal-header no-print"><Brand /><div className="portal-header-actions"><Link className={buttonClass({ size: "compact" })} href="/sign-in">Customer sign in</Link></div></header>
     <main className="portal-main" id="main-content">
       <div className="page-heading sales-heading"><div><p className="eyebrow">{salesLabels[data.kind]} {data.number}</p><h1>{data.title}</h1><StatusPills document={data} />

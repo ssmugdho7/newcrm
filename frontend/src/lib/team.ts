@@ -13,3 +13,8 @@ export const secretLabels: Record<SecretField, string> = { tax_id: "SSN or tax I
 export const employmentLabels = { employee: "Employee (W-2)", contractor: "Contractor (1099)" } as const;
 export const hours = (minutes: number) => (minutes / 60).toFixed(2);
 export const day = (value: string | undefined) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+export type ActivityRow = { id: number; name: string; disabled: boolean; active_seconds: number; idle_count: number; days: number; last_seen_at: string | null };
+export const activeTime = (seconds: number) => {
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};

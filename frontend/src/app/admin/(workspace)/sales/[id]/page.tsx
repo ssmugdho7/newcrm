@@ -1,3 +1,4 @@
+import { CustomerViews } from "@/components/views/customer-views";
 import { RecordHistory } from "@/components/history/record-history";
 import { RecordTags } from "@/components/tags/record-tags";
 import { CustomFields } from "@/components/custom-fields/custom-fields";
@@ -36,6 +37,7 @@ export default async function SalesDocumentDetail({ params, searchParams }: { pa
         {data.public_path && <a className={buttonClass()} href={data.public_path} target="_blank" rel="noopener noreferrer">Customer link<span className="visually-hidden"> (opens the page customers see without signing in)</span></a>}</div>
     </div>
     {saved && notices[saved] && <p className="notice success no-print" role="status">{notices[saved]}</p>}
+    {data.status !== "draft" && <CustomerViews type={data.kind} id={data.id} />}
     <SalesFacts document={data} />
     {(data.source || data.converted_invoice) && <p className="notice info no-print">
       {data.source && <>Created from {data.source.kind === "estimate" ? "estimate" : "recurring invoice"} <Link href={`/admin/sales/${data.source.id}`}>{data.source.number}</Link>. </>}

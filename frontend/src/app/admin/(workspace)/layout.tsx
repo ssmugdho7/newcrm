@@ -5,6 +5,7 @@ import { NotificationBell } from "@/components/follow-up/notification-bell";
 import type { CrmNotice } from "@/lib/follow-up";
 import type { RingingAlarm } from "@/lib/alarms";
 import { requestTime, type TimeEntry } from "@/lib/work";
+import { ActivityTracker } from "@/components/views/activity-tracker";
 import { crmApi, requireUser } from "@/lib/api";
 import { signOut } from "@/lib/actions";
 import { initials } from "@/lib/crm";
@@ -26,6 +27,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     addons={addons.map(({ href, label }) => ({ href, label }))}
     user={{ name: user.name, initials: initials(user.name), role: user.role === "admin" ? "Administrator" : "Staff" }}
     signOut={signOut.bind(null, "staff")}>
+    <ActivityTracker />
     <UploadTypesProvider value={uploads}>{children}</UploadTypesProvider>
   </WorkspaceFrame>;
 }
