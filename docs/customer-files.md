@@ -38,7 +38,7 @@ Routes: `GET` and `POST /api/v1/records/{type}/{id}/files`, `GET` and `DELETE /a
 
 ## Allowed file types
 
-**Admin → File uploads** sets which types people may upload to customer files, project files, files on contracts, invoices and expenses, support ticket attachments and team chat (chat also always takes GIFs). Laravel enforces the list on every upload, checking the file's content, not only its name; file pickers and hints follow it.
+**Settings → File uploads** sets which types people may upload to customer files, project files, files on contracts, invoices and expenses, support ticket attachments and team chat (chat also always takes GIFs). Laravel enforces the list on every upload, checking the file's content, not only its name; file pickers and hints follow it.
 
 - Administrators pick from a fixed list: documents (PDF, Word, RTF, OpenDocument, text), spreadsheets (Excel, CSV, OpenDocument), presentations (PowerPoint), images (JPEG, PNG, WebP, GIF, HEIC/HEIF, TIFF, BMP, Photoshop), video (MP4, MOV, WebM), audio (MP3, M4A, WAV) and archives (ZIP, RAR). At least one type must stay on.
 - Types a browser could run are never offered, even though the legacy CRM allowed some: web pages (`.htm`, `.html`), SVG, XML, PHP and other scripts or programs. The legacy list's CAD and layout types (`.dwg`, `.dfx`, `.skp`, `.crd`, `.layout`) aren't offered either, because their content can't be checked; zip them first.

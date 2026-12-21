@@ -7,7 +7,7 @@ import { ChevronRight, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search } fro
 import { WorkspaceNav } from "@/components/workspace-nav";
 import { CommandMenu, openCommandMenuEvent } from "./command-menu";
 import { ThemeToggle } from "./theme-toggle";
-import { currentLink, navGroups, type AddonLink } from "./nav";
+import { currentPlace, navEntries, settingSections, type AddonLink } from "./nav";
 import type { Permission } from "@/lib/crm";
 import { sidebarCookie, type Theme } from "@/lib/theme";
 
@@ -31,7 +31,8 @@ type Props = {
 export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, theme, initialCollapsed, signOut, timer, children }: Props) {
   const path = usePathname();
   const access = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
-  const groups = useMemo(() => navGroups(access, addons), [access, addons]);
+  const entries = useMemo(() => navEntries(access, addons), [access, addons]);
+  const sections = useMemo(() => settingSections(access, addons), [access, addons]);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   // The drawer belongs to the page it was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -53,19 +54,18 @@ export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, them
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  function toggleCollapsed() {
-    const value = !collapsed;
+  function collapse(value: boolean) {
     setCollapsed(value);
     document.cookie = `${sidebarCookie}=${value ? "1" : "0"}; path=/admin; max-age=31536000; samesite=lax`;
   }
   const openSearch = () => window.dispatchEvent(new Event(openCommandMenuEvent));
-  const current = currentLink(path, groups);
+  const place = currentPlace(path, entries, sections);
 
   return <div className="workspace" data-collapsed={collapsed} data-open={open}>
     <aside className="sidebar" id="staff-sidebar" aria-label="Sidebar">
       <div className="sidebar-top">
         <Link href="/admin" aria-label="Smart Choice overview">{brand}</Link>
-        <button type="button" className="icon-button sidebar-collapse" onClick={toggleCollapsed}
+        <button type="button" className="icon-button sidebar-collapse" onClick={() => collapse(!collapsed)}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} aria-controls="staff-sidebar">
           {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
@@ -73,7 +73,7 @@ export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, them
       <button type="button" className="sidebar-search" onClick={openSearch} aria-label="Search or jump to">
         <Search size={16} aria-hidden="true" /><span>Search</span><kbd>{shortcut}</kbd>
       </button>
-      <WorkspaceNav groups={groups} collapsed={collapsed} />
+      <WorkspaceNav entries={entries} collapsed={collapsed} currentHref={place?.setting ? "/admin/settings" : place?.link.href} currentGroup={place?.group?.id} onExpand={() => collapse(false)} />
       <div className="sidebar-footer">
         <Link href="/admin/profile" className="sidebar-profile" title="Your profile" aria-label={`Your profile: ${user.name}`}>
           <span className="avatar" aria-hidden="true">{user.initials}</span>
@@ -90,7 +90,7 @@ export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, them
         <button type="button" className="icon-button menu-button" onClick={() => setOpen(true)} aria-label="Open navigation" aria-expanded={open} aria-controls="staff-sidebar">
           <Menu size={20} />
         </button>
-        <p className="topbar-title"><span>Staff workspace</span>{current && <><ChevronRight size={14} aria-hidden="true" /><strong>{current.label}</strong></>}</p>
+        <p className="topbar-title">{place?.setting ? <Link href="/admin/settings">Settings</Link> : <span>{place?.group?.title ?? "Staff workspace"}</span>}{place && <><ChevronRight size={14} aria-hidden="true" /><strong>{place.link.label}</strong></>}</p>
         <div className="topbar-actions">
           {timer}
           <button type="button" className="topbar-search" onClick={openSearch} aria-label="Search or jump to">
@@ -101,6 +101,6 @@ export function WorkspaceFrame({ brand, user, isAdmin, permissions, addons, them
       </header>
       <main className="content" id="main-content">{children}</main>
     </div>
-    <CommandMenu groups={groups} access={access} />
+    <CommandMenu entries={entries} sections={sections} access={access} />
   </div>;
 }

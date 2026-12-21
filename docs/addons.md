@@ -1,6 +1,6 @@
 # Add-ons and integrations
 
-Open **Admin → Add-ons** (`/admin/addons`) as a CRM administrator. The page has two lists: **Services** to connect and **Optional features** to install. Every card says what you get and what changes if you disconnect or uninstall it. A line at the top counts the connected services and installed features. The old `/admin/sc_addons` path opens the new page.
+Open **Settings → Add-ons and connections** (`/admin/addons`) as a CRM administrator. The page has two lists: **Services** to connect and **Optional features** to install. Every card says what you get and what changes if you disconnect or uninstall it. A line at the top counts the connected services and installed features. The old `/admin/sc_addons` path opens the new page.
 
 ## Services
 

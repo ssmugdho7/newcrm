@@ -4,7 +4,7 @@ Short messages posted to Telegram chats by a bot, replacing the old CRM's Telegr
 
 ## Who can use it
 
-- Administrators only, at **Management > Telegram alerts** (`/admin/telegram`). The chats receive customer names and amounts, so staff can't change where they go.
+- Administrators only, at **Settings > Telegram alerts** (`/admin/telegram`). The chats receive customer names and amounts, so staff can't change where they go.
 - API: `GET/PUT /api/v1/telegram/settings`, `POST /api/v1/telegram/test` (10 a minute), `GET /api/v1/telegram/recent-chats` (10 a minute). All admin only (403 for staff and customers).
 
 ## Setup

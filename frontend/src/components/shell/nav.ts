@@ -1,81 +1,160 @@
-import { AlarmClock, Sun, Send, PhoneCall, Images, StickyNote, Landmark, BadgeDollarSign, BellRing, Calculator, BookOpen, NotebookPen, Plane, Boxes, HardHat, PackageOpen, Building2, CalendarDays, ChartColumn, ClipboardList, Truck, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, GraduationCap, Headphones, LayoutDashboard, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessagesSquare, Palette, Puzzle, Receipt, ReceiptText, Server, Timer, Trash2, UserCog, UserRoundSearch, UsersRound, type LucideIcon } from "lucide-react";
+import { AlarmClock, BadgeDollarSign, BellRing, BookOpen, BookText, Boxes, Building2, CalendarClock, CalendarDays, Calculator, ChartColumn, CircleUserRound, ClipboardList, FileInput, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, Gauge, GraduationCap, HardHat, Headphones, Images, Landmark, LayoutDashboard, LibraryBig, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessageSquareReply, MessagesSquare, NotebookPen, PackageOpen, Palette, PhoneCall, Plane, Puzzle, Receipt, ReceiptText, Send, Server, Settings, ShoppingCart, StickyNote, Store, Sun, Tag, Tags, Timer, Trash2, Truck, UserCog, UserRoundCheck, UserRoundSearch, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
+/** A parent in the sidebar that opens to show its links. */
+export type NavGroup = { id: string; title: string; icon: LucideIcon; links: NavLink[] };
+export type NavEntry = NavLink | NavGroup;
 export type AddonLink = { href: string; label: string };
-export type NavGroup = { title: string; links: NavLink[] };
+/** A card on the Settings page. The keywords are other words people search for. */
+export type SettingLink = NavLink & { description: string; keywords: string };
+export type SettingSection = { title: string; links: SettingLink[] };
 
-const workspaceLinks: NavLink[] = [
+/** What a link needs: a grant, "admin" for administrators only, or nothing for every staff member. */
+type Need = { access?: Permission | "admin" };
+export type Access = { isAdmin: boolean; permissions: Permission[] };
+export const allows = (access: Access, need: Permission | "admin") => access.isAdmin || (need !== "admin" && access.permissions.includes(need));
+const visible = (access: Access) => (link: Need) => !link.access || allows(access, link.access);
+
+/** Pinned under the sidebar links, so it stays in view however many parents are open. */
+export const settingsLink: NavLink = { href: "/admin/settings", label: "Settings", icon: Settings };
+
+/** Used all day, so always one click away. */
+const everyday: (NavLink & Need)[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/leads", label: "Leads", icon: UsersRound },
+  { href: "/admin/customers", label: "Customers", icon: Building2, access: "customers.manage" },
   { href: "/admin/projects", label: "Projects", icon: FolderOpen },
   { href: "/admin/tasks", label: "Tasks", icon: ClipboardList },
   { href: "/admin/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/admin/my-jobs", label: "My jobs", icon: Truck },
-  { href: "/admin/reminders", label: "Reminders", icon: BellRing },
-  { href: "/admin/alarms", label: "My alarms", icon: AlarmClock },
-  { href: "/admin/todos", label: "My to-dos", icon: ListTodo },
-  { href: "/admin/notes", label: "My notes", icon: StickyNote },
-  { href: "/admin/time", label: "Timesheet", icon: Timer },
-  { href: "/admin/links", label: "Links", icon: Link2 },
-  { href: "/admin/calculators", label: "Calculators", icon: Calculator },
-  { href: "/admin/media", label: "Media", icon: Images },
-  { href: "/admin/time-off", label: "Time off", icon: Plane },
-  { href: "/admin/work-log", label: "Work log", icon: NotebookPen },
-  { href: "/admin/support", label: "Support", icon: Headphones },
-  { href: "/admin/chat", label: "Team chat", icon: MessagesSquare },
-  { href: "/admin/announcements", label: "Announcements", icon: Megaphone },
-  { href: "/admin/training", label: "Training", icon: GraduationCap },
 ];
 
-/** Each management link names the grant that opens it; "admin" links are for administrators only. */
-const managementLinks: (NavLink & { access: Permission | "admin" })[] = [
-  { href: "/admin/customers", label: "Customers", icon: Building2, access: "customers.manage" },
-  { href: "/admin/phone", label: "Phone and texts", icon: PhoneCall, access: "phone.use" },
-  { href: "/admin/solar", label: "Solar", icon: Sun, access: "solar.manage" },
-  { href: "/admin/sales", label: "Sales", icon: FileText, access: "sales.view" },
-  { href: "/admin/agreements", label: "Contracts", icon: FileSignature, access: "sales.view" },
-  { href: "/admin/expenses", label: "Expenses", icon: Receipt, access: "sales.view" },
-  { href: "/admin/vendors", label: "Vendors", icon: HardHat, access: "purchasing.view" },
-  { href: "/admin/purchase-orders", label: "Purchase orders", icon: PackageOpen, access: "purchasing.view" },
-  { href: "/admin/purchasing-items", label: "Purchasing items", icon: Boxes, access: "purchasing.view" },
-  { href: "/admin/vendor-quotes", label: "Vendor quotes", icon: FileQuestion, access: "purchasing.view" },
-  { href: "/admin/vendor-bills", label: "Vendor bills", icon: ReceiptText, access: "purchasing.view" },
-  { href: "/admin/vendor-contracts", label: "Subcontracts", icon: FileSignature, access: "purchasing.view" },
-  { href: "/admin/team", label: "Team and payroll", icon: BadgeDollarSign, access: "hr.manage" },
-  { href: "/admin/applicants", label: "Job applicants", icon: UserRoundSearch, access: "hr.manage" },
-  { href: "/admin/reports", label: "Reports", icon: ChartColumn, access: "sales.view" },
-  { href: "/admin/accounting", label: "Accounting", icon: Landmark, access: "accounting.view" },
-  { href: "/admin/files", label: "Files", icon: Files, access: "files.manage" },
-  { href: "/admin/knowledge-base", label: "Knowledge base", icon: BookOpen, access: "knowledge_base.view" },
-  { href: "/admin/staff", label: "Staff", icon: UserCog, access: "admin" },
-  { href: "/admin/custom-fields", label: "Custom fields", icon: ListChecks, access: "admin" },
-  { href: "/admin/email-templates", label: "Email wording", icon: MailPen, access: "admin" },
-  { href: "/admin/telegram", label: "Telegram alerts", icon: Send, access: "admin" },
-  { href: "/admin/addons", label: "Add-ons", icon: Puzzle, access: "admin" },
-  { href: "/admin/appearance", label: "Appearance", icon: Palette, access: "admin" },
-  { href: "/admin/upload-types", label: "File uploads", icon: FileUp, access: "admin" },
-  { href: "/admin/trash", label: "Trash", icon: Trash2, access: "admin" },
+const parents: (Omit<NavGroup, "links"> & { links: (NavLink & Need)[] })[] = [
+  { id: "my-work", title: "My work", icon: UserRoundCheck, links: [
+    { href: "/admin/my-jobs", label: "My jobs", icon: Truck },
+    { href: "/admin/todos", label: "My to-dos", icon: ListTodo },
+    { href: "/admin/reminders", label: "Reminders", icon: BellRing },
+    { href: "/admin/alarms", label: "My alarms", icon: AlarmClock },
+    { href: "/admin/notes", label: "My notes", icon: StickyNote },
+    { href: "/admin/time", label: "Timesheet", icon: Timer },
+    { href: "/admin/work-log", label: "Work log", icon: NotebookPen },
+    { href: "/admin/time-off", label: "Time off", icon: Plane },
+  ] },
+  { id: "communication", title: "Communication", icon: MessagesSquare, links: [
+    { href: "/admin/chat", label: "Team chat", icon: MessagesSquare },
+    { href: "/admin/phone", label: "Phone and texts", icon: PhoneCall, access: "phone.use" },
+    { href: "/admin/support", label: "Support", icon: Headphones },
+    { href: "/admin/announcements", label: "Announcements", icon: Megaphone },
+  ] },
+  { id: "sales", title: "Sales", icon: FileText, links: [
+    { href: "/admin/sales", label: "Estimates and invoices", icon: FileText, access: "sales.view" },
+    { href: "/admin/agreements", label: "Contracts", icon: FileSignature, access: "sales.view" },
+    { href: "/admin/sales/items", label: "Price list", icon: Tag, access: "sales.view" },
+    { href: "/admin/solar", label: "Solar", icon: Sun, access: "solar.manage" },
+  ] },
+  { id: "purchasing", title: "Purchasing", icon: ShoppingCart, links: [
+    { href: "/admin/vendors", label: "Vendors", icon: HardHat, access: "purchasing.view" },
+    { href: "/admin/purchase-orders", label: "Purchase orders", icon: PackageOpen, access: "purchasing.view" },
+    { href: "/admin/vendor-quotes", label: "Vendor quotes", icon: FileQuestion, access: "purchasing.view" },
+    { href: "/admin/vendor-bills", label: "Vendor bills", icon: ReceiptText, access: "purchasing.view" },
+    { href: "/admin/vendor-contracts", label: "Subcontracts", icon: FileSignature, access: "purchasing.view" },
+    { href: "/admin/purchasing-items", label: "Purchasing items", icon: Boxes, access: "purchasing.view" },
+  ] },
+  { id: "finance", title: "Finance", icon: Landmark, links: [
+    { href: "/admin/expenses", label: "Expenses", icon: Receipt, access: "sales.view" },
+    { href: "/admin/accounting", label: "Accounting", icon: Landmark, access: "accounting.view" },
+    { href: "/admin/reports", label: "Reports", icon: ChartColumn, access: "sales.view" },
+  ] },
+  { id: "team", title: "Team", icon: BadgeDollarSign, links: [
+    { href: "/admin/team", label: "Team and payroll", icon: BadgeDollarSign, access: "hr.manage" },
+    { href: "/admin/team/activity", label: "Active time", icon: Gauge, access: "hr.manage" },
+    { href: "/admin/applicants", label: "Job applicants", icon: UserRoundSearch, access: "hr.manage" },
+  ] },
+  { id: "library", title: "Files and guides", icon: LibraryBig, links: [
+    { href: "/admin/files", label: "Files", icon: Files, access: "files.manage" },
+    { href: "/admin/media", label: "Media", icon: Images },
+    { href: "/admin/training", label: "Training", icon: GraduationCap },
+    { href: "/admin/knowledge-base", label: "Knowledge base", icon: BookOpen, access: "knowledge_base.view" },
+    { href: "/admin/links", label: "Links", icon: Link2 },
+    { href: "/admin/calculators", label: "Calculators", icon: Calculator },
+  ] },
 ];
 
-export type Access = { isAdmin: boolean; permissions: Permission[] };
-export const allows = (access: Access, need: Permission | "admin") => access.isAdmin || (need !== "admin" && access.permissions.includes(need));
+const settings: { title: string; links: (SettingLink & Need)[] }[] = [
+  { title: "Your account", links: [
+    { href: "/admin/profile", label: "Your profile", icon: CircleUserRound, description: "Your name, password, two-step sign-in and email alerts.", keywords: "account security 2fa code notifications change password" },
+  ] },
+  { title: "Company", links: [
+    { href: "/admin/staff", label: "Staff and permissions", icon: UserCog, access: "admin", description: "Invite teammates and choose what each person can open.", keywords: "users team roles access add employee invite login" },
+    { href: "/admin/appearance", label: "Appearance", icon: Palette, access: "admin", description: "Logo, brand name, colors and sign-in pictures.", keywords: "theme branding color image design" },
+    { href: "/admin/email-templates", label: "Email wording", icon: MailPen, access: "admin", description: "What customers and new staff read in the CRM's emails.", keywords: "templates message text spanish" },
+    { href: "/admin/custom-fields", label: "Custom fields", icon: ListChecks, access: "admin", description: "Extra details to keep on customers, projects, documents and staff.", keywords: "extra more details form" },
+    { href: "/admin/upload-types", label: "File uploads", icon: FileUp, access: "admin", description: "Which file types staff and customers can upload.", keywords: "attachments extensions pdf documents allowed" },
+  ] },
+  { title: "Leads and customers", links: [
+    { href: "/admin/lead-settings", label: "Lead statuses and sources", icon: Tags, access: "admin", description: "The stages leads move through and where they come from.", keywords: "pipeline stage status board" },
+    { href: "/admin/lead-forms", label: "Lead forms", icon: FileInput, access: "admin", description: "Forms for your website and Facebook ads that create leads.", keywords: "web to lead website facebook embed capture" },
+    { href: "/admin/customers/groups", label: "Customer groups", icon: UsersRound, access: "customers.manage", description: "Sort customers into groups to filter the list.", keywords: "category segment" },
+    { href: "/admin/calendar/booking", label: "Booking page", icon: CalendarClock, access: "appointments.manage", description: "Online booking: services, company hours and staff hours.", keywords: "appointment schedule working hours availability" },
+  ] },
+  { title: "Sales and money", links: [
+    { href: "/admin/sales/settings", label: "Sales settings", icon: ReceiptText, access: "sales.manage", description: "Company details, how PDFs look, tax rates and document numbers.", keywords: "invoice estimate tax address numbering prefix pdf logo" },
+    { href: "/admin/agreements/templates", label: "Contract templates", icon: FileSignature, access: "sales.manage", description: "Wording to start contracts and proposals from.", keywords: "proposal agreement text" },
+    { href: "/admin/vendor-contracts/templates", label: "Subcontract templates", icon: HardHat, access: "purchasing.manage", description: "Wording to start vendor contracts from.", keywords: "vendor subcontractor text" },
+    { href: "/admin/accounting/settings", label: "Accounting settings", icon: Landmark, access: "accounting.manage", description: "How invoices, payments and expenses land in the books.", keywords: "accounts ledger bookkeeping" },
+    { href: "/admin/solar/settings", label: "Solar settings", icon: Sun, access: "solar.manage", description: "Prices and savings numbers, equipment, utilities and the public calculator.", keywords: "roof panels utility calculator" },
+  ] },
+  { title: "Phone and support", links: [
+    { href: "/admin/phone/settings", label: "Phone settings", icon: PhoneCall, access: "admin", description: "Who rings, greeting, voicemail, recording, direct lines and automatic texts.", keywords: "twilio calls sms ring number call results" },
+    { href: "/admin/support/departments", label: "Support departments", icon: Headphones, access: "support.manage", description: "Ticket departments, their members and email to ticket.", keywords: "mailbox imap tickets" },
+    { href: "/admin/support/replies", label: "Saved replies", icon: MessageSquareReply, access: "support.manage", description: "Ready-made answers for support tickets.", keywords: "canned predefined templates" },
+    { href: "/admin/knowledge-base/groups", label: "Knowledge base groups", icon: BookText, access: "knowledge_base.manage", description: "How help articles are sorted, and which groups customers can see.", keywords: "help center articles" },
+  ] },
+  { title: "Connections and system", links: [
+    { href: "/admin/addons", label: "Add-ons and connections", icon: Puzzle, access: "admin", description: "Connect Twilio, Square, Google and Facebook, and turn optional features on or off.", keywords: "integrations api keys payments card twilio square google facebook telegram store sign-up modules" },
+    { href: "/admin/telegram", label: "Telegram alerts", icon: Send, access: "admin", description: "Which Telegram chats hear about leads, invoices and payments.", keywords: "notifications bot" },
+    { href: "/admin/trash", label: "Trash", icon: Trash2, access: "admin", description: "Bring back deleted records.", keywords: "restore deleted undo recover" },
+  ] },
+];
 
-/** Links mirror the API's rules, which remain the real check. The hosting add-on sits with management for administrators. */
-export function navGroups(access: Access, addons: AddonLink[]): NavGroup[] {
-  const hosting = addons.filter((link) => link.href === "/admin/hosting").map((link) => ({ ...link, icon: Server }));
-  const others = addons.filter((link) => link.href !== "/admin/hosting").map((link) => ({ ...link, icon: Link2 }));
-  const groups: NavGroup[] = [{ title: "Workspace", links: [...workspaceLinks, ...others] }];
-  const management = [...managementLinks.filter((link) => allows(access, link.access)).map(({ href, label, icon }) => ({ href, label, icon })), ...(access.isAdmin ? hosting : [])];
-  if (management.length) groups.push({ title: "Management", links: management });
-  return groups;
+/** The settings this person can open. The API's rules remain the real check. */
+export function settingSections(access: Access, addons: AddonLink[]): SettingSection[] {
+  const hosting = access.isAdmin && addons.find((link) => link.href === "/admin/hosting");
+  return settings.map(({ title, links }): SettingSection => ({
+    title,
+    links: [
+      ...links.filter(visible(access)).map(({ href, label, icon, description, keywords }) => ({ href, label, icon, description, keywords })),
+      ...(hosting && title === "Connections and system" ? [{ href: hosting.href, label: hosting.label, icon: Server, description: "Bluehost mailboxes, forwarders and domains.", keywords: "cpanel email bluehost" }] : []),
+    ],
+  })).filter((section) => section.links.length);
+}
+
+export const isGroup = (entry: NavEntry): entry is NavGroup => "links" in entry;
+
+/** The sidebar: everyday links, parents that open, then Settings. A parent with one link is shown as that link. */
+export function navEntries(access: Access, addons: AddonLink[]): NavEntry[] {
+  const extra = (id: string): NavLink[] => addons.flatMap(({ href, label }) => {
+    if (href === "/admin/hosting") return [];
+    if (href === "/admin/store") return id === "sales" && allows(access, "sales.view") ? [{ href, label, icon: Store }] : [];
+    return id === "library" ? [{ href, label, icon: Link2 }] : [];
+  });
+  const plain = ({ href, label, icon }: NavLink): NavLink => ({ href, label, icon });
+  const groups = parents.map(({ id, title, icon, links }): NavGroup => ({ id, title, icon, links: [...links.filter(visible(access)).map(plain), ...extra(id)] }));
+  return [
+    ...everyday.filter(visible(access)).map(plain),
+    ...groups.filter((group) => group.links.length).map((group) => group.links.length === 1 ? group.links[0] : group),
+    settingsLink,
+  ];
 }
 
 export function isActive(path: string, href: string) {
   return path === href || (href !== "/admin" && path.startsWith(href + "/"));
 }
 
-export function currentLink(path: string, groups: NavGroup[]) {
-  return groups.flatMap((group) => group.links).filter((link) => isActive(path, link.href))
-    .sort((a, b) => b.href.length - a.href.length)[0];
+/** Where this page sits: its own link, and the parent or Settings above it. The most exact address wins. */
+export function currentPlace(path: string, entries: NavEntry[], sections: SettingSection[]): { link: NavLink; group?: NavGroup; setting?: boolean } | undefined {
+  return [
+    ...entries.flatMap((entry) => isGroup(entry) ? entry.links.map((link) => ({ link, group: entry })) : [{ link: entry }]),
+    ...sections.flatMap((section) => section.links.map((link) => ({ link, setting: true }))),
+  ].filter(({ link }) => isActive(path, link.href)).sort((a, b) => b.link.href.length - a.link.href.length)[0];
 }

@@ -1,6 +1,6 @@
 # Appearance and shared UI
 
-Open **Admin → Appearance**. The editor previews brand text, staff and customer sign-in headlines, theme colors and images. Select **Publish appearance** to apply the changes. Load default colors and copy in the editor when you want to start over. Published image removal asks for the exact confirmation `DELETE`.
+Open **Settings → Appearance**. The editor previews brand text, staff and customer sign-in headlines, theme colors and images. Select **Publish appearance** to apply the changes. Load default colors and copy in the editor when you want to start over. Published image removal asks for the exact confirmation `DELETE`.
 
 The background image appears in sign-in introductions and the staff and customer overview banners. The foreground image appears above the sign-in form and can have alternative text. Both are public brand assets. Use JPEG, PNG or WebP, up to 1.5 MiB and 4096 pixels in each dimension per image. Laravel checks file content and theme contrast before publishing.
 
