@@ -37,7 +37,7 @@ class IntegrationController extends Controller
             'data' => collect(array_keys(Integrations::catalog()))
                 ->map(fn (string $provider) => Integrations::present($provider, $saved->get($provider)))->values()->all(),
             'meta' => [
-                'jobs_running' => is_int($beat) && $beat > now()->subMinutes(10)->getTimestamp(),
+                'jobs_running' => is_int($beat) && $beat > now()->subMinutes(20)->getTimestamp(),
                 'email_ready' => ! in_array(config('mail.default'), ['log', 'array', null, ''], true),
             ],
         ]);

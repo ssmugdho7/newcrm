@@ -3,22 +3,25 @@
 use App\Enums\UserRole;
 use App\Http\Controllers\Api\V1\IntegrationController;
 use App\Models\User;
+use App\Support\ScheduleCatchUp;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
 // Lets the Add-ons page say whether the server's every-minute cron job is running.
 Schedule::call(fn () => Cache::forever(IntegrationController::HEARTBEAT, now()->getTimestamp()))->everyMinute()->name('crm-heartbeat');
-Schedule::command('sanctum:prune-expired --hours=24')->daily();
-Schedule::command('crm:recurring-invoices')->dailyAt('06:00')->withoutOverlapping();
-Schedule::command('crm:recurring-tasks')->dailyAt('05:30')->withoutOverlapping();
+// The server's cron may run less often than every minute (Bluehost shared hosting allows about every
+// 15 minutes), so daily and every-few-minutes jobs catch up on the next run instead of needing an exact minute.
+ScheduleCatchUp::daily(Schedule::command('sanctum:prune-expired --hours=24'), 'sanctum-prune', '00:00');
+ScheduleCatchUp::daily(Schedule::command('crm:recurring-invoices')->withoutOverlapping(), 'recurring-invoices', '06:00');
+ScheduleCatchUp::daily(Schedule::command('crm:recurring-tasks')->withoutOverlapping(), 'recurring-tasks', '05:30');
 Schedule::command('crm:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:fire-alarms')->everyMinute()->withoutOverlapping();
-Schedule::command('crm:invoice-reminders')->dailyAt('09:00')->withoutOverlapping();
-Schedule::command('crm:text-appointment-reminders')->dailyAt('10:00')->timezone('America/New_York')->withoutOverlapping();
-Schedule::command('crm:close-stale-tickets')->dailyAt('03:00')->withoutOverlapping();
-Schedule::command('crm:check-integrations')->dailyAt('08:00')->timezone('America/New_York')->withoutOverlapping();
-Schedule::command('crm:fetch-support-mail')->everyFiveMinutes()->withoutOverlapping(10);
+ScheduleCatchUp::daily(Schedule::command('crm:invoice-reminders')->withoutOverlapping(), 'invoice-reminders', '09:00');
+ScheduleCatchUp::daily(Schedule::command('crm:text-appointment-reminders')->withoutOverlapping(), 'appointment-texts', '10:00', 'America/New_York');
+ScheduleCatchUp::daily(Schedule::command('crm:close-stale-tickets')->withoutOverlapping(), 'close-stale-tickets', '03:00');
+ScheduleCatchUp::daily(Schedule::command('crm:check-integrations')->withoutOverlapping(), 'check-integrations', '08:00', 'America/New_York');
+ScheduleCatchUp::every(Schedule::command('crm:fetch-support-mail')->withoutOverlapping(10), 'fetch-support-mail', 5);
 // Sends queued email (QUEUE_CONNECTION=database) from the same every-minute cron, without a long-running worker.
 Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping();
 
