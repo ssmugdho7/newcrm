@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { isGroup, settingsLink, type NavEntry, type NavLink } from "./shell/nav";
@@ -8,6 +8,17 @@ import { isGroup, settingsLink, type NavEntry, type NavLink } from "./shell/nav"
 /** The parent holding the current page starts open; opening or closing one by hand is remembered while you move around. */
 export function WorkspaceNav({ entries, collapsed, currentHref, currentGroup, onExpand }: { entries: NavEntry[]; collapsed?: boolean; currentHref?: string; currentGroup?: string; onExpand: () => void }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const scroller = useRef<HTMLDivElement>(null);
+
+  // Brings the current page's link into view inside the sidebar, without moving the page itself.
+  useEffect(() => {
+    const box = scroller.current;
+    const link = box?.querySelector("[aria-current=page]")?.getBoundingClientRect();
+    if (!box || !link) return;
+    const view = box.getBoundingClientRect();
+    if (link.bottom > view.bottom) box.scrollTop += link.bottom - view.bottom + 8;
+    else if (link.top < view.top) box.scrollTop -= view.top - link.top + 8;
+  }, [currentHref]);
 
   function item({ href, label, icon: Icon }: NavLink) {
     const active = href === currentHref;
@@ -18,7 +29,7 @@ export function WorkspaceNav({ entries, collapsed, currentHref, currentGroup, on
   }
 
   return <nav className="workspace-nav" aria-label="Staff navigation">
-    <div className="nav-scroll">{entries.map((entry) => {
+    <div className="nav-scroll" ref={scroller}>{entries.map((entry) => {
       if (!isGroup(entry)) return entry.href === settingsLink.href ? null : item(entry);
       const { id, title, icon: Icon, links } = entry;
       const open = chosen[id] ?? id === currentGroup;

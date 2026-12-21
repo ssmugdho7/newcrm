@@ -54,6 +54,13 @@ test("the sidebar groups links under parents and Settings finds any setting", as
   await expect(nav.getByRole("link", { name: "Price list" })).toHaveAttribute("aria-current", "page");
   await expect(nav.locator("[aria-current=page]")).toHaveCount(1);
 
+  // On a short screen the sidebar scrolls to the current link, and Settings stays in view.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto("/admin/calculators");
+  await expect(nav.getByRole("link", { name: "Calculators" })).toBeInViewport({ ratio: 0.9 });
+  await expect(nav.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 0.9 });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   await nav.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Search settings" });
