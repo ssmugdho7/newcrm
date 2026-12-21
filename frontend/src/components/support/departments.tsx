@@ -23,13 +23,13 @@ function Fields({ department, staff, idPrefix }: { department?: Department; staf
   </>;
 }
 
-/** Email-to-ticket: the department's mailbox is read every five minutes when switched on. */
+/** Email-to-ticket: the department's mailbox is read automatically when switched on. */
 function MailFields({ department, idPrefix }: { department?: Department; idPrefix: string }) {
   const mail = department?.mail;
   return <details className="mail-settings" open={mail?.enabled || undefined}>
     <summary>Email to ticket {mail?.enabled ? <span className="pill">On</span> : <span className="muted">Off</span>}</summary>
     <p className="muted">Customers&apos; emails to this mailbox become tickets here, and replies to a ticket email are added to it. Mail from unknown senders is reported in the bell instead.</p>
-    <label className="checkbox-row" htmlFor={`${idPrefix}-mail`}><input id={`${idPrefix}-mail`} type="checkbox" name="mail_enabled" defaultChecked={mail?.enabled} /> Check this mailbox every five minutes</label>
+    <label className="checkbox-row" htmlFor={`${idPrefix}-mail`}><input id={`${idPrefix}-mail`} type="checkbox" name="mail_enabled" defaultChecked={mail?.enabled} /> Check this mailbox automatically</label>
     <div className="form-grid">
       <label className="field">Mail server (IMAP)<input name="imap_host" maxLength={255} defaultValue={mail?.host ?? ""} placeholder="mail.example.com" autoComplete="off" /></label>
       <label className="field">Port<input name="imap_port" type="number" inputMode="numeric" min={1} max={65535} defaultValue={mail?.port ?? ""} placeholder="993" /></label>

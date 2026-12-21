@@ -5,7 +5,7 @@ The rebuild sends email through Laravel's mailer. Every message is queued after 
 ## Delivery setup
 
 - Set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` in the server `.env`. Never commit them.
-- A Bluehost cron job must run `php ~/newcrm-api/current/artisan schedule:run` every minute. The schedule works the queue (`queue:work --stop-when-empty --max-time=50 --tries=3`), so no long-running worker is needed. **As of 11 December 2026 this cron job is not set up**: the owner chose to start it on switch-over day, so nothing runs twice alongside the legacy CRM. Until then, queued email (alerts, document, ticket and booking emails) waits in the `jobs` table and leaves once the cron starts. Password reset email and `crm:mail-test` don't use the queue, so they already go out.
+- A Bluehost cron job must run `php ~/newcrm-api/current/artisan schedule:run` every minute. The schedule works the queue (`queue:work --stop-when-empty --max-time=50 --tries=3`), so no long-running worker is needed. The job was added on switch-over day, 21 December 2026, but the server's crontab now shows it **every 16 minutes** instead of every minute (probably a Bluehost limit; ask their support to allow every minute). Until then queued email, reminders and alarms can be up to 16 minutes late. Give daily jobs in `routes/console.php` a start time on the hour: a `*/16` cron never runs at, say, 05:30. Password reset email and `crm:mail-test` don't use the queue, so they already go out.
 - Links in email point to `CRM_FRONTEND_URL`.
 
 ### Turning email on

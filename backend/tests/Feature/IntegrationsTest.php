@@ -290,7 +290,9 @@ class IntegrationsTest extends TestCase
         config(['mail.default' => 'smtp']);
         $this->artisan('schedule:test', ['--name' => 'crm-heartbeat'])->assertSuccessful();
         $this->as($admin)->getJson('/api/v1/integrations')->assertJsonPath('meta', ['jobs_running' => true, 'email_ready' => true]);
-        $this->travel(11)->minutes();
+        $this->travel(17)->minutes();
+        $this->as($admin)->getJson('/api/v1/integrations')->assertJsonPath('meta.jobs_running', true);
+        $this->travel(24)->minutes();
         $this->as($admin)->getJson('/api/v1/integrations')->assertJsonPath('meta.jobs_running', false);
     }
 }

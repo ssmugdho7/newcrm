@@ -28,7 +28,7 @@ Routes: `POST|DELETE /api/v1/tasks/{task}/follow` (any staff member who can see 
 
 Like the legacy CRM's recurring tasks, a task can repeat every N days, weeks, months or years, and can optionally stop after a set number of copies. Set this under **Repeat** when you create or edit a task. Anyone who can edit the task can change it, and clearing **Every** stops it.
 
-- `php artisan crm:recurring-tasks` runs daily at 05:30. When a task's next date arrives, it creates a fresh copy: same name, description, project or customer link, portal visibility, assignees, followers and checklist (unticked), with status Not started and due on that date. The copy doesn't repeat itself and links back to the original. Its assignees are notified.
+- `php artisan crm:recurring-tasks` runs daily at 05:00 UTC. When a task's next date arrives, it creates a fresh copy: same name, description, project or customer link, portal visibility, assignees, followers and checklist (unticked), with status Not started and due on that date. The copy doesn't repeat itself and links back to the original. Its assignees are notified.
 - The first copy is due one cycle after the task's due date, or after today if it has none. Months and years never overflow (31 Jan + 1 month is 28/29 Feb). If the scheduler missed several cycles, only one copy is made, for the latest missed date.
 - Changing the rule or the due date restarts the count. A task in Trash, or on a project in Trash, pauses until it is restored.
 - The task page shows the rule, how many copies have been made and the next date.

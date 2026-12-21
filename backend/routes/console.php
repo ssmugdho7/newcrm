@@ -7,18 +7,23 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
-// Lets the Add-ons page say whether the server's every-minute cron job is running.
+// Bluehost may run the cron job less often than every minute (every 16 minutes since December 2026). Daily jobs
+// must start on the hour, which every */N cron hits: a job at 05:30 would never run (ScheduleTest checks this).
+
+// Lets the Add-ons page say whether the server's cron job is running.
 Schedule::call(fn () => Cache::forever(IntegrationController::HEARTBEAT, now()->getTimestamp()))->everyMinute()->name('crm-heartbeat');
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Schedule::command('crm:recurring-invoices')->dailyAt('06:00')->withoutOverlapping();
-Schedule::command('crm:recurring-tasks')->dailyAt('05:30')->withoutOverlapping();
+Schedule::command('crm:recurring-tasks')->dailyAt('05:00')->withoutOverlapping();
 Schedule::command('crm:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:fire-alarms')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:invoice-reminders')->dailyAt('09:00')->withoutOverlapping();
 Schedule::command('crm:text-appointment-reminders')->dailyAt('10:00')->timezone('America/New_York')->withoutOverlapping();
 Schedule::command('crm:close-stale-tickets')->dailyAt('03:00')->withoutOverlapping();
 Schedule::command('crm:check-integrations')->dailyAt('08:00')->timezone('America/New_York')->withoutOverlapping();
-Schedule::command('crm:fetch-support-mail')->everyFiveMinutes()->withoutOverlapping(10);
+// On every cron run, but at most about every five minutes when the cron runs each minute.
+Schedule::command('crm:fetch-support-mail')->everyMinute()->withoutOverlapping(10)
+    ->when(fn (): bool => Cache::add('crm:support-mail-checked', true, now()->addSeconds(270)));
 // Sends queued email (QUEUE_CONNECTION=database) from the same every-minute cron, without a long-running worker.
 Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping();
 

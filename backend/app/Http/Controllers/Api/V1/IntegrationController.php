@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 /** Keys for outside services, typed in on the Add-ons page. Administrators only; secrets are write-only. */
 class IntegrationController extends Controller
 {
-    /** The scheduler stamps the time here every minute (routes/console.php). */
+    /** The scheduler stamps the time here on every cron run (routes/console.php). */
     public const HEARTBEAT = 'crm:scheduler-heartbeat';
 
     public function googleSignIn(): JsonResponse
@@ -31,13 +31,14 @@ class IntegrationController extends Controller
         $this->requireAdmin($request);
         $saved = IntegrationCredential::query()->with('editor:id,name')->get()->keyBy('provider');
 
+        // 40 minutes: the host may run the cron job only every 15 to 20 minutes, and one late run is no alarm.
         $beat = Cache::get(self::HEARTBEAT);
 
         return response()->json([
             'data' => collect(array_keys(Integrations::catalog()))
                 ->map(fn (string $provider) => Integrations::present($provider, $saved->get($provider)))->values()->all(),
             'meta' => [
-                'jobs_running' => is_int($beat) && $beat > now()->subMinutes(10)->getTimestamp(),
+                'jobs_running' => is_int($beat) && $beat > now()->subMinutes(40)->getTimestamp(),
                 'email_ready' => ! in_array(config('mail.default'), ['log', 'array', null, ''], true),
             ],
         ]);
