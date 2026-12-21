@@ -6,7 +6,7 @@ import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signI
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
-  "/admin", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
+  "/admin", "/admin/settings", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
@@ -32,6 +32,71 @@ test("every administrator page renders", async ({ page }) => {
     await expect(page.locator("h1, h2").first(), path).toBeVisible();
   }
   await crashes.assertHealthy();
+});
+
+test("the sidebar groups links under parents and Settings finds any setting", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const nav = page.getByRole("navigation", { name: "Staff navigation" });
+  await expect(nav.getByRole("link", { name: "Vendor bills" })).toBeHidden();
+  const purchasing = nav.getByRole("button", { name: "Purchasing" });
+  await purchasing.click();
+  await expect(purchasing).toHaveAttribute("aria-expanded", "true");
+  await nav.getByRole("link", { name: "Vendor bills" }).click();
+  await expect(page).toHaveURL(/\/admin\/vendor-bills$/);
+  await expect(nav.getByRole("link", { name: "Vendor bills" })).toHaveAttribute("aria-current", "page");
+  await purchasing.click();
+  await expect(nav.getByRole("link", { name: "Vendor bills" })).toBeHidden();
+
+  // A page opened directly shows its parent open; only the most exact link is marked.
+  await page.goto("/admin/sales/items");
+  await expect(nav.getByRole("link", { name: "Price list" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.locator("[aria-current=page]")).toHaveCount(1);
+
+  await nav.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.fill("voicemail");
+  await expect(page.locator(".settings-card")).toHaveCount(1);
+  await search.fill("nothing like this");
+  await expect(page.getByText("No setting matches")).toBeVisible();
+  await search.fill("tax");
+  await page.locator(".settings-card").filter({ hasText: "Sales settings" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/settings$/);
+  await expect(nav.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("banner").getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/admin\/settings$/);
+
+  // The command menu knows settings by the words people use.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox", { name: "Search or jump to" }).fill("greeting");
+  await page.getByRole("option", { name: "Phone settings" }).click();
+  await expect(page).toHaveURL(/\/admin\/phone\/settings$/);
+
+  // The narrow rail widens to show a parent's links.
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await nav.getByRole("button", { name: "Finance" }).click();
+  await expect(nav.getByRole("link", { name: "Expenses" })).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/admin/settings");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await nav.getByRole("button", { name: "Sales" }).click();
+  await nav.getByRole("link", { name: "Contracts" }).click();
+  await expect(page).toHaveURL(/\/admin\/agreements$/);
+  await crashes.assertHealthy();
+});
+
+test("staff without grants see only their own links and settings", async ({ page }) => {
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  const nav = page.getByRole("navigation", { name: "Staff navigation" });
+  for (const name of ["Purchasing", "Finance", "Sales", "Team"]) await expect(nav.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await nav.getByRole("link", { name: "Settings" }).click();
+  await expect(page.locator(".settings-card").filter({ hasText: "Your profile" })).toBeVisible();
+  for (const name of ["Staff and permissions", "Add-ons and connections", "Phone settings", "Trash"]) await expect(page.getByText(name, { exact: true })).toHaveCount(0);
 });
 
 test("every customer portal page renders", async ({ page }) => {
@@ -1194,6 +1259,7 @@ test("an administrator announces something to customers, who see it on the porta
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { level: 3, name: "Team meeting on Monday" })).toBeVisible();
+  await page.getByRole("button", { name: "Communication" }).click();
   await page.getByRole("link", { name: "Announcements" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Announcements" })).toBeVisible();
   await page.getByRole("link", { name: "New announcement" }).click();
@@ -1295,7 +1361,7 @@ test("staff build an estimate from the price list, and a sales manager adds an i
 
   // Add an item to the price list.
   await page.goto("/admin/sales");
-  await page.getByRole("link", { name: "Price list" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Price list" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Price list" })).toBeVisible();
   await expect(page.getByText("Old exterior paint rate")).toHaveCount(0);
   await page.getByText("Add an item").click();
@@ -1345,6 +1411,7 @@ test("an administrator shares a training book with one staff member, and custome
   const title = `E2E ladder safety ${stamp}`;
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Files and guides" }).click();
   await page.getByRole("link", { name: "Training" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Training" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Office procedures", exact: true })).toBeVisible();
@@ -1516,6 +1583,7 @@ test("two staff members chat, and nobody else can open their conversation", asyn
   const text = `E2E ladder is in the blue van ${Date.now() % 100000}`;
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Communication" }).click();
   await page.getByRole("link", { name: "Team chat", exact: true }).click();
   await page.getByRole("link", { name: "New", exact: true }).click();
   await page.getByRole("button", { name: "Jordan Ellis" }).click();
@@ -2433,6 +2501,7 @@ test("staff share files from a public media folder, rename and move them from th
   const folderName = `E2E brand ${Date.now() % 100000}`;
   await signIn(page, "staff", accounts.staff);
   await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("navigation", { name: "Staff navigation" }).getByRole("button", { name: "Files and guides" }).click();
   await page.getByRole("navigation", { name: "Staff navigation" }).getByRole("link", { name: "Media" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Media" })).toBeVisible();
 

@@ -22,7 +22,8 @@ Appearance settings only set the `--brand-*` inputs (`src/lib/appearance.ts`). W
 
 ## Shell
 
-- Staff: `WorkspaceFrame` renders the collapsible sidebar (remembered in the `crm_sidebar_collapsed` cookie), the mobile drawer, the sticky top bar and the command menu. Navigation and its visibility rules live in `src/components/shell/nav.ts`.
+- Staff: `WorkspaceFrame` renders the collapsible sidebar (remembered in the `crm_sidebar_collapsed` cookie), the mobile drawer, the sticky top bar and the command menu. Navigation and its visibility rules live in `src/components/shell/nav.ts`: everyday links first, then parents that open (My work, Communication, Sales, Purchasing, Finance, Team, Files and guides), then **Settings**, pinned so it stays in view. The parent holding the current page starts open, and a parent with only one link the person can open is shown as that link.
+- Settings: `/admin/settings` lists every settings page the person can open, with a search box. Add a new settings page to `settings` in `nav.ts` (name, description and the other words people might search for). It then also appears in the command menu, and the top bar links back to Settings.
 - Command menu: Ctrl or Cmd + K, or the search buttons. It lists pages the user can see, quick create actions and list searches. Add entries in `command-menu.tsx`; never add a page the current role cannot open.
 - Customer portal: `src/app/portal/layout.tsx` renders the header tabs and the phone bottom tab bar. Portal pages render only their content.
 

@@ -8,7 +8,7 @@ The legacy CRM's knowledge base (`tblknowledge_base`, `tblknowledge_base_groups`
 | --- | --- | --- |
 | Anyone, signed in or not | `/knowledge-base`, `/knowledge-base/category/{slug}`, `/knowledge-base/article/{slug}` (the legacy paths) | Published articles in shown groups that aren't staff-only |
 | Customer contacts | Portal → **Help** (`/portal/help`) | The same articles inside the portal |
-| Staff with `knowledge_base.view` | Management → **Knowledge base** | Every article, including staff-only articles, drafts and articles in hidden groups |
+| Staff with `knowledge_base.view` | Files and guides → **Knowledge base** | Every article, including staff-only articles, drafts and articles in hidden groups |
 | Staff with `knowledge_base.manage`, and administrators | Same | Also write, edit, hide and delete articles and groups. Includes `knowledge_base.view` |
 
 The API enforces all of this. The public endpoints only return published articles. A staff-only article, a draft, or an article in a hidden group answers 404 at its public link. The staff endpoints check the grants.

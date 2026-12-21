@@ -2,15 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarPlus, CircleUserRound, CornerDownLeft, FilePlus2, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
-import { allows, type Access, type NavGroup } from "./nav";
+import { AlertTriangle, CalendarPlus, CornerDownLeft, FilePlus2, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
+import { allows, isGroup, type Access, type NavEntry, type SettingSection } from "./nav";
 
-type Command = { id: string; label: string; group: string; href: string; icon: LucideIcon; hint?: string };
+type Command = { id: string; label: string; group: string; href: string; icon: LucideIcon; keywords?: string };
 
 export const openCommandMenuEvent = "crm:open-command-menu";
 
 /** Ctrl/Cmd + K jump-to menu: pages the user can already see, quick create actions, and searches the list pages support. */
-export function CommandMenu({ groups, access }: { groups: NavGroup[]; access: Access }) {
+export function CommandMenu({ entries, sections, access }: { entries: NavEntry[]; sections: SettingSection[]; access: Access }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
@@ -18,7 +18,9 @@ export function CommandMenu({ groups, access }: { groups: NavGroup[]; access: Ac
 
   const commands = useMemo(() => {
     const term = query.trim();
-    const pages: Command[] = groups.flatMap((group) => group.links.map((link) => ({ id: link.href, label: link.label, group: "Go to", href: link.href, icon: link.icon })));
+    const pages: Command[] = entries.flatMap((entry) => (isGroup(entry) ? entry.links : [entry]).map((link) => ({ id: link.href, label: link.label, group: "Go to", href: link.href, icon: link.icon, keywords: isGroup(entry) ? entry.title : undefined })));
+    // Listed once something is typed, so the first view stays short.
+    const settings: Command[] = !term ? [] : sections.flatMap((section) => section.links.map((link) => ({ id: link.href, label: link.label, group: "Settings", href: link.href, icon: link.icon, keywords: `${section.title} ${link.description} ${link.keywords} settings` })));
     const create: Command[] = [
       { id: "new-lead", label: "New lead", group: "Create", href: "/admin/leads/new", icon: UserPlus },
       { id: "new-appointment", label: "Book an appointment", group: "Create", href: "/admin/calendar/new", icon: CalendarPlus },
@@ -28,16 +30,15 @@ export function CommandMenu({ groups, access }: { groups: NavGroup[]; access: Ac
         { id: "new-expense", label: "Add an expense", group: "Create", href: "/admin/expenses/new", icon: Receipt },
         { id: "overdue", label: "Overdue invoices", group: "Go to", href: "/admin/sales?view=overdue", icon: AlertTriangle }] : []),
     ];
-    pages.push({ id: "profile", label: "Your profile and password", group: "Go to", href: "/admin/profile", icon: CircleUserRound });
     const lower = term.toLowerCase();
-    const matches = [...pages, ...create].filter((command) => !lower || command.label.toLowerCase().includes(lower));
+    const matches = [...pages, ...settings, ...create].filter((command) => !lower || `${command.label} ${command.keywords ?? ""}`.toLowerCase().includes(lower));
     const searches: Command[] = term ? [
       { id: "search-leads", label: `Search leads for “${term}”`, group: "Search", href: `/admin/leads?${new URLSearchParams({ q: term })}`, icon: Search },
       { id: "search-projects", label: `Search projects for “${term}”`, group: "Search", href: `/admin/projects?${new URLSearchParams({ q: term })}`, icon: Search },
       ...(allows(access, "customers.manage") ? [{ id: "search-customers", label: `Search customers for “${term}”`, group: "Search", href: `/admin/customers?${new URLSearchParams({ q: term })}`, icon: Search }] : []),
     ] : [];
     return [...matches, ...searches];
-  }, [groups, access, query]);
+  }, [entries, sections, access, query]);
 
   useEffect(() => {
     function open() { setQuery(""); setIndex(0); dialog.current?.showModal(); }

@@ -1,6 +1,6 @@
 # Hosting administration
 
-**Admin → Hosting** manages the connected Bluehost cPanel account through UAPI.
+**Settings → Hosting** manages the connected Bluehost cPanel account through UAPI.
 
 | Area | CRM actions |
 | --- | --- |
