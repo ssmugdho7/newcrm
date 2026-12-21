@@ -290,7 +290,10 @@ class IntegrationsTest extends TestCase
         config(['mail.default' => 'smtp']);
         $this->artisan('schedule:test', ['--name' => 'crm-heartbeat'])->assertSuccessful();
         $this->as($admin)->getJson('/api/v1/integrations')->assertJsonPath('meta', ['jobs_running' => true, 'email_ready' => true]);
-        $this->travel(11)->minutes();
+        // Bluehost runs the cron about every 15 minutes, so a 16-minute gap still counts as running.
+        $this->travel(16)->minutes();
+        $this->as($admin)->getJson('/api/v1/integrations')->assertJsonPath('meta.jobs_running', true);
+        $this->travel(5)->minutes();
         $this->as($admin)->getJson('/api/v1/integrations')->assertJsonPath('meta.jobs_running', false);
     }
 }

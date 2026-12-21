@@ -37,9 +37,9 @@ export default async function AddonsPage() {
     </p>
     {!meta.jobs_running && <details className="notice warning">
       <summary>Automatic jobs aren&apos;t running, so reminders, queued emails and repeating invoices wait.</summary>
-      <p className={styles.help}>They start when the server runs the command below every minute. If your team is still moving over from the old CRM, wait until its own reminder job is off, so nobody gets the same message twice. Then open cPanel, choose Cron Jobs and Once Per Minute, and add it.</p>
+      <p className={styles.help}>They start when the server runs the command below every minute, or as often as the host allows (Bluehost: every 15 minutes). If your team is still moving over from the old CRM, wait until its own reminder job is off, so nobody gets the same message twice. Then open cPanel, choose Cron Jobs and Once Per Minute (or the shortest time offered), and add it.</p>
       <CopyValue label="Cron command" value={CRON} />
-      <p className={styles.help}>This message disappears within two minutes of the first run.</p>
+      <p className={styles.help}>This message disappears after the first run.</p>
     </details>}
     {!meta.email_ready && <p className="notice warning">Email isn&apos;t set up on the server, so the CRM can&apos;t send any.</p>}
     <section className={styles.section} aria-labelledby="services-heading">
