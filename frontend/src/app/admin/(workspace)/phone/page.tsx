@@ -35,7 +35,7 @@ export default async function PhonePage({ searchParams }: { searchParams: Promis
       <Link href="/admin/phone?view=calls" className={view === "calls" ? "active" : undefined} aria-current={view === "calls" ? "page" : undefined}><PhoneCall size={15} aria-hidden="true" />Calls</Link>
     </nav>
     {view === "texts" ? await Texts({ query, overview, now }) : await Calls({ query, overview, now })}
-    <Panel className="lead-form my-phone"><h2>Your phone</h2><MyPhoneForm value={overview.call_phone} /></Panel>
+    <Panel className="lead-form my-phone"><h2>Your phone</h2><p>Open Browser phone at the bottom right, enable it, and allow your microphone. You can make and receive calls from any CRM page while this tab stays open.</p>{!overview.browser_enabled && <MyPhoneForm value={overview.call_phone} />}</Panel>
   </>;
 }
 

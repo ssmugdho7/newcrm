@@ -81,3 +81,11 @@ Calling from the browser (the old add-on's Voice SDK softphone), the old add-on'
 - `users.call_phone` holds each staff member's own number, and `users.direct_number` their direct line (migration `2027_02_10_090000`).
 - `appointments.reminder_texted_at` records when the reminder text went out.
 - Settings are stored in `crm_settings` under the key `phone`. The migration is `2027_02_08_090000`.
+
+## Browser calling
+
+Staff with `phone.use` and administrators enable Browser phone once in an open CRM tab and allow microphone access. The phone stays mounted across workspace navigation. It supports incoming answer/decline, outgoing calls, mute, hang up and keypad tones. A second tab cannot register while the first holds its browser lock. The tab must remain open.
+
+Set `TWILIO_BROWSER_ENABLED=true` with a dedicated `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` and `TWILIO_APPLICATION_SID` on the server. The TwiML application's VoiceUrl uses HTTP POST to `/api/v1/public/webhooks/twilio/voice/browser`. Account secrets stay server-side. The authenticated browser receives a one-hour identity-scoped Voice token and refreshes it before expiry. Every dial is first validated by the API, including record access, before the signed Twilio webhook can claim the call for that staff identity.
+
+Phone settings chooses the incoming ring group, with at most ten simultaneous browsers. Direct lines target their assigned staff browser. The business number always uses the group even if an old direct-line assignment exists. Unavailable or unanswered browsers fall through to the existing voicemail behavior. Existing forwarding remains available when browser calling is disabled. No personal phone number is required in browser mode. Existing phone access permissions remain in effect.

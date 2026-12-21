@@ -51,6 +51,8 @@ Route::prefix('public/webhooks/twilio')->controller(TwilioWebhookController::cla
     Route::post('sms', 'sms');
     Route::post('sms/status', 'smsStatus');
     Route::post('voice/incoming', 'incoming');
+    Route::post('voice/browser', 'browser');
+    Route::post('voice/browser-answer', 'browserAnswer');
     Route::post('voice/after', 'after');
     Route::post('voice/recording', 'recording');
     Route::post('voice/connect', 'connect');
