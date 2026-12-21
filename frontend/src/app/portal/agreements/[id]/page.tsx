@@ -1,3 +1,4 @@
+import { RecordOpened } from "@/components/views/record-opened";
 import { PortalCustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,6 +22,7 @@ export default async function PortalAgreement({ params }: { params: Promise<{ id
   });
   const { data: comments } = await crmApi<{ data: AgreementComment[] }>(`/portal/agreements/${data.id}/comments`);
   return <>
+    <RecordOpened kind={data.kind} id={data.id} />
     <Link href="/portal/agreements" className="back-link no-print">{t("Back to agreements")}</Link>
     <div className="page-heading sales-heading"><div><p className="eyebrow">{t(agreementKinds[data.kind])} {data.number}</p><h1>{data.title}</h1><AgreementStatusPill agreement={data} t={t} /></div><div className="heading-actions"><PdfButton href={`/agreement-pdf/portal/${data.id}`} variant="primary" t={t} /><PrintButton label="Print" /></div></div>
     <AgreementBody agreement={data} t={t} />

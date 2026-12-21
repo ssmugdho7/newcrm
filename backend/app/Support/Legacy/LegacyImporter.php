@@ -525,6 +525,8 @@ class LegacyImporter
             'customfields' => fn () => $this->customFieldValues(),
             'tags' => fn () => $this->recordTags(),
             'history' => fn () => $this->history(),
+            'views' => fn () => $this->customerViews(),
+            'activity' => fn () => $this->staffActivity(),
             'accounting' => fn () => $this->accountingChart(),
             'phone' => fn () => $this->phone(),
             'alarms' => fn () => $this->alarms(),
@@ -2995,6 +2997,67 @@ class LegacyImporter
                     'created_at' => $this->date($row->date ?? null) ?? $this->now,
                 ]);
             }
+        }
+    }
+
+    /** When customers opened their documents (tblviews_tracking; help article views are counted on the article). Addresses are not copied. */
+    private function customerViews(): void
+    {
+        if (! $this->hasTable('views_tracking')) {
+            return;
+        }
+        $sources = ['invoice' => 'invoices', 'estimate' => 'estimates', 'proposal' => 'proposals', 'contract' => 'contracts'];
+        foreach ($this->legacy->table($this->prefix.'views_tracking')->whereIn('rel_type', array_keys($sources))->orderBy('id')->get(['id', 'rel_type', 'rel_id', 'date']) as $row) {
+            $this->count('views_tracking', 'read');
+            $record = $this->target($sources[$row->rel_type], $row->rel_id);
+            $viewed = $this->date($row->date);
+            if ($record === null || $viewed === null) {
+                $this->skip('views_tracking', "view #{$row->id} of {$row->rel_type} #{$row->rel_id}: ".($record === null ? "the {$row->rel_type} was not imported" : 'it has no date'));
+
+                continue;
+            }
+            $this->upsert('views_tracking', (int) $row->id, 'record_views', ['record_type' => $row->rel_type, 'record_id' => $record, 'viewed_at' => $viewed]);
+        }
+    }
+
+    /** Active time and idle alerts per staff member and day. A day that also has time here keeps the larger number. */
+    private function staffActivity(): void
+    {
+        $days = [];
+        if ($this->hasTable('sc_staff_active_time')) {
+            foreach ($this->legacy->table($this->prefix.'sc_staff_active_time')->orderBy('tracked_date')->orderBy('staff_id')->get() as $row) {
+                $days[$row->staff_id.' '.substr((string) $row->tracked_date, 0, 10)] = ['active_seconds' => max(0, min(86400, (int) $row->seconds)), 'idle_count' => 0, 'last_seen_at' => $this->date($row->last_seen ?? null)];
+            }
+        }
+        if ($this->hasTable('sc_staff_idle_logs')) {
+            foreach ($this->legacy->table($this->prefix.'sc_staff_idle_logs')->orderBy('id')->get(['staff_id', 'recorded_at']) as $row) {
+                $key = $row->staff_id.' '.substr((string) $row->recorded_at, 0, 10);
+                $days[$key] ??= ['active_seconds' => 0, 'idle_count' => 0, 'last_seen_at' => null];
+                $days[$key]['idle_count']++;
+                $days[$key]['last_seen_at'] = max($days[$key]['last_seen_at'], $this->date($row->recorded_at));
+            }
+        }
+        foreach ($days as $key => $values) {
+            [$staff, $day] = explode(' ', $key);
+            $this->count('staff active days', 'read');
+            $user = $this->target('staff', $staff);
+            if ($user === null || ! preg_match('/^2\d{3}-\d{2}-\d{2}$/', $day)) {
+                $this->skip('staff active days', "active time of staff #{$staff} on {$day}: the staff member was not imported");
+
+                continue;
+            }
+            $existing = DB::table('staff_active_days')->where(['user_id' => $user, 'day' => $day])->first();
+            if ($existing === null) {
+                DB::table('staff_active_days')->insert(['user_id' => $user, 'day' => $day] + $values);
+                $this->count('staff active days', 'created');
+
+                continue;
+            }
+            DB::table('staff_active_days')->where('id', $existing->id)->update([
+                'active_seconds' => max((int) $existing->active_seconds, $values['active_seconds']),
+                'idle_count' => max((int) $existing->idle_count, $values['idle_count']),
+            ]);
+            $this->count('staff active days', 'updated');
         }
     }
 

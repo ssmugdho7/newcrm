@@ -1,3 +1,4 @@
+import { RecordOpened } from "@/components/views/record-opened";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Brand } from "@/components/brand";
@@ -22,7 +23,7 @@ export async function PublicAgreement({ kind, params }: { kind: AgreementKind; p
     throw error;
   });
   const { data: comments } = await crmApi<{ data: AgreementComment[] }>(`/public/agreements/${kind}/${id}/${hash}/comments`, { authenticated: false }).catch(() => ({ data: [] as AgreementComment[] }));
-  return <div className="portal">
+  return <div className="portal"><RecordOpened kind={data.kind} id={data.id} hash={hash} />
     <header className="portal-header no-print"><Brand /><div className="portal-header-actions"><Link className={buttonClass({ size: "compact" })} href="/sign-in">Customer sign in</Link></div></header>
     <main className="portal-main" id="main-content">
       <div className="page-heading sales-heading"><div><p className="eyebrow">{agreementKinds[data.kind]} {data.number}</p><h1>{data.title}</h1><AgreementStatusPill agreement={data} />

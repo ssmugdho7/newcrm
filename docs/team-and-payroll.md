@@ -80,3 +80,14 @@ This replaces the legacy `smart_daily_productivity` add-on, which one staff memb
 - **Import:** the legacy entries come across with their category. Zero minutes become blank. The legacy scores aren't imported: their targets were never saved, so every day was rated "High Performance". Logs, checklist items and alarms from the add-on aren't imported either.
 
 API: `GET /api/v1/work-log?from&to&user_id` (up to 92 days; an empty `user_id` means everyone, for those who may see it), `POST /api/v1/work-log`, `PUT|DELETE /api/v1/work-log/{id}`.
+
+## Active time
+
+**Team and payroll > Active time** (`/admin/team/activity`, needs **Team and payroll**) shows how long each person used the CRM in a period of up to 3 months, on how many days, how often they went idle and when they were last seen. It replaces the old CRM's active time and idle report. It doesn't feed pay: hours come from the timesheet.
+
+- An open staff page reports once a minute, only from the tab in front. Time counts when the mouse, keyboard or screen was used in the last 5 minutes. Two tabs never count the same minute twice, and a gap longer than 90 seconds adds nothing.
+- Going idle is counted each time an open CRM page passes 5 minutes without use. The old CRM's idle pop-up is not rebuilt.
+- One row per person and day (New York time) is kept in `staff_active_days`. Pages, addresses and devices are not recorded.
+- Everyone sees their own totals on **Your profile**, with a note that team managers can see them. A person can only report time for themselves.
+
+API: `POST /api/v1/staff-activity`, `GET /api/v1/profile/staff-activity`, `GET /api/v1/team/activity?from=&to=`.

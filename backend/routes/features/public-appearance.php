@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\MediaLibraryController;
 use App\Http\Controllers\Api\V1\OnlinePaymentController;
 use App\Http\Controllers\Api\V1\PublicKnowledgeBaseController;
 use App\Http\Controllers\Api\V1\PurchaseOrderLinkController;
+use App\Http\Controllers\Api\V1\RecordViewController;
 use App\Http\Controllers\Api\V1\SalesDocumentController;
 use App\Http\Controllers\Api\V1\StoreController;
 use App\Http\Controllers\Api\V1\TwilioWebhookController;
@@ -34,6 +35,11 @@ Route::get('public/documents/{kind}/{document}/{hash}', [SalesDocumentController
 Route::get('public/documents/{kind}/{document}/{hash}/pdf', [SalesDocumentController::class, 'publicPdf'])
     ->whereIn('kind', ['invoice', 'estimate'])->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:20,1', 'cache.headers:private;no_store'])->name('public.documents.pdf');
+
+// The page behind a customer link reports that it was opened.
+Route::post('public/record-views/{kind}/{record}/{hash}', [RecordViewController::class, 'publicStore'])
+    ->whereIn('kind', ['invoice', 'estimate', 'contract', 'proposal'])->whereNumber('record')->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:60,1,public-record-views', 'cache.headers:private;no_store']);
 
 // Paying an invoice by card from its customer link, and Square's signed event notifications.
 Route::get('public/documents/invoice/{document}/{hash}/payment', [OnlinePaymentController::class, 'publicShow'])

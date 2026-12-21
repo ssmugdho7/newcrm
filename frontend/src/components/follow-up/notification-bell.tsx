@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { AlarmClock, Bell, BellRing, CalendarDays, ClipboardList, MessageSquare, MessagesSquare, UsersRound } from "lucide-react";
+import { AlarmClock, Bell, BellRing, CalendarDays, ClipboardList, Eye, MessageSquare, MessagesSquare, UsersRound } from "lucide-react";
 import { fetchNotifications, markNotificationsRead } from "@/lib/follow-up-actions";
 import type { CrmNotice } from "@/lib/follow-up";
 import { chatChangedEvent } from "@/lib/chat";
@@ -9,7 +9,7 @@ import { timeAgo } from "@/lib/work";
 import { AlarmRinger } from "@/components/alarms/alarm-ringer";
 import type { RingingAlarm } from "@/lib/alarms";
 
-const icons: Record<string, typeof Bell> = { "reminder.due": BellRing, "alarm.due": AlarmClock, "appointment.invited": CalendarDays, "appointment.changed": CalendarDays, "task.assigned": ClipboardList, "task.comment": MessageSquare, "lead.assigned": UsersRound };
+const icons: Record<string, typeof Bell> = { "reminder.due": BellRing, "alarm.due": AlarmClock, "appointment.invited": CalendarDays, "appointment.changed": CalendarDays, "task.assigned": ClipboardList, "task.comment": MessageSquare, "lead.assigned": UsersRound, "record.viewed": Eye };
 
 export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[]; unread: number; chat_unread?: number; alarms?: RingingAlarm[] }; now: number }) {
   const [feed, setFeed] = useState(initial);

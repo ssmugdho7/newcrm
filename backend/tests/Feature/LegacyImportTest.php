@@ -2496,6 +2496,60 @@ class LegacyImportTest extends TestCase
         $this->assertSame(6, DB::table('record_activities')->where('action', 'legacy')->count());
     }
 
+    public function test_customer_views_and_staff_active_time_come_across(): void
+    {
+        $s = Schema::connection('legacy');
+        $s->dropIfExists('tblviews_tracking');
+        $s->create('tblviews_tracking', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('rel_id');
+            $t->string('rel_type', 40);
+            $t->dateTime('date');
+            $t->string('view_ip', 40);
+        });
+        $s->create('tblsc_staff_active_time', function (Blueprint $t) {
+            $t->integer('staff_id');
+            $t->date('tracked_date');
+            $t->integer('seconds');
+            $t->dateTime('last_seen')->nullable();
+            $t->boolean('is_active')->default(false);
+        });
+        $s->create('tblsc_staff_idle_logs', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('staff_id');
+            $t->integer('idle_minutes');
+            $t->dateTime('recorded_at');
+            $t->string('ip_address', 45)->nullable();
+        });
+        $db = DB::connection('legacy');
+        $db->table('tblviews_tracking')->insert([
+            ['id' => 1, 'rel_type' => 'invoice', 'rel_id' => 70, 'date' => '2024-04-06 10:00:00', 'view_ip' => '203.0.113.9'],
+            ['id' => 2, 'rel_type' => 'estimate', 'rel_id' => 999, 'date' => '2024-04-06 10:00:00', 'view_ip' => '203.0.113.9'],
+            ['id' => 3, 'rel_type' => 'kb_article', 'rel_id' => 1, 'date' => '2024-04-06 10:00:00', 'view_ip' => '203.0.113.9'],
+        ]);
+        $db->table('tblsc_staff_active_time')->insert([
+            ['staff_id' => 1, 'tracked_date' => '2026-12-18', 'seconds' => 600, 'last_seen' => '2026-12-18 15:00:00', 'is_active' => 1],
+            ['staff_id' => 999, 'tracked_date' => '2026-12-18', 'seconds' => 60, 'last_seen' => '2026-12-18 15:00:00', 'is_active' => 1],
+        ]);
+        $db->table('tblsc_staff_idle_logs')->insert([
+            ['staff_id' => 1, 'idle_minutes' => 15, 'recorded_at' => '2026-12-18 16:00:00', 'ip_address' => '203.0.113.9'],
+            ['staff_id' => 1, 'idle_minutes' => 15, 'recorded_at' => '2026-12-18 18:00:00', 'ip_address' => '203.0.113.9'],
+        ]);
+
+        $importer = new LegacyImporter($db, 'tbl', $this->uploads);
+        $importer->run();
+        $this->import(['--only' => ['views', 'activity']]);
+
+        $invoice = DB::table('legacy_records')->where(['source' => 'invoices', 'source_id' => 70])->value('target_id');
+        $views = DB::table('record_views')->get();
+        $this->assertCount(1, $views);
+        $this->assertSame(['invoice', (int) $invoice, null, '2024-04-06 14:00:00'], [$views[0]->record_type, (int) $views[0]->record_id, $views[0]->via, $views[0]->viewed_at]);
+        $this->assertContains('view #2 of estimate #999: the estimate was not imported', $importer->warnings);
+        $days = DB::table('staff_active_days')->get();
+        $this->assertCount(1, $days);
+        $this->assertSame([User::where('email', 'owner@example.test')->value('id'), 600, 2], [(int) $days[0]->user_id, (int) $days[0]->active_seconds, (int) $days[0]->idle_count]);
+    }
+
     public function test_the_accounting_chart_and_settings_come_across_and_every_record_is_posted(): void
     {
         $s = Schema::connection('legacy');

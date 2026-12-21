@@ -11,7 +11,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/applicants", "/admin/store", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/team/activity", "/admin/applicants", "/admin/store", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
@@ -945,10 +945,22 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   expect((await staffPdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
   const publicPath = await page.getByRole("link", { name: /Customer link/ }).getAttribute("href");
 
+  // Staff checking the customer link don't count as the customer opening it.
+  const seen = page.waitForResponse((response) => response.url().endsWith("/record-view"));
+  await page.goto(publicPath!);
+  expect((await seen).status()).toBe(204);
+  await page.goto(`/admin/sales/${id}`);
+  await expect(page.getByText("The customer hasn't opened this yet.")).toBeVisible();
+
   const customer = await browser.newPage();
   await signIn(customer, "customer", accounts.customer);
   await expect(customer).toHaveURL(/\/portal$/);
+  const opened = customer.waitForResponse((response) => response.url().endsWith("/record-view"));
   await customer.goto(`/portal/documents/${id}`);
+  expect((await opened).status()).toBe(204);
+  await page.reload();
+  await page.getByText(/Opened by the customer once/).click();
+  await expect(page.getByText(/in the portal/)).toBeVisible();
   await expect(customer.getByRole("row", { name: /Balance on completion/ })).toContainText("$4,000.00");
   const download = customer.waitForEvent("download");
   await customer.getByRole("link", { name: "Download PDF" }).click();

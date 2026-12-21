@@ -1,3 +1,4 @@
+import { RecordOpened } from "@/components/views/record-opened";
 import { PortalCustomFields } from "@/components/custom-fields/custom-fields";
 import { PayOnline, type PaymentOptions } from "@/components/sales/pay-online";
 import Link from "next/link";
@@ -21,7 +22,7 @@ export default async function CustomerDocument({ params, searchParams }: { param
   });
   const payment = data.kind === "invoice" && data.status === "published"
     ? await crmApi<{ data: PaymentOptions }>(`/portal/documents/${id}/payment`).then((r) => r.data).catch(() => null) : null;
-  return <><Link href="/portal/documents" className="back-link no-print">{t("Back to documents")}</Link>
+  return <><RecordOpened kind={data.kind} id={data.id} /><Link href="/portal/documents" className="back-link no-print">{t("Back to documents")}</Link>
     <div className="page-heading sales-heading"><div><p className="eyebrow">{t(salesLabels[data.kind])} {data.number}</p><h1>{data.title}</h1><StatusPills document={data} t={t} /></div><div className="heading-actions"><PdfButton href={`/document-pdf/portal/${data.id}`} variant="primary" t={t} /><PrintButton label="Print" /></div></div>
     {ordered && <p className="notice success" role="status">{t("Thank you. Your order is in, and this is its invoice. Pay below now or later, and we'll contact you to schedule the work.")}</p>}
     <SalesFacts document={data} t={t} />
