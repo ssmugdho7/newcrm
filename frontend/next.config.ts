@@ -80,6 +80,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/((?!forms/|invoice/|portal/documents/|knowledge-base|portal/help|admin/knowledge-base|admin/agreements|portal/agreements|contract/|proposal/).*)", headers: securityHeaders },
+      { source: "/admin/:path*", headers: browserPhoneHeaders(contentSecurityPolicy) },
       ...agreementPaths.map((source) => ({
         source,
         headers: source.startsWith("/admin/") ? browserPhoneHeaders(agreementPolicy) : securityHeaders.map((header) => header.key === "Content-Security-Policy" ? { ...header, value: agreementPolicy } : header),
