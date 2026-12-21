@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CircleHelp, FileSignature, FileText, Files, FolderOpen, Headphones } from "lucide-react";
+import { CircleHelp, FileSignature, FileText, Files, FolderOpen, Headphones, ShoppingBag } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 
 const links = [
@@ -11,6 +11,7 @@ const links = [
   { href: "/portal/agreements", label: "Agreements", icon: FileSignature },
   { href: "/portal/files", label: "Files", icon: Files },
   { href: "/portal/support", label: "Support", icon: Headphones },
+  { href: "/portal/store", label: "Order services", icon: ShoppingBag },
   { href: "/portal/help", label: "Help", icon: CircleHelp },
 ] as const;
 export type PortalLink = (typeof links)[number]["href"];
@@ -25,7 +26,7 @@ export function PortalNav({ variant, allowed }: { variant: "header" | "tabbar"; 
   const t = useT();
   return <nav className={variant === "header" ? "portal-nav" : "portal-tabbar"} aria-label={variant === "header" ? t("Customer navigation") : t("Customer navigation (mobile)")}>
     {/* On phones Help sits in the header instead, so the tab bar keeps room for full labels. */}
-    {links.filter(({ href }) => allowed.includes(href) && (variant === "header" || href !== "/portal/help")).map(({ href, label, icon: Icon }) => {
+    {links.filter(({ href }) => allowed.includes(href) && (variant === "header" || (href !== "/portal/help" && (href !== "/portal/store" || allowed.length <= 6)))).map(({ href, label, icon: Icon }) => {
       const isActive = active(path, href);
       return <Link key={href} href={href} className={isActive ? "active" : undefined} aria-current={isActive ? "page" : undefined}>
         <Icon size={variant === "header" ? 16 : 20} aria-hidden="true" />{t(label)}

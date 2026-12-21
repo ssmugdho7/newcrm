@@ -507,6 +507,7 @@ class LegacyImporter
             'visits' => fn () => $this->visits(),
             'meetings' => fn () => $this->videoMeetings(),
             'applicants' => fn () => $this->jobApplications(),
+            'store' => fn () => $this->onlineStore(),
             'reminders' => fn () => $this->reminders(),
             'events' => fn () => $this->calendarEvents(),
             'todos' => fn () => $this->todos(),
@@ -4402,6 +4403,107 @@ class LegacyImporter
             foreach (array_unique(array_filter(array_map(fn ($person) => $this->target('staff', $person), $staff))) as $user) {
                 DB::table('appointment_attendees')->insertOrIgnore(['appointment_id' => $id, 'user_id' => $user]);
             }
+        }
+    }
+
+    /**
+     * The online store (legacy products module): its services with category, price, sale price and picture
+     * (from products/ in the uploads copy, the module's own uploads folder), and the orders customers placed,
+     * linked to their imported invoices. Gift cards, coupons, reviews, referrals and variations are counted only.
+     */
+    private function onlineStore(): void
+    {
+        if (! $this->hasTable('product_master')) {
+            return;
+        }
+        $categories = $this->hasTable('product_categories')
+            ? $this->legacy->table($this->prefix.'product_categories')->pluck('p_category_name', 'p_category_id')->map(fn ($name): ?string => $this->clip(trim((string) $name), 120))->all()
+            : [];
+        $names = [];
+        foreach ($this->rows('product_master', 'id') as $row) {
+            $name = $this->clip(trim((string) ($row->product_name ?? '')), 180);
+            $price = $this->cents($row->rate ?? null);
+            if ($name === null || $price === null) {
+                $this->skip('product_master', "store product #{$row->id} has no name or price");
+
+                continue;
+            }
+            $names[(int) $row->id] = $name;
+            $sale = $this->cents($row->sale_price ?? null);
+            $sale = $sale !== null && $sale > 0 && $sale < $price ? $sale : null;
+            $existing = $this->target('product_master', $row->id);
+            $blob = $existing ? DB::table('store_products')->where('id', $existing)->value('image_blob') : null;
+            $picture = basename((string) ($row->product_image ?? ''));
+            $source = $this->uploads === null || $picture === '' ? null : rtrim($this->uploads, '/')."/products/{$picture}";
+            if ($blob === null && $source !== null) {
+                if (is_file($source)) {
+                    $blob = (string) Str::uuid();
+                    if (! $this->dryRun) {
+                        $stream = fopen($source, 'rb');
+                        Storage::disk('local')->writeStream('store-images/'.$blob, $stream);
+                        is_resource($stream) && fclose($stream);
+                    }
+                } else {
+                    $this->skip('product_master', "store picture products/{$picture} was not found in the uploads copy");
+                }
+            }
+            $this->upsert('product_master', (int) $row->id, 'store_products', [
+                'name' => $name, 'category' => $categories[$row->product_category_id ?? 0] ?? null,
+                'description' => $this->clip($this->plain($row->product_description ?? null), 3000), 'unit' => null,
+                'price_cents' => $price, 'sale_price_cents' => $sale,
+                'sale_ends_on' => $sale === null ? null : $this->date($row->sale_price_end ?? null)?->toDateString(),
+                'image_blob' => $blob, 'active' => true, 'created_by' => null, 'created_at' => $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+        // Variations: each chosen value sets the product's price ("Door size: 2 car garage" = $2,900). "No Selection" is the base price.
+        $choices = [];
+        if ($this->hasTable('product_variations') && $this->hasTable('variations') && $this->hasTable('variation_values')) {
+            $p = $this->prefix;
+            $rows = $this->legacy->table($p.'product_variations as pv')->leftJoin($p.'variations as v', 'v.id', '=', 'pv.variation_id')
+                ->leftJoin($p.'variation_values as vv', 'vv.id', '=', 'pv.variation_value_id')
+                ->orderBy('pv.product_id')->orderBy('pv.id')->get(['pv.id', 'pv.product_id', 'pv.rate', 'v.name as group_name', 'vv.value as label']);
+            foreach ($rows as $row) {
+                $label = $this->clip(trim((string) ($row->label ?? '')), 150);
+                $choices[(int) $row->id] = ($label === null ? '' : trim(($row->group_name ? trim($row->group_name).': ' : '').$label));
+                $product = $this->target('product_master', $row->product_id);
+                $price = $this->cents($row->rate ?? null);
+                if ($product === null || $label === null || $price === null || strcasecmp($label, 'No Selection') === 0) {
+                    continue;
+                }
+                $this->upsert('product_variations', (int) $row->id, 'store_product_options', [
+                    'store_product_id' => $product, 'group_name' => $this->clip(trim((string) ($row->group_name ?? '')), 100), 'label' => $label,
+                    'price_cents' => $price, 'sort' => min(65535, (int) $row->id), 'created_at' => $this->now, 'updated_at' => $this->now,
+                ]);
+            }
+        }
+        $items = $this->hasTable('order_items') ? $this->legacy->table($this->prefix.'order_items')->orderBy('id')->get()->groupBy('order_id') : collect();
+        foreach ($this->hasTable('order_master') ? $this->rows('order_master', 'id') : [] as $row) {
+            $account = $this->target('clients', $row->clientid ?? null);
+            if ($account === null) {
+                $this->skip('order_master', "store order #{$row->id} has no imported customer");
+
+                continue;
+            }
+            $lines = collect($items->get($row->id, []))->map(fn ($item): array => [
+                'product_id' => $this->target('product_master', $item->product_id ?? null), 'option_id' => $this->target('product_variations', $item->product_variation_id ?? null),
+                'name' => ($names[(int) ($item->product_id ?? 0)] ?? 'Removed product').(filled($choices[(int) ($item->product_variation_id ?? 0)] ?? null) ? ' ('.$choices[(int) $item->product_variation_id].')' : ''),
+                'quantity' => max(1, (int) round((float) ($item->qty ?? 1))), 'unit_cents' => $this->cents($item->rate ?? null) ?? 0,
+            ])->values()->all();
+            $this->upsert('order_master', (int) $row->id, 'store_orders', [
+                'sales_document_id' => $this->target('invoices', $row->invoice_id ?? null), 'customer_account_id' => $account, 'user_id' => null,
+                'items' => json_encode($lines), 'total_cents' => $this->cents($row->total ?? null) ?? 0,
+                'created_at' => $this->date($row->datecreated ?? null) ?? $this->date($row->order_date ?? null) ?? $this->now, 'updated_at' => $this->now,
+            ]);
+        }
+        foreach (['product_gift_cards' => 'gift cards', 'product_reviews' => 'product reviews', 'product_referral_codes' => 'referral codes', 'product_wishlist' => 'wishlist entries'] as $table => $label) {
+            if ($this->hasTable($table) && ($count = $this->legacy->table($this->prefix.$table)->count()) > 0) {
+                $this->notImported[] = "{$count} legacy store {$label} are not imported.";
+            }
+        }
+        $off = $this->hasTable('options') && (string) $this->legacy->table($this->prefix.'options')->where('name', 'product_menu_disabled')->value('value') === '1';
+        if (! $off && $names !== [] && ! $this->dryRun && ! DB::table('module_installations')->where('module_key', AddonRegistry::ONLINE_STORE)->exists()) {
+            DB::table('module_installations')->insert(['module_key' => AddonRegistry::ONLINE_STORE, 'installed_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now]);
+            $this->warnings[] = 'The online store was on in the old CRM, so it is on here too, at /store. Uninstall it under Add-ons if you don\'t want that.';
         }
     }
 

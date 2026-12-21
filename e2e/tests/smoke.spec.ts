@@ -11,7 +11,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
-  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/applicants", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/applicants", "/admin/store", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
@@ -329,6 +329,52 @@ test("staff share a vendor portal link and the vendor sends their insurance cert
   const response = await gone.goto(href);
   expect(response?.status()).toBe(404);
   await gone.close();
+  await crashes.assertHealthy();
+});
+
+test("staff open the online store and a customer orders on a phone, which makes an invoice", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const product = `E2E window washing ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/addons");
+  const card = page.getByRole("region", { name: "Online store" });
+  if (await card.getByRole("button", { name: "Install Online store" }).isVisible()) await card.getByRole("button", { name: "Install Online store" }).click();
+  await expect(card.locator(".pill").first()).toHaveText("Installed");
+  await page.goto("/admin/store");
+  await page.getByText("Add a product").click();
+  await page.locator('input[name="name"]').fill(product);
+  await page.locator('input[name="category"]').fill("Cleaning");
+  await page.locator('input[name="price"]').fill("120");
+  await page.locator('input[name="sale_price"]').fill("99.50");
+  await page.locator('textarea[name="options"]').fill("Size: Two story = 150");
+  await page.locator('input[name="image"]').setInputFiles({ name: "window.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
+  await page.getByRole("button", { name: "Add product" }).click();
+  await expect(page.getByRole("heading", { name: product })).toBeVisible();
+
+  const visitor = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  await visitor.goto("/store");
+  await expect(visitor.getByRole("heading", { name: product })).toBeVisible();
+  await expect(visitor.locator(".panel").filter({ hasText: product })).toContainText("$99.50");
+  await assertNoHorizontalScroll(visitor);
+  await signIn(visitor, "customer", accounts.customer);
+  await expect(visitor).toHaveURL(/\/portal$/);
+  await visitor.goto("/portal/store");
+  await visitor.locator(".panel").filter({ hasText: product }).getByLabel("Choose an option").selectOption({ label: "Size: Two story · $150" });
+  await visitor.getByRole("button", { name: `One more ${product}` }).click();
+  await visitor.getByRole("button", { name: `One more ${product}` }).click();
+  await expect(visitor.getByText("$300")).toBeVisible();
+  await expect(visitor.getByText("2 items")).toBeVisible();
+  await assertNoHorizontalScroll(visitor);
+  if (process.env.E2E_SHOTS) await visitor.screenshot({ path: `${process.env.E2E_SHOTS}/portal-store.png` });
+  await visitor.getByRole("button", { name: "Place order" }).click();
+  await expect(visitor).toHaveURL(/\/portal\/documents\/\d+\?ordered=1$/, { timeout: 15_000 });
+  await expect(visitor.getByRole("status").filter({ hasText: "Your order is in" })).toBeVisible();
+  await expect(visitor.getByText("$300").first()).toBeVisible();
+  await visitor.close();
+
+  await page.goto("/admin/store");
+  await expect(page.getByRole("region", { name: "Latest orders" })).toContainText(`2 × ${product} (Size: Two story)`);
   await crashes.assertHealthy();
 });
 

@@ -57,6 +57,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/purchase-orders/{order}/{hash}',
         'GET api/v1/public/vendor-application',
         'GET api/v1/public/job-application',
+        'GET api/v1/public/store',
+        'GET api/v1/public/store/products/{product}/image',
         'POST api/v1/public/job-application',
         'GET api/v1/public/vendor-portal/{vendor}/{hash}',
         'POST api/v1/public/vendor-portal/{vendor}/{hash}/files',
@@ -90,6 +92,7 @@ class AccessMatrixTest extends TestCase
     private const CUSTOMER = [
         'GET api/v1/portal/documents/{document}/payment',
         'POST api/v1/portal/documents/{document}/payment',
+        'POST api/v1/portal/store/orders',
         'GET api/v1/auth/me',
         'POST api/v1/auth/logout',
         'GET api/v1/settings/upload-types',
@@ -338,6 +341,12 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/booking/services',
         'PUT api/v1/booking/services/{service}',
         'DELETE api/v1/booking/services/{service}',
+        // Online store catalog: reading needs sales.view, changes need sales.manage.
+        'GET api/v1/store/products',
+        'POST api/v1/store/products',
+        'POST api/v1/store/products/{product}',
+        'DELETE api/v1/store/products/{product}',
+        'GET api/v1/store/products/{product}/image',
         // Price list: reading needs sales.view, changes need sales.manage.
         'GET api/v1/sales/items',
         'POST api/v1/sales/items',

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\SalesDocumentController;
 use App\Http\Controllers\Api\V1\SalesItemController;
 use App\Http\Controllers\Api\V1\SalesItemImportController;
 use App\Http\Controllers\Api\V1\SalesSettingsController;
+use App\Http\Controllers\Api\V1\StoreController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('sales/documents')->controller(SalesDocumentController::class)->group(function (): void {
@@ -28,6 +29,14 @@ Route::prefix('portal/documents')->controller(SalesDocumentController::class)->g
 });
 Route::get('portal/documents/{document}/payment', [OnlinePaymentController::class, 'portalShow'])->whereNumber('document');
 Route::post('portal/documents/{document}/payment', [OnlinePaymentController::class, 'portalPay'])->whereNumber('document')->middleware('throttle:6,1');
+
+// Online store: staff keep the catalog (sales.view / sales.manage); customers with the invoices right order.
+Route::get('store/products', [StoreController::class, 'index']);
+Route::post('store/products', [StoreController::class, 'store']);
+Route::post('store/products/{product}', [StoreController::class, 'update'])->whereNumber('product');
+Route::delete('store/products/{product}', [StoreController::class, 'destroy'])->whereNumber('product');
+Route::get('store/products/{product}/image', [StoreController::class, 'staffImage'])->whereNumber('product');
+Route::post('portal/store/orders', [StoreController::class, 'order'])->middleware('throttle:10,1');
 
 Route::get('customers/{customer}/statement', [AccountStatementController::class, 'show'])->whereNumber('customer');
 Route::get('portal/statement', [AccountStatementController::class, 'portal']);

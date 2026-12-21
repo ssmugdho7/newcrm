@@ -3,7 +3,7 @@ import { CircleHelp, LogOut } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { PortalNav, type PortalLink } from "@/components/shell/portal-nav";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
-import { requireUser } from "@/lib/api";
+import { crmApi, requireUser } from "@/lib/api";
 import { I18nProvider } from "@/components/i18n-provider";
 import { translator } from "@/lib/i18n";
 import { signOut } from "@/lib/actions";
@@ -20,6 +20,8 @@ export default async function PortalLayout({ children }: { children: React.React
   if (portalCan(user, "invoices") || portalCan(user, "estimates")) allowed.splice(1, 0, "/portal/documents");
   if (portalCan(user, "contracts") || portalCan(user, "proposals")) allowed.splice(allowed.indexOf("/portal/files"), 0, "/portal/agreements");
   if (portalCan(user, "support")) allowed.push("/portal/support");
+  // The store tab shows while the online store is open and the contact may see invoices.
+  if (portalCan(user, "invoices") && await crmApi("/public/store?summary=1", { authenticated: false }).then(() => true, () => false)) allowed.push("/portal/store");
   allowed.push("/portal/help");
   return <I18nProvider locale={locale}><div className="portal" lang={locale}>
     <header className="portal-header">
