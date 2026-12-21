@@ -231,6 +231,7 @@ class TwilioWebhookController extends Controller
         $call = $this->callFrom($request);
         $status = (string) $request->input('DialCallStatus', '');
         $call?->forceFill([
+            'status' => in_array($status, ['completed', 'busy', 'no-answer', 'failed', 'canceled'], true) ? $status : 'completed',
             'outcome' => match ($status) {
                 'completed', 'answered' => 'answered', 'busy' => 'busy', default => 'no_answer'
             },

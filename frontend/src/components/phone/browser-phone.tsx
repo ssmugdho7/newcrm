@@ -42,11 +42,13 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
   }
 
   async function enable() {
-    if (device.current || pending.current) return device.current;
+    if (pending.current || current.current) return null;
+    if (device.current?.state === "registered") return device.current;
+    device.current?.destroy(); device.current = null;
     pending.current = true; setBusy(true); setStatus("Connecting browser phone…");
     let created: Device | null = null;
     try {
-      if (navigator.locks) {
+      if (navigator.locks && !releaseTab.current) {
         const locked = await new Promise<boolean>((resolve) => {
           void navigator.locks.request("newcrm-browser-phone", { ifAvailable: true }, async (lock) => {
             if (!lock) { resolve(false); return; }
@@ -71,7 +73,7 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
         const refreshed = await browserPhoneToken().catch(() => null);
         if (device.current !== owned || !mounted.current) return;
         if (refreshed && "token" in refreshed) owned.updateToken(refreshed.token);
-        else { owned.destroy(); device.current = null; releaseTab.current?.(); setReady(false); setStatus("Your phone session expired. Enable it again after signing in."); }
+        else { owned.destroy(); device.current = null; releaseTab.current?.(); releaseTab.current = null; setReady(false); setStatus("Your phone session expired. Enable it again after signing in."); }
       });
       owned.on("incoming", (call: Call) => { if (current.current || pending.current) { call.reject(); return; } attach(call, true); });
       await owned.register();

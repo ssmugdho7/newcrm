@@ -73,6 +73,8 @@ class BrowserPhoneTest extends TestCase
         $this->assertStringContainsString('<Number>+15553334444</Number>', $xml);
         $this->hook('voice/browser', [...$b, 'CallSid' => 'CA'.str_repeat('5', 32)])->assertForbidden();
         $this->assertSame($b['CallSid'], CallLog::find($id)->provider_sid);
+        $this->hook('voice/dialed', ['DialCallStatus' => 'completed', 'DialCallDuration' => '12'], ['call' => $id])->assertOk();
+        $this->assertSame('completed', CallLog::find($id)->status);
     }
 
     public function test_main_number_rings_permitted_browsers_instead_of_mistaken_direct_assignment(): void
