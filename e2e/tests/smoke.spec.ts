@@ -3115,7 +3115,7 @@ test.describe("add-ons on a phone", () => {
     await expect(page).toHaveURL(/\/admin$/);
     await page.goto("/admin/addons");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add-ons and connections");
-    await expect(page.getByText("0 of 6 services connected")).toBeVisible();
+    await expect(page.getByText("0 of 7 services connected")).toBeVisible();
     const telegram = page.getByRole("region", { name: "Telegram alerts" });
     await expect(telegram).toContainText("What you get");
     await expect(telegram).toContainText("Cost:");
@@ -3150,7 +3150,7 @@ test.describe("add-ons on a phone", () => {
     await expect(telegram.getByRole("alert")).toContainText("Saved, but the service couldn't be reached");
     await expect(telegram.locator(".pill")).toHaveText("Connected");
     await expect(telegram.locator('input[name="bot_token"]')).toHaveValue("");
-    await expect(page.getByText("1 of 6 services connected")).toBeVisible();
+    await expect(page.getByText("1 of 7 services connected")).toBeVisible();
     await expect(page.getByText("Automatic jobs aren't running")).toBeVisible();
     await assertNoHorizontalScroll(page);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/addons.png`, fullPage: true });
@@ -3159,7 +3159,7 @@ test.describe("add-ons on a phone", () => {
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.locator('dialog input[name="current_password"]').fill(demoPassword);
     await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
-    await expect(page.getByText("0 of 6 services connected")).toBeVisible();
+    await expect(page.getByText("0 of 7 services connected")).toBeVisible();
     await expect(page.getByRole("region", { name: "Telegram alerts" }).locator(".pill")).toHaveText("Not connected");
     await crashes.assertHealthy();
   });
