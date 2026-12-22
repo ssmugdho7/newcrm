@@ -2,14 +2,15 @@ import Link from "next/link";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { FileTable } from "@/components/customer-files/file-table";
 import { AddLinkForm, UploadFileForm } from "@/components/customer-files/forms";
-import { crmApi, requirePermission } from "@/lib/api";
+import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { fileId, filePage, type Account, type CustomerFile, type FilesQuery } from "@/lib/customer-files";
 import type { Page } from "@/lib/crm";
 import styles from "@/components/customer-files/files.module.css";
 
-export const metadata = { title: "Customer files" };
+export const generateMetadata = translatedTitle("Customer files");
 
 export default async function AdminFiles({ searchParams }: { searchParams: Promise<FilesQuery> }) {
+  const t = await getT();
   await requirePermission("files.manage");
   const query = await searchParams;
   const accountId = typeof query.account === "string" ? fileId(query.account) : null;
@@ -31,35 +32,35 @@ export default async function AdminFiles({ searchParams }: { searchParams: Promi
   }
 
   return <>
-    <div className="page-heading"><div><h1>Customer files</h1><p>Manage account uploads and control what customers can download.</p></div></div>
+    <div className="page-heading"><div><h1>{t("Customer files")}</h1><p>{t("Manage account uploads and control what customers can download.")}</p></div></div>
     <div className={styles.stack}>
       <Panel className={styles.block}>
-        <h2>{selected ? selected.name : "Choose a customer account"}</h2>
+        <h2>{selected ? selected.name : t("Choose a customer account")}</h2>
         {selected ? <>
-          <p><Link href="/admin/files">Choose a different account</Link></p>
+          <p><Link href="/admin/files">{t("Choose a different account")}</Link></p>
           <UploadFileForm accountId={selected.id} />
           <AddLinkForm accountId={selected.id} />
         </> : <>
           <form action="/admin/files" className={styles.actions}>
-            <label htmlFor="find-account" className="visually-hidden">Find a customer account</label>
-            <input id="find-account" type="search" name="q" defaultValue={search} maxLength={120} placeholder="Search customer accounts" />
-            <Button>Search</Button>
+            <label htmlFor="find-account" className="visually-hidden">{t("Find a customer account")}</label>
+            <input id="find-account" type="search" name="q" defaultValue={search} maxLength={120} placeholder={t("Search customer accounts")} />
+            <Button>{t("Search")}</Button>
           </form>
           {accountDirectory.data.length ? <ul className={styles.accounts}>{accountDirectory.data.map((account) => <li key={account.id}>
             <Link className={buttonClass({ size: "compact" })} href={href({ account: String(account.id) })}>{account.name}</Link>
-          </li>)}</ul> : <p className={styles.muted}>No matching accounts.</p>}
-          <nav className="pager" aria-label="Accounts">
-            {accountDirectory.meta.current_page > 1 && <Link href={href({ accounts: String(accountDirectory.meta.current_page - 1) })}>Previous accounts</Link>}
-            {accountDirectory.meta.current_page < accountDirectory.meta.last_page && <Link href={href({ accounts: String(accountDirectory.meta.current_page + 1) })}>More accounts</Link>}
+          </li>)}</ul> : <p className={styles.muted}>{t("No matching accounts.")}</p>}
+          <nav className="pager" aria-label={t("Accounts")}>
+            {accountDirectory.meta.current_page > 1 && <Link href={href({ accounts: String(accountDirectory.meta.current_page - 1) })}>{t("Previous accounts")}</Link>}
+            {accountDirectory.meta.current_page < accountDirectory.meta.last_page && <Link href={href({ accounts: String(accountDirectory.meta.current_page + 1) })}>{t("More accounts")}</Link>}
           </nav>
         </>}
       </Panel>
       <Panel>
-        <div className="panel-heading"><h2>{selected ? `Files for ${selected.name}` : "All customer files"}</h2></div>
+        <div className="panel-heading"><h2>{selected ? t("Files for {name}", { name: selected.name }) : t("All customer files")}</h2></div>
         <FileTable rows={files.data} admin />
-        {files.meta.last_page > 1 && <nav className="table-footer" aria-label="File pages">
-          {page > 1 && <Link href={href({ page: String(page - 1) })}>Previous files</Link>}
-          {page < files.meta.last_page && <Link href={href({ page: String(page + 1) })}>More files</Link>}
+        {files.meta.last_page > 1 && <nav className="table-footer" aria-label={t("File pages")}>
+          {page > 1 && <Link href={href({ page: String(page - 1) })}>{t("Previous files")}</Link>}
+          {page < files.meta.last_page && <Link href={href({ page: String(page + 1) })}>{t("More files")}</Link>}
         </nav>}
       </Panel>
     </div>

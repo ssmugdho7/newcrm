@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useT } from "#use-t";
 
 const tabs = [
   { href: "/admin/accounting", label: "Chart of accounts" },
@@ -11,7 +12,8 @@ const tabs = [
 ] as const;
 
 export function AccountingTabs({ current }: { current: (typeof tabs)[number]["href"] }) {
-  return <nav className="segmented scroll-x accounting-tabs" aria-label="Accounting">
-    {tabs.map((tab) => <Link key={tab.href} href={tab.href} className={tab.href === current ? "active" : undefined} aria-current={tab.href === current ? "page" : undefined}>{tab.label}</Link>)}
+  const t = useT();
+  return <nav className="segmented scroll-x accounting-tabs" aria-label={t("Accounting")}>
+    {tabs.map((tab) => <Link key={tab.href} href={tab.href} className={tab.href === current ? "active" : undefined} aria-current={tab.href === current ? "page" : undefined}>{t(tab.label)}</Link>)}
   </nav>;
 }

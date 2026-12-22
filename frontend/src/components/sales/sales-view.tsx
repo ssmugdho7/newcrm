@@ -3,12 +3,13 @@ import { CalendarClock, Repeat } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { formatDay, formatQuantity, formatRate, lineCents, paymentLabels, recurrenceLabels, salesLabels, taxLabel, usd, type SalesDocument } from "@/lib/sales";
 import type { Page } from "@/lib/crm";
-import { english, type T } from "@/lib/i18n";
+import { useT } from "#use-t";
 
 const paymentTone = { unpaid: "pill-contacted", partial: "pill-qualified", paid: "pill-won", overdue: "pill-lost" } as const;
 const scheduleTone = paymentTone;
 
-export function StatusPills({ document, t = english }: { document: SalesDocument; t?: T }) {
+export function StatusPills({ document }: { document: SalesDocument }) {
+  const t = useT();
   return <span className="pill-row">
     {document.payment_status
       ? <span className={`pill ${paymentTone[document.payment_status]}`}>{t(paymentLabels[document.payment_status])}</span>
@@ -17,13 +18,14 @@ export function StatusPills({ document, t = english }: { document: SalesDocument
   </span>;
 }
 
-export function SalesList({ records, base, pageHref, t = english }: { records: Page<SalesDocument>; base: string; pageHref?: (page: number) => string; t?: T }) {
+export function SalesList({ records, base, pageHref }: { records: Page<SalesDocument>; base: string; pageHref?: (page: number) => string; }) {
+  const t = useT();
   const href = pageHref ?? ((page: number) => `${base}?page=${page}`);
   return <Panel>
     {records.data.length ? <DataTable label={t("Sales documents")}><thead><tr><th>{t("Document")}</th><th>{t("Status")}</th><th>{t("Date")}</th><th className="numeric">{t("Total")}</th><th className="numeric">{t("Balance due")}</th></tr></thead>
       <tbody>{records.data.map((doc) => <tr key={doc.id}>
         <th scope="row"><Link href={`${base}/${doc.id}`}>{doc.title}</Link><div><small>{doc.number}{doc.customer && !base.startsWith("/portal") && ` · ${doc.customer.name}`}</small></div></th>
-        <td><StatusPills document={doc} t={t} /></td>
+        <td><StatusPills document={doc} /></td>
         <td>{doc.issue_date ? formatDay(doc.issue_date, undefined, t.locale) : "—"}{doc.due_date && doc.kind === "invoice" && doc.status === "published" && doc.balance_cents > 0 && <div><small>{t("Due {date}", { date: formatDay(doc.due_date, undefined, t.locale) })}</small></div>}</td>
         <td className="numeric">{usd(doc.total_cents)}</td>
         <td className="numeric">{doc.kind === "invoice" && doc.status === "published" ? <strong className={doc.balance_cents ? undefined : "muted"}>{usd(doc.balance_cents)}</strong> : <span className="muted">—</span>}</td>
@@ -37,7 +39,8 @@ export function SalesList({ records, base, pageHref, t = english }: { records: P
   </Panel>;
 }
 
-export function SalesFacts({ document, t = english }: { document: SalesDocument; t?: T }) {
+export function SalesFacts({ document }: { document: SalesDocument }) {
+  const t = useT();
   const day = (value: string) => formatDay(value, undefined, t.locale);
   const facts: [string, string][] = [];
   if (document.issue_date) facts.push([t("Issued"), day(document.issue_date)]);
@@ -48,7 +51,8 @@ export function SalesFacts({ document, t = english }: { document: SalesDocument;
   return facts.length ? <dl className="sales-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : null;
 }
 
-export function SalesDetail({ document, t = english }: { document: SalesDocument; t?: T }) {
+export function SalesDetail({ document }: { document: SalesDocument }) {
+  const t = useT();
   const invoice = document.kind === "invoice" && document.status === "published";
   return <Panel className="sales-sheet">
     <DataTable label={t("Document line items")}><thead><tr><th>{t("Description")}</th><th className="numeric">{t("Qty")}</th><th className="numeric">{t("Unit price")}</th><th className="numeric">{t("Amount")}</th></tr></thead>

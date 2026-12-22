@@ -5,26 +5,29 @@ import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { agreementKinds, agreementStatuses, agreementTone, type Agreement } from "@/lib/agreements";
 import type { Page } from "@/lib/crm";
 import { formatDay, usd } from "@/lib/sales";
-import { english, intlLocale, type T } from "@/lib/i18n";
+import { intlLocale, type T } from "@/lib/i18n";
+import { useT } from "#use-t";
 
-export function AgreementStatusPill({ agreement, t = english }: { agreement: Agreement; t?: T }) {
+export function AgreementStatusPill({ agreement }: { agreement: Agreement }) {
+  const t = useT();
   return agreement.expired
     ? <span className="pill pill-closed">{t("Expired")}</span>
     : <span className={`pill ${agreementTone[agreement.status]}`}>{t(agreementStatuses[agreement.status])}</span>;
 }
 
-export function AgreementList({ records, base, pageHref, staff = false, t = english }: { records: Page<Agreement>; base: string; pageHref?: (page: number) => string; staff?: boolean; t?: T }) {
+export function AgreementList({ records, base, pageHref, staff = false }: { records: Page<Agreement>; base: string; pageHref?: (page: number) => string; staff?: boolean; }) {
+  const t = useT();
   const href = pageHref ?? ((page: number) => `${base}?page=${page}`);
   return <Panel>
     {records.data.length ? <DataTable label={t("Contracts and proposals")}><thead><tr><th>{t("Title")}</th><th>{t("Status")}</th><th>{t("Dates")}</th><th className="numeric">{t("Value")}</th></tr></thead>
       <tbody>{records.data.map((item) => <tr key={item.id}>
         <th scope="row"><Link href={`${base}/${item.id}`}>{item.title}</Link>
-          <div><small>{t(agreementKinds[item.kind])} {item.number}{staff && (item.customer ?? item.lead) && ` · ${(item.customer ?? item.lead)!.name}`}{staff && item.lead && !item.customer && " (lead)"}</small></div></th>
-        <td><AgreementStatusPill agreement={item} t={t} /></td>
+          <div><small>{t(agreementKinds[item.kind])} {item.number}{staff && (item.customer ?? item.lead) && ` · ${(item.customer ?? item.lead)!.name}`}{staff && item.lead && !item.customer && ` ${t("(lead)")}`}</small></div></th>
+        <td><AgreementStatusPill agreement={item} /></td>
         <td>{datesLine(item, t) ?? <span className="muted">—</span>}</td>
         <td className="numeric">{item.value_cents ? usd(item.value_cents) : <span className="muted">—</span>}</td>
       </tr>)}</tbody></DataTable>
-      : <div className="empty-state"><FileSignature size={28} aria-hidden="true" /><h3>{t("Nothing here yet")}</h3><p>{staff ? "Write a contract or a proposal to send for signature." : t("Contracts and proposals we send you will appear here.")}</p></div>}
+      : <div className="empty-state"><FileSignature size={28} aria-hidden="true" /><h3>{t("Nothing here yet")}</h3><p>{staff ? t("Write a contract or a proposal to send for signature.") : t("Contracts and proposals we send you will appear here.")}</p></div>}
     {records.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Pages")}>
       {records.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href(records.meta.current_page - 1)}>{t("Previous")}</Link>}
       <span>{t("Page {page} of {pages}", { page: records.meta.current_page, pages: records.meta.last_page })}</span>
@@ -67,7 +70,8 @@ async function AgreementLogo() {
   return <div className="agreement-logo"><img src={logo} alt={brand_name} /></div>;
 }
 
-export function AgreementBody({ agreement, t = english }: { agreement: Agreement; t?: T }) {
+export function AgreementBody({ agreement }: { agreement: Agreement }) {
+  const t = useT();
   const day = (value: string | null) => formatDay(value, undefined, t.locale);
   const facts: [string, string][] = [];
   if (agreement.value_cents) facts.push([agreement.kind === "contract" ? t("Contract value") : t("Total"), usd(agreement.value_cents)]);

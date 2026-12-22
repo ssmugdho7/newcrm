@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requirePermission } from "./api";
+import { ApiError, crmApi, getT, requirePermission } from "./api";
 import { parseCents } from "./sales";
 import type { PriceListPage, PriceListState } from "./price-list";
 
@@ -19,13 +19,18 @@ export async function searchPriceList(query: string, group: number | null): Prom
   }
 }
 
-function failure(error: unknown, what: string): PriceListState {
+const problems = {
+  item: { gone: "This item no longer exists.", failed: "The item could not be saved. Try again." },
+  group: { gone: "This group no longer exists.", failed: "The group could not be saved. Try again." },
+} as const;
+
+function failure(error: unknown, what: keyof typeof problems): PriceListState {
   if (error instanceof ApiError) {
     if (error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the fields and try again.", fields: error.fields };
     if (error.status === 403) return { message: "You do not have permission to change the price list." };
-    if (error.status === 404) return { message: `This ${what} no longer exists.` };
+    if (error.status === 404) return { message: problems[what].gone };
   }
-  return { message: `The ${what} could not be saved. Try again.` };
+  return { message: problems[what].failed };
 }
 
 const refresh = () => revalidatePath("/admin/sales/items");
@@ -105,5 +110,5 @@ export async function saveLineToPriceList(description: string, price: string): P
     return failure(error, "item");
   }
   refresh();
-  return { saved: true, message: `“${name}” is now in the price list.` };
+  return { saved: true, message: (await getT())("“{name}” is now in the price list.", { name }) };
 }

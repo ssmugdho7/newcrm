@@ -1,5 +1,6 @@
 import { AlarmClock, BadgeDollarSign, BellRing, BookOpen, BookText, Boxes, Building2, CalendarClock, CalendarDays, Calculator, ChartColumn, CircleUserRound, ClipboardList, FileInput, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, Gauge, GraduationCap, HardHat, Headphones, Images, Landmark, LayoutDashboard, LibraryBig, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessageSquareReply, MessagesSquare, NotebookPen, PackageOpen, Palette, PhoneCall, Plane, Puzzle, Receipt, ReceiptText, Send, Server, Settings, ShoppingCart, StickyNote, Store, Sun, Tag, Tags, Timer, Trash2, Truck, UserCog, UserRoundCheck, UserRoundSearch, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
+import type { T } from "@/lib/i18n";
 
 export type NavLink = { href: string; label: string; icon: LucideIcon };
 /** A parent in the sidebar that opens to show its links. */
@@ -118,13 +119,13 @@ const settings: { title: string; links: (SettingLink & Need)[] }[] = [
 ];
 
 /** The settings this person can open. The API's rules remain the real check. */
-export function settingSections(access: Access, addons: AddonLink[]): SettingSection[] {
+export function settingSections(access: Access, addons: AddonLink[], t: T): SettingSection[] {
   const hosting = access.isAdmin && addons.find((link) => link.href === "/admin/hosting");
   return settings.map(({ title, links }): SettingSection => ({
-    title,
+    title: t(title),
     links: [
-      ...links.filter(visible(access)).map(({ href, label, icon, description, keywords }) => ({ href, label, icon, description, keywords })),
-      ...(hosting && title === "Connections and system" ? [{ href: hosting.href, label: hosting.label, icon: Server, description: "Bluehost mailboxes, forwarders and domains.", keywords: "cpanel email bluehost" }] : []),
+      ...links.filter(visible(access)).map(({ href, label, icon, description, keywords }) => ({ href, label: t(label), icon, description: t(description), keywords: t(keywords) })),
+      ...(hosting && title === "Connections and system" ? [{ href: hosting.href, label: t(hosting.label), icon: Server, description: t("Bluehost mailboxes, forwarders and domains."), keywords: "cpanel email bluehost" }] : []),
     ],
   })).filter((section) => section.links.length);
 }
@@ -132,18 +133,18 @@ export function settingSections(access: Access, addons: AddonLink[]): SettingSec
 export const isGroup = (entry: NavEntry): entry is NavGroup => "links" in entry;
 
 /** The sidebar: everyday links, parents that open, then Settings. A parent with one link is shown as that link. */
-export function navEntries(access: Access, addons: AddonLink[]): NavEntry[] {
+export function navEntries(access: Access, addons: AddonLink[], t: T): NavEntry[] {
   const extra = (id: string): NavLink[] => addons.flatMap(({ href, label }) => {
     if (href === "/admin/hosting") return [];
-    if (href === "/admin/store") return id === "sales" && allows(access, "sales.view") ? [{ href, label, icon: Store }] : [];
-    return id === "library" ? [{ href, label, icon: Link2 }] : [];
+    if (href === "/admin/store") return id === "sales" && allows(access, "sales.view") ? [{ href, label: t(label), icon: Store }] : [];
+    return id === "library" ? [{ href, label: t(label), icon: Link2 }] : [];
   });
-  const plain = ({ href, label, icon }: NavLink): NavLink => ({ href, label, icon });
-  const groups = parents.map(({ id, title, icon, links }): NavGroup => ({ id, title, icon, links: [...links.filter(visible(access)).map(plain), ...extra(id)] }));
+  const plain = ({ href, label, icon }: NavLink): NavLink => ({ href, label: t(label), icon });
+  const groups = parents.map(({ id, title, icon, links }): NavGroup => ({ id, title: t(title), icon, links: [...links.filter(visible(access)).map(plain), ...extra(id)] }));
   return [
     ...everyday.filter(visible(access)).map(plain),
     ...groups.filter((group) => group.links.length).map((group) => group.links.length === 1 ? group.links[0] : group),
-    settingsLink,
+    plain(settingsLink),
   ];
 }
 

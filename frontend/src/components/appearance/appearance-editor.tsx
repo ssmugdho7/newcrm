@@ -12,6 +12,7 @@ import {
 import { removeAppearanceImage, saveAppearance } from "@/lib/appearance-actions";
 import { AppearanceImage } from "./appearance-image";
 import styles from "./appearance-editor.module.css";
+import { useT } from "@/components/i18n-provider";
 
 type ImagePreview = { url: string; previous: string | null };
 const slots = [
@@ -37,6 +38,7 @@ const copyFields = [
 const optionalCopy: string[] = ["foreground_alt", "brand_tagline", "powered_by", "powered_by_url"];
 
 export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
+  const t = useT();
   const [formState, dispatch, busy] = useActionState(saveAppearance, {});
   const [draft, setDraft] = useState(appearance);
   const [staffPreview, setStaffPreview] = useState(true);
@@ -52,7 +54,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
   function previewFile(slot: AppearanceSlot, input: HTMLInputElement) {
     const file = input.files?.[0];
     const error = file && (!appearanceImageTypes.includes(file.type) || file.size > appearanceImageMaxBytes)
-      ? "Choose a JPEG, PNG, or WebP image up to 1.5 MB."
+      ? t("Choose a JPEG, PNG, or WebP image up to 1.5 MB.")
       : undefined;
     setFileErrors((previous) => ({ ...previous, [slot]: error }));
     if (error) input.value = "";
@@ -89,13 +91,13 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
   return <div className={styles.studio}>
     <form id="appearance-editor" action={dispatch} onSubmit={submit} className={styles.editor} aria-busy={busy}>
       <Panel className={styles.block}>
-        <h2>Colors</h2>
-        <p className={styles.description}>Set the colors shared by pages, panels, links, and primary buttons.</p>
+        <h2>{t("Colors")}</h2>
+        <p className={styles.description}>{t("Set the colors shared by pages, panels, links, and primary buttons.")}</p>
         <div className={styles.colors}>
           {appearanceColorFields.map(([key, label]) => <div className="field" key={key}>
-            <label htmlFor={key}>{label}</label>
+            <label htmlFor={key}>{t(label)}</label>
             <div className={styles.colorPair}>
-              <input type="color" aria-label={`Choose ${label.toLowerCase()}`} value={preview[key]}
+              <input type="color" aria-label={t("Choose {label}", { label: t(label).toLowerCase() })} value={preview[key]}
                 onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })} />
               <input id={key} name={key} value={draft[key]} pattern="#[0-9a-fA-F]{6}" maxLength={7} required
                 spellCheck={false} autoComplete="off" aria-invalid={Boolean(formState.fields?.[key])}
@@ -108,9 +110,9 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
       </Panel>
 
       <Panel className={styles.block}>
-        <h2>Brand and welcome text</h2>
+        <h2>{t("Brand and welcome text")}</h2>
         <div className={styles.stack}>
-          {copyFields.map(([key, label, max]) => <label className="field" key={key}>{label}
+          {copyFields.map(([key, label, max]) => <label className="field" key={key}>{t(label)}
             <input type="text" name={key} value={draft[key]} maxLength={max} required={!optionalCopy.includes(key)}
               aria-invalid={Boolean(formState.fields?.[key])} aria-describedby={formState.fields?.[key] ? `${key}_error` : undefined}
               onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })} />
@@ -118,16 +120,16 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
           </label>)}
         </div>
         <fieldset className="segmented-choice">
-          <legend>Brand name and tagline</legend>
-          {([["two_lines", "Two lines"], ["one_line", "One line"]] as const).map(([value, label]) => <label key={value} className={draft.brand_layout === value ? "selected" : undefined}>
-            <input type="radio" name="brand_layout" value={value} checked={draft.brand_layout === value} onChange={() => setDraft({ ...draft, brand_layout: value })} />{label}</label>)}
+          <legend>{t("Brand name and tagline")}</legend>
+          {([["two_lines", t("Two lines")], ["one_line", t("One line")]] as const).map(([value, label]) => <label key={value} className={draft.brand_layout === value ? "selected" : undefined}>
+            <input type="radio" name="brand_layout" value={value} checked={draft.brand_layout === value} onChange={() => setDraft({ ...draft, brand_layout: value })} />{t(label)}</label>)}
         </fieldset>
-        <p className="field-hint">Two lines puts the tagline under the name; one line shows them side by side, like &ldquo;{draft.brand_name} {draft.brand_tagline}&rdquo;. A logo, when set, replaces both.</p>
+        <p className="field-hint">{t("Two lines puts the tagline under the name; one line shows them side by side, like “{brand_name} {brand_tagline}”. A logo, when set, replaces both.", { brand_name: t(draft.brand_name), brand_tagline: t(draft.brand_tagline) })}</p>
       </Panel>
 
       <Panel className={styles.block}>
-        <h2>Logos and browser icon</h2>
-        <p className={styles.description}>Use JPEG, PNG, or WebP files up to 1.5 MB each. Logos are visible to visitors.</p>
+        <h2>{t("Logos and browser icon")}</h2>
+        <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Logos are visible to visitors.")}</p>
         <div className={styles.stack}>
           {logoSlots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{name}
             <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
@@ -138,35 +140,35 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
               {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file */}
               <img src={logoPreview[id] ?? appearance[`${id}_image`] ?? ""} alt="" />
             </span>}
-            <small className={styles.description} id={`${id}_hint`}>{hint}</small>
+            <small className={styles.description} id={`${id}_hint`}>{t(hint)}</small>
             {errorText(`${id}_file`, fileErrors[id])}
           </label>)}
         </div>
       </Panel>
 
       <Panel className={styles.block}>
-        <h2>Sign-in images</h2>
-        <p className={styles.description}>Use JPEG, PNG, or WebP files up to 1.5 MB each. Published images are visible to visitors.</p>
+        <h2>{t("Sign-in images")}</h2>
+        <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Published images are visible to visitors.")}</p>
         <div className={styles.stack}>
           {slots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{name}
             <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
               aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
               aria-describedby={`${id}_hint ${id}_file_error`}
               onChange={(event) => previewFile(id, event.currentTarget)} />
-            <small className={styles.description} id={`${id}_hint`}>{hint}</small>
+            <small className={styles.description} id={`${id}_hint`}>{t(hint)}</small>
             {errorText(`${id}_file`, fileErrors[id])}
           </label>)}
         </div>
       </Panel>
 
       <div className={styles.formFooter}>
-        {formState.message && <p className={`notice ${formState.saved ? "success" : "error"}`} role={formState.saved ? "status" : "alert"}>{formState.message}</p>}
+        {formState.message && <p className={`notice ${formState.saved ? "success" : "error"}`} role={formState.saved ? "status" : "alert"}>{t(formState.message)}</p>}
         <div className="form-actions">
           <Button variant="secondary" type="button" onClick={() => setDraft({ ...appearance, ...appearanceDefaults })} disabled={busy}>
-            <RotateCcw size={16} /> Load defaults
+            <RotateCcw size={16} /> {t("Load defaults")}
           </Button>
           <Button variant="primary" type="submit" disabled={busy || Object.values(fileErrors).some(Boolean)}>
-            <Save size={16} /> {busy ? "Publishing…" : "Publish appearance"}
+            <Save size={16} /> {busy ? t("Publishing…") : t("Publish appearance")}
           </Button>
         </div>
       </div>
@@ -175,12 +177,12 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
     <div className={styles.previewColumn}>
       <Panel className={styles.block}>
         <div className={styles.previewHeading}>
-          <h2>Live preview</h2>
-          <div className={styles.switch} role="group" aria-label="Preview workspace">
+          <h2>{t("Live preview")}</h2>
+          <div className={styles.switch} role="group" aria-label={t("Preview workspace")}>
             <Button size="compact" variant={staffPreview ? "primary" : "secondary"} type="button"
-              aria-pressed={staffPreview} onClick={() => setStaffPreview(true)}>Staff</Button>
+              aria-pressed={staffPreview} onClick={() => setStaffPreview(true)}>{t("Staff")}</Button>
             <Button size="compact" variant={staffPreview ? "secondary" : "primary"} type="button"
-              aria-pressed={!staffPreview} onClick={() => setStaffPreview(false)}>Customer</Button>
+              aria-pressed={!staffPreview} onClick={() => setStaffPreview(false)}>{t("Customer")}</Button>
           </div>
         </div>
         <div className={`theme-scope ${styles.preview}`} style={themeStyle(preview)}>
@@ -189,31 +191,31 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
             {preview.foreground_image && <div className={styles.art}>
               <AppearanceImage src={preview.foreground_image} alt={preview.foreground_alt} />
             </div>}
-            <p className={styles.headline}>{staffPreview ? preview.staff_headline : preview.customer_headline}</p>
+            <p className={styles.headline}>{staffPreview ? t(preview.staff_headline) : t(preview.customer_headline)}</p>
           </div>
           <div className={styles.previewBody}>
             <div className={styles.previewCard}>
-              <h3>{staffPreview ? "Staff sign-in" : "Customer sign-in"}</h3>
-              <span className={styles.previewButton}>Sign in</span>
+              <h3>{staffPreview ? t("Staff sign-in") : t("Customer sign-in")}</h3>
+              <span className={styles.previewButton}>{t("Sign in")}</span>
             </div>
           </div>
         </div>
-        <p className={styles.description}>Changes go live when you publish.</p>
+        <p className={styles.description}>{t("Changes go live when you publish.")}</p>
       </Panel>
 
       <Panel className={styles.block}>
-        <h2>Published images</h2>
+        <h2>{t("Published images")}</h2>
         <ul className={styles.mediaList}>
           {allSlots.map(({ id, name }) => <li key={id}>
             <span>{appearance[`${id}_image`] ? <Check size={17} /> : <ImagePlus size={17} />} {name}</span>
             {appearance[`${id}_image`] ? <DeleteDialog
-              label="Remove"
-              title={`Remove ${name.toLowerCase()}?`}
-              description={id === "background" || id === "foreground" ? "The image will be removed from sign-in and the default appearance will return." : "The image will be removed and the default will return."}
+              label={t("Remove")}
+              title={t("Remove {name}?", { name: name.toLowerCase() })}
+              description={id === "background" || id === "foreground" ? t("The image will be removed from sign-in and the default appearance will return.") : t("The image will be removed and the default will return.")}
               action={removeAppearanceImage.bind(null, id)}
-              submitLabel="Remove image"
+              submitLabel={t("Remove image")}
               quiet
-            /> : <small className={styles.description}>Default</small>}
+            /> : <small className={styles.description}>{t("Default")}</small>}
           </li>)}
         </ul>
       </Panel>

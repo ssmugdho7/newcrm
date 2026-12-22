@@ -2,8 +2,9 @@ import Link from "next/link";
 import { BookOpen, ChevronRight, Search } from "lucide-react";
 import { buttonClass, Panel } from "@/components/ui";
 import { formatDay } from "@/lib/sales";
-import { english, type T } from "@/lib/i18n";
+import type { T } from "@/lib/i18n";
 import { groupColor, type PublicKbArticle, type PublicKbGroup, type PublicKbIndex } from "@/lib/knowledge-base";
+import { useT } from "#use-t";
 
 /**
  * Article HTML. The API cleans it with an allow-list (no scripts, styles, event handlers or
@@ -17,7 +18,8 @@ export function GroupSwatch({ color }: { color: string | null | undefined }) {
   return <span className="kb-swatch" style={{ background: groupColor(color) }} aria-hidden="true" />;
 }
 
-export function KbSearch({ base, query, label = "Search help articles", t = english }: { base: string; query?: string; label?: string; t?: T }) {
+export function KbSearch({ base, query, label = "Search help articles" }: { base: string; query?: string; label?: string }) {
+  const t = useT();
   return <form action={base} className="kb-search" role="search">
     <label className="search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">{t(label)}</span>
       <input name="q" type="search" defaultValue={query} placeholder={t("Search for an answer…")} maxLength={100} /></label>
@@ -26,11 +28,12 @@ export function KbSearch({ base, query, label = "Search help articles", t = engl
 }
 
 /** Home page: every group with its first articles, or search results. */
-export function KbIndex({ data, base, query, t = english }: { data: PublicKbIndex; base: string; query?: string; t?: T }) {
+export function KbIndex({ data, base, query }: { data: PublicKbIndex; base: string; query?: string }) {
+  const t = useT();
   if (query) return <>
     <p className="kb-result-count" role="status">{t(data.meta?.total === 1 ? "{count} article matches “{query}”." : "{count} articles match “{query}”.", { count: data.meta?.total ?? 0, query })}</p>
     <KbArticleList articles={data.articles ?? []} base={base} empty={t("Try other words, or browse the groups below.")} />
-    <KbPages meta={data.meta} href={(page) => `${base}?${new URLSearchParams({ q: query, page: String(page) })}`} t={t} />
+    <KbPages meta={data.meta} href={(page) => `${base}?${new URLSearchParams({ q: query, page: String(page) })}`} />
     <h2 className="kb-section-title">{t("Browse by topic")}</h2>
     <KbGroupGrid groups={data.groups} base={base} t={t} />
   </>;
@@ -60,7 +63,8 @@ export function KbArticleList({ articles, base, empty }: { articles: PublicKbArt
   </ul></Panel>;
 }
 
-export function KbPages({ meta, href, t = english }: { meta?: PublicKbIndex["meta"]; href: (page: number) => string; t?: T }) {
+export function KbPages({ meta, href }: { meta?: PublicKbIndex["meta"]; href: (page: number) => string }) {
+  const t = useT();
   if (!meta || meta.last_page <= 1) return null;
   return <nav className="table-footer" aria-label={t("Pages")}>
     {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href(meta.current_page - 1)}>{t("Previous")}</Link>}
@@ -69,7 +73,8 @@ export function KbPages({ meta, href, t = english }: { meta?: PublicKbIndex["met
   </nav>;
 }
 
-export function KbArticle({ article, base, t = english }: { article: PublicKbArticle; base: string; t?: T }) {
+export function KbArticle({ article, base }: { article: PublicKbArticle; base: string }) {
+  const t = useT();
   return <div className="kb-article-layout">
     <article className="kb-article">
       <nav className="kb-breadcrumbs" aria-label={t("Breadcrumb")}><Link href={base}>{t("Help center")}</Link><ChevronRight size={14} aria-hidden="true" />

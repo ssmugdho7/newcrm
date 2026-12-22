@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AnnouncementForm } from "@/components/announcements/announcement-form";
-import { ApiError, crmApi, requireAdmin } from "@/lib/api";
+import { ApiError, crmApi, getT, requireAdmin, translatedTitle } from "@/lib/api";
 import type { Announcement } from "@/lib/announcements";
 
-export const metadata = { title: "Edit announcement" };
+export const generateMetadata = translatedTitle("Edit announcement");
 
 export default async function EditAnnouncement({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   await requireAdmin();
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
@@ -15,8 +16,8 @@ export default async function EditAnnouncement({ params }: { params: Promise<{ i
     throw error;
   });
   return <>
-    <Link href="/admin/announcements" className="back-link">Back to announcements</Link>
-    <div className="page-heading"><div><h1>Edit announcement</h1><p>{data.dismissals === 1 ? "1 person has" : `${data.dismissals ?? 0} people have`} dismissed it.</p></div></div>
+    <Link href="/admin/announcements" className="back-link">{t("Back to announcements")}</Link>
+    <div className="page-heading"><div><h1>{t("Edit announcement")}</h1><p>{data.dismissals === 1 ? t("1 person has dismissed it.") : t("{dismissals} people have dismissed it.", { dismissals: data.dismissals ?? 0 })}</p></div></div>
     <AnnouncementForm announcement={data} />
   </>;
 }

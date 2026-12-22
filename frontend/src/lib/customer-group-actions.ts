@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requirePermission } from "./api";
+import { ApiError, crmApi, getT, requirePermission } from "./api";
 
 export type GroupState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };
 
@@ -38,7 +38,7 @@ export async function saveGroup(id: number | null, _: GroupState, form: FormData
     return failure(error);
   }
   refresh();
-  return { saved: true, message: id ? "Group renamed." : `Group "${name}" added.` };
+  return { saved: true, message: id ? "Group renamed." : (await getT())("Group “{name}” added.", { name }) };
 }
 
 export async function deleteGroup(id: number, _: GroupState, form: FormData): Promise<GroupState> {

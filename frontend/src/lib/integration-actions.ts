@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requireAdmin } from "./api";
+import { ApiError, crmApi, getT, requireAdmin } from "./api";
 import type { Integration } from "./integrations";
 
 export type IntegrationState = { message?: string; saved?: boolean; ok?: boolean; fields?: Record<string, string[]>; stamp?: number };
@@ -46,7 +46,8 @@ export async function saveIntegration(key: string, names: string[], _: Integrati
   }
   revalidatePath("/admin", "layout");
   const { check } = result;
-  return { saved: true, ok: check.ok, message: check.ok ? `Saved. ${check.message}` : `Saved, but the service couldn't be reached to check them: ${check.message}`, stamp: Date.now() };
+  const t = await getT();
+  return { saved: true, ok: check.ok, message: check.ok ? `${t("Saved.")} ${t(check.message)}` : t("Saved, but the service couldn't be reached to check them: {message}", { message: t(check.message) }), stamp: Date.now() };
 }
 
 export async function testIntegration(key: string): Promise<IntegrationState> {

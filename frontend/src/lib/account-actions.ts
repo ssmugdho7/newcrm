@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ApiError, crmApi, getT, requireAdmin, requireUser } from "./api";
-import { translator, type T } from "./i18n";
+import type { T } from "./i18n";
+import { translatorFor } from "./i18n-dictionary";
 import { permissions, type Area, type Permission } from "./crm";
 
 export type AccountState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
@@ -60,7 +61,7 @@ export async function updateProfile(area: Area, _: AccountState, data: FormData)
     return failure(error, t("We couldn't save your profile. Try again."), t);
   }
   revalidatePath(area === "staff" ? "/admin" : "/portal", "layout");
-  return { saved: true, message: translator(locale ?? t.locale)("Profile saved.") };
+  return { saved: true, message: translatorFor(locale ?? t.locale)("Profile saved.") };
 }
 
 export async function changePassword(area: Area, _: AccountState, data: FormData): Promise<AccountState> {

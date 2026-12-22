@@ -3,7 +3,8 @@ import { cookies, headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { can, portalCan, type Area, type Permission, type PortalPermission, type User } from "./crm";
-import { translator, type Locale, type T } from "./i18n";
+import type { Locale, T } from "./i18n";
+import { translatorFor } from "./i18n-dictionary";
 
 export const sessionCookie = "smart_choice_session";
 export const sessionSeconds = 8 * 60 * 60;
@@ -78,10 +79,10 @@ const currentUser = cache(async () => {
   }
 });
 
-/** The signed-in person's language, English when signed out. Only the customer portal is translated so far, so staff always get English. */
+/** The signed-in person's language (their profile setting), English when signed out. */
 export async function currentLocale(): Promise<Locale> {
   const user = await currentUser();
-  return user?.role === "customer" && user.locale === "es" ? "es" : "en";
+  return user?.locale === "es" ? "es" : "en";
 }
 
 /** A page title in the signed-in person's language: `export const generateMetadata = translatedTitle("Files")`. */
@@ -90,9 +91,7 @@ export function translatedTitle(title: string) {
 }
 
 /** Translator for the signed-in person's language, for server components and actions. */
-export async function getT(): Promise<T> {
-  return translator(await currentLocale());
-}
+export const getT = cache(async (): Promise<T> => translatorFor(await currentLocale()));
 
 export async function requireUser(area: Area) {
   const user = await currentUser();

@@ -47,7 +47,7 @@ export function DeletePrompt({ title, description, action, submitLabel, confirmP
       {confirmPassword && <label className="field">{t("Your CRM password")}
         <input name="current_password" type="password" required autoComplete="current-password" maxLength={255} />
       </label>}
-      {state.message && <p className="notice error" role="alert">{state.message}</p>}
+      {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div className="form-actions">
         <Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>{t("Cancel")}</Button>
         <Button variant="danger" type="submit" disabled={pending || value !== "DELETE"}>{pending ? t("Working…") : submitLabel ?? t("Delete")}</Button>

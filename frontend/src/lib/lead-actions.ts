@@ -12,11 +12,17 @@ function text(data: FormData, name: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function failure(error: unknown, what = "lead"): FormState {
+const problems = {
+  lead: { denied: "You can’t change this lead.", gone: "This lead is no longer available." },
+  status: { denied: "You can’t change this status.", gone: "This status is no longer available." },
+  source: { denied: "You can’t change this source.", gone: "This source is no longer available." },
+} as const;
+
+function failure(error: unknown, what: keyof typeof problems = "lead"): FormState {
   if (error instanceof ApiError) {
     if (error.status === 401) redirect("/admin/sign-in");
-    if (error.status === 403) return { message: `You can’t change this ${what}.` };
-    if (error.status === 404) return { message: `This ${what} is no longer available.` };
+    if (error.status === 403) return { message: problems[what].denied };
+    if (error.status === 404) return { message: problems[what].gone };
     if (error.status === 409) return { message: "That change isn’t allowed. Check the note on the page and try again." };
     if (error.status === 422) return { message: "Review the highlighted fields and try again.", fields: error.fields };
   }

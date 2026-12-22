@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requirePermission } from "./api";
+import { ApiError, crmApi, getT, requirePermission } from "./api";
 import { parseCents } from "./sales";
 
 export type AccountingState = { message?: string; saved?: boolean; fields?: Record<string, string[]>; stamp?: number };
@@ -76,7 +76,7 @@ export async function saveEntry(entryId: number | null, kind: "journal" | "trans
       const debitRaw = (debits[index] ?? "").trim(), creditRaw = (credits[index] ?? "").trim();
       if (!accounts[index] && !debitRaw && !creditRaw) continue;
       const debit = debitRaw ? parseCents(debitRaw) : 0, credit = creditRaw ? parseCents(creditRaw) : 0;
-      if (debit === null || credit === null) return { message: `Line ${index + 1}: enter amounts like 125.50.` };
+      if (debit === null || credit === null) return { message: (await getT())("Line {number}: enter amounts like 125.50.", { number: index + 1 }) };
       lines.push({ account_id: id(accounts[index]), debit_cents: debit, credit_cents: credit, description: (notes[index] ?? "").trim().slice(0, 255) || null });
     }
     if (lines.length < 2) return { message: "A journal entry needs at least two lines." };
@@ -134,5 +134,5 @@ export async function rebuildLedger(_: AccountingState, data: FormData): Promise
   } catch (error) { return failure(error, "That isn't possible right now.", "Posting didn't finish. Nothing changed; try again."); }
   refresh();
   const p = result.data.posted;
-  return { saved: true, stamp: Date.now(), message: `Posted ${p.invoice ?? 0} invoices, ${p.credit_note ?? 0} credit notes, ${p.payment ?? 0} payments and ${p.expense ?? 0} expenses.` };
+  return { saved: true, stamp: Date.now(), message: (await getT())("Posted {invoices} invoices, {credits} credit notes, {payments} payments and {expenses} expenses.", { invoices: p.invoice ?? 0, credits: p.credit_note ?? 0, payments: p.payment ?? 0, expenses: p.expense ?? 0 }) };
 }

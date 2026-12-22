@@ -2,11 +2,12 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
 import { DeleteTimeEntryButton } from "@/components/delivery/task-work";
 import { Panel, buttonClass } from "@/components/ui";
-import { crmApi, requireUser } from "@/lib/api";
+import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import { can, type StaffMember } from "@/lib/crm";
 import { clock, formatMinutes, type TimeEntry } from "@/lib/work";
+import { intlLocale, type T } from "@/lib/i18n";
 
-export const metadata = { title: "Timesheet" };
+export const generateMetadata = translatedTitle("Timesheet");
 
 const dayKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(iso));
 const addDays = (day: string, count: number) => {
@@ -14,9 +15,10 @@ const addDays = (day: string, count: number) => {
   date.setUTCDate(date.getUTCDate() + count);
   return date.toISOString().slice(0, 10);
 };
-const label = (day: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+const label = (day: string, options: Intl.DateTimeFormatOptions, t: T) => new Intl.DateTimeFormat(intlLocale(t.locale), { ...options, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
 export default async function Timesheet({ searchParams }: { searchParams: Promise<{ week?: string; person?: string }> }) {
+  const t = await getT();
   const user = await requireUser("staff");
   const canManage = can(user, "projects.manage");
   const query = await searchParams;
@@ -37,37 +39,37 @@ export default async function Timesheet({ searchParams }: { searchParams: Promis
   const weekTotal = totals.reduce((sum, minutes) => sum + minutes, 0);
   const peak = Math.max(60, ...totals);
   const link = (week: string) => `/admin/time?${new URLSearchParams({ week, ...(person !== user.id ? { person: String(person) } : {}) })}`;
-  const name = person === user.id ? "Your" : `${staff.find((member) => member.id === person)?.name ?? "Their"}’s`;
+  const name = person === user.id ? t("Your") : t("{name}’s", { name: t(staff.find((member) => member.id === person)?.name ?? "Their") });
   return <>
-    <div className="page-heading"><div><h1>Timesheet</h1><p>{name} time for {label(monday, { month: "short", day: "numeric" })} – {label(sunday, { month: "short", day: "numeric", year: "numeric" })}.</p></div>
+    <div className="page-heading"><div><h1>{t("Timesheet")}</h1><p>{t("{name} time for {monday} – {sunday}.", { name, monday: label(monday, { month: "short", day: "numeric" }, t), sunday: label(sunday, { month: "short", day: "numeric", year: "numeric" }, t) })}</p></div>
       <div className="timesheet-tools">
         {canManage && staff.length > 0 && <form action="/admin/time" className="person-picker">
           <input type="hidden" name="week" value={monday} />
-          <label className="compact-field">Person<select name="person" defaultValue={person}>{staff.map((member) => <option key={member.id} value={member.id}>{member.id === user.id ? `${member.name} (you)` : member.name}</option>)}</select></label>
-          <button className="button secondary compact">Show</button>
+          <label className="compact-field">{t("Person")}<select name="person" defaultValue={person}>{staff.map((member) => <option key={member.id} value={member.id}>{member.id === user.id ? t("{name} (you)", { name: member.name }) : member.name}</option>)}</select></label>
+          <button className="button secondary compact">{t("Show")}</button>
         </form>}
-        <nav className="week-nav" aria-label="Week">
-          <Link className={buttonClass({ size: "compact" })} href={link(addDays(monday, -7))} aria-label="Previous week"><ChevronLeft size={15} /></Link>
-          <Link className={buttonClass({ size: "compact" })} href={link(today)}>This week</Link>
-          <Link className={buttonClass({ size: "compact" })} href={link(addDays(monday, 7))} aria-label="Next week"><ChevronRight size={15} /></Link>
+        <nav className="week-nav" aria-label={t("Week")}>
+          <Link className={buttonClass({ size: "compact" })} href={link(addDays(monday, -7))} aria-label={t("Previous week")}><ChevronLeft size={15} /></Link>
+          <Link className={buttonClass({ size: "compact" })} href={link(today)}>{t("This week")}</Link>
+          <Link className={buttonClass({ size: "compact" })} href={link(addDays(monday, 7))} aria-label={t("Next week")}><ChevronRight size={15} /></Link>
         </nav>
       </div>
     </div>
-    <Panel className="week-strip" aria-label="Hours per day">
+    <Panel className="week-strip" aria-label={t("Hours per day")}>
       {days.map((day, index) => <a key={day} href={`#day-${day}`} className={`week-day${day === today ? " today" : ""}`}>
         <span className="week-bar"><span style={{ height: `${totals[index] / peak * 100}%` }} /></span>
-        <strong>{totals[index] ? formatMinutes(totals[index]) : "—"}</strong><small>{label(day, { weekday: "short" })} {label(day, { day: "numeric" })}</small>
+        <strong>{totals[index] ? formatMinutes(totals[index]) : "—"}</strong><small>{label(day, { weekday: "short" }, t)} {label(day, { day: "numeric" }, t)}</small>
       </a>)}
-      <div className="week-total"><Clock3 size={18} aria-hidden="true" /><strong>{formatMinutes(weekTotal)}</strong><small>this week</small></div>
+      <div className="week-total"><Clock3 size={18} aria-hidden="true" /><strong>{formatMinutes(weekTotal)}</strong><small>{t("this week")}</small></div>
     </Panel>
-    {weekTotal === 0 && <Panel className="empty-state"><Clock3 size={28} /><h3>No time this week</h3><p>Open a task and press Start timer, or log time manually.</p><Link className={buttonClass({ variant: "primary" })} href="/admin/tasks">Go to tasks</Link></Panel>}
+    {weekTotal === 0 && <Panel className="empty-state"><Clock3 size={28} /><h3>{t("No time this week")}</h3><p>{t("Open a task and press Start timer, or log time manually.")}</p><Link className={buttonClass({ variant: "primary" })} href="/admin/tasks">{t("Go to tasks")}</Link></Panel>}
     {days.filter((day) => byDay.get(day)?.length).map((day) => <Panel key={day} className="day-group" id={`day-${day}`}>
-      <header className="work-heading"><h2>{label(day, { weekday: "long", month: "short", day: "numeric" })}</h2><span className="work-count">{formatMinutes(totals[days.indexOf(day)])}</span></header>
+      <header className="work-heading"><h2>{label(day, { weekday: "long", month: "short", day: "numeric" }, t)}</h2><span className="work-count">{formatMinutes(totals[days.indexOf(day)])}</span></header>
       <ul className="time-list wide">{byDay.get(day)!.map((entry) => <li key={entry.id}>
-        <div><strong>{entry.task ? <Link href={`/admin/tasks/${entry.task.id}`}>{entry.task.name}</Link> : "Removed task"}</strong>
-          <small>{entry.project?.name} · {clock(entry.started_at)}{entry.ended_at ? `–${clock(entry.ended_at)}` : " · running"}</small>{entry.note && <p>{entry.note}</p>}</div>
-        <span className="time-amount">{entry.running ? <span className="pill pill-in_progress">Running</span> : formatMinutes(entry.minutes)}</span>
-        {entry.can_delete && !entry.running && <DeleteTimeEntryButton entryId={entry.id} label={`Delete ${formatMinutes(entry.minutes)} on ${entry.task?.name ?? "task"}`} />}
+        <div><strong>{entry.task ? <Link href={`/admin/tasks/${entry.task.id}`}>{entry.task.name}</Link> : t("Removed task")}</strong>
+          <small>{entry.project?.name} · {clock(entry.started_at)}{entry.ended_at ? `–${clock(entry.ended_at)}` : ` · ${t("running")}`}</small>{entry.note && <p>{entry.note}</p>}</div>
+        <span className="time-amount">{entry.running ? <span className="pill pill-in_progress">{t("Running")}</span> : formatMinutes(entry.minutes)}</span>
+        {entry.can_delete && !entry.running && <DeleteTimeEntryButton entryId={entry.id} label={t("Delete {time} on {name}", { time: formatMinutes(entry.minutes), name: entry.task?.name ?? "task" })} />}
       </li>)}</ul>
     </Panel>)}
   </>;

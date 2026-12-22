@@ -1,56 +1,127 @@
-// Lists English text passed to t("…") that has no Spanish in src/lib/i18n-es.ts, and fails if any is missing.
-// Labels passed as variables (status names and the like) can't be found this way; keep those in the
-// dictionary by hand. Run: npm run i18n:check
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+// Lists English text the screens show through t(…) that has no Spanish in src/lib/i18n-es.ts or
+// src/lib/i18n-es-staff.ts, and fails if any is missing. It finds:
+//   - texts written in t("…"), including both sides of t(one ? "…" : "…"), and in translatedTitle("…");
+//   - labels kept in constants and shown with t(labels[key]), t(option.label) and the like;
+//   - the messages server actions return (src/lib/*-actions.ts), which forms show with t(state.message).
+// Labels that come from the API can't be found this way: add those to the dictionary by hand.
+// Run: npm run i18n:check   (add -- --list for the missing texts alone, or -- --unused for unused Spanish)
+import ts from "typescript";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("../src/", import.meta.url).pathname;
-const dictionary = readFileSync(join(root, "lib/i18n-es.ts"), "utf8");
-const known = new Set([...dictionary.matchAll(/^\s+("(?:[^"\\]|\\.)*"):/gm)].map((match) => JSON.parse(match[1])));
+const root = fileURLToPath(new URL("../", import.meta.url));
+const config = ts.getParsedCommandLineOfConfigFile(`${root}tsconfig.json`, { noEmit: true, incremental: false }, { ...ts.sys, onUnRecoverableConfigFileDiagnostic(problem) { throw new Error(ts.flattenDiagnosticMessageText(problem.messageText, "\n")); } });
+const program = ts.createProgram(config.fileNames.filter((name) => !name.includes("/.next/")), config.options);
+const checker = program.getTypeChecker();
+const sources = program.getSourceFiles().filter((file) => file.fileName.startsWith(`${root}src/`));
+const dictionaries = ["src/lib/i18n-es.ts", "src/lib/i18n-es-staff.ts"].map((name) => program.getSourceFile(root + name));
 
-function files(dir) {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    return statSync(path).isDirectory() ? files(path) : /\.tsx?$/.test(name) ? [path] : [];
-  });
-}
-
-/** The first argument of each t( … ) call: every string literal in it, outside any {vars} object. */
-function keysIn(source) {
-  const keys = [];
-  for (const match of source.matchAll(/\bt\(/g)) {
-    let depth = 0;
-    let quoted = false;
-    let first = "";
-    for (let at = match.index + 2; at < source.length; at++) {
-      const char = source[at];
-      if (quoted) {
-        first += char;
-        if (char === "\\") { first += source[++at]; continue; }
-        if (char === "\"") quoted = false;
-        continue;
-      }
-      if (char === "\"") { quoted = true; first += char; continue; }
-      if ("([{".includes(char)) depth++;
-      if (")]}".includes(char)) { if (depth === 0) break; depth--; }
-      if (char === "," && depth === 0) break;
-      first += char;
+const known = new Map();
+const twice = [];
+for (const file of dictionaries) {
+  (function visit(node) {
+    if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name)) {
+      if (known.has(node.name.text)) twice.push(node.name.text);
+      known.set(node.name.text, node.initializer.text ?? "");
     }
-    for (const literal of first.matchAll(/"((?:[^"\\]|\\.)*)"/g)) keys.push(JSON.parse(`"${literal[1]}"`));
-  }
-  return keys;
+    ts.forEachChild(node, visit);
+  })(file);
 }
 
-const translated = files(root).filter((path) => /\b(useT|getT|translator)\b|type T\b/.test(readFileSync(path, "utf8")));
-const missing = new Map();
-for (const path of translated) {
-  for (const key of keysIn(readFileSync(path, "utf8"))) {
-    if (!known.has(key)) missing.set(key, path.slice(root.length));
+const used = new Map();
+const words = (text) => /\p{L}/u.test(text) && !/^https?:|^[a-z\d]+([_/-][a-z\d]+)+$/.test(text);
+const add = (text, node) => { if (words(text) && !used.has(text)) used.set(text, node.getSourceFile().fileName.slice(root.length + 4)); };
+const isLiteral = (node) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+
+function bare(node) {
+  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node))) node = node.expression;
+  return node;
+}
+
+/** The array or object a callback parameter comes from: `labels` in labels.map((label) => …) and Object.entries(labels).map(…). */
+function listOf(parameter) {
+  const call = parameter.parent.parent;
+  if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression) || parameter.parent.parameters[0] !== parameter) return undefined;
+  return call.expression.expression;
+}
+
+/** Every text an expression can stand for, as far as constants in the code tell. */
+function texts(expression, property, found = new Set(), depth = 0) {
+  const node = bare(expression);
+  if (!node || depth > 14) return found;
+  const next = (child, name = property) => texts(child, name, found, depth + 1);
+  if (isLiteral(node)) { if (!property) found.add(node.text); return found; }
+  if (ts.isConditionalExpression(node)) { next(node.whenTrue); next(node.whenFalse); return found; }
+  if (ts.isBinaryExpression(node)) { next(node.left); next(node.right); return found; }
+  if (ts.isObjectLiteralExpression(node)) {
+    const own = node.properties.filter((item) => ts.isPropertyAssignment(item));
+    const match = property ? own.filter((item) => item.name.text === property) : own;
+    for (const item of match) next(item.initializer, undefined);
+    if (property && !match.length) for (const item of own) if (!isLiteral(bare(item.initializer))) next(item.initializer);
+    for (const item of node.properties) if (ts.isSpreadAssignment(item)) next(item.expression);
+    return found;
   }
+  if (ts.isArrayLiteralExpression(node) && property?.startsWith("#")) { // [["name", "Label"], …].map(([name, label]) => …)
+    for (const item of node.elements) if (ts.isArrayLiteralExpression(bare(item))) { const cell = bare(item).elements[Number(property.slice(1))]; if (cell) next(cell, undefined); }
+    return found;
+  }
+  if (ts.isArrayLiteralExpression(node)) { for (const item of node.elements) next(ts.isSpreadElement(item) ? item.expression : item); return found; }
+  if (ts.isPropertyAccessExpression(node)) return next(node.expression, node.name.text);
+  if (ts.isElementAccessExpression(node)) return next(node.expression);
+  if (ts.isCallExpression(node)) {
+    const callee = bare(node.expression);
+    if (ts.isPropertyAccessExpression(callee)) return callee.expression.getText() === "Object" && node.arguments[0] ? next(node.arguments[0]) : next(callee.expression);
+    const symbol = checker.getSymbolAtLocation(callee);
+    const target = symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    const made = target?.valueDeclaration;
+    const body = made && (ts.isVariableDeclaration(made) && made.initializer ? bare(made.initializer) : made);
+    if (body && (ts.isArrowFunction(body) || ts.isFunctionDeclaration(body)) && body.body) {
+      if (!ts.isBlock(body.body)) next(body.body);
+      else (function returns(child) { if (ts.isReturnStatement(child) && child.expression) next(child.expression); if (!ts.isFunctionLike(child)) ts.forEachChild(child, returns); })(body.body);
+    }
+    return found;
+  }
+  if (!ts.isIdentifier(node)) return found;
+  const symbol = checker.getSymbolAtLocation(node);
+  const declared = (symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol)?.valueDeclaration;
+  if (!declared) return found;
+  if (ts.isVariableDeclaration(declared)) return declared.initializer ? next(declared.initializer) : found;
+  if (ts.isParameter(declared)) { const list = listOf(declared); return list ? next(list) : found; }
+  if (ts.isBindingElement(declared)) {
+    let holder = declared.parent.parent;
+    while (ts.isBindingElement(holder)) holder = holder.parent.parent;
+    const list = ts.isParameter(holder) ? listOf(holder) : undefined;
+    const position = ts.isObjectBindingPattern(declared.parent) || !list || /^Object\./.test(list.getText()) ? undefined : `#${declared.parent.elements.indexOf(declared)}`;
+    const name = ts.isObjectBindingPattern(declared.parent) ? (declared.propertyName ?? declared.name).getText() : position;
+    if (ts.isVariableDeclaration(holder)) return holder.initializer ? next(holder.initializer, name) : found;
+    return list ? next(list, name) : found;
+  }
+  return found;
 }
-if (missing.size) {
-  console.error(`${missing.size} English text(s) have no Spanish in src/lib/i18n-es.ts:`);
-  for (const [key, path] of missing) console.error(`  ${JSON.stringify(key)}  (${path})`);
-  process.exit(1);
+
+for (const file of sources) {
+  if (dictionaries.includes(file)) continue;
+  const action = /-actions\.ts$/.test(file.fileName);
+  (function visit(node) {
+    if (ts.isCallExpression(node) && node.arguments[0]) {
+      const callee = node.expression.getText(file);
+      if (callee === "t" || callee === "say" || callee === "(await getT())" || callee === "translatedTitle") for (const text of texts(node.arguments[0])) add(text, node);
+    }
+    // Sentences in server actions are messages for the form that called them.
+    if (action && isLiteral(node) && (/^\p{Lu}.* .*[.?!]$/u.test(node.text) || (/^\p{Lu}/u.test(node.text) && ts.isPropertyAssignment(node.parent) && node.parent.name.getText(file) === "message"))) add(node.text, node);
+    ts.forEachChild(node, visit);
+  })(file);
 }
-console.log(`Spanish dictionary covers every t("…") text in ${translated.length} files.`);
+
+const missing = [...used].filter(([text]) => !known.has(text));
+// A translation must keep every {placeholder} of its English text.
+const holders = (text) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort().join();
+const broken = [...known].filter(([text, spanish]) => !spanish.trim() || holders(text) !== holders(spanish)).map(([text]) => text);
+
+if (process.argv.includes("--list")) { for (const [text, path] of missing) console.log(JSON.stringify([text, path])); process.exit(0); }
+if (process.argv.includes("--unused")) { for (const text of known.keys()) if (!used.has(text)) console.log(text); process.exit(0); }
+const report = (title, list) => { if (list.length) { console.error(`${list.length} ${title}`); for (const line of list) console.error(`  ${line}`); } };
+report("English text(s) have no Spanish in src/lib/i18n-es-staff.ts (or i18n-es.ts for the customer portal):", missing.map(([text, path]) => `${JSON.stringify(text)}  (${path})`));
+report("Spanish text(s) lost or changed a {placeholder}:", broken);
+report("English text(s) are in the dictionary twice:", twice);
+if (missing.length || broken.length || twice.length) process.exit(1);
+console.log(`Spanish covers all ${used.size} texts on the screens.`);

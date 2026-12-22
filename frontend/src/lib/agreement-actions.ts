@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requirePermission, requirePortal } from "./api";
+import { ApiError, crmApi, getT, requirePermission, requirePortal } from "./api";
 import { parseCents } from "./sales";
 import type { Agreement, AgreementKind } from "./agreements";
 
@@ -91,7 +91,7 @@ export async function emailAgreement(id: number): Promise<AgreementState> {
     return failure(error);
   }
   refresh(id);
-  return { saved: true, message: `Emailed to ${result.data.sent} ${result.data.sent === 1 ? "person" : "people"}.` };
+  return { saved: true, message: (await getT())(result.data.sent === 1 ? "Emailed to {count} person." : "Emailed to {count} people.", { count: result.data.sent }) };
 }
 
 function answerBody(data: FormData) {

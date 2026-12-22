@@ -35,18 +35,18 @@ export default async function PortalProjectPage({ params, searchParams }: {
     crmApi<{ data: FieldRecords }>(`/portal/projects/${id}/field`).then((result) => result.data),
   ]);
   return <div className="delivery-stack"><Link href="/portal" className="back-link">{t("Back to your projects")}</Link>
-      <div className="page-heading"><div><h1>{project.name}</h1><p><Status value={project.status} t={t} /></p></div></div>
+      <div className="page-heading"><div><h1>{project.name}</h1><p><Status value={project.status} /></p></div></div>
       <DeliveryPanel><h2>{t("Project summary")}</h2><p className="delivery-text">{project.summary}</p></DeliveryPanel>
-      <PortalCustomFields type="project" id={id} t={t} />
+      <PortalCustomFields type="project" id={id} />
       <Panel><div className="panel-heading"><h2>{t("Project updates")}</h2></div>
         {project.tasks.length ? <DataTable label={t("Project updates")}>
           <thead><tr><th scope="col">{t("Work item")}</th><th scope="col">{t("Status")}</th><th scope="col">{t("Due")}</th></tr></thead>
-          <tbody>{project.tasks.map((task) => <tr key={task.id}><th scope="row">{task.name}</th><td><Status value={task.status} t={t} /></td>
+          <tbody>{project.tasks.map((task) => <tr key={task.id}><th scope="row">{task.name}</th><td><Status value={task.status} /></td>
             <td>{task.due_on ? formatDay(task.due_on.slice(0, 10), undefined, t.locale) : "—"}</td></tr>)}</tbody>
         </DataTable> : <p className="empty-state">{t("Project updates will appear here when available.")}</p>}
-        <DeliveryPagination result={{ ...task_meta, data: project.tasks, total: project.tasks.length }} href={href} query={{ milestone_page: String(milestonePage) }} t={t} />
+        <DeliveryPagination result={{ ...task_meta, data: project.tasks, total: project.tasks.length }} href={href} query={{ milestone_page: String(milestonePage) }} />
       </Panel>
-      <ProjectMilestones result={milestones} project={id} canManage={false} href={href} query={{ page: String(page) }} t={t} />
-      <FieldPanel area="portal" project={id} records={field} viewer={{ id: user.id, name: user.name }} t={t} />
+      <ProjectMilestones result={milestones} project={id} canManage={false} href={href} query={{ page: String(page) }} />
+      <FieldPanel area="portal" project={id} records={field} viewer={{ id: user.id, name: user.name }} />
   </div>;
 }

@@ -11,23 +11,27 @@ import { formatBytes, mediaFileHref, mediaMaxBytes, mediaVisibilities, type Medi
 import {
   createMediaFolder, deleteMediaFile, deleteMediaFolder, moveMediaFile, refreshMedia, renameMediaFile, updateMediaFolder, uploadMediaFile, type MediaState,
 } from "@/lib/media-actions";
+import { useT } from "@/components/i18n-provider";
+import { intlLocale, type T } from "@/lib/i18n";
 
 type Item = { type: "folder"; folder: MediaFolder } | { type: "file"; file: MediaFile };
 type Dialog = { kind: "new-folder" } | { kind: "rename"; item: Item } | { kind: "move"; file: MediaFile } | { kind: "delete"; item: Item } | { kind: "share"; folder: MediaFolder };
 type Menu = { item: Item; x: number; y: number };
 
 const visibilityIcons: Record<MediaVisibility, typeof Lock> = { private: Lock, team: Users, public: Globe };
-const day = (iso: string | null) => iso ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(iso)) : "";
+const day = (iso: string | null, t: T) => iso ? new Intl.DateTimeFormat(intlLocale(t.locale), { month: "short", day: "numeric", year: "numeric" }).format(new Date(iso)) : "";
 
 export function VisibilityPill({ visibility }: { visibility: MediaVisibility }) {
+  const t = useT();
   const Icon = visibilityIcons[visibility];
-  return <span className={`pill media-visibility ${visibility}`}><Icon size={13} aria-hidden="true" />{mediaVisibilities[visibility].label}</span>;
+  return <span className={`pill media-visibility ${visibility}`}><Icon size={13} aria-hidden="true" />{t(mediaVisibilities[visibility].label)}</span>;
 }
 
 /** A small modal form, rendered at the end of the page so it never nests inside another form. */
 function FormDialog({ title, children, onClose, action, submit, state, pending }: {
   title: string; children: ReactNode; onClose: () => void; action: (form: FormData) => void; submit: string; state: MediaState; pending: boolean;
 }) {
+  const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => { if (dialog.current && !dialog.current.open) dialog.current.showModal(); }, []);
@@ -36,73 +40,80 @@ function FormDialog({ title, children, onClose, action, submit, state, pending }
     <h2 id={titleId}>{title}</h2>
     <form action={action} className="form-stack">
       {children}
-      {state.message && !state.saved && <p className="notice error" role="alert">{state.message}</p>}
+      {state.message && !state.saved && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div className="form-actions">
-        <Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>Cancel</Button>
-        <Button variant="primary" disabled={pending}>{pending ? "Saving…" : submit}</Button>
+        <Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>{t("Cancel")}</Button>
+        <Button variant="primary" disabled={pending}>{pending ? t("Saving…") : submit}</Button>
       </div>
     </form>
   </dialog>, document.body);
 }
 
 function NewFolderDialog({ parent, onClose }: { parent: MediaFolder | null; onClose: () => void }) {
+  const t = useT();
   const [state, action, pending] = useActionState(createMediaFolder.bind(null, parent?.id ?? null), {});
-  return <FormDialog title={parent ? `New folder in ${parent.name}` : "New folder"} onClose={onClose} action={action} submit="Add folder" state={state} pending={pending}>
-    <label className="field">Name<input name="name" required maxLength={120} autoFocus autoComplete="off" /></label>
-    {parent ? <p className="field-hint">It follows {parent.name}: <VisibilityPill visibility={parent.visibility} /></p>
+  return <FormDialog title={parent ? t("New folder in {name}", { name: parent.name }) : t("New folder")} onClose={onClose} action={action} submit={t("Add folder")} state={state} pending={pending}>
+    <label className="field">{t("Name")}<input name="name" required maxLength={120} autoFocus autoComplete="off" /></label>
+    {parent ? <p className="field-hint">{t("It follows {name}:", { name: parent.name })} <VisibilityPill visibility={parent.visibility} /></p>
       : <VisibilityChoice value="team" />}
   </FormDialog>;
 }
 
 function VisibilityChoice({ value }: { value: MediaVisibility }) {
+  const t = useT();
   return <fieldset className="choice-list">
-    <legend>Who can see it</legend>
+    <legend>{t("Who can see it")}</legend>
     {(Object.keys(mediaVisibilities) as MediaVisibility[]).map((key) => <label key={key} className="checkbox-row media-choice">
       <input type="radio" name="visibility" value={key} defaultChecked={key === value} required />
-      <span><strong>{mediaVisibilities[key].label}</strong><small>{mediaVisibilities[key].hint}</small></span>
+      <span><strong>{t(mediaVisibilities[key].label)}</strong><small>{t(mediaVisibilities[key].hint)}</small></span>
     </label>)}
   </fieldset>;
 }
 
 function ShareDialog({ folder, onClose }: { folder: MediaFolder; onClose: () => void }) {
+  const t = useT();
   const [state, action, pending] = useActionState(updateMediaFolder.bind(null, folder.id), {});
-  return <FormDialog title={`Who can see ${folder.name}`} onClose={onClose} action={action} submit="Save" state={state} pending={pending}>
+  return <FormDialog title={t("Who can see {name}", { name: folder.name })} onClose={onClose} action={action} submit={t("Save")} state={state} pending={pending}>
     <VisibilityChoice value={folder.visibility} />
-    <p className="field-hint">Folders inside it follow. Turning off public links stops the old links from working.</p>
+    <p className="field-hint">{t("Folders inside it follow. Turning off public links stops the old links from working.")}</p>
   </FormDialog>;
 }
 
 function RenameDialog({ item, onClose }: { item: Item; onClose: () => void }) {
+  const t = useT();
   const isFile = item.type === "file";
   const [state, action, pending] = useActionState(isFile ? renameMediaFile.bind(null, item.file.id) : updateMediaFolder.bind(null, item.folder.id), {});
   const name = isFile ? item.file.name : item.folder.name;
-  return <FormDialog title={`Rename ${name}`} onClose={onClose} action={action} submit="Rename" state={state} pending={pending}>
-    <label className="field">New name<input name="name" required maxLength={isFile ? 180 : 120} defaultValue={name} autoFocus autoComplete="off"
+  return <FormDialog title={t("Rename {name}", { name })} onClose={onClose} action={action} submit={t("Rename")} state={state} pending={pending}>
+    <label className="field">{t("New name")}<input name="name" required maxLength={isFile ? 180 : 120} defaultValue={name} autoFocus autoComplete="off"
       onFocus={(event) => { const dot = isFile ? event.currentTarget.value.lastIndexOf(".") : -1; event.currentTarget.setSelectionRange(0, dot > 0 ? dot : event.currentTarget.value.length); }} /></label>
-    {isFile && <p className="field-hint">The file keeps its type ({name.split(".").pop()}).</p>}
+    {isFile && <p className="field-hint">{t("The file keeps its type")} ({name.split(".").pop()}).</p>}
   </FormDialog>;
 }
 
 function MoveDialog({ file, folders, onClose }: { file: MediaFile; folders: { id: number; path: string }[]; onClose: () => void }) {
+  const t = useT();
   const [state, action, pending] = useActionState(moveMediaFile.bind(null, file.id), {});
-  return <FormDialog title={`Move ${file.name}`} onClose={onClose} action={action} submit="Move" state={state} pending={pending}>
-    <label className="field">To<select name="folder_id" defaultValue={file.folder_id ?? ""} autoFocus>
-      <option value="">My files (only me)</option>
+  return <FormDialog title={t("Move {name}", { name: file.name })} onClose={onClose} action={action} submit={t("Move")} state={state} pending={pending}>
+    <label className="field">{t("To")}<select name="folder_id" defaultValue={file.folder_id ?? ""} autoFocus>
+      <option value="">{t("My files (only me)")}</option>
       {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.path}</option>)}
     </select></label>
   </FormDialog>;
 }
 
 function DeleteItem({ item, onClose }: { item: Item; onClose: () => void }) {
+  const t = useT();
   const action = item.type === "file" ? deleteMediaFile.bind(null, item.file.id) : deleteMediaFolder.bind(null, item.folder.id);
   const description = item.type === "file"
-    ? `${item.file.name} moves to Trash, where an administrator can restore it.${item.file.public_path ? " Its public link stops working." : ""}`
-    : `${item.folder.name} is deleted. Only an empty folder can be deleted, so move or delete what is in it first.`;
-  return createPortal(<DeletePrompt title={item.type === "file" ? "Delete this file?" : "Delete this folder?"} description={description} action={action} onClose={onClose} />, document.body);
+    ? item.file.public_path ? t("{name} moves to Trash, where an administrator can restore it. Its public link stops working.", { name: item.file.name }) : t("{name} moves to Trash, where an administrator can restore it.", { name: item.file.name })
+    : t("{name} is deleted. Only an empty folder can be deleted, so move or delete what is in it first.", { name: item.folder.name });
+  return createPortal(<DeletePrompt title={item.type === "file" ? t("Delete this file?") : t("Delete this folder?")} description={description} action={action} onClose={onClose} />, document.body);
 }
 
 /** The right-click menu, also opened by each item's "More actions" button and the keyboard. */
 function ItemMenu({ menu, onClose, onPick }: { menu: Menu; onClose: () => void; onPick: (choice: string) => void }) {
+  const t = useT();
   const list = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: menu.x, top: menu.y });
   useEffect(() => {
@@ -121,19 +132,19 @@ function ItemMenu({ menu, onClose, onPick }: { menu: Menu; onClose: () => void; 
   const { item } = menu;
   const entries: [string, string, typeof Eye, boolean][] = item.type === "file"
     ? [
-      ["open", item.file.previewable ? "Open" : "Download", item.file.previewable ? Eye : Download, true],
-      ["download", "Download", Download, item.file.previewable],
-      ["copy", item.file.public_path ? "Copy public link" : "Copy link", Copy, true],
-      ["rename", "Rename…", Pencil, item.file.can_change],
-      ["move", "Move to…", FolderInput, item.file.can_change],
-      ["delete", "Delete…", Trash2, item.file.can_change],
+      ["open", item.file.previewable ? t("Open") : t("Download"), item.file.previewable ? Eye : Download, true],
+      ["download", t("Download"), Download, item.file.previewable],
+      ["copy", item.file.public_path ? t("Copy public link") : t("Copy link"), Copy, true],
+      ["rename", t("Rename…"), Pencil, item.file.can_change],
+      ["move", t("Move to…"), FolderInput, item.file.can_change],
+      ["delete", t("Delete…"), Trash2, item.file.can_change],
     ]
     : [
-      ["open", "Open", Folder, true],
-      ["copy", "Copy link", Copy, true],
-      ["rename", "Rename…", Pencil, item.folder.can_manage],
-      ["share", "Who can see it…", Users, item.folder.can_manage && item.folder.top_level],
-      ["delete", "Delete…", Trash2, item.folder.can_manage],
+      ["open", t("Open"), Folder, true],
+      ["copy", t("Copy link"), Copy, true],
+      ["rename", t("Rename…"), Pencil, item.folder.can_manage],
+      ["share", t("Who can see it…"), Users, item.folder.can_manage && item.folder.top_level],
+      ["delete", t("Delete…"), Trash2, item.folder.can_manage],
     ];
   const keys = (event: React.KeyboardEvent) => {
     const items = [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
@@ -144,7 +155,7 @@ function ItemMenu({ menu, onClose, onPick }: { menu: Menu; onClose: () => void; 
     if (event.key === "Home") { event.preventDefault(); items[0]?.focus(); }
     if (event.key === "End") { event.preventDefault(); items[items.length - 1]?.focus(); }
   };
-  return createPortal(<div ref={list} className="media-menu panel" role="menu" aria-label={`Actions for ${item.type === "file" ? item.file.name : item.folder.name}`}
+  return createPortal(<div ref={list} className="media-menu panel" role="menu" aria-label={t("Actions for {detail}", { detail: item.type === "file" ? item.file.name : item.folder.name })}
     style={{ left: position.left, top: position.top }} onKeyDown={keys}>
     {entries.filter(([, , , shown]) => shown).map(([key, label, Icon]) => <button key={key} type="button" role="menuitem" tabIndex={-1}
       className={key === "delete" ? "danger-text" : undefined} onClick={() => onPick(key)}><Icon size={15} aria-hidden="true" />{label}</button>)}
@@ -152,6 +163,7 @@ function ItemMenu({ menu, onClose, onPick }: { menu: Menu; onClose: () => void; 
 }
 
 function Tile({ item, href, onMenu }: { item: Item; href: string; onMenu: (item: Item, x: number, y: number) => void }) {
+  const t = useT();
   const name = item.type === "file" ? item.file.name : item.folder.name;
   const openMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -168,14 +180,15 @@ function Tile({ item, href, onMenu }: { item: Item; href: string; onMenu: (item:
       <span className="media-preview">{preview}</span>
       <span className="media-name">{name}</span>
       <small>{item.type === "file"
-        ? <>{formatBytes(item.file.size)} · {day(item.file.created_at)}{item.file.folder && item.file.folder.length > 0 && <> · {item.file.folder.map((part) => part.name).join(" / ")}</>}</>
+        ? <>{formatBytes(item.file.size)} · {day(item.file.created_at, t)}{item.file.folder && item.file.folder.length > 0 && <> · {item.file.folder.map((part) => part.name).join(" / ")}</>}</>
         : <VisibilityPill visibility={item.folder.visibility} />}</small>
     </Link>
-    <button type="button" className="media-more" aria-label={`More actions for ${name}`} aria-haspopup="menu" onClick={openMenu}><MoreHorizontal size={17} aria-hidden="true" /></button>
+    <button type="button" className="media-more" aria-label={t("More actions for {name}", { name })} aria-haspopup="menu" onClick={openMenu}><MoreHorizontal size={17} aria-hidden="true" /></button>
   </li>;
 }
 
 export function MediaLibrary({ listing, query }: { listing: MediaListing; query: string }) {
+  const t = useT();
   const router = useRouter();
   const { folder, folders, files } = listing.data;
   const allFolders = listing.meta?.folders ?? [];
@@ -198,7 +211,7 @@ export function MediaLibrary({ listing, query }: { listing: MediaListing; query:
     const problems: string[] = [];
     let added = 0;
     for (const [index, file] of chosen.entries()) {
-      setStatus({ text: `Uploading ${index + 1} of ${chosen.length}: ${file.name}` });
+      setStatus({ text: t("Uploading {index} of {count}: {name}", { index: index + 1, count: chosen.length, name: file.name }) });
       if (file.size > mediaMaxBytes) { problems.push(`${file.name} is over 10 MB.`); continue; }
       const form = new FormData();
       form.set("file", file);
@@ -210,16 +223,16 @@ export function MediaLibrary({ listing, query }: { listing: MediaListing; query:
     setUploading(false);
     setStatus(problems.length
       ? { text: `${added ? `${added} uploaded. ` : ""}${problems.join(" ")}`, error: true }
-      : { text: added === 1 ? "1 file uploaded." : `${added} files uploaded.` });
+      : { text: added === 1 ? t("1 file uploaded.") : t("{added} files uploaded.", { added }) });
     if (picker.current) picker.current.value = "";
   }
 
   async function copy(path: string) {
     try {
       await navigator.clipboard.writeText(new URL(path, window.location.origin).toString());
-      setStatus({ text: "Link copied." });
+      setStatus({ text: t("Link copied.") });
     } catch {
-      setStatus({ text: `Copy this link: ${new URL(path, window.location.origin)}`, error: true });
+      setStatus({ text: t("Copy this link: {link}", { link: String(new URL(path, window.location.origin)) }), error: true });
     }
   }
 
@@ -242,37 +255,37 @@ export function MediaLibrary({ listing, query }: { listing: MediaListing; query:
 
   const items: Item[] = [...folders.map((entry) => ({ type: "folder" as const, folder: entry })), ...files.map((entry) => ({ type: "file" as const, file: entry }))];
   const closeDialog = () => setDialog(null);
-  const where = folder ? folder.name : "My files";
+  const where = folder ? folder.name : t("My files");
 
-  return <section aria-label="Media library" className={`media-library${dragging ? " dragging" : ""}`}
+  return <section aria-label={t("Media library")} className={`media-library${dragging ? " dragging" : ""}`}
     onDragOver={(event) => { if (canAdd && event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true); } }}
     onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
     onDrop={(event) => { if (!canAdd) return; event.preventDefault(); setDragging(false); void upload(event.dataTransfer.files); }}>
     <div className="media-toolbar">
       <form className="media-search" role="search" action="/admin/media">
-        <label className="visually-hidden" htmlFor="media-q">Search files by name</label>
-        <input id="media-q" name="q" type="search" defaultValue={query} placeholder="Search files by name" maxLength={100} />
-        <Button size="compact">Search</Button>
-        {query && <Link className="button secondary compact" href="/admin/media">Clear</Link>}
+        <label className="visually-hidden" htmlFor="media-q">{t("Search files by name")}</label>
+        <input id="media-q" name="q" type="search" defaultValue={query} placeholder={t("Search files by name")} maxLength={100} />
+        <Button size="compact">{t("Search")}</Button>
+        {query && <Link className="button secondary compact" href="/admin/media">{t("Clear")}</Link>}
       </form>
       {canAdd && <div className="media-actions">
-        <Button type="button" onClick={() => setDialog({ kind: "new-folder" })}><FolderPlus size={16} aria-hidden="true" />New folder</Button>
-        <Button type="button" variant="primary" disabled={uploading} onClick={() => picker.current?.click()}><Upload size={16} aria-hidden="true" />{uploading ? "Uploading…" : "Upload files"}</Button>
+        <Button type="button" onClick={() => setDialog({ kind: "new-folder" })}><FolderPlus size={16} aria-hidden="true" />{t("New folder")}</Button>
+        <Button type="button" variant="primary" disabled={uploading} onClick={() => picker.current?.click()}><Upload size={16} aria-hidden="true" />{uploading ? t("Uploading…") : t("Upload files")}</Button>
         <input ref={picker} type="file" name="file" multiple hidden accept={types.map((type) => `.${type}`).join(",")} onChange={(event) => event.currentTarget.files && void upload(event.currentTarget.files)} />
       </div>}
     </div>
     {folder?.top_level && folder.can_manage && <p className="media-folder-note"><VisibilityPill visibility={folder.visibility} />
-      <Button type="button" size="compact" onClick={() => setDialog({ kind: "share", folder })}>Change who can see it</Button></p>}
-    {folder && !folder.top_level && <p className="media-folder-note"><VisibilityPill visibility={folder.visibility} /> <span className="muted">Follows its top folder.</span></p>}
+      <Button type="button" size="compact" onClick={() => setDialog({ kind: "share", folder })}>{t("Change who can see it")}</Button></p>}
+    {folder && !folder.top_level && <p className="media-folder-note"><VisibilityPill visibility={folder.visibility} /> <span className="muted">{t("Follows its top folder.")}</span></p>}
     <p className="sr-status" role="status" aria-live="polite">{status && !status.error ? status.text : ""}</p>
     {status?.error && <p className="notice error" role="alert">{status.text}</p>}
     {status && !status.error && <p className="notice success" aria-hidden="true">{status.text}</p>}
     {items.length ? <ul className="media-grid">{items.map((item) => <Tile key={`${item.type}-${item.type === "file" ? item.file.id : item.folder.id}`} item={item}
       href={item.type === "folder" ? folderHref(item.folder.id) : fileHref(item.file)} onMenu={(target, x, y) => setMenu({ item: target, x, y })} />)}</ul>
       : <div className="empty-state media-empty"><Folder size={28} aria-hidden="true" />
-        <h3>{query ? "No files match" : `${where} is empty`}</h3>
-        <p>{query ? "Try another part of the name." : folder ? "Drop files here, or use Upload files." : "Add a folder to share files with the team, or upload files only you can see."}</p></div>}
-    {canAdd && <p className="field-hint">Drop files anywhere here, or right-click a file or folder for more. Up to 10 MB each: {types.join(", ")}.</p>}
+        <h3>{query ? t("No files match") : t("{where} is empty", { where })}</h3>
+        <p>{query ? t("Try another part of the name.") : folder ? t("Drop files here, or use Upload files.") : t("Add a folder to share files with the team, or upload files only you can see.")}</p></div>}
+    {canAdd && <p className="field-hint">{t("Drop files anywhere here, or right-click a file or folder for more. Up to 10 MB each: {types}.", { types: types.join(", ") })}</p>}
     {menu && <ItemMenu menu={menu} onClose={() => setMenu(null)} onPick={pick} />}
     {dialog?.kind === "new-folder" && <NewFolderDialog parent={folder} onClose={closeDialog} />}
     {dialog?.kind === "rename" && <RenameDialog item={dialog.item} onClose={closeDialog} />}

@@ -5,21 +5,23 @@ import { BellRing, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Panel } from "@/components/ui";
 import { addReminder, removeReminder, setReminderDone } from "@/lib/follow-up-actions";
 import { dateTime, reminderPresets, subjectLabels, type Ref, type Reminder, type Subject } from "@/lib/follow-up";
+import { useT } from "@/components/i18n-provider";
 
 function ReminderRow({ reminder, onToggle, onRemove, showSubject }: { reminder: Reminder; onToggle: () => void; onRemove: () => void; showSubject?: boolean }) {
+  const t = useT();
   return <li className={reminder.done ? "done" : reminder.due ? "due" : undefined}>
-    <input type="checkbox" checked={reminder.done} onChange={onToggle} aria-label={`Mark “${reminder.note}” ${reminder.done ? "not done" : "done"}`} />
+    <input type="checkbox" checked={reminder.done} onChange={onToggle} aria-label={reminder.done ? t("Mark “{note}” not done", { note: reminder.note }) : t("Mark “{note}” done", { note: reminder.note })} />
     <div>
       <p className="reminder-note">{reminder.note}</p>
       <small>
-        {reminder.due && <span className="due-tag">Due</span>}
-        <time dateTime={reminder.remind_at}>{dateTime(reminder.remind_at)}</time>
-        {!reminder.mine && reminder.for && <> · for {reminder.for.name}</>}
-        {reminder.mine && reminder.set_by && reminder.for && reminder.set_by !== reminder.for.name && <> · from {reminder.set_by}</>}
-        {showSubject && <> · {subjectLabels[reminder.subject.type]} <Link href={reminder.subject.url}>{reminder.subject.name}</Link></>}
+        {reminder.due && <span className="due-tag">{t("Due")}</span>}
+        <time dateTime={reminder.remind_at}>{dateTime(reminder.remind_at, t.locale)}</time>
+        {!reminder.mine && reminder.for && <> · {t("for {name}", { name: reminder.for.name })}</>}
+        {reminder.mine && reminder.set_by && reminder.for && reminder.set_by !== reminder.for.name && <> · {t("from {set_by}", { set_by: reminder.set_by })}</>}
+        {showSubject && <> · {t(subjectLabels[reminder.subject.type])} <Link href={reminder.subject.url}>{reminder.subject.name}</Link></>}
       </small>
     </div>
-    <IconButton type="button" className="row-action" aria-label={`Delete reminder “${reminder.note}”`} onClick={onRemove}><Trash2 size={14} /></IconButton>
+    <IconButton type="button" className="row-action" aria-label={t("Delete reminder “{note}”", { note: reminder.note })} onClick={onRemove}><Trash2 size={14} /></IconButton>
   </li>;
 }
 
@@ -38,6 +40,7 @@ export function ReminderList({ reminders, showSubject, empty }: { reminders: Rem
 }
 
 export function RemindersPanel({ subject, reminders, staff, viewerId, now }: { subject: Subject; reminders: Reminder[]; staff: Ref[]; viewerId: number; now: number }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
@@ -48,20 +51,20 @@ export function RemindersPanel({ subject, reminders, staff, viewerId, now }: { s
   }, {});
   const others = staff.filter((member) => member.id !== viewerId);
   return <Panel className="work-panel" aria-labelledby={`reminders-${subject.type}`}>
-    <header className="work-heading"><BellRing size={17} aria-hidden="true" /><h2 id={`reminders-${subject.type}`}>Reminders</h2>
-      {!open && <Button type="button" size="compact" className="heading-action" onClick={() => setOpen(true)}><Plus size={14} aria-hidden="true" />Add</Button>}</header>
-    <ReminderList reminders={reminders} empty={open ? undefined : "No open reminders. Add one so this doesn't slip."} />
+    <header className="work-heading"><BellRing size={17} aria-hidden="true" /><h2 id={`reminders-${subject.type}`}>{t("Reminders")}</h2>
+      {!open && <Button type="button" size="compact" className="heading-action" onClick={() => setOpen(true)}><Plus size={14} aria-hidden="true" />{t("Add")}</Button>}</header>
+    <ReminderList reminders={reminders} empty={open ? undefined : t("No open reminders. Add one so this doesn't slip.")} />
     {open && <form action={action} className="follow-form">
-      <div className="preset-row" role="group" aria-label="Quick times">{reminderPresets(now).map((preset) =>
-        <button type="button" key={preset.label} className={when === preset.value ? "chip selected" : "chip"} onClick={() => setWhen(preset.value)}>{preset.label}</button>)}</div>
+      <div className="preset-row" role="group" aria-label={t("Quick times")}>{reminderPresets(now).map((preset) =>
+        <button type="button" key={preset.label} className={when === preset.value ? "chip selected" : "chip"} onClick={() => setWhen(preset.value)}>{t(preset.label)}</button>)}</div>
       <div className="form-grid">
-        <label className="field">When<input type="datetime-local" name="remind_at" required value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-        {others.length > 0 && <label className="field">Remind<select name="user_id" defaultValue=""><option value="">Me</option>{others.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+        <label className="field">{t("When")}<input type="datetime-local" name="remind_at" required value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+        {others.length > 0 && <label className="field">{t("Remind")}<select name="user_id" defaultValue=""><option value="">{t("Me")}</option>{others.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
       </div>
-      <label className="field">What to follow up on<input name="note" required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Call back about the vanity options" /></label>
-      {state.message && !state.saved && <p className="field-error" role="alert">{state.message}</p>}
-      <div className="form-actions compact"><Button type="button" size="compact" onClick={() => setOpen(false)}>Cancel</Button>
-        <Button type="submit" variant="primary" size="compact" disabled={pending}>{pending ? "Saving…" : "Set reminder"}</Button></div>
+      <label className="field">{t("What to follow up on")}<input name="note" required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Call back about the vanity options")} /></label>
+      {state.message && !state.saved && <p className="field-error" role="alert">{t(state.message)}</p>}
+      <div className="form-actions compact"><Button type="button" size="compact" onClick={() => setOpen(false)}>{t("Cancel")}</Button>
+        <Button type="submit" variant="primary" size="compact" disabled={pending}>{pending ? t("Saving…") : t("Set reminder")}</Button></div>
     </form>}
   </Panel>;
 }

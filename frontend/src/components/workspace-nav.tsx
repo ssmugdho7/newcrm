@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { isGroup, settingsLink, type NavEntry, type NavLink } from "./shell/nav";
+import { useT } from "@/components/i18n-provider";
 
 /** The parent holding the current page starts open; opening or closing one by hand is remembered while you move around. */
 export function WorkspaceNav({ entries, collapsed, currentHref, currentGroup, onExpand }: { entries: NavEntry[]; collapsed?: boolean; currentHref?: string; currentGroup?: string; onExpand: () => void }) {
+  const t = useT();
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -28,7 +30,7 @@ export function WorkspaceNav({ entries, collapsed, currentHref, currentGroup, on
     </Link>;
   }
 
-  return <nav className="workspace-nav" aria-label="Staff navigation">
+  return <nav className="workspace-nav" aria-label={t("Staff navigation")}>
     <div className="nav-scroll" ref={scroller}>{entries.map((entry) => {
       if (!isGroup(entry)) return entry.href === settingsLink.href ? null : item(entry);
       const { id, title, icon: Icon, links } = entry;

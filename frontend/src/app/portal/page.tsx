@@ -44,7 +44,7 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
         <div><p className="eyebrow">{t("Customer portal")}</p><h1>{t("Welcome, {name}", { name: user.name.split(/\s+/)[0] })}</h1><p>{t("See the latest status of your Smart Choice projects.")}</p></div>
         <HardHat size={52} className="portal-banner-icon" aria-hidden="true" />
       </div>
-      <AnnouncementFeed allHref="/portal/announcements" t={t} />
+      <AnnouncementFeed allHref="/portal/announcements" />
       {missing && <p className="notice info" role="status">{t("{area} isn’t part of your portal access. Ask the main contact on your account or Smart Choice to turn it on.", { area: missing })}</p>}
       {glance.length > 0 && <section className="metrics portal-glance" aria-label={t("At a glance")}>
         {glance.map(({ label, value, href, icon: Icon, tone }) => <Link className="panel metric" href={href} key={label}>

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Bold, Heading2, Heading3, Italic, Link2, List, ListOrdered, Quote, RemoveFormatting, Unlink } from "lucide-react";
+import { useT } from "@/components/i18n-provider";
 
 export type Command = { label: string; icon: typeof Bold; command: string; value?: string; shortcut?: string };
 
@@ -34,6 +35,7 @@ export function applyCommand({ command, value }: Command, exec: (command: string
  * The API cleans that HTML with an allow-list on save, so this editor is about comfort, not safety.
  */
 export function RichTextEditor({ name, label, defaultValue = "", invalid, describedBy }: { name: string; label: string; defaultValue?: string; invalid?: boolean; describedBy?: string }) {
+  const t = useT();
   const editor = useRef<HTMLDivElement>(null);
   const [html, setHtml] = useState(defaultValue);
   const labelId = useId();
@@ -55,7 +57,7 @@ export function RichTextEditor({ name, label, defaultValue = "", invalid, descri
 
   return <div className="rich-text">
     <span className="field-label" id={labelId}>{label}</span>
-    <div className="rich-text-toolbar" role="toolbar" aria-label={`${label} formatting`} aria-controls={`${labelId}-area`}>
+    <div className="rich-text-toolbar" role="toolbar" aria-label={t("{label} formatting", { label })} aria-controls={`${labelId}-area`}>
       {commands.map((item) => { const { label: text, icon: Icon, shortcut } = item; return <button key={text} type="button" className="icon-button" title={shortcut ? `${text} (${shortcut})` : text} aria-label={text}
         onMouseDown={(event) => event.preventDefault()} onClick={() => apply(item)}><Icon size={16} aria-hidden="true" /></button>; })}
     </div>

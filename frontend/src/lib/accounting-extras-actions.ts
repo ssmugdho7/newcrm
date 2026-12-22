@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requirePermission } from "./api";
+import { ApiError, crmApi, getT, requirePermission } from "./api";
 import { parseCents, parseSignedCents } from "./sales";
 
 export type ExtrasState = { message?: string; saved?: boolean; fields?: Record<string, string[]>; stamp?: number };
@@ -47,7 +47,7 @@ export async function saveCheck(checkId: number | null, _: ExtrasState, data: Fo
     const amountRaw = (amounts[index] ?? "").trim();
     if (!accounts[index] && !amountRaw) continue;
     const cents = parseCents(amountRaw);
-    if (!cents) return { message: `Line ${index + 1}: enter an amount like 125.50.` };
+    if (!cents) return { message: (await getT())("Line {number}: enter an amount like 125.50.", { number: index + 1 }) };
     lines.push({ account_id: id(accounts[index]), amount_cents: cents, description: (notes[index] ?? "").trim().slice(0, 255) || null });
   }
   if (!lines.length) return { message: "Say what the check pays for: choose an account and an amount." };
@@ -156,7 +156,7 @@ export async function saveBudget(budgetId: number, _: ExtrasState, data: FormDat
     for (let month = 0; month < 12; month++) {
       const value = text(data, `amount[${account}][${month}]`);
       const cents = value ? parseCents(value) : 0;
-      if (cents === null) return { message: `Enter amounts like 1,250.00 (month ${month + 1} of one account isn't).` };
+      if (cents === null) return { message: (await getT())("Enter amounts like 1,250.00 (month {month} of one account isn't).", { month: month + 1 }) };
       months.push(cents);
     }
     amounts[String(account)] = months;

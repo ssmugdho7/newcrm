@@ -7,21 +7,24 @@ import { Button } from "@/components/ui";
 import { searchPriceList } from "@/lib/price-list-actions";
 import type { PriceGroup, PriceItem } from "@/lib/price-list";
 import { usd } from "@/lib/sales";
+import { useT } from "@/components/i18n-provider";
 
 /**
  * "Add from price list" on the estimate and invoice editor. Each choice adds a new line with the
  * item's text and price, which staff can still change; the dialog stays open to add several.
  */
 export function PriceListPicker({ onAdd, room }: { onAdd: (item: PriceItem) => void; room: number }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return <>
-    <Button type="button" size="compact" disabled={room <= 0} onClick={() => setOpen(true)}><Tags size={15} aria-hidden="true" />Add from price list</Button>
+    <Button type="button" size="compact" disabled={room <= 0} onClick={() => setOpen(true)}><Tags size={15} aria-hidden="true" />{t("Add from price list")}</Button>
     {/* Rendered at the end of the page, so its search box never submits the document form. */}
     {open && createPortal(<PickerDialog onClose={() => setOpen(false)} onAdd={onAdd} room={room} />, document.body)}
   </>;
 }
 
 function PickerDialog({ onClose, onAdd, room }: { onClose: () => void; onAdd: (item: PriceItem) => void; room: number }) {
+  const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [query, setQuery] = useState("");
@@ -53,22 +56,22 @@ function PickerDialog({ onClose, onAdd, room }: { onClose: () => void; onAdd: (i
 
   return <dialog ref={dialog} className="saved-reply-dialog panel" aria-labelledby={titleId} onClose={onClose}>
     <div className="saved-reply-head">
-      <h2 id={titleId}>Add from price list</h2>
-      <button type="button" className="icon-button" aria-label="Close" onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" /></button>
+      <h2 id={titleId}>{t("Add from price list")}</h2>
+      <button type="button" className="icon-button" aria-label={t("Close")} onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" /></button>
     </div>
     <div className="price-picker-filters">
-      <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">Search the price list</span>
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the price list" maxLength={100} autoFocus
+      <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">{t("Search the price list")}</span>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search the price list")} maxLength={100} autoFocus
           onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} /></label>
-      <label className="field"><span className="visually-hidden">Group</span>
+      <label className="field"><span className="visually-hidden">{t("Group")}</span>
         <select value={group ?? ""} onChange={(event) => setGroup(event.target.value === "" ? null : Number(event.target.value))}>
-          <option value="">All groups</option>
+          <option value="">{t("All groups")}</option>
           {groups.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-          <option value="0">No group</option>
+          <option value="0">{t("No group")}</option>
         </select></label>
     </div>
-    <p className="muted saved-reply-count" role="status">{error ?? (total === null ? "Loading…" : `${total} ${total === 1 ? "item" : "items"}${total > items.length ? `, showing the first ${items.length}. Search to narrow it down` : ""}.`)}
-      {added.length > 0 && <> {added.length} added.</>}</p>
+    <p className="muted saved-reply-count" role="status">{error ?? (total === null ? t("Loading…") : `${total} ${total === 1 ? t("item") : t("items")}${total > items.length ? `, ${t("showing the first {count}. Search to narrow it down", { count: items.length })}` : ""}.`)}
+      {added.length > 0 && <> {t("{count} added.", { count: added.length })}</>}</p>
     <ul className="saved-reply-results" aria-busy={pending || undefined}>
       {items.map((item) => {
         const isAdded = added.includes(item.id);
@@ -79,12 +82,12 @@ function PickerDialog({ onClose, onAdd, room }: { onClose: () => void; onAdd: (i
             <small>{usd(item.rate_cents)}{item.unit && <> / {item.unit}</>}{item.group && <> · {item.group.name}</>}</small>
           </div>
           <Button type="button" size="compact" variant={isAdded ? "secondary" : "primary"} disabled={left <= 0 && !isAdded}
-            aria-label={`Add “${item.description}”`} onClick={() => { onAdd(item); setAdded([...added, item.id]); }}>
-            {isAdded ? <><Check size={14} aria-hidden="true" />Add again</> : "Add"}</Button>
+            aria-label={t("Add “{description}”", { description: item.description })} onClick={() => { onAdd(item); setAdded([...added, item.id]); }}>
+            {isAdded ? <><Check size={14} aria-hidden="true" />{t("Add again")}</> : t("Add")}</Button>
         </div></li>;
       })}
     </ul>
-    {left <= 0 && <p className="notice info">A document holds up to 40 lines.</p>}
-    <div className="form-actions"><Button type="button" variant="primary" onClick={() => dialog.current?.close()}>Done</Button></div>
+    {left <= 0 && <p className="notice info">{t("A document holds up to 40 lines.")}</p>}
+    <div className="form-actions"><Button type="button" variant="primary" onClick={() => dialog.current?.close()}>{t("Done")}</Button></div>
   </dialog>;
 }

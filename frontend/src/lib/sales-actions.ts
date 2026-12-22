@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
+import { ApiError, crmApi, getT, requireAdmin, requirePermission } from "./api";
 import { companyLogoMaxBytes, companyLogoTypes, parseCents, parseSignedCents, paymentMethods, type SalesDocument } from "./sales";
 
 export type SalesState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
@@ -124,7 +124,7 @@ export async function emailSalesDocument(id: number): Promise<SalesState> {
     return salesError(error);
   }
   refresh(id);
-  return { saved: true, message: `Emailed to ${result.data.sent} ${result.data.sent === 1 ? "contact" : "contacts"}.` };
+  return { saved: true, message: (await getT())(result.data.sent === 1 ? "Emailed to {count} contact." : "Emailed to {count} contacts.", { count: result.data.sent }) };
 }
 
 export async function convertEstimate(id: number): Promise<SalesState> {
