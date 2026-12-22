@@ -1,6 +1,6 @@
 # Smart Choice CRM parity status
 
-The rebuild is an isolated staging application. The current CRM is the reference and remains the system of record until the permission, data and workflow checks in the [legacy map](legacy-crm-map.md) are complete.
+The switch-over was on 2026-12-21: the rebuild is live at https://app.justsmartchoice.com and is the system of record. The old CRM stays up, unchanged, as a reference for the [legacy map](legacy-crm-map.md). The table lists what each surface had to show before the switch-over; don't run the [import](legacy-import.md) again.
 
 | Surface | Release gate |
 | --- | --- |

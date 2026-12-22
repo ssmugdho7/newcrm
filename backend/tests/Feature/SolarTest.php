@@ -73,6 +73,7 @@ class SolarTest extends TestCase
         $this->assertSame([12000, 22, 'estimate', 3300000, 'Acme P400'], [(int) $created['annual_consumption_kwh'], $created['panel_count'], $created['source'], $created['price_cents'], $created['panel']]);
         Http::assertNothingSent(); // No Google key here.
 
+        $this->getJson('/api/v1/solar/analyses?q[]=Rosa')->assertUnprocessable()->assertJsonValidationErrors('q');
         $this->postJson("/api/v1/solar/analyses/{$created['id']}/lead")->assertCreated();
         $analysis = SolarAnalysis::query()->findOrFail($created['id']);
         $lead = Lead::query()->findOrFail($analysis->lead_id);

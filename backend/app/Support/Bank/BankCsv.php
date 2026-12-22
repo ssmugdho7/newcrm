@@ -19,7 +19,8 @@ final class BankCsv
         'amount' => ['amount', 'transaction amount', 'amount (usd)', 'amount usd'],
         'out' => ['debit', 'debits', 'debit amount', 'amount debit', 'withdrawal', 'withdrawals', 'withdrawal amount', 'money out', 'paid out'],
         'in' => ['credit', 'credits', 'credit amount', 'amount credit', 'deposit', 'deposits', 'deposit amount', 'money in', 'paid in'],
-        'check' => ['check or slip #', 'check number', 'check #', 'check', 'check no', 'check no.', 'cheque number'],
+        'check' => ['check or slip #', 'check number', 'check #', 'check', 'check no', 'check no.', 'cheque number', 'check/serial #'],
+        'direction' => ['transaction type', 'trans type', 'trans. type', 'debit/credit', 'credit/debit', 'dr/cr', 'cr/dr', 'type'],
     ];
 
     /**
@@ -33,6 +34,7 @@ final class BankCsv
         $rows = [];
         $skipped = [];
         $times = [];
+        $byType = isset($columns['amount'], $columns['direction']) && self::signsAreInTypeColumn(array_slice($lines, $start), $columns);
         foreach (array_slice($lines, $start, null, true) as $number => $cells) {
             $cell = fn (string $field): string => isset($columns[$field]) ? trim((string) ($cells[$columns[$field]] ?? '')) : '';
             if (trim(implode('', $cells)) === '') {
@@ -49,7 +51,12 @@ final class BankCsv
             if ($cents === 0) {
                 continue;
             }
-            $cents = $flip && isset($columns['amount']) ? -$cents : $cents;
+            $out = $byType ? self::isMoneyOut($cell('direction')) : null;
+            if ($out !== null) {
+                $cents = $out ? -$cents : $cents;
+            } elseif ($flip && isset($columns['amount'])) {
+                $cents = -$cents;
+            }
             $description = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $cell('description'))) ?: 'Bank transaction', 0, 255);
             $check = ltrim($cell('check'), '0');
             if ($check === '' && preg_match('/\A(?:check|chk)\s*#?\s*0*(\d{1,9})\z/i', $description, $found)) {
@@ -123,6 +130,37 @@ final class BankCsv
             return [['date' => 0, 'amount' => 1, 'check' => 3, 'description' => 4], 0];
         }
         throw ValidationException::withMessages(['file' => 'The file needs a Date column, a Description column, and an Amount column (or Debit and Credit columns). Download the transactions from your bank as CSV.']);
+    }
+
+    /**
+     * Some banks (Capital One 360) can write every amount without a minus sign and say in a type column whether it
+     * is a debit or a credit. When any amount has a sign, the signs are right and the type column isn't used.
+     *
+     * @param  list<list<string>>  $lines
+     * @param  array<string, int>  $columns
+     */
+    private static function signsAreInTypeColumn(array $lines, array $columns): bool
+    {
+        $out = false;
+        foreach ($lines as $cells) {
+            $cents = self::cents(trim((string) ($cells[$columns['amount']] ?? '')));
+            if ($cents !== null && $cents < 0) {
+                return false;
+            }
+            $out = $out || ($cents !== null && self::isMoneyOut(trim((string) ($cells[$columns['direction']] ?? ''))) === true);
+        }
+
+        return $out;
+    }
+
+    /** null when the text names neither direction, such as "Sale". */
+    private static function isMoneyOut(string $type): ?bool
+    {
+        return match (true) {
+            preg_match('/\A(?:debit|dr|withdrawal)\b/i', $type) === 1 => true,
+            preg_match('/\A(?:credit|cr|deposit)\b/i', $type) === 1 => false,
+            default => null,
+        };
     }
 
     private static function date(string $value): ?string

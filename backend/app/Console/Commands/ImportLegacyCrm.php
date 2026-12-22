@@ -11,7 +11,8 @@ use Throwable;
 
 /**
  * Imports a restored copy of the legacy CRM database (and optionally a copy of its uploads folder).
- * Safe to repeat: records are matched by legacy ID. --dry-run rolls everything back and copies no files.
+ * Records are matched by legacy ID, so a repeat makes no duplicates, but it does put the legacy values back over
+ * changes made in the new CRM. --dry-run rolls everything back and copies no files.
  */
 #[Signature('crm:import-legacy
     {--connection=legacy : Database connection holding the restored legacy copy}
@@ -20,7 +21,8 @@ use Throwable;
     {--media= : Path to a copy of the legacy "media" folder (its file manager), for files the old text links to}
     {--old-host= : Host name of the legacy CRM; imported text that links to it is moved onto the new CRM}
     {--only=* : Limit to steps: staff, catalogs, forms, leads, customers, contacts, projects, tickets, sales, agreements, templates, expenses, tasks, purchasing, signoffs, team, files, work, booking, visits, reminders, events, todos, timeline, notes, knowledge, announcements, replies, items, training, chat, timeoff, worklog, customfields, tags, history, accounting, phone, alarms, telegram, solar, links}
-    {--dry-run : Run inside a transaction and roll it back}')]
+    {--dry-run : Run inside a transaction and roll it back}
+    {--overwrite-live-changes : Allow a repeat import in production, which replaces what staff changed on imported records}')]
 #[Description('Import staff, customers, contacts, leads, projects, tickets, invoices, estimates and files from the legacy CRM copy')]
 class ImportLegacyCrm extends Command
 {
@@ -47,6 +49,11 @@ class ImportLegacyCrm extends Command
         }
 
         $dryRun = (bool) $this->option('dry-run');
+        if (! $dryRun && ! $this->option('overwrite-live-changes') && app()->isProduction() && DB::table('legacy_records')->exists()) {
+            $this->error('This CRM is live and already has the legacy records. Importing again would replace what the team has changed since. Nothing was imported.');
+
+            return self::FAILURE;
+        }
         $importer = new LegacyImporter(DB::connection($connection), (string) $this->option('prefix'), $uploads, $dryRun, $media, $this->option('old-host'));
         $only = $this->option('only') ?: null;
 

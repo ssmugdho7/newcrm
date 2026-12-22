@@ -6,7 +6,7 @@ This repo rebuilds the legacy CRM at crm.justsmartchoice.com as a Laravel API (`
 
 ## Never
 
-- Never touch the legacy CRM: no requests that change data on crm.justsmartchoice.com, no edits to its files, database or document root. It stays the system of record until cutover.
+- Never touch the legacy CRM: no requests that change data on crm.justsmartchoice.com, no edits to its files, database or document root. The team moved to the new CRM on 2026-12-21, so its database holds the real records: never run `crm:import-legacy` there again. The old CRM stays up as a reference.
 - Never deploy to production, push to `main`, or run `ops/deploy-bluehost.sh` / `netlify deploy --prod` without the owner's explicit go-ahead in the conversation. Use the `deploy` skill when they ask.
 - Never read, print, commit or overwrite `.env` files, the server's `~/newcrm-api/.env`, private storage, SSH keys or tokens. Never ask for credentials in chat.
 - Never run `migrate:fresh`, `migrate:reset`, `migrate:rollback`, `db:wipe` or the demo seeder against Bluehost.

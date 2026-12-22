@@ -35,7 +35,8 @@ class SolarController extends Controller
     public function index(Request $request): JsonResponse
     {
         Gate::authorize(Permissions::SOLAR_MANAGE);
-        $search = trim((string) $request->query('q', ''));
+        $input = $request->validate(['q' => ['sometimes', 'nullable', 'string', 'max:100']]);
+        $search = trim((string) ($input['q'] ?? ''));
         $page = SolarAnalysis::query()->with(['lead:id,name', 'customerAccount:id,name'])->withCount('proposals')
             ->when($search !== '', fn ($query) => $query->where(fn ($match) => $match
                 ->where('first_name', 'like', "%{$search}%")->orWhere('last_name', 'like', "%{$search}%")
