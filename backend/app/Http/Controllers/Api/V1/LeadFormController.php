@@ -8,12 +8,14 @@ use App\Models\CrmNotification;
 use App\Models\Lead;
 use App\Models\LeadForm;
 use App\Models\User;
+use App\Support\Assignees;
 use App\Support\Leads\FacebookLeads;
 use App\Support\Permissions;
 use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -27,7 +29,7 @@ class LeadFormController extends Controller
         Gate::authorize('manage-crm');
 
         return response()->json([
-            'data' => LeadForm::query()->with('assignee:id,name')->orderBy('name')->get()->map(fn (LeadForm $form) => $this->summary($form)),
+            'data' => LeadForm::query()->with('assignees:id,name')->orderBy('name')->get()->map(fn (LeadForm $form) => $this->summary($form)),
             'meta' => [
                 'fields' => collect(LeadForm::FIELDS)->map(fn (array $field, string $name) => ['name' => $name, 'label' => $field[0]])->values(),
                 // Where to point the Facebook app's leadgen webhook, and whether the server has its keys.
@@ -39,20 +41,32 @@ class LeadFormController extends Controller
     public function store(Request $request): JsonResponse
     {
         Gate::authorize('manage-crm');
-        $form = new LeadForm($this->validated($request));
-        $form->created_by = $request->user()->id;
-        $form->save();
+        $input = $this->validated($request);
+        $form = DB::transaction(function () use ($input, $request): LeadForm {
+            $form = new LeadForm(Arr::except($input, ['assignee_ids', 'assigned_to']));
+            $form->created_by = $request->user()->id;
+            $form->save();
+            $form->assignTo(Assignees::from($input) ?? []);
 
-        return response()->json(['data' => $this->summary($form->load('assignee:id,name'))], 201);
+            return $form;
+        });
+
+        return response()->json(['data' => $this->summary($form->load('assignees:id,name'))], 201);
     }
 
     public function update(Request $request, int $form): JsonResponse
     {
         Gate::authorize('manage-crm');
         $record = LeadForm::query()->findOrFail($form);
-        $record->update($this->validated($request, true));
+        $input = $this->validated($request, $record);
+        DB::transaction(function () use ($record, $input): void {
+            $record->update(Arr::except($input, ['assignee_ids', 'assigned_to']));
+            if (($people = Assignees::from($input)) !== null) {
+                $record->assignTo($people);
+            }
+        });
 
-        return response()->json(['data' => $this->summary($record->load('assignee:id,name'))]);
+        return response()->json(['data' => $this->summary($record->load('assignees:id,name'))]);
     }
 
     /** Deleting a form stops its link working. Leads it brought in stay. */
@@ -90,7 +104,8 @@ class LeadFormController extends Controller
         $existing = ! $form->allow_duplicates && filled($input['email'] ?? null)
             ? Lead::query()->where('email', $input['email'])->latest('id')->first()
             : null;
-        $lead = DB::transaction(function () use ($form, $input, $existing): Lead {
+        $assigned = $form->activeAssigneeIds();
+        $lead = DB::transaction(function () use ($form, $input, $existing, $assigned): Lead {
             LeadForm::query()->whereKey($form->id)->increment('submissions');
             if ($existing) {
                 $existing->notes()->create(['body' => Str::limit("Submitted the {$form->name} form again.\n".$this->noteFrom($input), 5000)]);
@@ -102,9 +117,7 @@ class LeadFormController extends Controller
             $lead->lead_form_id = $form->id;
             $lead->created_by = $form->created_by;
             $lead->save();
-            if ($form->assigned_to) {
-                $lead->assignees()->attach($form->assigned_to);
-            }
+            $lead->assignees()->attach($assigned);
 
             return $lead;
         });
@@ -113,8 +126,7 @@ class LeadFormController extends Controller
             TelegramAlerts::lead($lead, "Web form: {$form->name}");
         }
         if ($form->notify) {
-            $recipients = $form->assigned_to ? [$form->assigned_to] : $this->leadManagers();
-            CrmNotification::send($recipients, null, 'lead.web_form', ($existing ? 'Returning lead from ' : 'New lead from ').$form->name, $lead->name, "/admin/leads/{$lead->id}");
+            CrmNotification::send($assigned ?: $this->leadManagers(), null, 'lead.web_form', ($existing ? 'Returning lead from ' : 'New lead from ').$form->name, $lead->name, "/admin/leads/{$lead->id}");
         }
 
         return $done;
@@ -139,15 +151,15 @@ class LeadFormController extends Controller
             ->map(fn ($value, $name) => ($name === 'name' ? 'Name' : LeadForm::FIELDS[$name][0]).': '.$value)->implode("\n");
     }
 
-    private function validated(Request $request, bool $partial = false): array
+    private function validated(Request $request, ?LeadForm $form = null): array
     {
+        $partial = $form !== null;
         $sometimes = $partial ? ['sometimes'] : [];
         $input = $request->validate([
             'name' => [...$sometimes, 'required', 'string', 'max:120'],
             'source' => [...$sometimes, 'required', 'string', Rule::exists('lead_sources', 'key')],
             'status' => [...$sometimes, 'required', 'string', Rule::exists('lead_statuses', 'key')],
-            'assigned_to' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')
-                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
+            ...Assignees::rules($form?->assignees()->pluck('users.id')->all() ?? [], 'assigned_to'),
             'fields' => [...$sometimes, 'present', 'array', 'max:'.count(LeadForm::FIELDS)],
             'fields.*.name' => ['required', 'string', 'distinct', Rule::in(array_keys(LeadForm::FIELDS))],
             'fields.*.required' => ['sometimes', 'boolean'],
@@ -174,8 +186,7 @@ class LeadFormController extends Controller
             'name' => $form->name,
             'source' => $form->source,
             'status' => $form->status,
-            'assigned_to' => $form->assigned_to,
-            'assigned_name' => $form->assignee?->name,
+            ...$form->assigneeSummary(),
             'fields' => $form->fields,
             'submit_label' => $form->submit_label,
             'success_message' => $form->success_message,

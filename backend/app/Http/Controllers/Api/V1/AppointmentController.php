@@ -178,7 +178,7 @@ class AppointmentController extends Controller
             'service_type' => ['nullable', 'string', 'max:100'],
             'notify_client' => ['sometimes', 'boolean'],
             'status' => [$updating ? 'required' : 'prohibited', Rule::in(Appointment::STATUSES)],
-            'attendee_ids' => ['sometimes', 'array', 'list', 'max:20'],
+            'attendee_ids' => ['sometimes', 'array', 'list', 'max:50'],
             'attendee_ids.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('users', 'id')
                 ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);

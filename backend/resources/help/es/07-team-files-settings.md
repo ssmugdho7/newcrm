@@ -83,11 +83,11 @@ Page: /admin/appearance
 Needs: admin
 Also: subir empresa nombre favicon icono navegador tema marca logotipo del contrato modo oscuro lema apariencia
 1. Abra **Configuración > Apariencia**.
-2. En **Logotipos e ícono del navegador**, elija los archivos: Logotipo, Logotipo para el modo oscuro, Logotipo para contratos, Icono del navegador. JPEG, PNG o WebP, de hasta 1.5 MB cada uno.
+2. En **Logotipos e ícono del navegador**, elija los archivos: Logotipo, Logotipo para el modo oscuro, Logotipo para contratos, Icono del navegador. JPEG, PNG o WebP, de hasta 1.5 MB cada uno. Si eligió el equivocado, presione la **×** que está al lado.
 3. Si quiere, cambie los colores, el nombre de la marca o las imágenes de inicio de sesión, y mire **Vista previa en vivo**.
 4. Presione **Publicar apariencia**. Nada cambia hasta que lo haga.
 
-El logotipo que se imprime en las facturas es aparte: **Configuración > Configuración de ventas > Datos de la empresa**.
+Para quitar una imagen que ya está publicada, use **Quitar** en **Imágenes publicadas**. El logotipo que se imprime en las facturas es aparte: **Configuración > Configuración de ventas > Datos de la empresa**.
 
 ## Elegir qué tipos de archivo se pueden subir
 Page: /admin/upload-types

@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import { Button, Panel } from "@/components/ui";
-import { StaffCheckboxes } from "@/components/delivery/forms";
+import { PeoplePicker } from "@/components/people-picker";
 import { cancelTimeOff, decideTimeOff, requestTimeOff, type TimeOffState } from "@/lib/time-off-actions";
 import { businessZone } from "@/lib/follow-up";
 import { timeOffStatus, type TimeOff } from "@/lib/time-off";
@@ -31,7 +31,7 @@ export function RequestForm({ types, staff }: { types: Record<string, string>; s
       </div>
       <label className="field">{t("Details (optional)")}<textarea name="reason" rows={3} maxLength={5000} /></label>
       {staff.length > 0 && <details><summary>{t("Let people know (optional)")}</summary>
-        <StaffCheckboxes name="recipient_ids" legend={t("Also tell")} options={staff} selected={[]} /></details>}
+        <PeoplePicker name="recipient_ids" legend={t("Also tell")} options={staff} /></details>}
       <Notice state={state} />
       <div><Button variant="primary" disabled={busy}>{busy ? t("Sending…") : t("Send request")}</Button></div>
     </form>

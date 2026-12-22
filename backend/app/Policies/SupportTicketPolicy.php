@@ -24,7 +24,7 @@ class SupportTicketPolicy
     public function manage(User $user, SupportTicket $ticket): bool
     {
         return $user->hasPermission(Permissions::SUPPORT_MANAGE)
-            || ($user->role === UserRole::Staff && ((int) $ticket->assigned_to === $user->id
+            || ($user->role === UserRole::Staff && ($ticket->assignees()->whereKey($user->id)->exists()
                 || ($ticket->support_department_id !== null && in_array((int) $ticket->support_department_id, SupportDepartment::idsFor($user), true))));
     }
 }

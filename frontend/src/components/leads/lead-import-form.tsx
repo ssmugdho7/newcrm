@@ -1,7 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
+import { FileField } from "@/components/file-field";
 import { Button } from "@/components/ui";
+import { PeoplePicker } from "@/components/people-picker";
+import { megabytes } from "@/lib/files";
 import { importLeads } from "@/lib/lead-import-actions";
 import type { LeadCatalog } from "@/lib/leads";
 import type { StaffMember } from "@/lib/crm";
@@ -12,8 +15,7 @@ export function LeadImportForm({ catalog, staff }: { catalog: LeadCatalog; staff
   const [state, action, pending] = useActionState(importLeads, {});
   const result = state.result;
   return <form action={action} className="form-stack">
-    <label className="field">{t("CSV file")}<input type="file" name="file" required accept=".csv,text/csv" aria-describedby="import-hint" /></label>
-    <small id="import-hint" className="field-hint">{t("Save your spreadsheet as CSV. The first row names the columns, and a Name column is required. Up to 2,000 leads and 2 MB.")} <a href="/lead-import-template.csv" download>{t("Download a template")}</a>.</small>
+    <FileField name="file" label={t("CSV file")} required accept=".csv,text/csv" maxBytes={megabytes(2)} keep={!result || result.dry_run} hint={<>{t("Save your spreadsheet as CSV. The first row names the columns, and a Name column is required. Up to 2,000 leads and 2 MB.")} <a href="/lead-import-template.csv" download>{t("Download a template")}</a>.</>} />
     <div className="form-grid">
       <label className="field">{t("Status for every lead")}
         <select name="status" required defaultValue={catalog.statuses[0]?.key}>
@@ -23,12 +25,8 @@ export function LeadImportForm({ catalog, staff }: { catalog: LeadCatalog; staff
         <select name="source" required defaultValue={catalog.sources.some((source) => source.key === "other") ? "other" : catalog.sources[0]?.key}>
           {catalog.sources.map((source) => <option key={source.key} value={source.key}>{source.name}</option>)}
         </select></label>
-      <label className="field">{t("Assign to")}
-        <select name="assigned_to" defaultValue="">
-          <option value="">{t("Nobody")}</option>
-          {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-        </select></label>
     </div>
+    <PeoplePicker name="assignee_ids" legend={t("Assign to")} options={staff} hint={t("Everyone chosen gets every lead in the file.")} />
     <label className="checkbox-row"><input type="checkbox" name="skip_duplicates" defaultChecked /> {t("Skip rows whose email is already a lead")}</label>
     {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
     {result && <div className={result.dry_run ? "notice" : "notice success"} role="status">

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\SupportTicketStatus;
 use App\Enums\UserRole;
+use App\Support\HasAssignees;
 use App\Support\HasCrmTrash;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -11,11 +12,13 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['subject', 'status', 'priority', 'assigned_to', 'support_department_id', 'customer_account_id', 'contact_id'])]
+#[Fillable(['subject', 'status', 'priority', 'support_department_id', 'customer_account_id', 'contact_id'])]
 class SupportTicket extends Model
 {
+    use HasAssignees;
     use HasCrmTrash;
 
     public const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
@@ -32,7 +35,7 @@ class SupportTicket extends Model
             UserRole::Admin => null,
             // Staff without the support grant see tickets assigned to them and tickets in their departments.
             UserRole::Staff => $user->hasPermission(Permissions::SUPPORT_MANAGE) ? null : $query->where(fn (Builder $mine) => $mine
-                ->where('assigned_to', $user->id)
+                ->whereHas('assignees', fn (Builder $staff) => $staff->whereKey($user->id))
                 ->orWhereIn('support_department_id', SupportDepartment::idsFor($user))),
             UserRole::Customer => $query->where('contact_id', $user->id)
                 ->where('customer_account_id', $user->customer_account_id),
@@ -54,9 +57,10 @@ class SupportTicket extends Model
         return $this->belongsTo(SupportDepartment::class, 'support_department_id');
     }
 
-    public function assignee(): BelongsTo
+    /** @return BelongsToMany<User, $this> */
+    public function assignees(): BelongsToMany
     {
-        return $this->belongsTo(User::class, 'assigned_to');
+        return $this->belongsToMany(User::class, 'support_ticket_assignees')->orderBy('name');
     }
 
     public function replies(): HasMany

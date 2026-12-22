@@ -5,6 +5,7 @@ import { Check, ImagePlus, RotateCcw, Save } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { BrandText } from "@/components/brand-text";
 import { DeleteDialog } from "@/components/delete-dialog";
+import { FileField } from "@/components/file-field";
 import {
   appearanceColorFields, appearanceColorPattern, appearanceDefaults, appearanceImageMaxBytes, appearanceImageTypes,
   themeStyle, type Appearance, type AppearanceSlot,
@@ -45,39 +46,35 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
   const [background, setBackground] = useState<ImagePreview | null>(null);
   const [foreground, setForeground] = useState<ImagePreview | null>(null);
   const [logoPreview, setLogoPreview] = useState<Partial<Record<AppearanceSlot, string>>>({});
-  const [fileErrors, setFileErrors] = useState<Partial<Record<AppearanceSlot, string>>>({});
 
   useEffect(() => () => { if (background) URL.revokeObjectURL(background.url); }, [background]);
   useEffect(() => () => { if (foreground) URL.revokeObjectURL(foreground.url); }, [foreground]);
   useEffect(() => () => { Object.values(logoPreview).forEach((url) => url && URL.revokeObjectURL(url)); }, [logoPreview]);
 
-  function previewFile(slot: AppearanceSlot, input: HTMLInputElement) {
-    const file = input.files?.[0];
-    const error = file && (!appearanceImageTypes.includes(file.type) || file.size > appearanceImageMaxBytes)
-      ? t("Choose a JPEG, PNG, or WebP image up to 1.5 MB.")
-      : undefined;
-    setFileErrors((previous) => ({ ...previous, [slot]: error }));
-    if (error) input.value = "";
+  function previewFile(slot: AppearanceSlot, file?: File) {
     if (slot !== "background" && slot !== "foreground") {
-      setLogoPreview((previous) => ({ ...previous, [slot]: file && !error ? URL.createObjectURL(file) : undefined }));
+      setLogoPreview((previous) => ({ ...previous, [slot]: file && URL.createObjectURL(file) }));
       return;
     }
-    const preview = file && !error ? { url: URL.createObjectURL(file), previous: appearance[`${slot}_image`] } : null;
+    const preview = file ? { url: URL.createObjectURL(file), previous: appearance[`${slot}_image`] } : null;
     if (slot === "background") setBackground(preview);
     else setForeground(preview);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || Object.values(fileErrors).some(Boolean)) return;
+    if (busy) return;
     const data = new FormData(event.currentTarget);
     startTransition(() => dispatch(data));
   }
 
-  function errorText(key: string, message?: string) {
-    const text = message ?? formState.fields?.[key]?.[0];
+  function errorText(key: string) {
+    const text = formState.fields?.[key]?.[0];
     return text ? <small id={`${key}_error`} className="field-error">{t(text)}</small> : null;
   }
+
+  const imageField = (id: AppearanceSlot, name: string, hint: string) => <FileField name={`${id}_file`} label={t(name)} hint={t(hint)} error={errorText(`${id}_file`)}
+    accept={appearanceImageTypes.join(",")} maxBytes={appearanceImageMaxBytes} disabled={busy} onFiles={([file]) => previewFile(id, file)} />;
 
   const preview = {
     ...draft,
@@ -131,18 +128,13 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>{t("Logos and browser icon")}</h2>
         <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Logos are visible to visitors.")}</p>
         <div className={styles.stack}>
-          {logoSlots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{t(name)}
-            <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
-              aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
-              aria-describedby={`${id}_hint ${id}_file_error`}
-              onChange={(event) => previewFile(id, event.currentTarget)} />
+          {logoSlots.map(({ id, name, hint }) => <div className={styles.slot} key={`${id}-${appearance[`${id}_image`]}`}>
+            {imageField(id, name, hint)}
             {(logoPreview[id] ?? appearance[`${id}_image`]) && <span className={`${styles.logoPreview} ${id === "logo_dark" ? styles.logoPreviewDark : ""}`}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file */}
               <img src={logoPreview[id] ?? appearance[`${id}_image`] ?? ""} alt="" />
             </span>}
-            <small className={styles.description} id={`${id}_hint`}>{t(hint)}</small>
-            {errorText(`${id}_file`, fileErrors[id])}
-          </label>)}
+          </div>)}
         </div>
       </Panel>
 
@@ -150,14 +142,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>{t("Sign-in images")}</h2>
         <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Published images are visible to visitors.")}</p>
         <div className={styles.stack}>
-          {slots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{t(name)}
-            <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
-              aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
-              aria-describedby={`${id}_hint ${id}_file_error`}
-              onChange={(event) => previewFile(id, event.currentTarget)} />
-            <small className={styles.description} id={`${id}_hint`}>{t(hint)}</small>
-            {errorText(`${id}_file`, fileErrors[id])}
-          </label>)}
+          {slots.map(({ id, name, hint }) => <div key={`${id}-${appearance[`${id}_image`]}`}>{imageField(id, name, hint)}</div>)}
         </div>
       </Panel>
 
@@ -167,7 +152,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
           <Button variant="secondary" type="button" onClick={() => setDraft({ ...appearance, ...appearanceDefaults })} disabled={busy}>
             <RotateCcw size={16} /> {t("Load defaults")}
           </Button>
-          <Button variant="primary" type="submit" disabled={busy || Object.values(fileErrors).some(Boolean)}>
+          <Button variant="primary" type="submit" disabled={busy}>
             <Save size={16} /> {busy ? t("Publishing…") : t("Publish appearance")}
           </Button>
         </div>

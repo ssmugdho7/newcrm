@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { LogOut, Search } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
+import { listError, PeoplePicker } from "@/components/people-picker";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { deleteGroup, leaveGroup, openConversation, saveGroup } from "@/lib/chat-actions";
 import type { ChatRoom } from "@/lib/chat";
@@ -32,19 +33,11 @@ export function PersonPicker({ people }: { people: Person[] }) {
 export function GroupForm({ room, people }: { room?: ChatRoom; people: Person[] }) {
   const t = useT();
   const [state, action, pending] = useActionState(saveGroup.bind(null, room?.id ?? null), {});
-  const [filter, setFilter] = useState("");
-  const chosen = new Set(room?.members.map((member) => member.id));
-  const needle = filter.trim().toLowerCase();
   return <Panel className="lead-form"><h2>{room ? t("Name and people") : t("Start a group")}</h2>
     <form action={action} className="form-stack">
       <label className="field">{t("Group name")}<input name="name" required maxLength={120} defaultValue={room?.name} placeholder={t("Marketing team")} aria-invalid={Boolean(state.fields?.name) || undefined} /></label>
-      <fieldset className="checkbox-group training-members"><legend>{t("People")}</legend>
-        <label className="search-field"><Search size={16} aria-hidden="true" /><span className="visually-hidden">{t("Find a staff member")}</span>
-          <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("Find a staff member…")} /></label>
-        <div className="training-member-list">{people.map((person) => <label key={person.id} className="checkbox-row" hidden={needle !== "" && !person.name.toLowerCase().includes(needle)}>
-          <input type="checkbox" name="member_ids" value={person.id} defaultChecked={chosen.has(person.id)} /> {person.name}</label>)}</div>
-        <small className="field-hint">{t("You are always in the group. People added later can read its earlier messages.")}</small>
-      </fieldset>
+      <PeoplePicker name="member_ids" legend={t("People")} options={people} selected={room?.members.map(({ id }) => id)} error={listError(state.fields, "member_ids")}
+        hint={t("You are always in the group. People added later can read its earlier messages.")} />
       {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div className="form-actions"><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : room ? t("Save group") : t("Start group")}</Button></div>
     </form></Panel>;

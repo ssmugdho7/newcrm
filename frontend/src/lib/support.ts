@@ -30,6 +30,7 @@ export type Ticket = {
   contact?: string | null;
   assigned_to?: number | null;
   assigned_name?: string | null;
+  assignees?: { id: number; name: string }[];
   department?: { id: number; name: string } | null;
 };
 export type DepartmentOption = { id: number; name: string };

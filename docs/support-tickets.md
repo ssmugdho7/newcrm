@@ -2,7 +2,7 @@
 
 Customers open requests and reply from the portal. A ticket belongs to both an account and the contact who opened it. Other contacts in the same account do not see the ticket. Staff replies show the sender as **Support team** in the portal.
 
-Administrators and staff with the support grant see all tickets and can select an assignee. Other staff see and manage the tickets assigned to them and the tickets in their [departments](#departments). Tickets open when a customer submits a request or replies. A staff response moves the ticket to **Awaiting customer**. Staff can close and reopen a conversation. A closed ticket cannot receive replies until reopened.
+Administrators and staff with the support grant see all tickets and can assign a ticket to one or more people. Other staff see and manage the tickets assigned to them and the tickets in their [departments](#departments). Tickets open when a customer submits a request or replies. A staff response moves the ticket to **Awaiting customer**. Staff can close and reopen a conversation. A closed ticket cannot receive replies until reopened.
 
 Administrators can enter `DELETE` to move a ticket to Trash. Restoring it also restores the existing conversation and assignment. The support API scopes records before reading or changing them, and serializes replies, status and assignment changes against the ticket row.
 
@@ -16,7 +16,9 @@ New tickets and replies can carry up to 5 files, 10 MB together, of the same typ
 
 ## Tickets opened by staff
 
-Support managers (`support.manage`) can open a ticket for an active customer contact from **Support tickets > New ticket**, for example after a phone call. They choose the contact and can assign the ticket. The ticket starts as **Awaiting customer**, records who opened it, and emails the contact when they have support access in the portal and email notices on. The assignee gets an in-app notification. Assigning a ticket later also notifies the new assignee.
+Support managers (`support.manage`) can open a ticket for an active customer contact from **Support tickets > New ticket**, for example after a phone call. They choose the contact and can assign the ticket to several people. The ticket starts as **Awaiting customer**, records who opened it, and emails the contact when they have support access in the portal and email notices on. Everyone assigned gets an in-app notification. Assigning more people later notifies only the new ones.
+
+The people are in `support_ticket_assignees`. The API takes `assignee_ids` (and still a single `assigned_to`) and answers with `assignees`. `support_tickets.assigned_to` keeps the first of them, so older code and the rollback of a release still work.
 
 ## Departments
 

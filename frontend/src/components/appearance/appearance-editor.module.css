@@ -11,16 +11,7 @@
 .colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 14px; }
 .colorPair { display: grid; grid-template-columns: 43px minmax(0, 1fr); gap: 6px; }
 .colorPair input[type="color"] { width: 43px; padding: 6px; cursor: pointer; }
-.stack input[type="file"] { padding-block: 8px; max-width: 100%; }
-.stack input[type="file"]::file-selector-button {
-  padding: 6px 9px;
-  margin-inline-end: 9px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--page);
-  color: var(--ink);
-  cursor: pointer;
-}
+.slot { display: grid; gap: 8px; min-width: 0; }
 .previewHeading, .switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .previewHeading { justify-content: space-between; }
 .preview { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }

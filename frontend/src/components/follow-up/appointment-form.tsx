@@ -6,6 +6,7 @@ import { Button, Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { deleteAppointment, saveAppointment } from "@/lib/follow-up-actions";
 import { appointmentStatuses, toLocalInput, type Appointment, type Ref } from "@/lib/follow-up";
+import { listError, PeoplePicker } from "@/components/people-picker";
 import { useT } from "@/components/i18n-provider";
 
 export type AppointmentOptions = { projects: (Ref & { customer_account_id: number })[]; leads: Ref[]; customers: Ref[]; staff: Ref[] };
@@ -24,7 +25,6 @@ export function AppointmentForm({ appointment, options, viewerId, defaults = {} 
     status: appointment?.status ?? "scheduled", client_visible: appointment?.client_visible ?? false,
     service_type: appointment?.service_type ?? "", notify_client: appointment?.notify_client ?? false,
   });
-  const [attendees, setAttendees] = useState<number[]>(appointment ? appointment.attendees.map((a) => a.id) : [viewerId]);
   const set = (name: keyof typeof values) => (event: { target: { value: string } }) => setValues({ ...values, [name]: event.target.value });
   const error = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{t(state.fields[name][0])}</small>;
   const project = options.projects.find((p) => String(p.id) === values.project);
@@ -53,17 +53,9 @@ export function AppointmentForm({ appointment, options, viewerId, defaults = {} 
       {appointment && <label className="field">{t("Status")}<select name="status" value={values.status} onChange={set("status")}>
         {Object.entries(appointmentStatuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select>{error("status")}</label>}
     </div>
-    <fieldset className="recurring-box">
-      <legend>{t("Who's going")}</legend>
-      <div className="attendee-picker">{options.staff.map((member) => {
-        const on = attendees.includes(member.id);
-        return <label key={member.id} className={on ? "chip selected" : "chip"}>
-          <input type="checkbox" name="attendees" value={member.id} checked={on} onChange={() => setAttendees(on ? attendees.filter((id) => id !== member.id) : [...attendees, member.id])} />
-          {member.name}{member.id === viewerId && ` ${t("(you)")}`}</label>;
-      })}</div>
-      {error("attendee_ids")}
-      <small className="field-hint">{t("Everyone added gets a notification.")}</small>
-    </fieldset>
+    <PeoplePicker name="attendees" legend={t("Who's going")} hint={t("Everyone added gets a notification.")} error={listError(state.fields, "attendee_ids")}
+      options={options.staff.map((member) => member.id === viewerId ? { ...member, name: `${member.name} ${t("(you)")}` } : member)}
+      selected={appointment ? appointment.attendees.map(({ id }) => id) : [viewerId]} />
     <fieldset className="recurring-box">
       <legend>{t("Link it (optional)")}</legend>
       <div className="form-grid">

@@ -1,7 +1,9 @@
 "use client";
 import { useActionState } from "react";
 import { Check, X } from "lucide-react";
+import { FileField } from "@/components/file-field";
 import { Button, Panel } from "@/components/ui";
+import { megabytes } from "@/lib/files";
 import { reviewVendorApplication, submitVendorApplication } from "@/lib/purchasing-actions";
 import type { Vendor } from "@/lib/purchasing";
 import { useT } from "@/components/i18n-provider";
@@ -30,8 +32,8 @@ export function VendorApplicationForm() {
     </div>
     <label className="field">{t("Business address (optional)")}<textarea name="address" rows={2} maxLength={500} autoComplete="street-address" />{error("address")}</label>
     <label className="field">{t("About your work (optional)")}<textarea name="about" rows={4} maxLength={3000} placeholder={t("Years in business, crew size, areas you cover")} />{error("about")}</label>
-    <label className="field">{t("Certificate of insurance (optional)")}<input name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" />
-      <small className="field-hint">{t("PDF or photo, up to 5 MB.")}</small>{error("certificate")}</label>
+    <FileField name="certificate" label={t("Certificate of insurance (optional)")} accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" maxBytes={megabytes(5)} keep
+      hint={t("PDF or photo, up to 5 MB.")} error={error("certificate")} />
     {/* Hidden from people; bots that fill every field are dropped. */}
     <div aria-hidden="true" className="visually-hidden"><label>{t("Company fax")}<input name="company_fax" tabIndex={-1} autoComplete="off" /></label></div>
     {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}

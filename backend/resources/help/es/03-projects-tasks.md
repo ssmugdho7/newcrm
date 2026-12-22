@@ -22,7 +22,7 @@ Page: /admin/projects
 Needs: projects.manage
 Also: asignar tarea fecha límite repetir recurrente lista de verificación
 1. Abra el proyecto y presione **Crear tarea**.
-2. Escriba el nombre, la fecha límite y la descripción, y marque quién la hace. Debe estar en el equipo del proyecto.
+2. Escriba el nombre, la fecha límite y la descripción, y marque a todas las personas que la hacen. Deben estar en el equipo del proyecto.
 3. Para repetirla, complete **Cada** y la unidad. En cada ciclo se crea una copia nueva.
 4. Guarde. Las personas asignadas reciben un aviso.
 
@@ -93,7 +93,17 @@ Also: fotos imágenes subir cámara firma terminación trabajo conformidad
 
 Las conformidades están en la misma parte de la página del proyecto: escriba el nombre y dibuje la firma. Las fotos son JPEG, PNG o WebP, de hasta 3 MB.
 
+## Poner subcontratistas o proveedores en un proyecto
+Page: /admin/projects
+Needs: purchasing.manage
+Also: agregar subcontratista a la obra oficio alcance varios subcontratistas asignar proveedor quitar
+1. Abra el proyecto, busque **Subcontratistas** y abra **Agregar un subcontratista o proveedor**.
+2. Marque uno o más. El oficio y el alcance que escriba se guardan en cada uno, y después puede cambiarlos uno por uno.
+3. Presione **Agregar al proyecto**.
+
+Abra un nombre en la misma lista para cambiar el oficio y el alcance o para usar **Quitar del proyecto**.
+
 ## Adjuntar archivos a un proyecto
 Page: /admin/projects
 Also: documentos planos subir archivos del proyecto
-Abra el proyecto, busque **Archivos** y use **Adjuntar un archivo**. Es solo para el personal, a menos que marque **Compartir con el cliente**.
+Abra el proyecto, busque **Archivos**, elija el archivo en **Adjuntar un archivo** y presione **Adjuntar**. Es solo para el personal, a menos que marque **Compartir con el cliente**.

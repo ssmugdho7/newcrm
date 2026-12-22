@@ -2,8 +2,10 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Download, Upload } from "lucide-react";
+import { FileField } from "@/components/file-field";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
+import { megabytes } from "@/lib/files";
 import { deleteVendor, deleteVendorFile, saveVendor, uploadVendorFile } from "@/lib/purchasing-actions";
 import { vendorTypeLabels, type Vendor, type VendorFile, type VendorType } from "@/lib/purchasing";
 import { useT } from "@/components/i18n-provider";
@@ -54,8 +56,8 @@ export function VendorFiles({ vendor, files, editable }: { vendor: number; files
       {editable && <DeleteDialog quiet label={t("Delete")} title={t("Delete {name}?", { name: file.name })} description={t("The file is removed for good. It can't be restored from Trash.")} action={deleteVendorFile.bind(null, vendor, file.id)} />}
     </li>)}</ul> : <p className="muted">{t("No documents yet.")}</p>}
     {editable && <form action={action} className="form-stack">
-      <label className="field">{t("Add a document")}<input type="file" name="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.doc,.docx" aria-describedby="vendor-file-types" /></label>
-      <small id="vendor-file-types" className="field-hint">{t("PDF, image, Word or text file. Up to 3 MB.")}</small>
+      <FileField name="file" label={t("Add a document")} required accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.doc,.docx" maxBytes={megabytes(3)} keep={!state.saved}
+        hint={t("PDF, image, Word or text file. Up to 3 MB.")} />
       {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
       <div><Button disabled={pending}><Upload size={16} aria-hidden="true" />{pending ? t("Uploading…") : t("Upload")}</Button></div>
     </form>}

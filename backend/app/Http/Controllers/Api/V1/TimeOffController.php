@@ -46,7 +46,7 @@ class TimeOffController extends Controller
             'starts_at' => ['required', 'date'],
             'ends_at' => ['required', 'date', 'after:starts_at'],
             'reason' => ['nullable', 'string', 'max:5000'],
-            'recipient_ids' => ['sometimes', 'array', 'list', 'max:10'],
+            'recipient_ids' => ['sometimes', 'array', 'list', 'max:50'],
             'recipient_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
         $starts = CarbonImmutable::parse($input['starts_at'])->utc();

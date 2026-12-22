@@ -42,10 +42,10 @@ Open **My work > My to-dos**, type the item and add it. Drag it between To do, I
 Page: /admin/reminders
 Also: follow up remind me later call back
 1. Open the lead, customer, project or task and find **Reminders**.
-2. Press **Add**, choose when, who to remind and what to follow up on.
+2. Press **Add**, choose when, who to remind (you, a teammate or several) and what to follow up on.
 3. Press **Set reminder**.
 
-**My work > Reminders** lists them all. Reminders arrive in the bell, up to about 15 minutes after the time.
+**My work > Reminders** lists them all. Each person gets a reminder of their own and ticks it off separately. Reminders arrive in the bell, up to about 15 minutes after the time.
 
 ## Set a daily alarm
 Page: /admin/alarms
@@ -122,7 +122,7 @@ Page: /admin/support
 Also: customer request reply close reopen priority ticket help desk saved reply
 1. Open **Communication > Support** and open the ticket.
 2. Write the reply, or use **Insert saved reply**, then send it. The customer gets an email.
-3. Change the status, priority or person under **Manage ticket**.
+3. Change the status, the priority or who it is assigned to under **Manage ticket**. You can choose several people. Each of them can work the ticket and hears about replies.
 
 You see tickets assigned to you and those in your departments. A closed ticket must be reopened before you can reply.
 

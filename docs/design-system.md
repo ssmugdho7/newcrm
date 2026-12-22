@@ -38,6 +38,8 @@ Appearance settings only set the `--brand-*` inputs (`src/lib/appearance.ts`). W
 
 - `CountUp` (`src/components/count-up.tsx`) animates a number once. The real value renders first, so it is correct without JavaScript and for screen readers.
 - The leads board (`src/components/lead-board.tsx`, `/admin/leads?view=board`) loads each status column through the same `/leads` API as the list, so visibility rules are identical. Cards move by drag and drop or the "Move to" menu, and both call the existing `updateLeadStatus` server action.
+- `FileField` (`src/components/file-field.tsx`) is every "attach a file" field: click or drop, a thumbnail and size for each file, and a × to take it off. It checks type, size and count before sending, and keeps the real `<input type="file" name="…">`, so forms and tests work as usual. Pass `keep` while the last save didn't go through (React empties a form after every action). Never put a bare file input on a screen. `SavedPicture` in the same file shows a picture that is already saved, with a × that removes it on save.
+- `PeoplePicker` (`src/components/people-picker.tsx`) chooses any number of people or vendors: chosen names on top with a ×, a search box from 9 names, and plain checkboxes sharing one `name`. Use it for every "assign to", and store the choice in its own table. On the API, `App\Support\Assignees` has the validation rules and `App\Support\HasAssignees` saves them.
 - `.segmented` is the view switcher, `.picker-list` is a list of choices to click, and `.back-link` adds the back arrow itself.
 
 ## Rules for new screens

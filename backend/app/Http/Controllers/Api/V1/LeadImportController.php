@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
 use App\Models\Lead;
+use App\Support\Assignees;
 use App\Support\CsvTable;
 use App\Support\Phrases;
 use Illuminate\Http\JsonResponse;
@@ -45,8 +45,7 @@ class LeadImportController extends Controller
             'file' => ['required', 'file', 'max:2048', 'mimetypes:text/plain,text/csv,application/csv,application/vnd.ms-excel'],
             'status' => ['required', 'string', Rule::exists('lead_statuses', 'key')],
             'source' => ['required', 'string', Rule::exists('lead_sources', 'key')],
-            'assigned_to' => ['nullable', 'integer', Rule::exists('users', 'id')
-                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
+            ...Assignees::rules(single: 'assigned_to'),
             'skip_duplicates' => ['sometimes', 'boolean'],
             'dry_run' => ['sometimes', 'boolean'],
         ]);
@@ -80,19 +79,18 @@ class LeadImportController extends Controller
         $created = 0;
         if (! ($input['dry_run'] ?? false) && $ready !== []) {
             $user = $request->user();
-            DB::transaction(function () use ($ready, $input, $user, &$created): void {
+            $assigned = Assignees::from($input) ?? [];
+            DB::transaction(function () use ($ready, $input, $user, $assigned, &$created): void {
                 foreach ($ready as $values) {
                     $lead = new Lead($values + ['status' => $input['status'], 'source' => $input['source']]);
                     $lead->created_by = $user->id;
                     $lead->save();
-                    if ($input['assigned_to'] ?? null) {
-                        $lead->assignees()->attach($input['assigned_to']);
-                    }
+                    $lead->assignees()->attach($assigned);
                     $created++;
                 }
             });
-            if ($created > 0 && ($input['assigned_to'] ?? null)) {
-                CrmNotification::send([$input['assigned_to']], $user, 'lead.assigned', "{$user->name} assigned you {$created} imported ".Str::plural('lead', $created), null, '/admin/leads');
+            if ($created > 0) {
+                CrmNotification::send($assigned, $user, 'lead.assigned', "{$user->name} assigned you {$created} imported ".Str::plural('lead', $created), null, '/admin/leads');
             }
         }
 

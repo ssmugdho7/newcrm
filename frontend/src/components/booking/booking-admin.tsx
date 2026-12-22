@@ -2,7 +2,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { StaffCheckboxes } from "@/components/delivery/forms";
+import { PeoplePicker } from "@/components/people-picker";
 import { deleteBookingService, saveBookingHours, saveBookingService, saveBookingSettings, type BookingState } from "@/lib/booking-actions";
 import { minutes, price, weekdayNames, type BookingHours, type BookingSettings, type BookingStaff } from "@/lib/booking";
 import { useT } from "@/components/i18n-provider";
@@ -48,7 +48,7 @@ export function BookingServiceForm({ service, staff }: { service?: Service; staf
       <label className="field">{t("Free time after")}<input name="buffer_after" type="number" min={0} max={240} step={5} defaultValue={service?.buffer_after ?? 0} /></label>
       <label className="field">{t("Order")}<input name="sort_order" type="number" min={0} max={1000} defaultValue={service?.sort_order ?? 0} /></label>
     </div>
-    <StaffCheckboxes name="staff_ids" legend={t("Who offers it")} options={staff} selected={service?.staff_ids ?? []} />
+    <PeoplePicker name="staff_ids" legend={t("Who offers it")} options={staff} selected={service?.staff_ids ?? []} />
     <label className="checkbox-row"><input type="checkbox" name="is_active" defaultChecked={service?.is_active ?? true} /> {t("Show on the booking page")}</label>
     <Notice state={state} />
     <div className="form-actions"><Button variant={service ? "secondary" : "primary"} disabled={pending}>{pending ? t("Saving…") : service ? t("Save service") : t("Add service")}</Button>

@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { Plus } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { StaffCheckboxes } from "@/components/delivery/forms";
+import { PeoplePicker } from "@/components/people-picker";
 import { checkDepartmentMail, deleteDepartment, saveDepartment } from "@/lib/support-actions";
 import type { StaffMember } from "@/lib/crm";
 import type { Department, TicketActionState } from "@/lib/support";
@@ -22,7 +22,7 @@ function Fields({ department, staff, idPrefix }: { department?: Department; staf
       <label className="field">{t("Email (optional)")}<input name="email" type="email" maxLength={254} defaultValue={department?.email ?? ""} placeholder="roofing@example.com" /></label>
     </div>
     <label className="checkbox-row" htmlFor={`${idPrefix}-hidden`}><input id={`${idPrefix}-hidden`} type="checkbox" name="hidden_from_customers" defaultChecked={department?.hidden_from_customers} /> {t("Hide from customers (staff can still file tickets here)")}</label>
-    <StaffCheckboxes name="member_ids" legend={t("Members (they see and work this department's tickets)")} options={staff} selected={department?.members.map(({ id }) => id) ?? []} />
+    <PeoplePicker name="member_ids" legend={t("Members (they see and work this department's tickets)")} options={staff} selected={department?.members.map(({ id }) => id) ?? []} />
   </>;
 }
 

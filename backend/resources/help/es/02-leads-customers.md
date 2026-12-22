@@ -4,7 +4,7 @@
 Page: /admin/leads/new
 Also: consulta nueva crear prospecto nuevo lead
 1. Abra **Prospectos** y presione **Nuevo prospecto**.
-2. Complete el nombre y los datos de contacto, y luego el estado, el origen y el personal asignado.
+2. Complete el nombre y los datos de contacto, y luego el estado, el origen y el personal asignado (una persona o varias).
 3. Presione **Crear prospecto**.
 
 Marque **Prospecto público** si todo el personal debe verlo. Las personas asignadas reciben un aviso.
@@ -16,6 +16,15 @@ Also: actualizar prospecto embudo tablero etapa cambiar estado arrastrar editar 
 2. Cambie el **Estado**, presione **Editar detalles**, escriba una nota en **Notas**, use **Registrar una llamada** en **Llamadas** o agregue un seguimiento en **Recordatorios**.
 
 En la página de prospectos, **Tablero** los muestra en columnas. Arrastre una tarjeta a otra columna, o use **Mover a**, para cambiar su estado.
+
+## Asignar un prospecto a una o varias personas
+Page: /admin/leads
+Also: reasignar prospecto cambiar responsable vendedor varios empleados quitar asignación lead
+1. Abra el prospecto y busque **Asignado a**.
+2. Presione **Cambiar** (o **Asignar**), marque a todas las personas que deben trabajarlo y presione la **×** junto a un nombre para quitar a esa persona.
+3. Presione **Guardar**. Las personas que agregó reciben un aviso.
+
+Todas las personas asignadas pueden abrir y actualizar el prospecto.
 
 ## Convertir un prospecto en cliente
 Page: /admin/leads
@@ -31,7 +40,7 @@ Needs: admin
 Also: csv excel subir muchos prospectos en bloque importar leads
 1. Guarde la hoja de cálculo como CSV. La primera fila nombra las columnas y la columna Name es obligatoria.
 2. Abra **Prospectos** y presione **Importar**. **Descargar una plantilla** muestra las columnas.
-3. Elija el archivo, el estado, el origen y quién recibe los prospectos.
+3. Elija el archivo, el estado, el origen y quién recibe los prospectos. Cada persona que marque recibe todos los prospectos del archivo.
 4. Presione **Revisar archivo** para ver qué filas se omitirían y luego **Importar prospectos**.
 
 Hasta 2,000 prospectos y 2 MB por archivo.
@@ -50,7 +59,7 @@ Page: /admin/lead-forms
 Needs: admin
 Also: formulario web insertar contacto captar facebook anuncios lead ads
 1. Abra **Configuración > Formularios de prospectos** (o **Prospectos > Formularios web**) y presione **Nuevo formulario**.
-2. Elija de dónde vienen los prospectos, el estado, el origen, quién los recibe y qué campos pedir. Guárdelo.
+2. Elija de dónde vienen los prospectos, el estado, el origen, quién los recibe (una persona o varias) y qué campos pedir. Guárdelo.
 3. Abra el formulario y copie el **Enlace público** o el **Código para insertar en su sitio web**.
 
 Cada envío se convierte en un prospecto. Desmarque **Aceptar envíos** para pausar un formulario. Los anuncios de Facebook también necesitan Facebook conectado en **Configuración > Complementos y conexiones**.

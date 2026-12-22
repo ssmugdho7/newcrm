@@ -43,6 +43,21 @@ export async function updateLeadDetails(id: number, _: FormState, data: FormData
   return { saved: true };
 }
 
+/** Changes who works on a lead. Whoever takes themselves off a lead they can't otherwise see goes back to the list. */
+export async function assignLead(id: number, _: FormState, data: FormData): Promise<FormState> {
+  if (!Number.isSafeInteger(id) || id < 1) return { message: "This lead is no longer available." };
+  try {
+    await crmApi(`/leads/${id}`, { method: "PATCH", body: { assignee_ids: data.getAll("assignee_ids").map(Number) } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/leads");
+  const gone = await crmApi(`/leads/${id}`).then(() => false, (error) => error instanceof ApiError && error.status === 404);
+  if (gone) redirect("/admin/leads");
+  revalidatePath(`/admin/leads/${id}`);
+  return { saved: true };
+}
+
 export async function addLeadNote(id: number, _: FormState, data: FormData): Promise<FormState> {
   if (!Number.isSafeInteger(id) || id < 1) return { message: "This lead is no longer available." };
   try {

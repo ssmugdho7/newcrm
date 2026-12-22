@@ -72,9 +72,9 @@ export async function addReminder(subject: Subject, _: FollowUpState, data: Form
   if (!remindAt) return { message: "Choose when to be reminded.", fields: { remind_at: ["Choose when to be reminded."] } };
   const note = text(data, "note");
   if (!note) return { message: "Say what to follow up on.", fields: { note: ["Say what to follow up on."] } };
-  const userId = text(data, "user_id");
+  const people = data.getAll("assignee_ids").map(Number);
   try {
-    await crmApi("/reminders", { method: "POST", body: { subject_type: subject.type, subject_id: subject.id, remind_at: remindAt, note, ...(userId ? { user_id: Number(userId) } : {}) } });
+    await crmApi("/reminders", { method: "POST", body: { subject_type: subject.type, subject_id: subject.id, remind_at: remindAt, note, ...(people.length ? { assignee_ids: people } : {}) } });
   } catch (error) {
     return failure(error);
   }

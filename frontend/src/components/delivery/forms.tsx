@@ -4,21 +4,13 @@ import { useActionState, useId } from "react";
 import type { StaffMember } from "@/lib/crm";
 import { projectStatuses, repeatUnits, taskStatuses, type Project, type Task } from "@/lib/delivery";
 import { saveProject, saveTask, setTaskStatus, type DeliveryState } from "@/lib/delivery-actions";
+import { PeoplePicker } from "@/components/people-picker";
 import { Button } from "@/components/ui";
 import { useT } from "@/components/i18n-provider";
 
 function Options({ options }: { options: Record<string, string> }) {
   const t = useT();
   return Object.entries(options).map(([value, label]) => <option value={value} key={value}>{t(label)}</option>);
-}
-
-export function StaffCheckboxes({ name, legend, options, selected }: { name: string; legend: string; options: StaffMember[]; selected: number[] }) {
-  const t = useT();
-  return <fieldset className="staff-picker"><legend>{legend}</legend>
-    {options.length ? <div className="staff-options">{options.map((staff) => <label className="staff-option" key={staff.id}>
-      <input type="checkbox" name={name} value={staff.id} defaultChecked={selected.includes(staff.id)} /> {staff.name}
-    </label>)}</div> : <p>{t("No staff available.")}</p>}
-  </fieldset>;
 }
 
 function Feedback({ state }: { state: DeliveryState }) {
@@ -52,7 +44,7 @@ export function ProjectForm({ project, staff, accounts = [] }: { project?: Proje
     </div>
     <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={project?.client_visible ?? false} /> {t("Show project and summary in customer portal")}</label>
     <label className="staff-option"><input type="checkbox" name="permit_required" defaultChecked={project?.permit_required ?? false} /> {t("Permit needed: the project can't be finished until every permit passes final inspection")}</label>
-    <StaffCheckboxes name="member_ids" legend={t("Project team")} options={staff} selected={project?.members?.map(({ id }) => id) ?? []} />
+    <PeoplePicker name="member_ids" legend={t("Project team")} options={staff} selected={project?.members?.map(({ id }) => id) ?? []} />
     <Feedback state={state} />
     <div><Button variant="primary" type="submit" disabled={busy || (!project && !accounts.length)}>{busy ? t("Saving…") : project ? t("Update project") : t("Create project")}</Button></div>
   </form>;
@@ -80,8 +72,8 @@ export function TaskForm({ projectId, task, staff }: { projectId: number | null;
       </div>
     </fieldset>
     {projectId !== null && <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={task?.client_visible ?? false} /> {t("Show task name, status and due date in customer portal")}</label>}
-    <StaffCheckboxes name="assignee_ids" legend={t("Task assignees")} options={staff} selected={task?.assignees.map(({ id }) => id) ?? []} />
-    <StaffCheckboxes name="follower_ids" legend={t("Followers (hear about comments and status changes)")} options={staff} selected={task?.followers?.map(({ id }) => id) ?? []} />
+    <PeoplePicker name="assignee_ids" legend={t("Task assignees")} options={staff} selected={task?.assignees.map(({ id }) => id) ?? []} />
+    <PeoplePicker name="follower_ids" legend={t("Followers (hear about comments and status changes)")} options={staff} selected={task?.followers?.map(({ id }) => id) ?? []} />
     <Feedback state={state} />
     <div><Button variant="primary" type="submit" disabled={busy}>{busy ? t("Saving…") : task ? t("Update task") : t("Create task")}</Button></div>
   </form>;

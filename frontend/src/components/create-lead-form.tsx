@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { Button, buttonClass } from "./ui";
 import { createLead } from "@/lib/actions";
 import type { StaffMember } from "@/lib/crm";
+import { listError, PeoplePicker } from "@/components/people-picker";
 import type { LeadCatalog } from "@/lib/leads";
 import { LeadDetailFields } from "./lead-detail-fields";
 import { useT } from "@/components/i18n-provider";
@@ -13,7 +14,6 @@ export function CreateLeadForm({ staff, catalog }: { staff: StaffMember[]; catal
   const t = useT();
   const [state, action, pending] = useActionState(createLead, {});
   const [values, setValues] = useState({ name: "", email: "", phone: "", status: catalog.statuses[0]?.key ?? "new", source: catalog.sources[0]?.key ?? "referral" });
-  const [assignees, setAssignees] = useState<number[]>([]);
   function control(name: keyof typeof values) {
     return {
       value: values[name],
@@ -41,17 +41,8 @@ export function CreateLeadForm({ staff, catalog }: { staff: StaffMember[]; catal
     </div>
     <h2>{t("Company and project")}</h2>
     <LeadDetailFields errors={state.fields} />
-    <fieldset className="staff-picker">
-      <legend>{t("Assigned staff")}</legend>
-      <p>{t("Select one or more staff members, or leave the lead unassigned.")}</p>
-      <div className="staff-options">{staff.map((member) =>
-        <label className="staff-option" key={member.id}><input type="checkbox" name="assignee_ids" value={member.id}
-          checked={assignees.includes(member.id)} onChange={(event) => setAssignees(event.target.checked ? [...assignees, member.id] : assignees.filter((id) => id !== member.id))} />
-          {member.name}</label>
-      )}</div>
-      {error("assignee_ids")}
-      {Object.keys(state.fields ?? {}).filter((name) => name.startsWith("assignee_ids.")).map((name) => <div key={name}>{error(name)}</div>)}
-    </fieldset>
+    <PeoplePicker name="assignee_ids" legend={t("Assigned staff")} options={staff} error={listError(state.fields, "assignee_ids")}
+      hint={t("Select one or more staff members, or leave the lead unassigned.")} />
     {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
     <div className="form-actions"><Link className={buttonClass()} href="/admin/leads">{t("Cancel")}</Link>
       <Button variant="primary" disabled={pending}><Plus size={17} /> {pending ? t("Creating…") : t("Create lead")}</Button></div>

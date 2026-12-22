@@ -561,6 +561,8 @@ return [
         'values' => 'valores',
         'vendor' => 'proveedor',
         'vendor_id' => 'proveedor',
+        'vendor_ids' => 'proveedores',
+        'vendor_ids.*' => 'proveedor',
         'visibility' => 'visibilidad',
         'voicemail' => 'buzón de voz',
         'voicemail_prompt' => 'mensaje del buzón de voz',

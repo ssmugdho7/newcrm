@@ -35,6 +35,24 @@ Page: /admin
 Also: tema noche color pantalla brillante oscuro claro
 Presione el botón del tema arriba a la derecha en cualquier página del personal. Alterna entre claro, oscuro e "igual que su dispositivo".
 
+## Adjuntar un archivo o quitarlo
+Page: /admin
+Also: quitar adjunto archivo equivocado cruz equis botón eliminar imagen subir arrastrar soltar elegir foto
+1. Presione **Elija un archivo**, o suelte el archivo sobre ese recuadro.
+2. El archivo aparece debajo del recuadro con su tamaño, y con una imagen pequeña si es una foto. Presione la **×** que está al lado para quitarlo.
+3. Guarde el formulario. Antes de eso no se envía ni se cambia nada.
+
+Las solicitudes aceptan varios archivos: use **Agregar otro archivo**. Un logotipo o una foto de producto que ya está guardada también tiene una **×**, y se quita cuando usted guarda.
+
+## Elegir a varias personas o quitar a alguien
+Page: /admin
+Also: asignar más de una persona varios empleados selección múltiple reasignar quitar equipo responsable
+1. Marque a todas las personas que quiera. En una lista larga, escriba antes un nombre en **Buscar un nombre**.
+2. Las personas elegidas aparecen arriba. Presione la **×** junto a un nombre para quitar a esa persona, o **Quitar todos**.
+3. Guarde el formulario.
+
+Funciona igual en proyectos, tareas, prospectos, formularios de prospectos, solicitudes, citas, recordatorios, tiempo libre, departamentos, responsables de clientes y grupos del chat del equipo.
+
 ## Encontrar un ajuste
 Page: /admin/settings
 Also: ajustes configurar opciones preferencias empresa configuración

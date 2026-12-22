@@ -3,9 +3,11 @@
 import { useActionState, useState } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
+import { FileField, SavedPicture } from "@/components/file-field";
 import { Button, buttonClass } from "@/components/ui";
+import { megabytes } from "@/lib/files";
 import { deleteStoreProduct, saveStoreProduct } from "@/lib/store-actions";
-import { optionLines, type StoreProduct, type StoreState } from "@/lib/store";
+import { imageUrl, optionLines, type StoreProduct, type StoreState } from "@/lib/store";
 import styles from "./store.module.css";
 import { useT } from "@/components/i18n-provider";
 
@@ -25,10 +27,13 @@ function Fields({ product, state, categories }: { product?: StoreProduct; state:
       <label className="field field-wide">{t("Description")}<textarea name="description" rows={3} maxLength={3000} defaultValue={product?.description ?? ""} placeholder={t("What's included, and for what size of home")} />{error("description")}</label>
       <label className="field field-wide">{t("Choices that set the price (optional)")}<textarea name="options" rows={4} maxLength={12000} defaultValue={product ? optionLines(product.options) : ""} placeholder={t("Door size: 2 car garage = 2900 Door size: 3 car garage = 4300 Haul away old door = 550")} />
         <small className="field-hint">{t("One per line. The customer picks one, and its price replaces the regular price.")}</small>{error("options")}</label>
-      <label className="field">{t("Picture (optional)")}<input name="image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" /><small className="field-hint">{t("JPEG, PNG or WebP, up to 5 MB.")}</small>{error("image")}</label>
+      <div className="file-saved">
+        {product?.has_image && <SavedPicture src={imageUrl(product)} name="remove_image" value="yes" label={t("Picture")} />}
+        <FileField name="image" label={product?.has_image ? t("New picture (optional)") : t("Picture (optional)")} accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" maxBytes={megabytes(5)} keep={!state.saved}
+          hint={t("JPEG, PNG or WebP, up to 5 MB.")} error={error("image")} />
+      </div>
     </div>
     <datalist id="store-categories">{categories.map((name) => <option key={name} value={name} />)}</datalist>
-    {product?.has_image && <label className="checkbox-row"><input type="checkbox" name="remove_image" value="yes" /> {t("Remove the picture")}</label>}
     <label className="checkbox-row"><input type="checkbox" name="active" value="yes" defaultChecked={product?.active ?? true} /> {t("For sale in the store")}</label>
   </>;
 }

@@ -11,9 +11,9 @@ export function UploadTypesProvider({ value, children }: { value: UploadTypes; c
   return <UploadTypesContext.Provider value={value}>{children}</UploadTypesContext.Provider>;
 }
 
-/** `accept` for a file input and a matching hint, such as "PDF, PNG or ZIP, up to 10 MB." */
+/** `accept` and the size limit for a file input, with a matching hint, such as "PDF, PNG or ZIP, up to 10 MB." */
 export function useUploadTypes(extra: string[] = []) {
   const upload = useContext(UploadTypesContext);
   const t = useT();
-  return { accept: uploadAccept(upload.types, extra), hint: uploadHint(upload, extra, t) };
+  return { accept: uploadAccept(upload.types, extra), hint: uploadHint(upload, extra, t), maxBytes: upload.max_kb * 1024 };
 }
