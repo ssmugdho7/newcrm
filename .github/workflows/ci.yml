@@ -111,7 +111,7 @@ jobs:
         run: npm run lint
       - name: Type check
         run: npx tsc --noEmit
-      - name: Spanish wording covers the portal
+      - name: Spanish wording covers every screen
         run: npm run i18n:check
       - name: Production build
         env:

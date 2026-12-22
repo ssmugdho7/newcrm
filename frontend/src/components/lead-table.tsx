@@ -20,11 +20,11 @@ export function LeadTable({ leads, catalog, editable = false, canDelete = false,
         <th scope="row"><div className="lead-identity">
           <span className={`avatar lead-avatar tone-${lead.id % 5}`} aria-hidden="true">{initials(lead.name)}</span>
           <span><Link className="lead-link" href={`/admin/leads/${lead.id}`}><strong>{lead.name}</strong></Link>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}
-            <small className="lead-meta-phone">{lead.assignees.map((member) => member.name).join(", ") || t("Unassigned")} · {t(sourceName(catalog, lead.source))}</small></span>
+            <small className="lead-meta-phone">{lead.assignees.map((member) => member.name).join(", ") || t("Unassigned")} · {sourceName(catalog, lead.source)}</small></span>
         </div></th>
-        <td>{editable ? <LeadStatusForm key={lead.status} lead={lead} catalog={catalog} /> : <span className={statusPill(catalog, lead.status)}>{t(statusName(catalog, lead.status))}</span>}</td>
+        <td>{editable ? <LeadStatusForm key={lead.status} lead={lead} catalog={catalog} /> : <span className={statusPill(catalog, lead.status)}>{statusName(catalog, lead.status)}</span>}</td>
         <td><span className="assignees">{lead.assignees.map((member) => member.name).join(", ") || t("Unassigned")}</span></td>
-        <td>{t(sourceName(catalog, lead.source))}{lead.company && <small className="lead-company">{lead.company}</small>}</td>
+        <td>{sourceName(catalog, lead.source)}{lead.company && <small className="lead-company">{lead.company}</small>}</td>
         <td className="date-cell">{formatDate(lead.created_at, t.locale)}</td>
         {actions && <td><div className="table-actions">{canConvert && <Link className={buttonClass({ size: "compact" })} href={`/admin/customers/convert/${lead.id}`}>{t("Convert")}</Link>}{canDelete && <DeleteDialog label={t("Delete")} title={t("Delete {name}?", { name: lead.name })} description={t("This lead will move to Trash. An administrator can restore it with its assignments and status.")} action={trashLead.bind(null, lead.id)} quiet />}</div></td>}
       </tr>)}</tbody>

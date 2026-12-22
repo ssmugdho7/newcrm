@@ -42,7 +42,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     <Link className="back-link" href="/admin/leads"><ArrowLeft size={16} /> {t("Back to leads")}</Link>
     <div className="page-heading lead-heading">
       <div className="lead-title"><span className={`avatar lead-avatar tone-${lead.id % 5}`} aria-hidden="true">{initials(lead.name)}</span>
-        <div><p className="eyebrow">{lead.is_public ? `${t("Lead")} · ${t("Public")}` : t("Lead")} · {t(statusName(catalog, lead.status))}</p><h1>{lead.name}</h1>{(lead.title || lead.company) && <p>{[lead.title, lead.company].filter(Boolean).join(", ")}</p>}</div></div>
+        <div><p className="eyebrow">{lead.is_public ? `${t("Lead")} · ${t("Public")}` : t("Lead")} · {statusName(catalog, lead.status)}</p><h1>{lead.name}</h1>{(lead.title || lead.company) && <p>{[lead.title, lead.company].filter(Boolean).join(", ")}</p>}</div></div>
       <div className="calendar-tools">
         <LeadStatusForm lead={lead} catalog={catalog} />
         <Link className={buttonClass()} href={`/admin/calendar/new?lead=${lead.id}`}><CalendarPlus size={16} aria-hidden="true" />{t("Book appointment")}</Link>
@@ -63,7 +63,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
           <dl className="side-facts">
             {lead.phone && <div><dt><Phone size={14} aria-hidden="true" />{t("Phone")}</dt><dd><a href={`tel:${lead.phone}`}>{lead.phone}</a></dd></div>}
             {lead.email && <div><dt><Mail size={14} aria-hidden="true" />{t("Email")}</dt><dd><a href={`mailto:${lead.email}`}>{lead.email}</a></dd></div>}
-            <div><dt>{t("Source")}</dt><dd>{t(sourceName(catalog, lead.source))}</dd></div>
+            <div><dt>{t("Source")}</dt><dd>{sourceName(catalog, lead.source)}</dd></div>
             {lead.value_cents != null && <div><dt>{t("Value")}</dt><dd>{usdWhole(lead.value_cents)}</dd></div>}
             {lead.website && <div><dt>{t("Website")}</dt><dd>{lead.website}</dd></div>}
             {place && <div><dt>{t("Address")}</dt><dd className="pre-line">{place}</dd></div>}

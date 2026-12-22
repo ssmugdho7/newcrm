@@ -60,12 +60,12 @@ function Transition({ contract, action, label, variant = "secondary", email = fa
   </form>;
 }
 
-export function CopyLink({ path, label = "Signing link" }: { path: string; label?: string }) {
+export function CopyLink({ path, label }: { path: string; label?: string }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const url = typeof window === "undefined" ? path : `${window.location.origin}${path}`;
   return <div className="copy-link">
-    <label className="field">{label}<input readOnly value={url} onFocus={(event) => event.currentTarget.select()} /></label>
+    <label className="field">{label ?? t("Signing link")}<input readOnly value={url} onFocus={(event) => event.currentTarget.select()} /></label>
     <Button type="button" size="compact" onClick={() => { void navigator.clipboard?.writeText(url).then(() => setCopied(true)); }}><Copy size={15} aria-hidden="true" />{copied ? t("Copied") : t("Copy link")}</Button>
   </div>;
 }

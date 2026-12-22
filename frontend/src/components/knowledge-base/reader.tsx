@@ -18,10 +18,10 @@ export function GroupSwatch({ color }: { color: string | null | undefined }) {
   return <span className="kb-swatch" style={{ background: groupColor(color) }} aria-hidden="true" />;
 }
 
-export function KbSearch({ base, query, label = "Search help articles" }: { base: string; query?: string; label?: string }) {
+export function KbSearch({ base, query, label }: { base: string; query?: string; label?: string }) {
   const t = useT();
   return <form action={base} className="kb-search" role="search">
-    <label className="search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">{t(label)}</span>
+    <label className="search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">{label ?? t("Search help articles")}</span>
       <input name="q" type="search" defaultValue={query} placeholder={t("Search for an answer…")} maxLength={100} /></label>
     <button className={buttonClass({ variant: "primary" })}>{t("Search")}</button>
   </form>;

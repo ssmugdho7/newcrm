@@ -41,7 +41,7 @@ export function LeadBoard({ columns: initial, query, catalog }: { columns: Board
         setColumns(previous);
         setMessage({ tone: "error", text: `${lead.name}: ${t(result.message)}` });
       } else {
-        setMessage({ tone: "status", text: t("{name} moved to {status}.", { name: lead.name, status: t(statusName(catalog, to)) }) });
+        setMessage({ tone: "status", text: t("{name} moved to {status}.", { name: lead.name, status: statusName(catalog, to) }) });
         router.refresh();
       }
     });
@@ -50,12 +50,12 @@ export function LeadBoard({ columns: initial, query, catalog }: { columns: Board
   return <>
     {message && <p className={message.tone === "error" ? "notice error" : "visually-hidden"} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
     <div className="lead-board" aria-label={t("Leads by status")}>
-      {columns.map((column) => <section key={column.status} className={`board-column${over === column.status ? " is-over" : ""}`} aria-label={t("{status}, {total} leads", { status: t(statusName(catalog, column.status)), total: column.total })}
+      {columns.map((column) => <section key={column.status} className={`board-column${over === column.status ? " is-over" : ""}`} aria-label={t("{status}, {total} leads", { status: statusName(catalog, column.status), total: column.total })}
         onDragOver={(event) => { if (dragging !== null) { event.preventDefault(); setOver(column.status); } }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(null); }}
         onDrop={(event) => { event.preventDefault(); setOver(null); if (dragging !== null) move(dragging, column.status); setDragging(null); }}>
         <header className="board-column-head">
-          <span className={statusPill(catalog, column.status)}>{t(statusName(catalog, column.status))}</span>
+          <span className={statusPill(catalog, column.status)}>{statusName(catalog, column.status)}</span>
           <span className="board-count">{column.total}</span>
         </header>
         <div className="board-cards">
@@ -67,7 +67,7 @@ export function LeadBoard({ columns: initial, query, catalog }: { columns: Board
               <div><Link className="lead-link" href={`/admin/leads/${lead.id}`}><strong>{lead.name}</strong></Link>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</div>
               <GripVertical size={16} className="board-grip" aria-hidden="true" />
             </div>
-            <p className="board-meta">{lead.company ? `${lead.company} · ` : ""}{t(sourceName(catalog, lead.source))} · {formatDate(lead.created_at, t.locale)}</p>
+            <p className="board-meta">{lead.company ? `${lead.company} · ` : ""}{sourceName(catalog, lead.source)} · {formatDate(lead.created_at, t.locale)}</p>
             <p className="board-meta">{lead.assignees.map((member) => member.name).join(", ") || t("Unassigned")}</p>
             <label className="board-move"><span>{t("Move to")}</span>
               <select value={lead.status} onChange={(event) => move(lead.id, event.target.value as LeadStatus)} aria-label={t("Move {name} to another status", { name: lead.name })}>

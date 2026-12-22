@@ -45,7 +45,7 @@ export function ReconcileForm({ reconciliation }: { reconciliation: Reconciliati
         <ul className="reconcile-lines">{reconciliation.lines.map((line) => <li key={line.id} className={cleared.has(line.id) ? "ticked" : undefined}>
           <label>
             <input type="checkbox" name="cleared" value={line.id} checked={cleared.has(line.id)} onChange={() => toggle(line.id)} />
-            <span className="reconcile-what"><strong>{t(line.memo ?? line.description ?? sourceLabels[line.source_type])}</strong>
+            <span className="reconcile-what"><strong>{line.memo ?? line.description ?? t(sourceLabels[line.source_type])}</strong>
               <small>{formatDay(line.date, undefined, t.locale)} · {t(sourceLabels[line.source_type])}{line.number ? ` · ${line.number}` : ""}</small></span>
             <span className={`reconcile-amount${line.amount_cents < 0 ? " out" : ""}`}>{money(line.amount_cents)}</span>
           </label>

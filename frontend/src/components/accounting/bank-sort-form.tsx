@@ -37,8 +37,8 @@ export function BankSortForm({ transaction, accounts, searched }: { transaction:
   return <>
     <Panel className="lead-form">
       <form className="filter-bar bank-book-search" action={`/admin/accounting/bank/${transaction.id}`} role="search">
-        <label className="search-field"><span className="visually-hidden">Search the books</span><input name="q" maxLength={100} placeholder="Search payments, expenses, checks…" /></label>
-        <button className="button secondary">Search</button>{searched && <Link href={`/admin/accounting/bank/${transaction.id}`} className="button ghost">Clear</Link>}
+        <label className="search-field"><span className="visually-hidden">{t("Search the books")}</span><input name="q" maxLength={100} placeholder={t("Search payments, expenses, checks…")} /></label>
+        <button className="button secondary">{t("Search")}</button>{searched && <Link href={`/admin/accounting/bank/${transaction.id}`} className="button ghost">{t("Clear")}</Link>}
       </form>
       <form action={action} className="form-stack">
         <fieldset className="plain-fieldset"><legend><strong>{t("Is it already in the books?")}</strong></legend>

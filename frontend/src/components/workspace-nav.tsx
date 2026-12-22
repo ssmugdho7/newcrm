@@ -50,6 +50,6 @@ export function WorkspaceNav({ entries, collapsed, currentHref, currentGroup, on
         <div className="nav-children" id={`nav-${id}`} hidden={!open}>{links.map(item)}</div>
       </div>;
     })}</div>
-    {item(settingsLink)}
+    {item({ ...settingsLink, label: t(settingsLink.label) })}
   </nav>;
 }

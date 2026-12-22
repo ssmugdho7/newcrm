@@ -100,7 +100,7 @@ function texts(expression, property, found = new Set(), depth = 0) {
 }
 
 // Pages for people who are signed out, or who aren't users (vendors, applicants, website visitors), stay in English.
-const englishOnly = /\/(sign-in-form|sign-in-page|signup-form|application-form|booking-form|vendor-application|vendor-portal|confirm-receipt|public-[\w-]+)\.tsx$|\/src\/app\/(?!admin\/\(workspace\)|portal\/)|\/lib\/(appearance|media-proxy|pdf-proxy)\.ts$/;
+const englishOnly = /\/(sign-in-form|sign-in-page|signup-form|application-form|booking-form|vendor-application|vendor-portal|confirm-receipt|password-forms|public-[\w-]+)\.tsx$|\/src\/app\/(?!admin\/\(workspace\)|portal\/)|\/lib\/(appearance|media-proxy|pdf-proxy)\.ts$/;
 const shownKeys = new Set(["label", "title", "name", "description", "hint", "help", "off", "empty", "heading", "summary", "blurb"]);
 
 /** A name or sentence kept in a constant: { label: "Chime" }, ["brand_name", "Brand name"] or { off: "Not connected" }. */
@@ -113,8 +113,35 @@ function isShownConstant(node) {
   return Boolean(holder && ts.isVariableStatement(holder));
 }
 
+// Attributes people see or hear, on elements and on our own components.
+const shownAttributes = /^(placeholder|aria-label|aria-description|title|alt|label|submitLabel|description|heading|lede|hint|summary|empty|note)$/;
+const properNames = /^(Smart Choice|Contractors USA|Smart Choice Contractors USA|Google|Telegram|Twilio|Square|Plaid|CSV|PDF|English|Esc|Ctrl K|Español|SmartChoice)$/;
+const notWords = /^\S*[.?/{@_]\S*$|^[A-Z]+$/; // addresses, {blanks} and codes such as INBOX
+const bareTexts = [];
+
+/** English shown without t(…), which would stay English for everybody: <h2>Notes</h2>, title="Notes", {open ? "Hide" : "Show"}. */
+function findBare(node, file) {
+  const flag = (raw) => {
+    const text = raw.replace(/&\w+;/g, " ").replace(/\s+/g, " ").trim();
+    if (/\p{L}{2}/u.test(text) && !properNames.test(text) && !notWords.test(text)) bareTexts.push(`${JSON.stringify(text.slice(0, 90))}  (${file.fileName.slice(root.length + 4)}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1})`);
+  };
+  const shown = (value) => {
+    const inner = bare(value);
+    if (!inner) return;
+    if (isLiteral(inner)) flag(inner.text);
+    else if (ts.isConditionalExpression(inner)) { shown(inner.whenTrue); shown(inner.whenFalse); }
+    else if (ts.isBinaryExpression(inner)) { if (inner.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken) shown(inner.left); shown(inner.right); }
+    else if (ts.isTemplateExpression(inner)) { flag([inner.head, ...inner.templateSpans.map((span) => span.literal)].map((part) => part.text).join(" ")); for (const span of inner.templateSpans) shown(span.expression); }
+  };
+  if (ts.isJsxText(node)) flag(node.text);
+  else if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) shown(node.expression);
+  else if (ts.isJsxAttribute(node) && node.initializer && shownAttributes.test(node.name.getText(file))) shown(ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer);
+  else if (ts.isBindingElement(node) && node.initializer && shownAttributes.test(node.name.getText(file))) shown(node.initializer);
+}
+
 for (const file of sources) {
   if (dictionaries.includes(file)) continue;
+  const screen = file.fileName.endsWith(".tsx") && !englishOnly.test(file.fileName);
   const action = /actions\.ts$/.test(file.fileName);
   (function visit(node) {
     if (ts.isCallExpression(node) && node.arguments[0]) {
@@ -124,6 +151,7 @@ for (const file of sources) {
     // Sentences in server actions are messages for the form that called them.
     if (action && isLiteral(node) && (/^\p{Lu}.* .*[.?!]$/u.test(node.text) || (/^\p{Lu}/u.test(node.text) && ts.isPropertyAssignment(node.parent) && node.parent.name.getText(file) === "message"))) add(node.text, node);
     if (isLiteral(node) && !englishOnly.test(file.fileName) && isShownConstant(node)) add(node.text, node);
+    if (screen) findBare(node, file);
     ts.forEachChild(node, visit);
   })(file);
 }
@@ -139,5 +167,6 @@ const report = (title, list) => { if (list.length) { console.error(`${list.lengt
 report("English text(s) have no Spanish in src/lib/i18n-es-staff.ts (or i18n-es.ts for the customer portal):", missing.map(([text, path]) => `${JSON.stringify(text)}  (${path})`));
 report("Spanish text(s) lost or changed a {placeholder}:", broken);
 report("English text(s) are in the dictionary twice:", twice);
-if (missing.length || broken.length || twice.length) process.exit(1);
+report("text(s) are shown without t(…), so they stay English for everybody:", bareTexts);
+if (missing.length || bareTexts.length || broken.length || twice.length) process.exit(1);
 console.log(`Spanish covers all ${used.size} texts on the screens.`);

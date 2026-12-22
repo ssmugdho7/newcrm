@@ -23,7 +23,7 @@ function ManagedForm({ action, label, success, children }: { action: HostingActi
 function MailboxName() {
   const t = useT();
   return <label className="field">{t("Mailbox name")}
-    <input name="mailbox" type="text" maxLength={64} autoComplete="off" placeholder="office" pattern="[a-zA-Z0-9_+\.\-]+" required />
+    <input name="mailbox" type="text" maxLength={64} autoComplete="off" placeholder={t("office")} pattern="[a-zA-Z0-9_+\.\-]+" required />
   </label>;
 }
 

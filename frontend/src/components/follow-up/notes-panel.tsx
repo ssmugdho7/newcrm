@@ -70,11 +70,11 @@ function Note({ subject, note, now }: { subject: NoteSubject; note: RecordNote; 
 }
 
 /** Staff notes on a customer, project or team member, or the signed-in person's own notes. Customers never see them. */
-export function NotesPanel({ subject, notes, now, heading = "Notes" }: { subject: NoteSubject; notes: RecordNote[]; now: number; heading?: string }) {
+export function NotesPanel({ subject, notes, now, heading }: { subject: NoteSubject; notes: RecordNote[]; now: number; heading?: string }) {
   const t = useT();
   const [adding, setAdding] = useState(false);
   return <Panel className="work-panel" aria-labelledby="notes-heading">
-    <header className="work-heading"><StickyNote size={17} aria-hidden="true" /><h2 id="notes-heading">{heading}</h2>
+    <header className="work-heading"><StickyNote size={17} aria-hidden="true" /><h2 id="notes-heading">{heading ?? t("Notes")}</h2>
       {notes.length > 0 && <span className="work-count">{notes.length}</span>}
       {!adding && <Button type="button" size="compact" className="heading-action" onClick={() => setAdding(true)}><Plus size={14} aria-hidden="true" />{t("Add a note")}</Button>}</header>
     {adding && <NoteForm subject={subject} onClose={() => setAdding(false)} />}

@@ -17,7 +17,7 @@ function OptionForm({ kind, option }: { kind: "statuses" | "sources"; option?: L
   const [color, setColor] = useState(status?.color ?? "#2563eb");
   const [outcome, setOutcome] = useState<string>(status?.outcome ?? "open");
   const system = status && (status.key === "won" || status.key === "lost");
-  const label = option ? `${option.name}` : kind === "statuses" ? "new status" : "new source";
+  const label = option ? `${option.name}` : kind === "statuses" ? t("new status") : t("new source");
   return <form action={async (data) => { await action(data); if (!option) setName(""); }}>
     <label className="field">{t("Name")}<input name="name" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} aria-label={t("Name for {label}", { label })} /></label>
     {kind === "statuses" && <>

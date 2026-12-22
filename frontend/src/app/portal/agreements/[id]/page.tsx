@@ -24,7 +24,7 @@ export default async function PortalAgreement({ params }: { params: Promise<{ id
   return <>
     <RecordOpened kind={data.kind} id={data.id} />
     <Link href="/portal/agreements" className="back-link no-print">{t("Back to agreements")}</Link>
-    <div className="page-heading sales-heading"><div><p className="eyebrow">{t(agreementKinds[data.kind])} {data.number}</p><h1>{data.title}</h1><AgreementStatusPill agreement={data} /></div><div className="heading-actions"><PdfButton href={`/agreement-pdf/portal/${data.id}`} variant="primary" /><PrintButton label="Print" /></div></div>
+    <div className="page-heading sales-heading"><div><p className="eyebrow">{t(agreementKinds[data.kind])} {data.number}</p><h1>{data.title}</h1><AgreementStatusPill agreement={data} /></div><div className="heading-actions"><PdfButton href={`/agreement-pdf/portal/${data.id}`} variant="primary" /><PrintButton label={t("Print")} /></div></div>
     <AgreementBody agreement={data} />
     <PortalCustomFields type={data.kind} id={data.id} />
     {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askEmail={false} defaultName={user.name} action={answerPortalAgreement.bind(null, data.id)} /></div>}

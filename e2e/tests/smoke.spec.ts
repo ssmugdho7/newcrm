@@ -2778,6 +2778,43 @@ test("an administrator adds accounts and a balanced journal entry, and the balan
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
+  test("a staff member works in Spanish and switches back", async ({ page }) => {
+    test.setTimeout(60_000); // A dozen pages, one request at a time.
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    const language = async (name: string) => {
+      await page.goto("/admin/profile");
+      await page.locator('select[name="locale"]').selectOption({ label: name });
+      await page.locator('form:has(select[name="locale"]) button[type="submit"]').click();
+    };
+    try {
+      await language("Español");
+      await expect(page.getByRole("status").filter({ hasText: "Perfil guardado." })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("lang", "es");
+      for (const [path, heading] of [["/admin/leads", "Prospectos"], ["/admin/customers", "Clientes"], ["/admin/projects", "Proyectos"], ["/admin/tasks", "Tareas"], ["/admin/settings", "Configuración"], ["/admin/accounting/bank", "Movimientos bancarios"]] as const) {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(heading);
+        await assertNoHorizontalScroll(page);
+        if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/es${path.replaceAll("/", "-")}.png`, fullPage: true });
+      }
+      // A refusal written by the API comes back in Spanish too.
+      await page.goto("/admin/profile");
+      const change = page.locator('form:has(input[name="password_confirmation"])');
+      await change.locator('input[name="current_password"]').fill("not-my-password-1");
+      await change.locator('input[name="password"]').fill("Another-password-2026");
+      await change.locator('input[name="password_confirmation"]').fill("Another-password-2026");
+      await change.locator('button[type="submit"]').click();
+      await expect(change).toContainText("La contraseña actual");
+    } finally {
+      // The other checks expect this demo administrator in English.
+      await language("English");
+    }
+    await expect(page.getByRole("status").filter({ hasText: "Profile saved." })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await crashes.assertHealthy();
+  });
+
   test("a customer switches the portal to Spanish and back", async ({ page }) => {
     const crashes = watchForCrashes(page);
     await signIn(page, "customer", accounts.customer);
