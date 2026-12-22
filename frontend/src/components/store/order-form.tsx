@@ -36,7 +36,7 @@ export function OrderForm({ products }: { products: StoreProduct[] }) {
       </ProductCard>)}</ul>
     </section>)}
     <label className="field" style={{ marginTop: 18 }}>{t("Notes for our team (optional)")}<textarea name="notes" rows={3} maxLength={1000} placeholder={t("Gate code, best time to come, anything we should know")} /></label>
-    {state.message && <p className="notice error" role="alert">{state.message}</p>}
+    {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
     <div className={styles.summary} aria-live="polite">
       <span>{count === 0 ? t("Nothing chosen yet") : t("{count} items", { count })} · <strong>{money(total)}</strong></span>
       <Button variant="primary" disabled={pending || count === 0}><ShoppingCart size={16} aria-hidden="true" />{pending ? t("Ordering…") : t("Place order")}</Button>

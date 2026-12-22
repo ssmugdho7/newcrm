@@ -7,11 +7,12 @@ import { AnnouncementFeed } from "@/components/announcements/feed";
 import { DashboardCustomizer } from "@/components/dashboard/customize";
 import { ComingUpWidget, InvoicesWidget, TasksWidget, TodosWidget } from "@/components/dashboard/widgets";
 import { WorldClocksWidget } from "@/components/dashboard/world-clocks";
-import { crmApi, requireUser } from "@/lib/api";
+import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { Dashboard, DashboardWidget } from "@/lib/crm";
 import { leadCatalog } from "@/lib/leads-server";
+import { useT } from "#use-t";
 
-export const metadata = { title: "Overview" };
+export const generateMetadata = translatedTitle("Overview");
 
 const areas: Record<string, string> = {
   "leads.view_all": "all leads", "leads.delete": "deleting leads", "customers.manage": "Customers", "projects.manage": "managing projects",
@@ -20,6 +21,7 @@ const areas: Record<string, string> = {
 };
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ denied?: string; customize?: string }> }) {
+  const t = await getT();
   const user = await requireUser("staff");
   const { denied, customize } = await searchParams;
   const deniedArea = denied && Object.hasOwn(areas, denied) ? areas[denied] : null;
@@ -29,16 +31,16 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     leadCatalog(),
   ]);
   const metrics = [
-    { label: "Total leads", value: data.metrics.leads, icon: UsersRound, tone: "blue" },
-    { label: "New leads", value: data.metrics.new_leads, icon: CircleDot, tone: "violet" },
-    { label: "Qualified", value: data.metrics.qualified_leads, icon: Target, tone: "gold" },
-    { label: "Won", value: data.metrics.won_leads, icon: Trophy, tone: "green" },
+    { label: t("Total leads"), value: data.metrics.leads, icon: UsersRound, tone: "blue" },
+    { label: t("New leads"), value: data.metrics.new_leads, icon: CircleDot, tone: "violet" },
+    { label: t("Qualified"), value: data.metrics.qualified_leads, icon: Target, tone: "gold" },
+    { label: t("Won"), value: data.metrics.won_leads, icon: Trophy, tone: "green" },
   ];
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
   // Each widget in the person's own order; hidden ones are skipped. Wide ones take the full row.
   const widgets: Record<DashboardWidget, { wide: boolean; render: () => React.ReactNode }> = {
     announcements: { wide: true, render: () => <AnnouncementFeed allHref="/admin/announcements" /> },
-    lead_totals: { wide: true, render: () => <section className="metrics" aria-label="Lead totals">
+    lead_totals: { wide: true, render: () => <section className="metrics" aria-label={t("Lead totals")}>
       {metrics.map(({ label, value, icon: Icon, tone }) => <article className="panel metric" key={label}>
         <span className={`metric-icon ${tone}`}><Icon size={19} /></span><p>{label}</p><strong><CountUp value={value} /></strong>
       </article>)}
@@ -50,52 +52,53 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     unpaid_invoices: { wide: false, render: () => data.unpaid_invoices && <InvoicesWidget data={data.unpaid_invoices} /> },
     world_clocks: { wide: false, render: () => data.world_clocks && <WorldClocksWidget zones={data.world_clocks.zones} /> },
     recent_leads: { wide: true, render: () => <Panel>
-      <div className="panel-heading"><div><h2>Recent leads</h2><p>Latest inquiries in your workspace</p></div>
-        <Link href="/admin/leads" className={buttonClass()}>View all <ArrowRight size={16} /></Link></div>
+      <div className="panel-heading"><div><h2>{t("Recent leads")}</h2><p>{t("Latest inquiries in your workspace")}</p></div>
+        <Link href="/admin/leads" className={buttonClass()}>{t("View all")} <ArrowRight size={16} /></Link></div>
       <LeadTable leads={data.recent_leads} catalog={catalog} />
     </Panel> },
   };
   const shown = data.layout.order.filter((key) => !data.layout.hidden.includes(key) && widgets[key]);
   return <>
-    {deniedArea && <p className="notice error" role="alert">You don&apos;t have access to {deniedArea}. Ask an administrator if you need it.</p>}
-    {notice && <section className={`notice workspace-notice ${notice.tone}`} aria-label="Workspace notice">
-      <strong>{notice.title}</strong><p>{notice.message}</p>
+    {deniedArea && <p className="notice error" role="alert">{t("You don't have access to {deniedArea}. Ask an administrator if you need it.", { deniedArea })}</p>}
+    {notice && <section className={`notice workspace-notice ${notice.tone}`} aria-label={t("Workspace notice")}>
+      <strong>{notice.title}</strong><p>{t(notice.message)}</p>
     </section>}
     <div className="overview-banner">
-      <div><p className="eyebrow">Pipeline overview</p><h1>Welcome, {user.name.split(/\s+/)[0]}</h1>
-        <p>Track new inquiries and see which leads need attention.</p></div>
+      <div><p className="eyebrow">{t("Pipeline overview")}</p><h1>{t("Welcome, {name}", { name: user.name.split(/\s+/)[0] })}</h1>
+        <p>{t("Track new inquiries and see which leads need attention.")}</p></div>
       <div className="banner-actions">
         <Link href={customize ? "/admin" : "/admin?customize=1"} className={buttonClass({ className: "banner-button banner-quiet" })} aria-current={customize ? "page" : undefined}>
-          <LayoutGrid size={17} aria-hidden="true" /> Customize</Link>
-        <Link href="/admin/leads/new" className={buttonClass({ className: "banner-button" })}><Plus size={18} /> New lead</Link>
+          <LayoutGrid size={17} aria-hidden="true" /> {t("Customize")}</Link>
+        <Link href="/admin/leads/new" className={buttonClass({ className: "banner-button" })}><Plus size={18} /> {t("New lead")}</Link>
       </div>
     </div>
     {customize && <DashboardCustomizer layout={data.layout} />}
     <div className="dash-grid">
       {shown.map((key) => <div key={key} className={widgets[key].wide ? "dash-cell wide" : "dash-cell"}>{widgets[key].render()}</div>)}
     </div>
-    {shown.length === 0 && <div className="empty-state"><p>Every widget is hidden. <Link href="/admin?customize=1">Customize your overview</Link> to bring some back.</p></div>}
+    {shown.length === 0 && <div className="empty-state"><p>{t("Every widget is hidden.")} <Link href="/admin?customize=1">{t("Customize your overview")}</Link> {t("to bring some back.")}</p></div>}
   </>;
 }
 
 function PipelineMix({ metrics }: { metrics: Dashboard["metrics"] }) {
+  const t = useT();
   const total = metrics.leads;
   if (!total) return null;
   const other = Math.max(0, total - metrics.new_leads - metrics.qualified_leads - metrics.won_leads);
   const parts = [
-    { label: "New", value: metrics.new_leads, tone: "blue" },
-    { label: "Qualified", value: metrics.qualified_leads, tone: "gold" },
-    { label: "Won", value: metrics.won_leads, tone: "green" },
-    { label: "Contacted or lost", value: other, tone: "muted" },
+    { label: t("New"), value: metrics.new_leads, tone: "blue" },
+    { label: t("Qualified"), value: metrics.qualified_leads, tone: "gold" },
+    { label: t("Won"), value: metrics.won_leads, tone: "green" },
+    { label: t("Contacted or lost"), value: other, tone: "muted" },
   ].filter((part) => part.value > 0);
   const winRate = Math.round((metrics.won_leads / total) * 100);
   return <Panel className="pipeline-mix">
-    <div className="pipeline-mix-head"><h2>Pipeline mix</h2><p><strong>{winRate}%</strong> of leads won</p></div>
+    <div className="pipeline-mix-head"><h2>{t("Pipeline mix")}</h2><p><strong>{winRate}%</strong> {t("of leads won")}</p></div>
     <div className="pipeline-bar" role="img" aria-label={parts.map((part) => `${part.label}: ${part.value}`).join(", ")}>
       {parts.map((part, index) => <span key={part.label} className={`tone-${part.tone}`} style={{ flexGrow: part.value, animationDelay: `${index * 90}ms` }} />)}
     </div>
     <ul className="pipeline-legend">
-      {parts.map((part) => <li key={part.label}><span className={`dot tone-${part.tone}`} aria-hidden="true" />{part.label}<strong>{part.value}</strong></li>)}
+      {parts.map((part) => <li key={part.label}><span className={`dot tone-${part.tone}`} aria-hidden="true" />{t(part.label)}<strong>{part.value}</strong></li>)}
     </ul>
   </Panel>;
 }

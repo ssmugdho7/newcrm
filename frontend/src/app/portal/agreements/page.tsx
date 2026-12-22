@@ -14,6 +14,6 @@ export default async function PortalAgreements({ searchParams }: { searchParams:
   const waiting = records.data.filter((item) => item.can_answer).length;
   return <>
     <div className="page-heading"><div><h1>{t("Agreements")}</h1><p>{t("Contracts and proposals for your account.")}{waiting > 0 && <> <strong>{t("{count} waiting for your signature.", { count: waiting })}</strong></>}</p></div></div>
-    <AgreementList records={records} base="/portal/agreements" t={t} />
+    <AgreementList records={records} base="/portal/agreements" />
   </>;
 }

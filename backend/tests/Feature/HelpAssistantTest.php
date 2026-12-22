@@ -237,6 +237,80 @@ class HelpAssistantTest extends TestCase
         }
     }
 
+    public function test_someone_who_reads_in_spanish_gets_spanish_guides(): void
+    {
+        $user = $this->staff();
+        $user->forceFill(['locale' => 'es'])->save();
+        $this->assertContains('Agregar un prospecto', $this->getJson('/api/v1/help?page=/admin')->json('data.suggestions'));
+        $this->assertContains('Agregar un prospecto', $this->getJson('/api/v1/help?page=/admin/leads')->json('data.suggestions'));
+        foreach (['¿Cómo agrego un prospecto?', 'How do I add a lead?'] as $question) {
+            $answer = $this->ask($question);
+            $this->assertStringContainsString('presione **Nuevo prospecto**', $answer['text'], $question);
+            $this->assertStringContainsString('[Abrir esta página](/admin/leads/new)', $answer['text']);
+        }
+        $this->assertStringContainsString('Solo un administrador puede hacer esto', $this->ask('¿dónde subo el logotipo?')['text']);
+        $this->assertStringContainsString('No encontré una guía', $this->ask('clima en Tampa')['text']);
+
+        // Claude gets the guides with the button names this person sees.
+        $this->claudeAnswers($this->stream(['Hola.']), new Response(401, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"authentication_error","message":"no"}}'));
+        $this->assertSame('Hola.', $this->ask('¿Cómo agrego un prospecto?')['text']);
+        $guides = json_decode((string) $this->sent[0]['request']->getBody(), true)['system'][0]['text'];
+        $this->assertStringContainsString('## Agregar un prospecto', $guides);
+        $this->assertStringNotContainsString('## Add a lead', $guides);
+        $this->assertStringContainsString('no está disponible en este momento', $this->ask('¿Cómo agrego un prospecto?')['text']);
+    }
+
+    /** Questions as staff would type them in Spanish, often without accents. */
+    public function test_everyday_spanish_questions_find_the_right_guide(): void
+    {
+        foreach ([
+            'como subir el logo de la empresa' => 'Change the logo',
+            'cómo envío una factura a un cliente' => 'Create and send an estimate or invoice',
+            'el cliente no puede entrar al portal' => 'Give a customer access to the portal',
+            'como hago un contrato' => 'Write a contract or proposal',
+            'como registro mis horas' => 'Track your time',
+            'subir fotos de una obra' => 'Add site photos',
+            'quien nos debe dinero' => 'See who owes money',
+            'invitar a un empleado nuevo' => 'Invite a staff member',
+            'conectar nuestro banco' => 'Bring in bank and card transactions',
+            'como borro un prospecto' => 'Delete a lead',
+            'registrar un pago' => 'Record a payment',
+            'pedir vacaciones' => 'Ask for time off',
+            'cambiar mi contraseña' => 'Change your password',
+        ] as $question => $key) {
+            $this->assertStringStartsWith($key, HelpGuide::search($question, 'es')[0]['guide']->key, $question);
+        }
+    }
+
+    /** Each guide has a Spanish twin that names the buttons as the Spanish screens do. */
+    public function test_the_spanish_guides_match_the_english_ones(): void
+    {
+        $spanish = [];
+        foreach (['i18n-es-staff', 'i18n-es-api', 'i18n-es'] as $file) {
+            preg_match_all('/^\s*("(?:[^"\\\\]|\\\\.)*"): ("(?:[^"\\\\]|\\\\.)*"),?$/m', (string) file_get_contents(base_path("../frontend/src/lib/{$file}.ts")), $found);
+            $spanish = array_merge($spanish, array_combine(array_map(json_decode(...), $found[1]), array_map(json_decode(...), $found[2])));
+        }
+        // Buttons whose whole text is longer than the guide's name for it, and the sign-in pages, which are in English.
+        $skipped = ['Call', 'Permit needed', 'Split into instalments', 'Forgot password?', 'Keep me signed in', 'Create an account'];
+        $english = HelpGuide::all();
+        $twins = HelpGuide::all('es');
+        $this->assertSameSize($english, $twins, 'Add or remove the same guide, in the same place, in resources/help/es.');
+        $wrong = [];
+        foreach ($english as $index => $guide) {
+            $twin = $twins[$index];
+            $this->assertSame([$guide->title, $guide->page, $guide->needs], [$twin->key, $twin->page, $twin->needs], $twin->title);
+            preg_match_all('/\*\*(.+?)\*\*/', $guide->body, $names);
+            foreach (array_diff($names[1], $skipped) as $name) {
+                $shown = implode(' > ', array_map(fn (string $part): string => $spanish[$part] ?? $part, explode(' > ', $name)));
+                $known = isset($spanish[$name]) || str_contains($name, ' > ');
+                if ($known && ! str_contains($twin->body, '**'.$shown.'**')) {
+                    $wrong[] = $twin->title.': '.$name.' is "'.$shown.'" on the Spanish screens';
+                }
+            }
+        }
+        $this->assertSame([], $wrong, 'Correct these in resources/help/es.');
+    }
+
     /** A screen that moves or a new one without a guide fails here, so the help stays right. */
     public function test_every_guide_is_sound_and_every_menu_page_has_one(): void
     {

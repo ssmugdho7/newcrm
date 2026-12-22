@@ -4,16 +4,17 @@ import { ArrowLeft, Download } from "lucide-react";
 import styles from "@/components/applicants/applicants.module.css";
 import { ReviewApplication } from "@/components/applicants/review-form";
 import { Panel, buttonClass } from "@/components/ui";
-import { ApiError, crmApi, requirePermission } from "@/lib/api";
+import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { statusLabels, statusPill, type Application } from "@/lib/job-applications";
 import { formatDay } from "@/lib/sales";
 import { fileSize } from "@/lib/support";
 
-export const metadata = { title: "Job applicant" };
+export const generateMetadata = translatedTitle("Job applicant");
 
 const tests: Record<string, string> = { construction: "Construction", safety: "Safety", behavior: "Work behavior", reliability: "Reliability" };
 
 export default async function Applicant({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   await requirePermission("hr.manage");
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id < 1) notFound();
@@ -22,24 +23,24 @@ export default async function Applicant({ params }: { params: Promise<{ id: stri
     throw error;
   });
   const facts: [string, string | null][] = [
-    ["Position", a.position], ["Work type", a.employment_type], ["Experience", a.experience], ["Can start", a.available_on && formatDay(a.available_on)],
-    ["Education", a.education], ["Lives in", a.address], ["Reference", a.reference], ["Emergency contact", a.emergency_contact],
+    [t("Position"), t(a.position)], [t("Work type"), a.employment_type && t(a.employment_type)], [t("Experience"), a.experience], [t("Can start"), a.available_on && formatDay(a.available_on, undefined, t.locale)],
+    [t("Education"), a.education && t(a.education)], [t("Lives in"), a.address], [t("Reference"), a.reference], [t("Emergency contact"), a.emergency_contact],
   ];
   return <>
-    <Link className="back-link" href="/admin/applicants"><ArrowLeft size={16} aria-hidden="true" />Job applicants</Link>
+    <Link className="back-link" href="/admin/applicants"><ArrowLeft size={16} aria-hidden="true" />{t("Job applicants")}</Link>
     <div className="page-heading"><div><h1>{a.name}</h1>
-      <p><span className={`pill ${statusPill[a.status]}`}>{statusLabels[a.status]}</span> Applied {formatDay(a.applied_at.slice(0, 10))}{a.reviewed_by && <> · last updated by {a.reviewed_by}</>}</p></div></div>
-    <Panel><h2>Contact</h2>
+      <p><span className={`pill ${statusPill[a.status]}`}>{t(statusLabels[a.status])}</span> {t("Applied {date}", { date: formatDay(a.applied_at.slice(0, 10), undefined, t.locale) })}{a.reviewed_by && <> · {t("last updated by {reviewed_by}", { reviewed_by: a.reviewed_by })}</>}</p></div></div>
+    <Panel><h2>{t("Contact")}</h2>
       <p className="pill-row"><a href={`tel:${a.phone.replace(/[^\d+]/g, "")}`}>{a.phone}</a> <a href={`mailto:${a.email}`}>{a.email}</a></p>
       <dl className={styles.facts}>{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      {a.skills.length > 0 && <p className="pill-row">{a.skills.map((skill) => <span key={skill} className="pill">{skill}</span>)}</p>}
+      {a.skills.length > 0 && <p className="pill-row">{a.skills.map((skill) => <span key={skill} className="pill">{t(skill)}</span>)}</p>}
     </Panel>
-    {a.answers.length > 0 && <Panel><h2>Answers</h2><ul className={styles.answers}>{a.answers.map((item) => <li key={item.question}><span>{item.question}</span><strong>{item.answer === "yes" ? "Yes" : "No"}</strong></li>)}</ul></Panel>}
-    {a.assessments && <Panel><h2>Test scores from the old CRM</h2><ul className={styles.scores}>{Object.entries(a.assessments).map(([kind, result]) => <li key={kind}><span>{tests[kind] ?? kind}</span><strong>{result.score}%</strong>{result.summary && <small className="muted">{result.summary}</small>}</li>)}</ul></Panel>}
-    {a.about && <Panel><h2>In their words</h2><p className={styles.text}>{a.about}</p></Panel>}
-    <Panel><h2>Files</h2>{a.files.length === 0 ? <p className="muted">No files were sent.</p> : <ul className="plain-list">{a.files.map((file) => <li key={file.id}>
-      <a className={buttonClass({ size: "compact" })} href={`/applicant-file/${a.id}/${file.id}`}><Download size={14} aria-hidden="true" />{file.kind === "resume" ? "Resume" : "Driver's license"}: {file.name}</a> <small className="muted">{fileSize(file.size)}</small></li>)}</ul>}
-      {a.signed_at && <p className="muted">Signed{a.signed_name && <> as “{a.signed_name}”</>} on {formatDay(a.signed_at.slice(0, 10))}.</p>}</Panel>
-    <Panel><h2>Review</h2><ReviewApplication application={a} /></Panel>
+    {a.answers.length > 0 && <Panel><h2>{t("Answers")}</h2><ul className={styles.answers}>{a.answers.map((item) => <li key={item.question}><span>{t(item.question)}</span><strong>{item.answer === "yes" ? t("Yes") : t("No")}</strong></li>)}</ul></Panel>}
+    {a.assessments && <Panel><h2>{t("Test scores from the old CRM")}</h2><ul className={styles.scores}>{Object.entries(a.assessments).map(([kind, result]) => <li key={kind}><span>{t(tests[kind] ?? kind)}</span><strong>{result.score}%</strong>{result.summary && <small className="muted">{result.summary}</small>}</li>)}</ul></Panel>}
+    {a.about && <Panel><h2>{t("In their words")}</h2><p className={styles.text}>{a.about}</p></Panel>}
+    <Panel><h2>{t("Files")}</h2>{a.files.length === 0 ? <p className="muted">{t("No files were sent.")}</p> : <ul className="plain-list">{a.files.map((file) => <li key={file.id}>
+      <a className={buttonClass({ size: "compact" })} href={`/applicant-file/${a.id}/${file.id}`}><Download size={14} aria-hidden="true" />{file.kind === "resume" ? t("Resume") : t("Driver's license")}: {file.name}</a> <small className="muted">{fileSize(file.size)}</small></li>)}</ul>}
+      {a.signed_at && <p className="muted">{t("Signed")}{a.signed_name && <> {t("as “{signed_name}”", { signed_name: a.signed_name })}</>} {t("on {date}.", { date: formatDay(a.signed_at.slice(0, 10), undefined, t.locale) })}</p>}</Panel>
+    <Panel><h2>{t("Review")}</h2><ReviewApplication application={a} /></Panel>
   </>;
 }

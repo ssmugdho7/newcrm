@@ -2,8 +2,7 @@ import "server-only";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { ApiError, crmApi } from "@/lib/api";
-import { english, type T } from "@/lib/i18n";
+import { ApiError, crmApi, getT } from "@/lib/api";
 import { kbSlugPattern, type PublicKbArticle, type PublicKbIndex } from "@/lib/knowledge-base";
 import { KbArticle, KbArticleList, KbIndex, KbPages, KbSearch, GroupSwatch } from "./reader";
 
@@ -23,19 +22,21 @@ async function publicApi<T>(path: string): Promise<T> {
   });
 }
 
-export async function KbHomePage({ base, searchParams, t = english }: { base: string; searchParams: Search; t?: T }) {
+export async function KbHomePage({ base, searchParams }: { base: string; searchParams: Search }) {
+  const t = await getT();
   const { q, page } = await searchParams;
   const query = searchText(q);
   const params = new URLSearchParams(query ? { q: query, page: String(pageNumber(page)) } : {});
   const { data } = await publicApi<{ data: PublicKbIndex }>(`/public/knowledge-base${query ? `?${params}` : ""}`);
   return <>
     <div className="kb-hero"><h1>{t("How can we help?")}</h1><p>{t("Answers about appointments, estimates, invoices, projects and more.")}</p>
-      <KbSearch base={base} query={query} t={t} /></div>
-    <KbIndex data={data} base={base} query={query} t={t} />
+      <KbSearch base={base} query={query} /></div>
+    <KbIndex data={data} base={base} query={query} />
   </>;
 }
 
-export async function KbCategoryPage({ base, slug, searchParams, t = english }: { base: string; slug: string; searchParams: Search; t?: T }) {
+export async function KbCategoryPage({ base, slug, searchParams }: { base: string; slug: string; searchParams: Search }) {
+  const t = await getT();
   if (!kbSlugPattern.test(slug)) notFound();
   const { page } = await searchParams;
   const params = new URLSearchParams({ group: slug, page: String(pageNumber(page)) });
@@ -45,9 +46,9 @@ export async function KbCategoryPage({ base, slug, searchParams, t = english }: 
   return <>
     <nav className="kb-breadcrumbs" aria-label={t("Breadcrumb")}><Link href={base}>{t("Help center")}</Link></nav>
     <div className="page-heading"><div><h1><GroupSwatch color={group.color} />{group.name}</h1>{group.description && <p>{group.description}</p>}</div></div>
-    <KbSearch base={base} t={t} />
+    <KbSearch base={base} />
     <KbArticleList articles={data.articles ?? []} base={base} empty={t("No articles in this group yet.")} />
-    <KbPages meta={data.meta} href={(next) => `${base}/category/${slug}?page=${next}`} t={t} />
+    <KbPages meta={data.meta} href={(next) => `${base}/category/${slug}?page=${next}`} />
   </>;
 }
 
@@ -57,6 +58,6 @@ export const loadArticle = cache(async (slug: string) => {
   return (await publicApi<{ data: PublicKbArticle }>(`/public/knowledge-base/articles/${slug}`)).data;
 });
 
-export async function KbArticlePage({ base, slug, t = english }: { base: string; slug: string; t?: T }) {
-  return <KbArticle article={await loadArticle(slug)} base={base} t={t} />;
+export async function KbArticlePage({ base, slug }: { base: string; slug: string }) {
+  return <KbArticle article={await loadArticle(slug)} base={base} />;
 }

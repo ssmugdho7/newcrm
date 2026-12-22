@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FileText, Plus, Search } from "lucide-react";
 import { AgreementList } from "@/components/agreements/agreement-view";
 import { Button, buttonClass } from "@/components/ui";
-import { crmApi, requirePermission } from "@/lib/api";
+import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { Agreement } from "@/lib/agreements";
 import { can, type Page } from "@/lib/crm";
 
@@ -18,9 +18,10 @@ const views = {
 } as const;
 type View = keyof typeof views;
 
-export const metadata = { title: "Contracts and proposals" };
+export const generateMetadata = translatedTitle("Contracts and proposals");
 
 export default async function Agreements({ searchParams }: { searchParams: Promise<{ page?: string; view?: string; q?: string; tag?: string }> }) {
+  const t = await getT();
   const user = await requirePermission("sales.view");
   const { page, view: rawView, q, tag: rawTag } = await searchParams;
   const tag = tagParam(rawTag);
@@ -40,23 +41,23 @@ export default async function Agreements({ searchParams }: { searchParams: Promi
     return `/admin/agreements${text ? `?${text}` : ""}`;
   };
   return <>
-    <div className="page-heading"><div><h1>Contracts and proposals</h1><p>Write them, send them, and see who has signed.</p></div>
+    <div className="page-heading"><div><h1>{t("Contracts and proposals")}</h1><p>{t("Write them, send them, and see who has signed.")}</p></div>
       <span className="heading-actions">
-        <Link href="/admin/agreements/templates" className={buttonClass()}><FileText size={16} aria-hidden="true" />Templates</Link>
+        <Link href="/admin/agreements/templates" className={buttonClass()}><FileText size={16} aria-hidden="true" />{t("Templates")}</Link>
       {can(user, "sales.manage") && <>
-        <Link href="/admin/agreements/new?kind=proposal" className={buttonClass()}><Plus size={16} aria-hidden="true" />New proposal</Link>
-        <Link href="/admin/agreements/new?kind=contract" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New contract</Link>
+        <Link href="/admin/agreements/new?kind=proposal" className={buttonClass()}><Plus size={16} aria-hidden="true" />{t("New proposal")}</Link>
+        <Link href="/admin/agreements/new?kind=contract" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />{t("New contract")}</Link>
       </>}</span></div>
     <div className="filter-bar sales-filters">
-      <nav className="segmented scroll-x" aria-label="Agreement views">
-        {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>{views[key].label}</Link>)}
+      <nav className="segmented scroll-x" aria-label={t("Agreement views")}>
+        {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>{t(views[key].label)}</Link>)}
       </nav>
       <form action="/admin/agreements" className="search-inline">
         {view !== "all" && <input type="hidden" name="view" value={view} />}
-        <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">Search contracts and proposals</span>
-          <input name="q" defaultValue={search} placeholder="Search title, customer, lead or number…" maxLength={100} /></label>
+        <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">{t("Search contracts and proposals")}</span>
+          <input name="q" defaultValue={search} placeholder={t("Search title, customer, lead or number…")} maxLength={100} /></label>
         <TagFilter list="agreements" value={tag} />
-        <Button type="submit" size="compact">Apply</Button>
+        <Button type="submit" size="compact">{t("Apply")}</Button>
       </form>
     </div>
     <AgreementList records={records} base="/admin/agreements" pageHref={(next) => href({ page: next })} staff />

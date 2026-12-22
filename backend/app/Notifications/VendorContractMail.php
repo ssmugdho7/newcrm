@@ -30,10 +30,12 @@ class VendorContractMail extends Notification implements ShouldQueue
         $brand = config('app.name');
         $base = rtrim((string) config('crm.frontend_url'), '/');
 
-        return (new MailMessage)->subject("Subcontract {$contract->number()} from {$brand}")
-            ->greeting('Hello,')
-            ->line("{$brand} sent you subcontract {$contract->number()}: {$contract->title}.")
-            ->line('Please read it and sign it online, or decline it.')
-            ->action('Read and sign', $base.$contract->publicPath());
+        $words = ['number' => $contract->number(), 'title' => $contract->title, 'company' => $brand];
+
+        return (new MailMessage)->subject(__('Subcontract :number from :company', $words))
+            ->greeting(__('Hello,'))
+            ->line(__(':company sent you subcontract :number: :title.', $words))
+            ->line(__('Please read it and sign it online, or decline it.'))
+            ->action(__('Read and sign'), $base.$contract->publicPath());
     }
 }

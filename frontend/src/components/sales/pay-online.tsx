@@ -92,7 +92,7 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
   }
 
   if (state.paid || state.processing) {
-    return <Panel className="pay-online no-print"><p className="notice success" role="status">{state.message}</p></Panel>;
+    return <Panel className="pay-online no-print"><p className="notice success" role="status">{t(state.message)}</p></Panel>;
   }
 
   return <Panel className="pay-online no-print">
@@ -111,7 +111,7 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
         {!ready && !loadError && <small className="field-hint">{t("Loading the secure card form…")}</small>}
         {loadError && <p className="notice error" role="alert">{t("The card form didn’t load. Check your connection or try another browser.")}</p>}
       </div>
-      {state.message && <p className="notice error" role="alert">{state.message}</p>}
+      {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div><Button variant="primary" disabled={!ready || pending}>{pending ? t("Paying…") : t("Pay {amount}", { amount: selected ? usd(selected.amount_cents) : "" })}</Button></div>
       <p id={`secure-${id}`} className="field-hint"><LockKeyhole size={13} aria-hidden="true" /> {t("Your card details go straight to Square and never touch our servers.")}</p>
     </form>

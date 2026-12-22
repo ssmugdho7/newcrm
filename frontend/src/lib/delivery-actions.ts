@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requirePermission, requireUser } from "./api";
+import { ApiError, crmApi, getT, requirePermission, requireUser } from "./api";
 
 export type DeliveryState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };
 
@@ -229,6 +229,8 @@ export async function convertScope(project: number): Promise<DeliveryState> {
   }
   refresh();
   const { created, skipped } = result.data;
-  const made = created === 1 ? "1 task" : `${created} tasks`;
-  return { saved: true, message: created ? `Created ${made}.${skipped ? ` ${skipped} already had one.` : ""}` : "No new tasks. Each day already has one, or its task was deleted." };
+  const t = await getT();
+  const made = t(created === 1 ? "Created 1 task." : "Created {count} tasks.", { count: created });
+  const had = skipped ? ` ${t(skipped === 1 ? "1 already had one." : "{count} already had one.", { count: skipped })}` : "";
+  return { saved: true, message: created ? made + had : "No new tasks. Each day already has one, or its task was deleted." };
 }

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { EventForm } from "@/components/follow-up/event-form";
-import { ApiError, crmApi, requireUser } from "@/lib/api";
+import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { CalendarEvent } from "@/lib/calendar-events";
 
-export const metadata = { title: "Edit event" };
+export const generateMetadata = translatedTitle("Edit event");
 
 export default async function EditEvent({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   await requireUser("staff");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
@@ -17,8 +18,8 @@ export default async function EditEvent({ params }: { params: Promise<{ id: stri
   });
   if (!data.can_edit) notFound();
   return <>
-    <Link className="back-link" href={`/admin/calendar?event=${data.id}`}><ArrowLeft size={16} /> Back to calendar</Link>
-    <div className="page-heading"><div><h1>Edit event</h1><p>Times are Eastern (New York).</p></div></div>
+    <Link className="back-link" href={`/admin/calendar?event=${data.id}`}><ArrowLeft size={16} /> {t("Back to calendar")}</Link>
+    <div className="page-heading"><div><h1>{t("Edit event")}</h1><p>{t("Times are Eastern (New York).")}</p></div></div>
     <EventForm event={data} />
   </>;
 }

@@ -13,6 +13,7 @@ use App\Support\Phone\PhoneNumber;
 use App\Support\Phone\PhoneSettings;
 use App\Support\Phone\Texts;
 use App\Support\Phone\Twilio;
+use App\Support\Phrases;
 use App\Support\RecordSubject;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -440,7 +441,7 @@ class PhoneController extends Controller
             'phone' => $text->phone,
             'body' => $text->body,
             'status' => $text->status,
-            'error' => $text->error,
+            'error' => Phrases::error($text->error),
             'trigger' => $text->trigger,
             'by' => $text->user ? ['id' => $text->user->id, 'name' => $text->user->name] : null,
             'read' => $text->read_at !== null,

@@ -42,7 +42,7 @@ How to answer:
 - Keep it as short as the question allows: usually under 120 words. Skip introductions and closing offers.
 - Link pages with Markdown, using only a Page address from the guides, such as [Leads](/admin/leads). A page about one record, such as one customer's page, has no address you know: say how to open it.
 - Use only bold, numbered lists, bullet lists and links. No headings, tables, code or HTML.
-- Answer in the language the person writes in. Keep button and page names in English, because that is what the screen shows.
+- Answer in the language the person writes in. Keep button and page names exactly as the guides write them, even when you answer in another language, because that is what this person's screen shows.
 - Use everyday words. The person may not be technical.
 
 What to rely on:
@@ -75,6 +75,7 @@ TEXT;
     public static function answer(User $user, array $messages, string $page): Generator
     {
         $question = $messages[array_key_last($messages)]['content'];
+        $locale = self::language($user);
         $note = null;
         if (self::enabled()) {
             if (self::withinDailyLimit($user)) {
@@ -89,21 +90,21 @@ TEXT;
 
                         return;
                     }
-                    $note = 'The assistant had no answer for that, so here is the closest guide.';
+                    $note = __('The assistant had no answer for that, so here is the closest guide.', [], $locale);
                 } catch (AnthropicException $error) {
                     // Never the message: it can quote the request.
                     Log::warning('Help assistant request failed', ['error' => $error::class, 'status' => $error instanceof APIStatusException ? $error->status : null]);
                     if ($started) {
-                        yield ['type' => 'error', 'message' => 'The answer was cut off. Please ask again.'];
+                        yield ['type' => 'error', 'message' => __('The answer was cut off. Please ask again.', [], $locale)];
 
                         return;
                     }
                     $note = $user->isAdmin() && $error instanceof APIStatusException && $error->status < 429
-                        ? 'Claude turned the request down, so here is the closest guide. Check the key and the credit left: open [Add-ons and connections](/admin/addons) and test Help assistant (Claude).'
-                        : 'The assistant can\'t be reached right now, so here is the closest guide.';
+                        ? __('Claude turned the request down, so here is the closest guide. Check the key and the credit left: open [Add-ons and connections](/admin/addons) and test Help assistant (Claude).', [], $locale)
+                        : __('The assistant can\'t be reached right now, so here is the closest guide.', [], $locale);
                 }
             } else {
-                $note = 'The assistant has reached today\'s limit, so here is the closest guide.';
+                $note = __('The assistant has reached today\'s limit, so here is the closest guide.', [], $locale);
             }
         }
         yield from self::answerFromGuides($user, $question, $note);
@@ -113,6 +114,7 @@ TEXT;
     private static function askClaude(User $user, array $messages, string $page): Generator
     {
         $model = self::model();
+        $locale = self::language($user);
         $deadline = microtime(true) + self::TOTAL_TIMEOUT;
         // If a safety check stops Claude Opus, the API asks another model by itself. Haiku has no such stand-in.
         $standIn = $model === self::CHEAPEST ? [] : ['fallbacks' => 'default', 'betas' => ['server-side-fallback-2026-07-01']];
@@ -120,8 +122,8 @@ TEXT;
             'model' => $model,
             'maxTokens' => 3000,
             'outputConfig' => ['effort' => 'low'],
-            // The same for everyone, so Claude keeps it cached between questions.
-            'system' => [['type' => 'text', 'text' => self::RULES.HelpGuide::reference(), 'cacheControl' => ['type' => 'ephemeral']]],
+            // The same for everyone who reads in that language, so Claude keeps it cached between questions.
+            'system' => [['type' => 'text', 'text' => self::RULES.HelpGuide::reference(self::language($user)), 'cacheControl' => ['type' => 'ephemeral']]],
             'messages' => [...$messages, ['role' => 'system', 'content' => self::about($user, $page)]],
             ...$standIn,
         ]);
@@ -133,7 +135,7 @@ TEXT;
                     Log::info('Help assistant stopped early', ['reason' => $event->delta->stopReason]);
                 }
                 if (microtime(true) > $deadline) {
-                    yield ' … (This took too long. Please ask a shorter question.)';
+                    yield __(' … (This took too long. Please ask a shorter question.)', [], $locale);
 
                     return;
                 }
@@ -141,6 +143,12 @@ TEXT;
         } finally {
             $stream->close();
         }
+    }
+
+    /** The guides and notes to use. Passed along by hand: the answer is written after the request's own language is reset. */
+    private static function language(User $user): string
+    {
+        return $user->preferredLocale() === 'es' ? 'es' : 'en';
     }
 
     /** What Claude is told about the person: what their account can open and the page they are on. No name or email. */
@@ -160,7 +168,8 @@ TEXT;
     /** @return Generator<int, array<string, mixed>> */
     private static function answerFromGuides(User $user, string $question, ?string $note): Generator
     {
-        $found = HelpGuide::search($question);
+        $locale = self::language($user);
+        $found = HelpGuide::search($question, $locale);
         $best = $found[0] ?? null;
         $sure = $best !== null && $best['score'] >= self::SURE;
         $parts = $note === null ? [] : [$note];
@@ -169,17 +178,17 @@ TEXT;
             $parts[] = '**'.$guide->title.'**';
             if (! $guide->allowedFor($user)) {
                 $parts[] = $guide->needs === 'admin'
-                    ? 'Only an administrator can do this. Ask one of them, or share these steps:'
-                    : 'Your account can\'t do this yet. An administrator can turn it on for you under Settings > Staff and permissions.';
+                    ? __('Only an administrator can do this. Ask one of them, or share these steps:', [], $locale)
+                    : __('Your account can\'t do this yet. An administrator can turn it on for you under Settings > Staff and permissions.', [], $locale);
             }
             $parts[] = $guide->body;
             if ($guide->page !== null && $guide->page !== '/admin' && $guide->allowedFor($user)) {
-                $parts[] = '[Open this page]('.$guide->page.')';
+                $parts[] = '['.__('Open this page', [], $locale).']('.$guide->page.')';
             }
         } else {
             $parts[] = $found === []
-                ? 'I couldn\'t find a guide for that. Try other words, such as "add a lead" or "record a payment", or ask an administrator.'
-                : 'I\'m not sure which guide fits. Try one of these, or ask with other words:';
+                ? __('I couldn\'t find a guide for that. Try other words, such as "add a lead" or "record a payment", or ask an administrator.', [], $locale)
+                : __('I\'m not sure which guide fits. Try one of these, or ask with other words:', [], $locale);
         }
         yield ['type' => 'text', 'text' => implode("\n\n", $parts)];
         $others = array_filter($found, fn (array $entry, int $index): bool => $index >= ($sure ? 1 : 0) && $entry['score'] >= ($sure ? 0.6 * $best['score'] : 0), ARRAY_FILTER_USE_BOTH);

@@ -28,7 +28,7 @@ export default async function PortalFiles({ searchParams }: { searchParams: Prom
       <div className={styles.stack}>
         {!trash && <Panel className={styles.block}><h2>{t("Upload a file")}</h2><UploadFileForm /></Panel>}
         <Panel>
-          <FileTable rows={files.data} trash={trash} t={t} />
+          <FileTable rows={files.data} trash={trash} />
           {files.meta.last_page > 1 && <nav className="table-footer" aria-label={t("File pages")}>
             {page > 1 && <Link href={href(page - 1)}>{t("Previous files")}</Link>}
             {page < files.meta.last_page && <Link href={href(page + 1)}>{t("More files")}</Link>}

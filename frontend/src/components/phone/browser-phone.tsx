@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Call, Device } from "@twilio/voice-sdk";
 import { browserPhoneToken, prepareBrowserCall } from "@/lib/browser-phone-actions";
 import styles from "./browser-phone.module.css";
+import { useT } from "@/components/i18n-provider";
 
 type Subject = { type: "lead" | "customer"; id: number };
 type Phone = { dial: (number: string, subject?: Subject | null) => Promise<void>; busy: boolean };
@@ -11,6 +12,7 @@ const PhoneContext = createContext<Phone | null>(null);
 export const useBrowserPhone = () => useContext(PhoneContext);
 
 export function BrowserPhone({ children }: { children: React.ReactNode }) {
+  const t = useT();
   const device = useRef<Device | null>(null);
   const current = useRef<Call | null>(null);
   const pending = useRef(false);
@@ -34,18 +36,18 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
 
   function attach(call: Call, ringing: boolean) {
     current.current = call; setHasCall(true); setBusy(true); setIncoming(ringing); setMuted(false); setExpanded(true);
-    setStatus(ringing ? `Incoming call from ${call.parameters.From || "unknown caller"}` : "Calling…");
-    const end = () => { if (current.current !== call || !mounted.current) return; current.current = null; setHasCall(false); setBusy(false); setIncoming(false); setMuted(false); setStatus("Call ended. Ready for calls."); };
-    call.on("accept", () => { if (mounted.current && current.current === call) { setIncoming(false); setStatus("Call connected"); } });
+    setStatus(ringing ? t("Incoming call from {From}", { From: call.parameters.From || t("unknown caller") }) : t("Calling…"));
+    const end = () => { if (current.current !== call || !mounted.current) return; current.current = null; setHasCall(false); setBusy(false); setIncoming(false); setMuted(false); setStatus(t("Call ended. Ready for calls.")); };
+    call.on("accept", () => { if (mounted.current && current.current === call) { setIncoming(false); setStatus(t("Call connected")); } });
     for (const event of ["disconnect", "cancel", "reject"] as const) call.on(event, end);
-    call.on("error", () => { end(); if (mounted.current) setStatus("The call disconnected. Check your microphone and connection."); });
+    call.on("error", () => { end(); if (mounted.current) setStatus(t("The call disconnected. Check your microphone and connection.")); });
   }
 
   async function enable() {
     if (pending.current || current.current) return null;
     if (device.current?.state === "registered") return device.current;
     device.current?.destroy(); device.current = null;
-    pending.current = true; setBusy(true); setStatus("Connecting browser phone…");
+    pending.current = true; setBusy(true); setStatus(t("Connecting browser phone…"));
     let created: Device | null = null;
     try {
       if (navigator.locks && !releaseTab.current) {
@@ -66,14 +68,14 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
       created = new TwilioDevice(result.token, { tokenRefreshMs: 60000, closeProtection: true });
       const owned = created;
       device.current = owned;
-      owned.on("registered", () => { if (mounted.current) { setReady(true); setStatus("Ready for browser calls. Keep this tab open."); } });
-      owned.on("unregistered", () => { if (mounted.current) { setReady(false); setStatus("Browser phone disconnected. Disable and enable it to reconnect."); } });
-      owned.on("error", () => { if (mounted.current) setStatus("Browser phone connection failed. Disable and enable it to reconnect."); });
+      owned.on("registered", () => { if (mounted.current) { setReady(true); setStatus(t("Ready for browser calls. Keep this tab open.")); } });
+      owned.on("unregistered", () => { if (mounted.current) { setReady(false); setStatus(t("Browser phone disconnected. Disable and enable it to reconnect.")); } });
+      owned.on("error", () => { if (mounted.current) setStatus(t("Browser phone connection failed. Disable and enable it to reconnect.")); });
       owned.on("tokenWillExpire", async () => {
         const refreshed = await browserPhoneToken().catch(() => null);
         if (device.current !== owned || !mounted.current) return;
         if (refreshed && "token" in refreshed) owned.updateToken(refreshed.token);
-        else { owned.destroy(); device.current = null; releaseTab.current?.(); releaseTab.current = null; setReady(false); setStatus("Your phone session expired. Enable it again after signing in."); }
+        else { owned.destroy(); device.current = null; releaseTab.current?.(); releaseTab.current = null; setReady(false); setStatus(t("Your phone session expired. Enable it again after signing in.")); }
       });
       owned.on("incoming", (call: Call) => { if (current.current || pending.current) { call.reject(); return; } attach(call, true); });
       await owned.register();
@@ -82,7 +84,7 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
       return owned;
     } catch (error) {
       created?.destroy(); device.current = null; releaseTab.current?.(); releaseTab.current = null;
-      if (mounted.current) { setReady(false); setStatus(error instanceof Error ? error.message : "Could not enable your browser phone. Allow microphone access and try again."); }
+      if (mounted.current) { setReady(false); setStatus(error instanceof Error ? t(error.message) : t("Could not enable your browser phone. Allow microphone access and try again.")); }
       return null;
     } finally { pending.current = false; if (mounted.current && !current.current) setBusy(false); }
   }
@@ -92,7 +94,7 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
     if (pending.current || current.current) return;
     const active = device.current ?? await enable();
     if (!active || active.state !== "registered" || pending.current || current.current) return;
-    pending.current = true; setBusy(true); setStatus("Starting call…");
+    pending.current = true; setBusy(true); setStatus(t("Starting call…"));
     try {
       const prepared = await prepareBrowserCall(phone, subject);
       if ("error" in prepared) throw new Error(prepared.error);
@@ -100,33 +102,33 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
       const call = await active.connect({ params: { Call: String(prepared.id) } });
       if (!mounted.current) { call.disconnect(); return; }
       attach(call, false);
-    } catch (error) { if (mounted.current) setStatus(error instanceof Error ? error.message : "The call could not start."); }
+    } catch (error) { if (mounted.current) setStatus(error instanceof Error ? t(error.message) : t("The call could not start.")); }
     finally { pending.current = false; if (mounted.current && !current.current) setBusy(false); }
   }
 
   function disable() {
     device.current?.destroy(); device.current = null; current.current = null; releaseTab.current?.(); releaseTab.current = null;
-    setReady(false); setBusy(false); setHasCall(false); setIncoming(false); setStatus("Browser phone disabled.");
+    setReady(false); setBusy(false); setHasCall(false); setIncoming(false); setStatus(t("Browser phone disabled."));
   }
 
   return <PhoneContext value={{ dial, busy }}>
     {children}
-    <aside className={styles.phone} aria-label="Browser phone">
-      <button type="button" className={styles.toggle} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{incoming ? "Incoming call — answer" : busy ? "Call in progress" : ready ? "Phone · Ready" : "Browser phone"}</button>
+    <aside className={styles.phone} data-browser-phone aria-label={t("Browser phone")}>
+      <button type="button" className={styles.toggle} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{incoming ? t("Incoming call — answer") : busy ? t("Call in progress") : ready ? `${t("Phone")} · ${t("Ready")}` : t("Browser phone")}</button>
       {expanded && <div className={styles.body}>
         <p role="status" aria-live="polite">{status}</p>
-        {!ready && !busy && <button type="button" onClick={() => void enable()}>Enable browser phone</button>}
+        {!ready && !busy && <button type="button" onClick={() => void enable()}>{t("Enable browser phone")}</button>}
         {ready && !busy && <form onSubmit={(event) => { event.preventDefault(); void dial(number); }}>
-          <label>Phone number<input type="tel" value={number} onChange={(event) => setNumber(event.target.value)} placeholder="Number to call" required maxLength={30} /></label>
-          <button type="submit">Call from browser</button>
+          <label>{t("Phone number")}<input type="tel" value={number} onChange={(event) => setNumber(event.target.value)} placeholder={t("Number to call")} required maxLength={30} /></label>
+          <button type="submit">{t("Call from browser")}</button>
         </form>}
         <div className={styles.controls}>
-          {incoming && <><button type="button" onClick={() => { current.current?.accept(); }}>Answer</button><button type="button" onClick={() => current.current?.reject()}>Decline</button></>}
-          {hasCall && !incoming && <><button type="button" onClick={() => { const next = !muted; current.current?.mute(next); setMuted(next); }} aria-pressed={muted}>{muted ? "Unmute" : "Mute"}</button><button type="button" onClick={() => current.current?.disconnect()}>End call</button></>}
-          {ready && !busy && <button type="button" onClick={disable}>Disable phone</button>}
+          {incoming && <><button type="button" onClick={() => { current.current?.accept(); }}>{t("Answer")}</button><button type="button" onClick={() => current.current?.reject()}>{t("Decline")}</button></>}
+          {hasCall && !incoming && <><button type="button" onClick={() => { const next = !muted; current.current?.mute(next); setMuted(next); }} aria-pressed={muted}>{muted ? t("Unmute") : t("Mute")}</button><button type="button" onClick={() => current.current?.disconnect()}>{t("End call")}</button></>}
+          {ready && !busy && <button type="button" onClick={disable}>{t("Disable phone")}</button>}
         </div>
-        {ready && <div className={styles.keypad} aria-label="Dial pad">{"123456789*0#".split("").map((digit) => <button type="button" key={digit} disabled={incoming} aria-label={`Dial ${digit}`} onClick={() => { if (current.current) current.current.sendDigits(digit); else setNumber((value) => value + digit); }}>{digit}</button>)}</div>}
-        <small>Use your headset or computer microphone. Keep this CRM tab open to receive calls. Customers see the business number.</small>
+        {ready && <div className={styles.keypad} aria-label={t("Dial pad")}>{"123456789*0#".split("").map((digit) => <button type="button" key={digit} disabled={incoming} aria-label={t("Dial {digit}", { digit })} onClick={() => { if (current.current) current.current.sendDigits(digit); else setNumber((value) => value + digit); }}>{digit}</button>)}</div>}
+        <small>{t("Use your headset or computer microphone. Keep this CRM tab open to receive calls. Customers see the business number.")}</small>
       </div>}
     </aside>
   </PhoneContext>;

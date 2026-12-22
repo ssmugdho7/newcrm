@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CompanyProfile;
 use App\Models\CrmNotification;
 use App\Models\PurchaseOrder;
+use App\Models\User;
 use App\Notifications\PurchaseOrderMail;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
@@ -43,7 +44,8 @@ class PurchaseOrderLinkController extends Controller
 
             return $record;
         }, 3);
-        Notification::route('mail', [$record->sent_to => $record->vendor?->name ?? $record->sent_to])->notify(new PurchaseOrderMail($record));
+        Notification::route('mail', [$record->sent_to => $record->vendor?->name ?? $record->sent_to])
+            ->notify((new PurchaseOrderMail($record))->locale(User::languageOfEmail($record->sent_to)));
 
         return response()->json(['data' => ['revision' => $record->revision, 'vendor_link' => $record->publicPath(), 'last_emailed_at' => $record->last_emailed_at?->toIso8601String()]]);
     }

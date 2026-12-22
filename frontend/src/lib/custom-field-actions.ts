@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requireAdmin, requireUser } from "./api";
+import { ApiError, crmApi, getT, requireAdmin, requireUser } from "./api";
 import type { CustomFieldRecord } from "./custom-fields";
 
 export type FieldState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };
@@ -49,5 +49,5 @@ export async function saveFieldDefinition(id: number | null, _: FieldState, form
     return failure(error);
   }
   revalidatePath("/admin", "layout");
-  return { saved: true, message: id ? "Field saved." : `"${body.name}" added.` };
+  return { saved: true, message: id ? "Field saved." : (await getT())("\"{name}\" added.", { name: String(body.name) }) };
 }

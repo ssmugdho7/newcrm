@@ -7,6 +7,7 @@ use App\Models\Lead;
 use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Support\Permissions;
+use App\Support\Phrases;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -37,8 +38,8 @@ class RecordActivityController extends Controller
             'data' => collect($page->items())->map(fn (RecordActivity $activity): array => [
                 'id' => $activity->id,
                 'action' => $activity->action,
-                'summary' => $activity->summary,
-                'actor' => $activity->user?->name ?? $activity->actor_name,
+                'summary' => Phrases::history($activity->summary),
+                'actor' => $activity->user?->name ?? Phrases::label($activity->actor_name),
                 'created_at' => $activity->created_at?->toISOString(),
             ]),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],

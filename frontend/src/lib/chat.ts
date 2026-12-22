@@ -1,3 +1,5 @@
+import { intlLocale, type Locale } from "./i18n";
+
 export type ChatMember = { id: number; name: string; active: boolean; last_read_id: number };
 export type ChatRoom = { id: number; kind: "direct" | "group"; name: string; members: ChatMember[]; can_manage: boolean; can_send: boolean };
 export type ChatRoomSummary = ChatRoom & { unread: number; last: { text: string; author: string | null; at: string } | null };
@@ -21,9 +23,9 @@ export const chatChangedEvent = "crm-chat-changed";
 
 const zone = "America/New_York";
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
-const dayName = new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "long", month: "long", day: "numeric", year: "numeric" });
+const dayName = (locale: Locale) => new Intl.DateTimeFormat(intlLocale(locale), { timeZone: zone, weekday: "long", month: "long", day: "numeric", year: "numeric" });
 export const chatDay = (iso: string) => dayKey.format(new Date(iso));
-export const chatDayLabel = (iso: string) => dayName.format(new Date(iso));
+export const chatDayLabel = (iso: string, locale: Locale = "en") => dayName(locale).format(new Date(iso));
 
 /** Splits text into plain parts and web links. Only http and https addresses become links. */
 export function linkParts(text: string): { text: string; href?: string }[] {

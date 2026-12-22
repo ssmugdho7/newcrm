@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requirePermission } from "./api";
+import { ApiError, crmApi, getT, requirePermission } from "./api";
 import { recordId, type PurchaseOrder, type Vendor } from "./purchasing";
 import { parseCents } from "./sales";
 
@@ -184,7 +184,7 @@ export async function emailPurchaseOrder(id: number, revision: number, _: Purcha
     await crmApi(`/purchase-orders/${id}/email`, { method: "POST", body: { revision, to, message: text(data, "message") || null } });
   } catch (error) { return failure(error, "The order could not be emailed. Try again."); }
   refresh(null, id);
-  return { saved: true, message: `Emailed to ${to}.` };
+  return { saved: true, message: (await getT())("Emailed to {to}.", { to }) };
 }
 
 /** The vendor, signed out, confirms they received the order. */

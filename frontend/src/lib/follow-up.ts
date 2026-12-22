@@ -119,8 +119,8 @@ export function shortTime(iso: string) {
   return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: businessZone }).format(new Date(iso)).replace(":00", "").replace(" ", "").toLowerCase();
 }
 
-export function longDay(day: string) {
-  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+export function longDay(day: string, locale: Locale = "en") {
+  return new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 }
 
 /** Upcoming quick picks for reminders, as datetime-local values. */

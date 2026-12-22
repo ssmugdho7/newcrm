@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookForm } from "@/components/training/book-form";
-import { ApiError, crmApi, requirePermission } from "@/lib/api";
+import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { StaffMember } from "@/lib/crm";
 import { idPattern, type TrainingBookDetail } from "@/lib/training";
 
-export const metadata = { title: "Edit training book" };
+export const generateMetadata = translatedTitle("Edit training book");
 
 export default async function EditTrainingBook({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   await requirePermission("training.manage");
   const { id } = await params;
   if (!idPattern.test(id)) notFound();
@@ -19,8 +20,8 @@ export default async function EditTrainingBook({ params }: { params: Promise<{ i
     crmApi<{ data: StaffMember[] }>("/staff"),
   ]);
   return <>
-    <Link href={`/admin/training/books/${book.id}`} className="back-link">Back to the book</Link>
-    <div className="page-heading"><div><h1>Edit book</h1></div></div>
+    <Link href={`/admin/training/books/${book.id}`} className="back-link">{t("Back to the book")}</Link>
+    <div className="page-heading"><div><h1>{t("Edit book")}</h1></div></div>
     <BookForm book={book} staff={staff} />
   </>;
 }

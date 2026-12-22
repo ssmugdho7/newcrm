@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Notifications\AccountPasswordLink;
 use App\Support\Permissions;
+use App\Support\Phrases;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,7 @@ class StaffMemberController extends Controller
 
         $member = new User;
         $member->forceFill([
+            'locale' => $input['locale'] ?? 'en',
             'name' => trim($input['name']),
             'email' => Str::lower($input['email']),
             'password' => Str::password(40),
@@ -84,6 +86,9 @@ class StaffMemberController extends Controller
             if (isset($input['email']) && $locked->email === null) {
                 $locked->email = Str::lower($input['email']);
             }
+            if (isset($input['locale'])) {
+                $locked->locale = $input['locale'];
+            }
             if (isset($input['role'])) {
                 $locked->role = UserRole::from($input['role']);
             }
@@ -119,7 +124,7 @@ class StaffMemberController extends Controller
         }
         $this->sendInvite($record);
 
-        return response()->json(['message' => "We sent {$record->name} a link to choose a password."], 202);
+        return response()->json(['message' => Phrases::error("We sent {$record->name} a link to choose a password.")], 202);
     }
 
     /** @return array<string, list<mixed>> */
@@ -129,6 +134,8 @@ class StaffMemberController extends Controller
 
         return [
             'role' => [...$required, Rule::in([UserRole::Admin->value, UserRole::Staff->value])],
+            // The language of their screens and emails, the invitation included.
+            'locale' => ['sometimes', Rule::in(User::LOCALES)],
             'permissions' => ['sometimes', 'array', 'max:20'],
             'permissions.*' => ['string', 'distinct', Rule::in(Permissions::keys())],
         ];
@@ -165,6 +172,7 @@ class StaffMemberController extends Controller
             'name' => $member->name,
             'email' => $member->email,
             'role' => $member->role->value,
+            'locale' => $member->locale === 'es' ? 'es' : 'en',
             'active' => $member->disabled_at === null,
             // What was granted, so a manage grant doesn't also tick its see-only box. Administrators hold everything.
             'permissions' => $member->isAdmin() ? $member->effectivePermissions() : array_values(array_intersect(Permissions::keys(), $member->permissions ?? [])),

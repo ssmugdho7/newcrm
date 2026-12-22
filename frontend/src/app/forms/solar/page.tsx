@@ -2,7 +2,7 @@ import { SolarEstimateForm } from "@/components/solar/public-forms";
 import { SolarPublicShell, pageLocale } from "@/components/solar/public-shell";
 import { Panel } from "@/components/ui";
 import { crmApi } from "@/lib/api";
-import { translator } from "@/lib/i18n";
+import { translatorFor } from "@/lib/i18n-dictionary";
 import type { SolarCalculator } from "@/lib/solar";
 
 export const metadata = { title: "Solar savings estimate", robots: { index: false, follow: false } };
@@ -10,7 +10,7 @@ export const metadata = { title: "Solar savings estimate", robots: { index: fals
 /** The public solar calculator (legacy /solar_pro/estimate). Off until turned on in Solar settings. */
 export default async function SolarCalculatorPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const locale = pageLocale((await searchParams).lang);
-  const t = translator(locale);
+  const t = translatorFor(locale);
   const calculator = await crmApi<{ data: SolarCalculator }>("/public/solar/calculator", { authenticated: false }).then((response) => response.data).catch(() => null);
   return <SolarPublicShell locale={locale} path="/forms/solar">
     <div className="page-heading"><div><p className="eyebrow">{t("Solar")}</p><h1>{t("How much could solar save you?")}</h1>

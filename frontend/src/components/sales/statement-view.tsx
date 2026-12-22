@@ -3,10 +3,11 @@ import { Panel, DataTable, Button } from "@/components/ui";
 import { PrintButton } from "@/components/print-button";
 import { formatDay, usd } from "@/lib/sales";
 import type { Statement } from "@/lib/statements";
-import { english, type T } from "@/lib/i18n";
+import { useT } from "#use-t";
 
 /** A customer's account statement: balance carried in, the period's lines with a running balance, and the balance due. */
-export function StatementView({ statement: s, action, documentBase, t = english }: { statement: Statement; action: string; documentBase: string; t?: T }) {
+export function StatementView({ statement: s, action, documentBase }: { statement: Statement; action: string; documentBase: string }) {
+  const t = useT();
   const day = (value: string) => formatDay(value, undefined, t.locale);
   const period = t("{from} to {to}", { from: day(s.from), to: day(s.to) });
   return <>

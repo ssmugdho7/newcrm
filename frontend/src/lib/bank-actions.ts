@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
+import { ApiError, crmApi, getT, requireAdmin, requirePermission } from "./api";
+import type { T } from "./i18n";
 
 export type BankState = { message?: string; saved?: boolean; fields?: Record<string, string[]>; stamp?: number };
 
@@ -59,8 +60,8 @@ export async function finishBankLink(): Promise<FinishState> {
 }
 
 type SyncResult = { added: number; more: boolean; ready: boolean };
-const syncMessage = ({ added, more, ready }: SyncResult) => !ready ? "The bank is still getting your transactions ready. Refresh in a few minutes."
-  : `${added === 0 ? "No new transactions" : added === 1 ? "1 new transaction" : `${added} new transactions`}${more ? ", and more are coming. Refresh again." : "."}`;
+const syncMessage = ({ added, more, ready }: SyncResult, t: T) => !ready ? t("The bank is still getting your transactions ready. Refresh in a few minutes.")
+  : [added === 0 ? t("No new transactions.") : added === 1 ? t("1 new transaction.") : t("{count} new transactions.", { count: added }), more && t("More are coming. Refresh again.")].filter(Boolean).join(" ");
 
 export async function syncBank(connectionId: number): Promise<BankState> {
   await requirePermission("accounting.manage");
@@ -68,7 +69,7 @@ export async function syncBank(connectionId: number): Promise<BankState> {
   try {
     const { data } = await crmApi<{ data: SyncResult }>(`/accounting/bank/connections/${connectionId}/sync`, { method: "POST" });
     refresh();
-    return { saved: true, message: syncMessage(data), stamp: Date.now() };
+    return { saved: true, message: syncMessage(data, await getT()), stamp: Date.now() };
   } catch (error) {
     refresh();
     return failure(error, "", "It's taking a while. Reload the page in a minute.");
@@ -156,8 +157,10 @@ export async function confirmMatches(items: Confirm[]): Promise<BankState> {
     result = (await crmApi<{ data: typeof result }>("/accounting/bank/transactions/confirm", { method: "POST", body: { items: items.map(({ id, entry_id, account_id }) => ({ id, entry_id, account_id })) } })).data;
   } catch (error) { return failure(error, taken); }
   refresh();
-  if (result.skipped) return { message: `${result.confirmed} matched. ${result.skipped} couldn't be matched any more: look at ${result.skipped === 1 ? "it" : "them"} again.`, stamp: Date.now() };
-  return { saved: true, message: `${result.confirmed} matched.`, stamp: Date.now() };
+  const t = await getT();
+  if (result.skipped) return { message: result.skipped === 1 ? t("{confirmed} matched. 1 couldn't be matched any more: look at it again.", { confirmed: result.confirmed })
+    : t("{confirmed} matched. {skipped} couldn't be matched any more: look at them again.", { confirmed: result.confirmed, skipped: result.skipped }), stamp: Date.now() };
+  return { saved: true, message: t("{confirmed} matched.", { confirmed: result.confirmed }), stamp: Date.now() };
 }
 
 export async function sortTransaction(transactionId: number, feedId: number, _: BankState, data: FormData): Promise<BankState> {
@@ -169,12 +172,13 @@ export async function sortTransaction(transactionId: number, feedId: number, _: 
   }).slice(0, 50);
   const amounts = data.getAll("split_cents").map(String), notes = data.getAll("split_description").map(String);
   const splits = [];
+  const t = await getT();
   for (const [index, raw] of data.getAll("split_account").map(String).entries()) {
     const cents = Number(amounts[index]);
     const account = id(raw);
     if (!account && !cents) continue;
-    if (!account) return { message: `Line ${index + 1}: choose an account.` };
-    if (!Number.isSafeInteger(cents) || cents === 0) return { message: `Line ${index + 1}: enter an amount like 125.50.` };
+    if (!account) return { message: t("Line {line}: choose an account.", { line: index + 1 }) };
+    if (!Number.isSafeInteger(cents) || cents === 0) return { message: t("Line {line}: enter an amount like 125.50.", { line: index + 1 }) };
     splits.push({ account_id: account, amount_cents: cents, description: (notes[index] ?? "").trim().slice(0, 255) || null });
   }
   if (!matches.length && !splits.length) return { message: "Tick an entry it matches, or choose an account to add it to." };

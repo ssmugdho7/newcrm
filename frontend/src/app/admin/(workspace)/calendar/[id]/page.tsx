@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AppointmentForm, type AppointmentOptions } from "@/components/follow-up/appointment-form";
-import { ApiError, crmApi, requireUser } from "@/lib/api";
+import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { Appointment } from "@/lib/follow-up";
 
-export const metadata = { title: "Edit appointment" };
+export const generateMetadata = translatedTitle("Edit appointment");
 
 export default async function EditAppointment({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   const user = await requireUser("staff");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
@@ -23,8 +24,8 @@ export default async function EditAppointment({ params }: { params: Promise<{ id
   if (appointment.project && !options.projects.some((p) => p.id === appointment.project!.id)) options.projects.push({ ...appointment.project, customer_account_id: appointment.customer?.id ?? 0 });
   if (appointment.lead && !options.leads.some((l) => l.id === appointment.lead!.id)) options.leads.push(appointment.lead);
   return <>
-    <Link className="back-link" href={`/admin/calendar?appointment=${appointment.id}`}><ArrowLeft size={16} /> Back to calendar</Link>
-    <div className="page-heading"><div><h1>Edit appointment</h1><p>Times are Eastern (New York). Attendees hear about time changes and cancellations.</p></div></div>
+    <Link className="back-link" href={`/admin/calendar?appointment=${appointment.id}`}><ArrowLeft size={16} /> {t("Back to calendar")}</Link>
+    <div className="page-heading"><div><h1>{t("Edit appointment")}</h1><p>{t("Times are Eastern (New York). Attendees hear about time changes and cancellations.")}</p></div></div>
     <AppointmentForm appointment={appointment} options={options} viewerId={user.id} />
   </>;
 }

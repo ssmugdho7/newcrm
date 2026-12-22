@@ -6,29 +6,33 @@ import { Button } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { addTodo, deleteTodo, placeTodos, renameTodo } from "@/lib/todo-actions";
 import { todoStatuses, type Todo, type TodoStatus } from "@/lib/todos";
+import { useT } from "@/components/i18n-provider";
+import { intlLocale } from "@/lib/i18n";
 
 type Labels = Record<TodoStatus, string>;
 type Message = { tone: "error" | "status"; text: string } | null;
 
 export function NewTodo() {
+  const t = useT();
   const [state, action, busy] = useActionState(addTodo, {});
   return <form action={action} className="todo-new" key={state.stamp ?? "draft"}>
-    <label className="field">What needs doing?<input name="body" required maxLength={1000} placeholder="Order tile for the Lee bathroom" autoComplete="off" /></label>
-    <Button variant="primary" disabled={busy}>{busy ? "Adding…" : "Add"}</Button>
-    {state.message && <p className={state.saved ? "visually-hidden" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
+    <label className="field">{t("What needs doing?")}<input name="body" required maxLength={1000} placeholder={t("Order tile for the Lee bathroom")} autoComplete="off" /></label>
+    <Button variant="primary" disabled={busy}>{busy ? t("Adding…") : t("Add")}</Button>
+    {state.message && <p className={state.saved ? "visually-hidden" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
   </form>;
 }
 
 function EditBody({ todo, onDone }: { todo: Todo; onDone: () => void }) {
+  const t = useT();
   const [state, action, busy] = useActionState(async (previous: object, form: FormData) => {
     const result = await renameTodo(todo.id, previous, form);
     if (result.saved) onDone();
     return result;
   }, {} as { message?: string });
   return <form action={action} className="todo-edit">
-    <label className="field">Item<input name="body" required maxLength={1000} defaultValue={todo.body} autoFocus autoComplete="off" /></label>
-    {state.message && <p className="notice error" role="alert">{state.message}</p>}
-    <div className="form-actions"><Button disabled={busy}>{busy ? "Saving…" : "Save"}</Button><Button type="button" variant="ghost" onClick={onDone}>Cancel</Button></div>
+    <label className="field">{t("Item")}<input name="body" required maxLength={1000} defaultValue={todo.body} autoFocus autoComplete="off" /></label>
+    {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
+    <div className="form-actions"><Button disabled={busy}>{busy ? t("Saving…") : t("Save")}</Button><Button type="button" variant="ghost" onClick={onDone}>{t("Cancel")}</Button></div>
   </form>;
 }
 
@@ -38,6 +42,7 @@ function EditBody({ todo, onDone }: { todo: Todo; onDone: () => void }) {
  * which work with a keyboard and on phones. Every move is saved through one server action, so the API keeps the rules.
  */
 export function TodoBoard({ items: initial, labels, doneTotal, view }: { items: Todo[]; labels: Labels; doneTotal: number; view: "board" | "list" }) {
+  const t = useT();
   const [items, setItems] = useState(initial);
   const [source, setSource] = useState(initial);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -68,9 +73,9 @@ export function TodoBoard({ items: initial, labels, doneTotal, view }: { items: 
       const result = await placeTodos(status, ordered.map((entry) => entry.id));
       if (result.message) {
         setItems(previous);
-        setMessage({ tone: "error", text: result.message });
+        setMessage({ tone: "error", text: t(result.message) });
       } else {
-        setMessage({ tone: "status", text: item.status === status ? "Order saved." : `Moved to ${labels[status]}.` });
+        setMessage({ tone: "status", text: item.status === status ? t("Order saved.") : t("Moved to {labels}.", { labels: labels[status] }) });
       }
     });
   }
@@ -85,11 +90,11 @@ export function TodoBoard({ items: initial, labels, doneTotal, view }: { items: 
 
   return <>
     {message && <p className={message.tone === "error" ? "notice error" : "visually-hidden"} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
-    <div className={view === "board" ? "lead-board todo-board" : "todo-list"} aria-label="My to-do items">
+    <div className={view === "board" ? "lead-board todo-board" : "todo-list"} aria-label={t("My to-do items")}>
       {todoStatuses.map((status) => {
         const cards = column(status);
         const hidden = status === "done" ? Math.max(0, doneTotal - cards.length) : 0;
-        return <section key={status} className={`board-column todo-column${over === status ? " is-over" : ""}`} aria-label={`${labels[status]}, ${cards.length} items`}
+        return <section key={status} className={`board-column todo-column${over === status ? " is-over" : ""}`} aria-label={t("{labels}, {count} items", { labels: labels[status], count: cards.length })}
           onDragOver={(event) => { if (dragging !== null) { event.preventDefault(); setOver(status); } }}
           onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(null); }}
           onDrop={(event) => { event.preventDefault(); setOver(null); if (dragging !== null) place(dragging, status, null); setDragging(null); }}>
@@ -105,30 +110,30 @@ export function TodoBoard({ items: initial, labels, doneTotal, view }: { items: 
               onDrop={(event) => { event.preventDefault(); event.stopPropagation(); setOver(null); if (dragging !== null) place(dragging, status, item.id); setDragging(null); }}>
               {editing === item.id ? <EditBody todo={item} onDone={() => setEditing(null)} /> : <>
                 <div className="todo-row">
-                  <input type="checkbox" className="todo-check" checked={item.status === "done"} aria-label={item.status === "done" ? `Mark "${item.body}" as not done` : `Mark "${item.body}" as done`}
+                  <input type="checkbox" className="todo-check" checked={item.status === "done"} aria-label={item.status === "done" ? t("Mark \"{body}\" as not done", { body: item.body }) : t("Mark \"{body}\" as done", { body: item.body })}
                     onChange={(event) => place(item.id, event.target.checked ? "done" : "todo", "top")} />
                   <p className="todo-body">{item.body}</p>
                   <GripVertical size={16} className="board-grip" aria-hidden="true" />
                 </div>
-                {item.done_at && item.status === "done" && <p className="board-meta">Done {new Date(item.done_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</p>}
+                {item.done_at && item.status === "done" && <p className="board-meta">{t("Done {date}", { date: new Date(item.done_at).toLocaleDateString(intlLocale(t.locale), { month: "short", day: "numeric", year: "numeric" }) })}</p>}
                 <div className="todo-tools">
-                  <label className="board-move"><span>Move to</span>
-                    <select value={item.status} onChange={(event) => place(item.id, event.target.value as TodoStatus, "top")} aria-label={`Move "${item.body}" to another column`}>
+                  <label className="board-move"><span>{t("Move to")}</span>
+                    <select value={item.status} onChange={(event) => place(item.id, event.target.value as TodoStatus, "top")} aria-label={t("Move \"{body}\" to another column", { body: item.body })}>
                       {todoStatuses.map((option) => <option key={option} value={option}>{labels[option]}</option>)}
                     </select>
                   </label>
                   <span className="todo-icons">
-                    <button type="button" className="icon-button" onClick={() => nudge(item, -1)} disabled={at === 0} aria-label={`Move "${item.body}" up`}><ArrowUp size={15} aria-hidden="true" /></button>
-                    <button type="button" className="icon-button" onClick={() => nudge(item, 1)} disabled={at === cards.length - 1} aria-label={`Move "${item.body}" down`}><ArrowDown size={15} aria-hidden="true" /></button>
-                    <button type="button" className="icon-button" onClick={() => setEditing(item.id)} aria-label={`Edit "${item.body}"`}><Pencil size={15} aria-hidden="true" /></button>
-                    <DeleteDialog quiet label="Delete item" title="Delete this to-do item?" description="It is removed from your list for good." action={deleteTodo.bind(null, item.id)} />
+                    <button type="button" className="icon-button" onClick={() => nudge(item, -1)} disabled={at === 0} aria-label={t("Move \"{body}\" up", { body: item.body })}><ArrowUp size={15} aria-hidden="true" /></button>
+                    <button type="button" className="icon-button" onClick={() => nudge(item, 1)} disabled={at === cards.length - 1} aria-label={t("Move \"{body}\" down", { body: item.body })}><ArrowDown size={15} aria-hidden="true" /></button>
+                    <button type="button" className="icon-button" onClick={() => setEditing(item.id)} aria-label={t("Edit \"{body}\"", { body: item.body })}><Pencil size={15} aria-hidden="true" /></button>
+                    <DeleteDialog quiet label={t("Delete item")} title={t("Delete this to-do item?")} description={t("It is removed from your list for good.")} action={deleteTodo.bind(null, item.id)} />
                   </span>
                 </div>
               </>}
             </li>)}
-            {cards.length === 0 && <li className="board-empty">{status === "todo" ? "Nothing to do. Add an item above." : "Drop an item here"}</li>}
+            {cards.length === 0 && <li className="board-empty">{status === "todo" ? t("Nothing to do. Add an item above.") : t("Drop an item here")}</li>}
           </ul>
-          {hidden > 0 && <p className="board-meta todo-hidden">Showing the latest {cards.length}. {hidden} older finished {hidden === 1 ? "item stays" : "items stay"} saved.</p>}
+          {hidden > 0 && <p className="board-meta todo-hidden">{hidden === 1 ? t("Showing the latest {count}. {hidden} older finished item stays saved.", { count: cards.length, hidden }) : t("Showing the latest {count}. {hidden} older finished items stay saved.", { count: cards.length, hidden })}</p>}
         </section>;
       })}
     </div>

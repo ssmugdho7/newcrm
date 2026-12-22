@@ -1,0 +1,93 @@
+# Para empezar
+
+## Conocer el CRM
+Page: /admin
+Also: menú barra lateral navegación dónde está empezar nuevo aquí resumen inicio cómo funciona
+El menú de la izquierda tiene las páginas de todos los días (Resumen, Prospectos, Clientes, Proyectos, Tareas, Calendario) y grupos que se abren al presionarlos:
+- **Mi trabajo**: Mis trabajos, Mis pendientes, Recordatorios, Mis alarmas, Mis notas, Hoja de horas, Registro de trabajo, Tiempo libre
+- **Comunicación**: Chat del equipo, Teléfono y mensajes, Soporte, Anuncios
+- **Ventas**: Presupuestos y facturas, Contratos, Lista de precios, Solar
+- **Compras**: Proveedores, Órdenes de compra, Cotizaciones de proveedores, Facturas de proveedores, Subcontratos, Artículos de compra
+- **Finanzas**: Gastos, Contabilidad, Informes
+- **Equipo**: Equipo y nómina, Tiempo activo, Solicitantes de empleo
+- **Archivos y guías**: Archivos, Multimedia, Capacitación, Base de conocimientos, Enlaces, Calculadoras
+
+**Configuración** está al final del menú. Solo ve las páginas que su cuenta puede abrir. En un teléfono, presione el botón del menú arriba a la izquierda.
+
+## Buscar algo o ir rápido a una página
+Page: /admin
+Also: atajo teclado comando ctrl k encontrar buscador rápido barra de búsqueda
+1. Presione **Ctrl + K** (o **Cmd + K** en una Mac), o **Buscar o ir a…** en la parte de arriba de la página.
+2. Escriba el nombre de una página, un ajuste o el nombre de una persona.
+3. Elija un resultado. También puede abrir "Nuevo prospecto", "Programar una cita", "Nuevo presupuesto o factura" y otras acciones rápidas.
+
+## Cambiar lo que muestra su resumen
+Page: /admin
+Also: panel tablero widgets personalizar reordenar pantalla de inicio relojes mundo ciudades
+1. Abra **Resumen** y presione **Personalizar** en el encabezado.
+2. Marque lo que quiere ver y arrástrelo (o use las flechas) para ordenarlo.
+3. Presione **Guardar disposición**. **Volver a la estándar** vuelve a la distribución habitual.
+
+Solo usted ve su distribución. En los relojes del mundo, **Cambiar ciudades** permite elegir hasta 6 ciudades.
+
+## Cambiar entre modo claro y oscuro
+Page: /admin
+Also: tema noche color pantalla brillante oscuro claro
+Presione el botón del tema arriba a la derecha en cualquier página del personal. Alterna entre claro, oscuro e "igual que su dispositivo".
+
+## Encontrar un ajuste
+Page: /admin/settings
+Also: ajustes configurar opciones preferencias empresa configuración
+Presione **Configuración** al final del menú. Escriba una palabra en el buscador, como "logotipo" o "impuesto", o recorra las secciones. Solo ve los ajustes que su cuenta puede abrir. La mayoría son para administradores.
+
+## Ver sus notificaciones
+Page: /admin
+Also: campana alertas sin leer avisos notificación
+La campana de arriba a la derecha muestra sus avisos más recientes, como una tarea nueva, un recordatorio o la respuesta de un cliente. Presione un aviso para abrir su registro, o **Marcar todo como leído**. Los dos globos de diálogo que están al lado abren el chat del equipo y muestran los mensajes sin leer.
+Para dejar de recibir estos avisos por correo, abra **Su perfil** y desactive las alertas por correo.
+
+## Cambiar su contraseña, nombre, idioma o alertas por correo
+Page: /admin/profile
+Also: mi cuenta perfil actualizar clave datos personales cumpleaños idioma español inglés
+1. Presione su nombre al final del menú, o abra **Configuración > Su perfil**.
+2. Cambie su nombre, idioma, alertas por correo, contraseña o datos personales, y guarde esa sección.
+
+Al cambiar la contraseña se cierra su sesión en sus otros dispositivos.
+
+## Activar el inicio de sesión en dos pasos
+Page: /admin/profile
+Also: 2fa dos factores autenticador código de seguridad códigos de recuperación perdí teléfono verificación
+1. Abra **Su perfil** y busque **Inicio de sesión en dos pasos**.
+2. Escriba su contraseña actual y presione **Configurar el inicio de sesión en dos pasos**.
+3. Escanee el código con una aplicación de autenticación (Google Authenticator, Microsoft Authenticator, 1Password u otra) y escriba el código de 6 dígitos que muestra.
+4. Guarde los códigos de recuperación en un lugar seguro. Cada uno sirve una vez si pierde el teléfono.
+
+Si perdió el teléfono y los códigos, un administrador puede abrir **Configuración > Personal y permisos**, abrir su tarjeta y elegir **Restablecer el inicio de sesión en dos pasos**.
+
+## Olvidé mi contraseña o no puedo iniciar sesión
+Also: restablecer clave entrar bloqueado enlace vencido acceso login
+1. En la página de inicio de sesión del personal, presione **Forgot password?** (esa página está en inglés) y escriba su correo de trabajo.
+2. Abra el enlace del correo antes de 60 minutos y elija una contraseña nueva.
+
+Un administrador también puede enviar un enlace: **Configuración > Personal y permisos**, abrir a la persona y luego **Enviar enlace de contraseña**. La sesión dura 8 horas, o 30 días si marca **Keep me signed in**.
+
+## ¿Por qué no puedo ver o abrir una página?
+Page: /admin
+Also: permiso denegado acceso falta menú no aparece oculto autorizado
+Cada página necesita un permiso que le da un administrador. Si una página no está en su menú, pida a un administrador que abra **Configuración > Personal y permisos**, abra su tarjeta y marque la función. El cambio se ve la próxima vez que cargue una página. Algunas páginas, como Apariencia y Complementos y conexiones, son solo para administradores.
+
+## Eliminar un prospecto, proyecto, tarea u otro registro
+Page: /admin
+Also: borrar quitar papelera cancelar registro eliminar
+Abra el registro, o su fila en la lista, y presione **Eliminar**. Escriba DELETE cuando el cuadro lo pida. El botón solo aparece si su cuenta puede eliminarlo: los prospectos necesitan el permiso "Eliminar prospectos", y los proyectos y tareas necesitan "Administrar proyectos".
+- Las facturas publicadas no se pueden eliminar. Use **Anular documento**.
+- Las cuentas de clientes no se pueden eliminar. Para que alguien deje de entrar, abra el cliente, presione **Editar** junto al contacto y desmarque **Permitir acceso al portal de clientes**.
+
+## Restaurar algo que se eliminó
+Page: /admin/trash
+Needs: admin
+Also: papelera deshacer borrado recuperar devolver
+1. Abra **Configuración > Papelera**.
+2. Elija el tipo de registro, busque el registro y presione **Restaurar**.
+
+La mayoría de los registros eliminados van a la papelera. Algunas cosas se eliminan para siempre, y su cuadro de confirmación lo dice (por ejemplo, fotos de obra, mensajes del chat del equipo y solicitudes de empleo).

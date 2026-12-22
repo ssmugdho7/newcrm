@@ -4,14 +4,13 @@ import Link from "next/link";
 import { MessageSquare, MessageSquareText, Plus, Users } from "lucide-react";
 import { Button, DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, getT, requireUser } from "@/lib/api";
-import { english } from "@/lib/i18n";
 import { can, formatDate, type Area, type Page } from "@/lib/crm";
 import { ticketPage, ticketPriorities, ticketStatuses, type DepartmentOption, type Ticket, type TicketQuery } from "@/lib/support";
 
 export async function TicketList({ area, query }: { area: Area; query: TicketQuery }) {
   const user = await requireUser(area);
   const staff = area === "staff";
-  const t = staff ? english : await getT();
+  const t = await getT();
   const root = staff ? "/admin/support" : "/portal/support";
   const status = typeof query.status === "string" && Object.hasOwn(ticketStatuses, query.status) ? query.status : "";
   const priority = typeof query.priority === "string" && Object.hasOwn(ticketPriorities, query.priority) ? query.priority : "";
@@ -29,8 +28,8 @@ export async function TicketList({ area, query }: { area: Area; query: TicketQue
   const { data, meta } = await crmApi<Page<Ticket>>(`/support/tickets?${filters(ticketPage(query))}`);
   const pageHref = (page: number) => `${root}?${filters(page)}`;
   return <>
-    <div className="page-heading"><div><h1>{t("Support tickets")}</h1><p>{staff ? "Review and reply to customer requests." : t("Ask the team for help and follow your requests.")}</p></div>
-      <div className="heading-actions">{staff && <Link className={buttonClass()} href="/admin/support/departments"><Users size={16} aria-hidden="true" /> Departments</Link>}{staff && <Link className={buttonClass()} href="/admin/support/replies"><MessageSquareText size={16} aria-hidden="true" /> Saved replies</Link>}
+    <div className="page-heading"><div><h1>{t("Support tickets")}</h1><p>{staff ? t("Review and reply to customer requests.") : t("Ask the team for help and follow your requests.")}</p></div>
+      <div className="heading-actions">{staff && <Link className={buttonClass()} href="/admin/support/departments"><Users size={16} aria-hidden="true" /> {t("Departments")}</Link>}{staff && <Link className={buttonClass()} href="/admin/support/replies"><MessageSquareText size={16} aria-hidden="true" /> {t("Saved replies")}</Link>}
         {(!staff || can(user, "support.manage")) && <Link className={buttonClass({ variant: "primary" })} href={root + "/new"}><Plus size={16} /> {t("New ticket")}</Link>}</div>
     </div>
     <Panel>
@@ -43,21 +42,21 @@ export async function TicketList({ area, query }: { area: Area; query: TicketQue
           <option value="">{t("All priorities")}</option>
           {Object.entries(ticketPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
         </select>
-        {departments.length > 0 && <select name="department" aria-label="Department filter" defaultValue={department}>
-          <option value="">All departments</option>
+        {departments.length > 0 && <select name="department" aria-label={t("Department filter")} defaultValue={department}>
+          <option value="">{t("All departments")}</option>
           {departments.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select>}
         {staff && <TagFilter list="ticket" value={tag} />}
         <Button>{t("Apply filters")}</Button>
       </form>
       {data.length ? <DataTable label={t("Support tickets")}>
-        <thead><tr><th scope="col">{t("Ticket")}</th><th scope="col">{t("Status")}</th><th scope="col">{t("Priority")}</th><th scope="col">{t("Department")}</th>{staff && <><th scope="col">Contact</th><th scope="col">Assigned to</th></>}<th scope="col">{t("Updated")}</th></tr></thead>
+        <thead><tr><th scope="col">{t("Ticket")}</th><th scope="col">{t("Status")}</th><th scope="col">{t("Priority")}</th><th scope="col">{t("Department")}</th>{staff && <><th scope="col">{t("Contact")}</th><th scope="col">{t("Assigned to")}</th></>}<th scope="col">{t("Updated")}</th></tr></thead>
         <tbody>{data.map((ticket) => <tr key={ticket.id}>
           <th scope="row"><Link href={`${root}/${ticket.id}`}>#{ticket.id} {ticket.subject}</Link></th>
           <td><span className="pill">{t(ticketStatuses[ticket.status])}</span></td>
           <td><span className={`pill priority-${ticket.priority}`}>{t(ticketPriorities[ticket.priority] ?? ticket.priority)}</span></td>
           <td>{ticket.department?.name ?? <span className="muted">{t("None")}</span>}</td>
-          {staff && <><td>{ticket.contact ?? "Unknown"}</td><td>{ticket.assigned_name ?? "Unassigned"}</td></>}
+          {staff && <><td>{ticket.contact ?? t("Unknown")}</td><td>{ticket.assigned_name ?? t("Unassigned")}</td></>}
           <td>{formatDate(ticket.updated_at, t.locale)}</td>
         </tr>)}</tbody>
       </DataTable> : <div className="empty-state"><MessageSquare size={23} /><h2>{t("No tickets found")}</h2><p>{status || priority || department ? t("Try different filters.") : t("Support requests will appear here.")}</p></div>}

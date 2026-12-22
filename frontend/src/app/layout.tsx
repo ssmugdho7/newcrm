@@ -24,5 +24,5 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const [appearance, jar] = await Promise.all([getAppearance(), cookies()]);
   const theme = parseTheme(jar.get(themeCookie)?.value);
-  return <html lang="en" style={themeStyle(appearance)} data-theme={theme === "system" ? undefined : theme}><body><a className="skip-link" href="#main-content">Skip to content</a>{children}</body></html>;
+  return <html lang="en" style={themeStyle(appearance)} data-theme={theme === "system" ? undefined : theme}><body><a className="skip-link" href="#main-content"><span lang="en">Skip to content</span><span lang="es">Saltar al contenido</span></a>{children}</body></html>;
 }

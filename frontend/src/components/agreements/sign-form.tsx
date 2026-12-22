@@ -50,13 +50,13 @@ export function SignForm({ action, kind, askEmail, defaultName = "" }: { action:
   const [declining, setDeclining] = useState(false);
   const t = useT();
   const contract = kind === "contract";
-  if (state.saved) return <p className="notice success" role="status">{state.message}</p>;
+  if (state.saved) return <p className="notice success" role="status">{t(state.message ?? "")}</p>;
   return <Panel className="agreement-sign">
     <h2><PenLine size={18} aria-hidden="true" /> {declining ? (contract ? t("Decline this contract") : t("Decline this proposal")) : t("Accept and sign")}</h2>
     {declining ? <form action={submit} className="form-stack">
       <input type="hidden" name="decision" value="decline" />
       {askEmail && <label className="field">{t("Your email (optional)")}<input name="email" type="email" maxLength={254} autoComplete="email" /></label>}
-      {state.message && <p className="notice error" role="alert">{state.message}</p>}
+      {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div className="form-actions"><Button type="submit" variant="danger" disabled={pending}>{pending ? t("Sending…") : contract ? t("Decline contract") : t("Decline proposal")}</Button><Button type="button" onClick={() => setDeclining(false)}>{t("Back")}</Button></div>
     </form>
     : <form action={submit} className="form-stack">
@@ -65,9 +65,9 @@ export function SignForm({ action, kind, askEmail, defaultName = "" }: { action:
       <label className="field">{t("Full name")}<input name="name" required maxLength={120} autoComplete="name" defaultValue={defaultName} aria-invalid={Boolean(state.fields?.name) || undefined} /></label>
       {askEmail && <label className="field">{t("Email")}<input name="email" type="email" maxLength={254} autoComplete="email" /></label>}
       <div className="field"><span id="signature-label">{t("Signature")}</span><SignaturePad onChange={setSignature} />
-        {state.fields?.signature && <small className="field-error">{state.fields.signature[0]}</small>}</div>
+        {state.fields?.signature && <small className="field-error">{t(state.fields.signature[0])}</small>}</div>
       <label className="checkbox-row"><input type="checkbox" name="agree" required /> {contract ? t("I have read this contract and agree to its terms. My typed name and drawn signature are my electronic signature.") : t("I have read this proposal and agree to its terms. My typed name and drawn signature are my electronic signature.")}</label>
-      {state.message && <p className="notice error" role="alert">{state.message}</p>}
+      {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div className="form-actions"><Button type="submit" variant="primary" disabled={pending || !signature}>{pending ? t("Signing…") : contract ? t("Sign contract") : t("Sign proposal")}</Button>
         <Button type="button" variant="ghost" onClick={() => setDeclining(true)}>{t("Decline")}</Button></div>
     </form>}

@@ -33,10 +33,12 @@ class AgreementCommentMail extends Notification implements ShouldQueue
         $base = rtrim((string) config('crm.frontend_url'), '/');
         $name = $notifiable->name ?? null;
 
-        return (new MailMessage)->subject("New comment on {$agreement->kind} {$agreement->number()}")
-            ->greeting($name ? "Hello {$name}," : 'Hello,')
-            ->line("{$brand} commented on {$agreement->kind} {$agreement->number()}: {$agreement->title}.")
+        $document = ['document' => __($agreement->kind).' '.$agreement->number(), 'title' => $agreement->title, 'company' => $brand];
+
+        return (new MailMessage)->subject(__('New comment on :document', $document))
+            ->greeting($name ? __('Hello :name,', ['name' => $name]) : __('Hello,'))
+            ->line(__(':company commented on :document: :title.', $document))
             ->line(Str::limit($this->comment->body, 500))
-            ->action('Read and reply', $base.$agreement->publicPath());
+            ->action(__('Read and reply'), $base.$agreement->publicPath());
     }
 }

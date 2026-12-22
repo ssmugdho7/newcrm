@@ -1,4 +1,5 @@
 import type { StaffMember } from "./crm";
+import { english, type T } from "./i18n";
 
 export const projectStatuses = {
   planning: "Planning",
@@ -28,11 +29,13 @@ export const repeatUnits: { value: RepeatUnit; label: string }[] = [
 ];
 
 /** "Repeats every 2 weeks, 3 of 10 made, next on Jan 17" style summary. */
-export function repeatSummary(task: Pick<Task, "repeat_every" | "repeat_unit" | "repeat_cycles" | "repeat_count">) {
+export function repeatSummary(task: Pick<Task, "repeat_every" | "repeat_unit" | "repeat_cycles" | "repeat_count">, t: T = english) {
   if (!task.repeat_every || !task.repeat_unit) return null;
-  const unit = task.repeat_every === 1 ? task.repeat_unit : `${task.repeat_every} ${task.repeat_unit}s`;
-  const limit = task.repeat_cycles ? `, ${task.repeat_count ?? 0} of ${task.repeat_cycles} made` : "";
-  return `Every ${unit}${limit}`;
+  const texts: Record<RepeatUnit, [one: string, many: string]> = {
+    day: ["Every day", "Every {count} days"], week: ["Every week", "Every {count} weeks"], month: ["Every month", "Every {count} months"], year: ["Every year", "Every {count} years"],
+  };
+  const every = t(texts[task.repeat_unit][task.repeat_every === 1 ? 0 : 1], { count: task.repeat_every });
+  return task.repeat_cycles ? t("{every}, {made} of {total} made", { every, made: task.repeat_count ?? 0, total: task.repeat_cycles }) : every;
 }
 
 export type Task = {

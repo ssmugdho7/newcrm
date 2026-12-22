@@ -1,8 +1,7 @@
 import { CustomFieldsPanel } from "./panel";
 import { FieldValue } from "./field-value";
 import { Panel } from "@/components/ui";
-import { crmApi } from "@/lib/api";
-import { english, type T } from "@/lib/i18n";
+import { crmApi, getT } from "@/lib/api";
 import type { CustomFieldRecord, CustomFieldValue, PortalFieldValue } from "@/lib/custom-fields";
 
 /** The extra fields on a record's staff page. Renders nothing when that kind of record has none. */
@@ -13,7 +12,8 @@ export async function CustomFields({ type, id }: { type: CustomFieldRecord; id: 
 }
 
 /** The fields marked for customers, on the customer's own page. */
-export async function PortalCustomFields({ type, id, t = english }: { type: CustomFieldRecord; id: number; t?: T }) {
+export async function PortalCustomFields({ type, id }: { type: CustomFieldRecord; id: number }) {
+  const t = await getT();
   const { data } = await crmApi<{ data: PortalFieldValue[] }>(`/portal/custom-fields?record_type=${type}&record_id=${id}`);
   if (!data.length) return null;
   return <Panel className="work-panel"><h2>{t("More details")}</h2>

@@ -15,6 +15,6 @@ export default async function PortalStatement({ searchParams }: { searchParams: 
   return <>
     <Link className="back-link no-print" href="/portal/documents"><ArrowLeft size={16} /> {t("Back to documents")}</Link>
     <div className="page-heading no-print"><div><h1>{t("Account statement")}</h1><p>{t("Your invoices, payments and credits for the period you choose.")}</p></div></div>
-    <StatementView statement={data} action="/portal/statement" documentBase="/portal/documents" t={t} />
+    <StatementView statement={data} action="/portal/statement" documentBase="/portal/documents" />
   </>;
 }

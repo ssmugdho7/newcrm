@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password'])]
@@ -25,13 +26,19 @@ class User extends Authenticatable implements HasLocalePreference
     /** Languages a person can choose for their screens: English and Spanish. */
     public const LOCALES = ['en', 'es'];
 
-    /**
-     * Emails and other notifications go out in the person's language. Only customers get Spanish
-     * for now: staff screens and staff emails are English.
-     */
+    /** Emails and other notifications go out in the language of the person's screens. */
     public function preferredLocale(): string
     {
-        return $this->role === UserRole::Customer && $this->locale === 'es' ? 'es' : 'en';
+        return $this->locale === 'es' ? 'es' : 'en';
+    }
+
+    /**
+     * The language for an email to an address that may belong to someone with an account: theirs, or English.
+     * Pass it to ->locale() when notifying a bare address, so the language of whoever pressed Send isn't used.
+     */
+    public static function languageOfEmail(?string $email): string
+    {
+        return blank($email) ? 'en' : (self::query()->where('email', Str::lower(trim((string) $email)))->first()?->preferredLocale() ?? 'en');
     }
 
     protected static function booted(): void

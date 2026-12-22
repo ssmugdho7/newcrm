@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requireUser } from "./api";
+import { ApiError, crmApi, getT, requireUser } from "./api";
 import { mediaMaxBytes, type MediaVisibility } from "./media";
 
 export type MediaState = { saved?: boolean; message?: string; stamp?: number };
@@ -74,7 +74,7 @@ export async function uploadMediaFile(folder: number | null, form: FormData): Pr
   await requireUser("staff");
   const file = form.get("file");
   if (!(file instanceof File) || !file.name || file.size === 0) return { message: "Choose a file to upload." };
-  if (file.size > mediaMaxBytes) return { message: `${file.name} is over 10 MB.` };
+  if (file.size > mediaMaxBytes) return { message: (await getT())("{name} is over 10 MB.", { name: file.name }) };
   if (folder !== null && !validId(folder)) return { message: "That folder isn't available." };
   const body = new FormData();
   body.set("file", file);
@@ -82,8 +82,8 @@ export async function uploadMediaFile(folder: number | null, form: FormData): Pr
   try {
     await crmApi("/media/files", { method: "POST", body });
   } catch (error) {
-    const result = failure(error, `${file.name} could not be uploaded. Try again.`);
-    return { message: `${file.name}: ${result.message}` };
+    const result = failure(error, "The file could not be uploaded. Try again.");
+    return { message: `${file.name}: ${(await getT())(result.message ?? "")}` };
   }
   return { saved: true };
 }

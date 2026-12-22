@@ -8,6 +8,7 @@ use App\Models\BankConnection;
 use App\Models\IntegrationCredential;
 use App\Support\Integrations\Integrations;
 use App\Support\Legacy\LegacyPassword;
+use App\Support\Phrases;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -114,7 +115,7 @@ class IntegrationController extends Controller
         Integrations::recordCheck($provider, $check, mayAlert: false);
         Log::info('Integration keys saved', ['provider' => $provider, 'by' => $request->user()->id, 'fields' => array_keys($values)]);
 
-        return response()->json(['data' => Integrations::present($provider, $record->fresh('editor')), 'check' => $check]);
+        return response()->json(['data' => Integrations::present($provider, $record->fresh('editor')), 'check' => ['message' => Phrases::error($check['message'])] + $check]);
     }
 
     public function test(Request $request, string $provider): JsonResponse
@@ -124,13 +125,13 @@ class IntegrationController extends Controller
         $record = IntegrationCredential::query()->with('editor:id,name')->where('provider', $provider)->first();
         $present = Integrations::present($provider, $record);
         if ($present['status'] !== 'connected') {
-            return response()->json(['data' => ['ok' => false, 'message' => 'Fill in every required key first.']]);
+            return response()->json(['data' => ['ok' => false, 'message' => Phrases::error('Fill in every required key first.')]]);
         }
 
         $result = Integrations::test($provider);
         Integrations::recordCheck($provider, $result, mayAlert: false);
 
-        return response()->json(['data' => $result]);
+        return response()->json(['data' => ['message' => Phrases::error($result['message'])] + $result]);
     }
 
     public function destroy(Request $request, string $provider): Response

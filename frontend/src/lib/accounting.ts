@@ -1,3 +1,5 @@
+import { intlLocale, type Locale } from "./i18n";
+
 export type AccountGroup = "asset" | "liability" | "equity" | "income" | "expense";
 export type AccountType = { key: string; label: string; group: AccountGroup; details: string[] };
 export type LedgerAccount = {
@@ -90,4 +92,4 @@ export const exportFiles = {
 export type ExportFile = keyof typeof exportFiles;
 
 /** "2026-03" as "Mar". */
-export const monthShort = (month: string) => new Date(`${month}-01T12:00:00Z`).toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+export const monthShort = (month: string, locale: Locale = "en") => new Date(`${month}-01T12:00:00Z`).toLocaleString(intlLocale(locale), { month: "short", timeZone: "UTC" });

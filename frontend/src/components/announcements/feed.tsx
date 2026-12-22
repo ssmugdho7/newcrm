@@ -3,16 +3,18 @@ import Link from "next/link";
 import { Megaphone } from "lucide-react";
 import { ArticleBody } from "@/components/knowledge-base/reader";
 import { Panel } from "@/components/ui";
-import { crmApi } from "@/lib/api";
+import { crmApi, getT } from "@/lib/api";
 import type { Announcement } from "@/lib/announcements";
 import { formatDay } from "@/lib/sales";
-import { english, type T } from "@/lib/i18n";
+import type { T } from "@/lib/i18n";
 import { DismissButton } from "./dismiss-button";
+import { useT } from "#use-t";
 
 const when = (item: Announcement, t: T) => item.created_at ? formatDay(item.created_at.slice(0, 10), undefined, t.locale) : "";
 
 /** Announcements the person hasn't dismissed, newest first, on the staff overview and the portal home. */
-export async function AnnouncementFeed({ allHref, t = english }: { allHref: string; t?: T }) {
+export async function AnnouncementFeed({ allHref }: { allHref: string }) {
+  const t = await getT();
   const items = await crmApi<{ data: Announcement[] }>("/announcements?unread=1").then((result) => result.data).catch(() => []);
   if (!items.length) return null;
   const shown = items.slice(0, 3);
@@ -32,7 +34,8 @@ export async function AnnouncementFeed({ allHref, t = english }: { allHref: stri
 }
 
 /** Every announcement for this person, in full. Dismissed ones stay here, marked as read. */
-export function AnnouncementList({ items, admin = false, t = english }: { items: Announcement[]; admin?: boolean; t?: T }) {
+export function AnnouncementList({ items, admin = false }: { items: Announcement[]; admin?: boolean }) {
+  const t = useT();
   if (!items.length) return <Panel><div className="empty-state"><Megaphone size={28} aria-hidden="true" /><h3>{t("No announcements")}</h3><p>{t("News from Smart Choice will appear here.")}</p></div></Panel>;
   return <ol className="announcement-list">
     {items.map((item) => <li key={item.id} id={`announcement-${item.id}`}><Panel className="announcement-entry">

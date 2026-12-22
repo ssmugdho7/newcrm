@@ -16,6 +16,7 @@ use App\Support\Ledger\LedgerPosting;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Ledger\LedgerSettings;
 use App\Support\Permissions;
+use App\Support\Phrases;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -415,12 +416,12 @@ class AccountingController extends Controller
 
         return [
             'id' => $entry->id, 'date' => $entry->entry_date->toDateString(), 'source_type' => $entry->source_type, 'source_id' => $entry->source_id,
-            'link' => $link, 'manual' => $entry->isManual(), 'number' => $entry->number, 'memo' => $entry->memo,
+            'link' => $link, 'manual' => $entry->isManual(), 'number' => Phrases::book($entry->number, $entry->isManual()), 'memo' => Phrases::book($entry->memo, $entry->isManual()),
             'customer' => $entry->customerAccount ? ['id' => $entry->customerAccount->id, 'name' => $entry->customerAccount->name] : null,
             'created_by' => $entry->creator?->name,
             'total_cents' => (int) $entry->lines->sum('debit_cents'),
             'lines' => $entry->lines->map(fn (LedgerLine $line): array => [
-                'id' => $line->id, 'debit_cents' => $line->debit_cents, 'credit_cents' => $line->credit_cents, 'description' => $line->description, 'reconciled' => $line->reconciliation_id !== null,
+                'id' => $line->id, 'debit_cents' => $line->debit_cents, 'credit_cents' => $line->credit_cents, 'description' => Phrases::book($line->description, $entry->isManual()), 'reconciled' => $line->reconciliation_id !== null,
                 'account' => ['id' => $line->account->id, 'name' => $line->account->name, 'number' => $line->account->number, 'type' => $line->account->type],
             ])->all(),
         ];

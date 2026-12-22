@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CompanyProfile;
 use App\Models\CrmNotification;
 use App\Models\Project;
+use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorContract;
 use App\Models\VendorContractTemplate;
@@ -252,7 +253,7 @@ class VendorContractController extends Controller
         if (! is_string($email) || $email === '') {
             return false;
         }
-        Notification::route('mail', [$email => $record->vendor->name])->notify(new VendorContractMail($record));
+        Notification::route('mail', [$email => $record->vendor->name])->notify((new VendorContractMail($record))->locale(User::languageOfEmail($email)));
         $record->forceFill(['last_emailed_at' => now()])->saveQuietly();
 
         return true;

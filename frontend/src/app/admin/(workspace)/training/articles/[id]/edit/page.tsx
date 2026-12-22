@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TrainingArticleForm } from "@/components/training/article-form";
-import { ApiError, crmApi, requirePermission } from "@/lib/api";
+import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { idPattern, type TrainingArticle, type TrainingIndex } from "@/lib/training";
 
-export const metadata = { title: "Edit training article" };
+export const generateMetadata = translatedTitle("Edit training article");
 
 export default async function EditTrainingArticle({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   await requirePermission("training.manage");
   const { id } = await params;
   if (!idPattern.test(id)) notFound();
@@ -18,8 +19,8 @@ export default async function EditTrainingArticle({ params }: { params: Promise<
     crmApi<TrainingIndex>("/training"),
   ]);
   return <>
-    <Link href={`/admin/training/articles/${article.id}`} className="back-link">Back to the article</Link>
-    <div className="page-heading"><div><h1>Edit article</h1></div></div>
+    <Link href={`/admin/training/articles/${article.id}`} className="back-link">{t("Back to the article")}</Link>
+    <div className="page-heading"><div><h1>{t("Edit article")}</h1></div></div>
     <TrainingArticleForm article={article} books={books} />
   </>;
 }

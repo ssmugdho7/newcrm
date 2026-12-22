@@ -14,6 +14,7 @@ use App\Support\Bank\Plaid;
 use App\Support\Bank\PlaidError;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Permissions;
+use App\Support\Phrases;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -211,7 +212,7 @@ class BankFeedController extends Controller
     private function presentConnection(BankConnection $connection): array
     {
         return [
-            'id' => $connection->id, 'name' => $connection->institution_name, 'status' => $connection->status, 'problem' => $connection->problem,
+            'id' => $connection->id, 'name' => $connection->institution_name, 'status' => $connection->status, 'problem' => Phrases::error($connection->problem),
             'synced_at' => $connection->synced_at?->toIso8601String(),
         ];
     }

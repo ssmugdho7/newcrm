@@ -95,12 +95,12 @@ class EmailTemplateTest extends TestCase
         $this->assertStringNotContainsString('href="https://evil.example"', $html);
     }
 
-    public function test_contacts_who_chose_spanish_get_spanish_emails_and_administrators_edit_both(): void
+    public function test_people_who_chose_spanish_get_spanish_emails_and_administrators_edit_both(): void
     {
         [$document, $contact] = $this->invoice();
         $contact->forceFill(['locale' => 'es', 'name' => 'Ana'])->save();
         $staff = User::factory()->create(['role' => UserRole::Staff, 'locale' => 'es']);
-        $this->assertSame(['es', 'en'], [$contact->preferredLocale(), $staff->preferredLocale()]);
+        $this->assertSame(['es', 'es'], [$contact->preferredLocale(), $staff->preferredLocale()]);
 
         $contact->notify(new CustomerDocumentMail($document));
         $sent = collect(app('mailer')->getSymfonyTransport()->messages())->last()->getOriginalMessage();
@@ -116,7 +116,8 @@ class EmailTemplateTest extends TestCase
         $this->getJson('/api/v1/email-templates')->assertOk()->assertJsonPath('data.0.locales', ['en', 'es']);
         $this->getJson('/api/v1/email-templates/invoice.sent?locale=es')->assertOk()
             ->assertJsonPath('data.locale', 'es')->assertJsonPath('data.subject', 'Factura {number} de {company}')->assertJsonPath('data.customized', false);
-        $this->getJson('/api/v1/email-templates/password.invite?locale=es')->assertUnprocessable()->assertJsonValidationErrors('locale');
+        $this->getJson('/api/v1/email-templates/password.invite?locale=es')->assertOk()->assertJsonPath('data.subject', 'Le invitaron a {company}');
+        $this->getJson('/api/v1/email-templates/password.invite?locale=fr')->assertUnprocessable()->assertJsonValidationErrors('locale');
         $this->putJson('/api/v1/email-templates/invoice.sent', ['locale' => 'es', 'subject' => 'Su factura {number}', 'body' => "Hola, {contact_name}:\n\nAdjuntamos su factura.\n\n{button}"])
             ->assertOk()->assertJsonPath('data.customized', true);
         // The English wording is untouched.

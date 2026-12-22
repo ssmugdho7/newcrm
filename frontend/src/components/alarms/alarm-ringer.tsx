@@ -8,6 +8,7 @@ import { Button } from "@/components/ui";
 import { answerAlarm } from "@/lib/alarm-actions";
 import type { RingingAlarm } from "@/lib/alarms";
 import { playAlarmSound } from "./sound";
+import { useT } from "@/components/i18n-provider";
 
 const ringKey = (alarm: RingingAlarm) => `${alarm.id}:${alarm.last_fired_at}`;
 
@@ -16,6 +17,7 @@ const ringKey = (alarm: RingingAlarm) => `${alarm.id}:${alarm.last_fired_at}`;
  * every staff page, with a sound the first time each ring is seen in this tab.
  */
 export function AlarmRinger({ alarms }: { alarms: RingingAlarm[] }) {
+  const t = useT();
   const [answered, setAnswered] = useState<Set<string>>(() => new Set());
   const [failed, setFailed] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -42,18 +44,18 @@ export function AlarmRinger({ alarms }: { alarms: RingingAlarm[] }) {
     } else setFailed(ringKey(alarm));
   });
 
-  return createPortal(<section className="alarm-ringer" aria-label="Alarms ringing">
+  return createPortal(<section className="alarm-ringer" aria-label={t("Alarms ringing")}>
     {showing.map((alarm) => <article key={ringKey(alarm)} className="alarm-card" role="alert">
       <span className="alarm-card-icon" aria-hidden="true"><AlarmClock size={20} /></span>
       <div className="alarm-card-text">
         <strong>{alarm.title}</strong>
         {alarm.note && <p>{alarm.note}</p>}
-        {alarm.task && <Link href={`/admin/tasks/${alarm.task.id}`}>Open task: {alarm.task.name}</Link>}
-        {failed === ringKey(alarm) && <small className="field-error">That didn&apos;t go through. Try again.</small>}
+        {alarm.task && <Link href={`/admin/tasks/${alarm.task.id}`}>{t("Open task: {name}", { name: alarm.task.name })}</Link>}
+        {failed === ringKey(alarm) && <small className="field-error">{t("That didn't go through. Try again.")}</small>}
       </div>
       <div className="alarm-card-actions">
-        <Button type="button" size="compact" disabled={pending} onClick={() => answer(alarm, 10)}>Snooze 10 min</Button>
-        <Button type="button" size="compact" variant="primary" disabled={pending} onClick={() => answer(alarm, null)}>Dismiss</Button>
+        <Button type="button" size="compact" disabled={pending} onClick={() => answer(alarm, 10)}>{t("Snooze 10 min")}</Button>
+        <Button type="button" size="compact" variant="primary" disabled={pending} onClick={() => answer(alarm, null)}>{t("Dismiss")}</Button>
       </div>
     </article>)}
   </section>, document.body);
