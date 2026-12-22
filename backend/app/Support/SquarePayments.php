@@ -109,14 +109,18 @@ class SquarePayments
                         'autocomplete' => true,
                     ]);
             } catch (ConnectionException) {
-                abort(503, 'The card service did not answer. Your card was not charged; try again in a minute.');
+                // The charge may still have gone through; the webhook records it if so.
+                abort(503, 'The card service did not answer in time, so the payment could not be confirmed.');
             }
 
             if ($response->failed()) {
                 $error = $response->json('errors.0') ?? [];
                 Log::warning('Square payment refused', ['invoice' => $invoice->id, 'status' => $response->status(), 'code' => $error['code'] ?? null]);
-                if ($response->status() >= 500 || $response->status() === 401) {
-                    abort(503, 'Card payments are unavailable right now. Your card was not charged.');
+                if ($response->status() === 401) {
+                    abort(502, 'Card payments are unavailable right now. Your card was not charged.');
+                }
+                if ($response->status() >= 500) {
+                    abort(503, 'The card service had a problem, so the payment could not be confirmed.');
                 }
                 throw ValidationException::withMessages(['card' => self::declineMessage((string) ($error['code'] ?? ''))]);
             }
@@ -174,7 +178,7 @@ class SquarePayments
             }
             $payment = new SalesPayment;
             $payment->forceFill([
-                'sales_document_id' => $invoice->id, 'amount_cents' => $amount, 'paid_on' => now()->toDateString(),
+                'sales_document_id' => $invoice->id, 'amount_cents' => $amount, 'paid_on' => BusinessDay::date(),
                 'method' => 'square', 'reference' => $squareId, 'note' => $note, 'recorded_by' => null, 'external_id' => $squareId,
             ])->save();
             // The money was taken, so it counts in full even if the balance changed meanwhile.

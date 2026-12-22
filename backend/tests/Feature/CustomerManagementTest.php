@@ -42,6 +42,10 @@ class CustomerManagementTest extends TestCase
 
         $this->getJson('/api/v1/customers?q=Harbor')
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.contacts_count', 1);
+        // The person's name or email finds the customer too.
+        foreach (['Avery', 'avery@example'] as $term) {
+            $this->getJson('/api/v1/customers?q='.$term)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $account);
+        }
         $this->getJson("/api/v1/customers/{$account}/contacts")
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $contact);
         $this->getJson("/api/v1/customers/{$otherAccount->id}/contacts/{$contact}")->assertNotFound();

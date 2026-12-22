@@ -17,10 +17,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# 127.0.0.1:9 is a closed port: the browser checks never reach Telegram or Claude. Twilio stays off without its
+# account keys; the browser phone check saves made-up ones for a moment.
 export APP_ENV=local APP_DEBUG=false CRM_DEMO_DATA=true \
     DB_CONNECTION=sqlite DB_DATABASE="$work/e2e.sqlite" DB_URL= \
     CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array \
-    TELEGRAM_API_BASE=http://127.0.0.1:9 ANTHROPIC_API_KEY= ANTHROPIC_API_BASE=http://127.0.0.1:9 # a closed port: the browser checks never reach Telegram or Claude
+    TELEGRAM_API_BASE=http://127.0.0.1:9 ANTHROPIC_API_KEY= ANTHROPIC_API_BASE=http://127.0.0.1:9 \
+    TWILIO_BROWSER_ENABLED=true TWILIO_API_KEY_SID=SKe2e TWILIO_API_KEY_SECRET=e2e TWILIO_APPLICATION_SID=APe2e
 touch "$DB_DATABASE"
 
 cd "$root/backend"

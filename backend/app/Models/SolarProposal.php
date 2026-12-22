@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BusinessDay;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -42,7 +43,7 @@ class SolarProposal extends Model
     /** Open: sent (or draft) and not past its date. Only an open proposal can be accepted or declined. */
     public function isOpen(): bool
     {
-        return in_array($this->status, ['draft', 'sent'], true) && ($this->expires_on === null || ! $this->expires_on->endOfDay()->isPast());
+        return in_array($this->status, ['draft', 'sent'], true) && ! BusinessDay::hasPassed($this->expires_on);
     }
 
     public function publicPath(): string

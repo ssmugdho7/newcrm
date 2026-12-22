@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\CustomerAccount;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -82,7 +83,7 @@ class PurchasingTest extends TestCase
         $this->patchJson("/api/v1/purchase-orders/{$id}", ['revision' => 1, 'title' => 'Roof tear-off and haul'] + $order)->assertOk()->assertJsonPath('data.revision', 2);
         $this->patchJson("/api/v1/purchase-orders/{$id}", ['revision' => 1] + $order)->assertConflict();
         $this->postJson("/api/v1/purchase-orders/{$id}/transition", ['revision' => 2, 'action' => 'send'])->assertOk()->assertJsonPath('data.status', 'sent')
-            ->assertJsonPath('data.ordered_on', now()->toDateString());
+            ->assertJsonPath('data.ordered_on', BusinessDay::date());
         $this->patchJson("/api/v1/purchase-orders/{$id}", ['revision' => 3] + $order)->assertConflict();
         $this->postJson("/api/v1/purchase-orders/{$id}/expense", ['revision' => 3])->assertConflict();
         $this->deleteJson("/api/v1/purchase-orders/{$id}", ['revision' => 3, 'confirmation' => 'DELETE'])->assertConflict();

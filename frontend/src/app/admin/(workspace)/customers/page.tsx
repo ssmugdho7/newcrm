@@ -33,7 +33,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         <Link className={buttonClass({ variant: "primary" })} href="/admin/customers/new"><Plus size={18} /> {t("New customer")}</Link></div></div>
     <Panel>
       <form action="/admin/customers" className="filter-bar">
-        <label className="search-field"><Search size={18} /><span className="visually-hidden">{t("Search customers")}</span><input name="q" maxLength={100} defaultValue={q} placeholder={t("Search name or phone…")} /></label>
+        <label className="search-field"><Search size={18} /><span className="visually-hidden">{t("Search customers")}</span><input name="q" maxLength={100} defaultValue={q} placeholder={t("Search name, contact, email or phone…")} /></label>
         <label className="field compact-field"><span className="visually-hidden">{t("Group")}</span><select name="group" defaultValue={group}>
           <option value="">{t("All groups")}</option>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <TagFilter list="customer" value={tag} />

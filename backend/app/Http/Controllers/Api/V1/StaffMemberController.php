@@ -136,7 +136,7 @@ class StaffMemberController extends Controller
             'role' => [...$required, Rule::in([UserRole::Admin->value, UserRole::Staff->value])],
             // The language of their screens and emails, the invitation included.
             'locale' => ['sometimes', Rule::in(User::LOCALES)],
-            'permissions' => ['sometimes', 'array', 'max:20'],
+            'permissions' => ['sometimes', 'array', 'max:'.count(Permissions::keys())],
             'permissions.*' => ['string', 'distinct', Rule::in(Permissions::keys())],
         ];
     }

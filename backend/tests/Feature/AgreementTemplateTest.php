@@ -10,6 +10,7 @@ use App\Models\CompanyProfile;
 use App\Models\CustomerAccount;
 use App\Models\CustomField;
 use App\Models\User;
+use App\Support\AgreementMerge;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -95,6 +96,11 @@ class AgreementTemplateTest extends TestCase
         $this->assertFalse($keys->contains('customer_card_number'));
         $this->assertFalse($keys->contains('proposal_open_till'));
         $this->getJson('/api/v1/agreement-templates/fields')->assertUnprocessable()->assertJsonValidationErrors('kind');
+    }
+
+    public function test_an_unsigned_copy_shows_a_blank_where_initials_go(): void
+    {
+        $this->assertSame('Initial here: ______ or ______. {date} stays.', AgreementMerge::initialBlanks('Initial here: {customer_initials} or {initials}. {date} stays.'));
     }
 
     public function test_fields_are_filled_in_on_send_and_initials_on_signing(): void

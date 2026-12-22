@@ -15,7 +15,7 @@ Primero debe existir el cliente. Un proyecto conserva su cliente después de cre
 Page: /admin/projects
 Needs: projects.manage
 Also: completar terminar proyecto actualizar miembros eliminar
-Abra el proyecto y presione **Editar proyecto** casi al final. Un proyecto marcado con **Necesita permiso** no se puede completar hasta que la etapa de cada permiso sea "Inspección final aprobada". **Eliminar proyecto** lo mueve a la papelera junto con sus tareas.
+Abra el proyecto y presione **Editar proyecto** arriba. Un proyecto marcado con **Necesita permiso** no se puede completar hasta que la etapa de cada permiso sea "Inspección final aprobada". **Eliminar proyecto** lo mueve a la papelera junto con sus tareas.
 
 ## Crear una tarea en un proyecto
 Page: /admin/projects
@@ -34,6 +34,11 @@ Also: tarea suelta independiente personal asignar alguien pendiente nuevo
 3. Guarde.
 
 Para una lista privada que nadie más ve, use **Mi trabajo > Mis pendientes**.
+
+## Buscar una tarea
+Page: /admin/tasks
+Also: buscar tarea vencida vence esta semana mis tareas filtro
+Abra **Tareas**. Escriba parte del nombre de la tarea o del proyecto, elija un estado o una fecha límite (Vencido, Vencen en los próximos 7 días), o marque **Solo mis tareas**, y presione **Aplicar filtro**.
 
 ## Actualizar una tarea: estado, lista de verificación, comentarios
 Page: /admin/tasks

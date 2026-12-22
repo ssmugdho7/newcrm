@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BusinessDay;
 use App\Support\HasCrmTrash;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -46,6 +47,12 @@ class VendorBill extends Model
         return $this->belongsTo(Expense::class);
     }
 
+    /** Booked as a job cost. An expense in Trash doesn't count: it is out of the books, so this record is free again. */
+    public function booked(): bool
+    {
+        return $this->expense_id !== null && $this->expense !== null;
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -73,6 +80,6 @@ class VendorBill extends Model
 
     public function overdue(): bool
     {
-        return $this->balanceCents() > 0 && $this->due_on !== null && $this->due_on->isPast() && ! $this->due_on->isToday();
+        return $this->balanceCents() > 0 && BusinessDay::hasPassed($this->due_on);
     }
 }

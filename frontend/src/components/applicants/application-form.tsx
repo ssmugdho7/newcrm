@@ -4,6 +4,7 @@ import { Button } from "@/components/ui";
 import { submitJobApplication } from "@/lib/job-application-actions";
 import type { ApplicationForm } from "@/lib/job-applications";
 import styles from "./applicants.module.css";
+import { todayInNewYork } from "@/lib/sales";
 
 const ACCEPT = ".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*";
 
@@ -13,7 +14,7 @@ export function JobApplicationForm({ form }: { form: ApplicationForm }) {
   const [state, action, pending] = useActionState(submitJobApplication.bind(null, questions), {});
   if (state.saved) return <p className="notice success" role="status">{state.message}</p>;
   const error = (name: string) => state.fields?.[name]?.[0] && <small className="field-error" id={`${name}-error`}>{state.fields[name][0]}</small>;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInNewYork();
   return <form action={action} className="form-stack" key={state.stamp}>
     <fieldset className={styles.section}><legend>About you</legend>
       <div className="form-grid">

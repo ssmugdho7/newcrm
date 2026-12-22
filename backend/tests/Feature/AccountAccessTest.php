@@ -115,6 +115,8 @@ class AccountAccessTest extends TestCase
         $this->patchJson("/api/v1/staff-members/{$admin->id}", ['role' => 'staff'])->assertUnprocessable();
         $this->assertSame(UserRole::Admin, $admin->refresh()->role);
 
+        $this->postJson('/api/v1/staff-members', ['name' => 'Every Grant', 'email' => 'every@example.test', 'role' => 'staff', 'permissions' => Permissions::keys()])
+            ->assertCreated();
         $this->postJson('/api/v1/staff-members', ['name' => 'Bad grant', 'email' => 'bad@example.test', 'role' => 'staff', 'permissions' => ['settings.everything']])
             ->assertUnprocessable()->assertJsonValidationErrors('permissions.0');
     }

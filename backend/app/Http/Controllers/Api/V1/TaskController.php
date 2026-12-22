@@ -13,6 +13,7 @@ use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,6 +36,10 @@ class TaskController extends Controller
             'standalone' => ['sometimes', 'boolean'],
             'status' => ['nullable', Rule::in(Task::STATUSES)],
             'tag' => ['nullable', 'string', 'max:40'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'mine' => ['sometimes', 'boolean'],
+            // Unfinished tasks whose due date has passed, or falls within the next seven days.
+            'due' => ['nullable', Rule::in(['overdue', 'week'])],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = $this->forStaff($request->user())->with(self::RELATIONS);
@@ -45,6 +50,22 @@ class TaskController extends Controller
         }
         if ($request->boolean('standalone')) {
             $query->whereNull('project_id');
+        }
+        if (filled($input['q'] ?? null)) {
+            $match = '%'.$input['q'].'%';
+            $query->where(fn (Builder $any) => $any->whereLike('name', $match)
+                ->orWhereHas('project', fn (Builder $project) => $project->whereLike('name', $match)));
+        }
+        if ($request->boolean('mine')) {
+            $query->whereHas('assignees', fn (Builder $staff) => $staff->whereKey($request->user()->id));
+        }
+        if (isset($input['due'])) {
+            $today = BusinessDay::today();
+            $query->where('status', '!=', 'completed');
+            $input['due'] === 'overdue'
+                ? $query->where('due_on', '<', $today->toDateString())
+                : $query->where('due_on', '>=', $today->toDateString())->where('due_on', '<', $today->addDays(8)->toDateString());
+            $query->orderBy('due_on');
         }
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'task');
 
@@ -251,7 +272,7 @@ class TaskController extends Controller
             || ($input['due_on'] ?? null) !== $task->due_on?->toDateString() || $task->next_repeat_on === null;
         $task->forceFill(['repeat_every' => (int) $every, 'repeat_unit' => $input['repeat_unit'], 'repeat_cycles' => $input['repeat_cycles'] ?? null]);
         if ($changed) {
-            $from = isset($input['due_on']) ? CarbonImmutable::parse($input['due_on']) : CarbonImmutable::today();
+            $from = isset($input['due_on']) ? CarbonImmutable::parse($input['due_on']) : BusinessDay::today();
             $task->forceFill(['repeat_count' => 0, 'next_repeat_on' => $task->repeatAfter($from)->toDateString()]);
         } elseif ($task->repeat_cycles !== null && $task->repeat_count >= $task->repeat_cycles) {
             $task->forceFill(['next_repeat_on' => null]);

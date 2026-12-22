@@ -10,12 +10,12 @@ use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\SalesDocument;
 use App\Models\User;
+use App\Support\BusinessDay;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use App\Support\SalesPdf;
 use App\Support\Telegram\TelegramAlerts;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -96,7 +96,7 @@ class SalesDocumentController extends Controller
                 'revision' => $record->revision + 1,
             ];
             if ($publish) {
-                $issued = $record->issue_date ?? CarbonImmutable::today();
+                $issued = $record->issue_date ?? BusinessDay::today();
                 $values['issue_date'] = $issued;
                 $values['next_recurs_on'] = $record->advanceRecurrence($issued);
             } else {
@@ -157,7 +157,7 @@ class SalesDocumentController extends Controller
             abort_unless($estimate->kind === 'estimate' && $estimate->status === 'published', 409, 'Only a published estimate can become an invoice.');
             abort_if($estimate->convertedInvoice()->withTrashed()->exists(), 409, 'This estimate already has an invoice.');
 
-            $invoice = $estimate->copyAsDraft('invoice', $request->user()->id, CarbonImmutable::today());
+            $invoice = $estimate->copyAsDraft('invoice', $request->user()->id, BusinessDay::today());
             RecordActivity::document($estimate, 'converted', 'Made invoice '.$invoice->number().' from this estimate');
             RecordActivity::document($invoice, 'created', 'Created this invoice from estimate '.$estimate->number());
 
@@ -293,7 +293,7 @@ class SalesDocumentController extends Controller
         }
         match ($input['payment'] ?? null) {
             'due' => $query->receivable(),
-            'overdue' => $query->receivable()->where('due_date', '<', CarbonImmutable::today()->toDateString()),
+            'overdue' => $query->receivable()->where('due_date', '<', BusinessDay::date()),
             'paid' => $query->where('kind', 'invoice')->where('status', 'published')->whereColumn('paid_cents', '>=', 'total_cents'),
             default => null,
         };

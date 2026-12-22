@@ -44,6 +44,21 @@ class SupportTicketsTest extends TestCase
         $this->assertDatabaseCount('support_replies', 1);
     }
 
+    public function test_staff_find_a_ticket_by_subject_number_or_customer(): void
+    {
+        $contact = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => CustomerAccount::factory()->create()->id, 'name' => 'Avery Stone', 'email' => 'avery@example.test']);
+        $this->login($contact);
+        $ticket = $this->postJson(self::ROOT, ['subject' => 'Permit date', 'message' => 'When?'])->assertCreated()->json('data.id');
+        $this->login(User::factory()->create(['role' => UserRole::Admin]));
+        foreach (['permit', (string) $ticket, '%23'.$ticket, 'Stone', 'avery@'] as $term) {
+            $this->getJson(self::ROOT.'?q='.$term)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $ticket);
+        }
+        $this->getJson(self::ROOT.'?q=gutter')->assertOk()->assertJsonCount(0, 'data');
+        // A customer's search never reaches past their own tickets.
+        $this->login(User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => CustomerAccount::factory()->create()->id]));
+        $this->getJson(self::ROOT.'?q=permit')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_staff_assignment_replies_status_and_trash_preserve_the_conversation(): void
     {
         $contact = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => CustomerAccount::factory()->create()->id]);

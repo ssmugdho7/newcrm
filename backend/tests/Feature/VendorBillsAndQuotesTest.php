@@ -7,6 +7,7 @@ use App\Models\CustomerAccount;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -99,6 +100,33 @@ class VendorBillsAndQuotesTest extends TestCase
         }
     }
 
+    public function test_a_bill_or_order_is_free_again_once_its_expense_is_in_trash(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $vendor = $this->vendor($admin);
+        $this->as($admin);
+        $order = $this->postJson('/api/v1/purchase-orders', ['vendor_id' => $vendor->id, 'title' => 'Shingles', 'items' => [['description' => 'Bundle', 'quantity' => 10, 'unit_cents' => 3000]]])->json('data.id');
+        $this->postJson("/api/v1/purchase-orders/{$order}/transition", ['revision' => 1, 'action' => 'send'])->assertOk();
+        $this->postJson("/api/v1/purchase-orders/{$order}/transition", ['revision' => 2, 'action' => 'receive'])->assertOk();
+        $values = ['vendor_id' => $vendor->id, 'purchase_order_id' => $order, 'title' => 'Shingles', 'amount_cents' => 30000, 'billed_on' => '2026-12-01'];
+        $bill = $this->postJson('/api/v1/vendor-bills', $values)->assertCreated()->json('data.id');
+
+        $expense = $this->postJson("/api/v1/vendor-bills/{$bill}/expense", ['revision' => 1])->assertOk()->json('data.expense.id');
+        $this->patchJson("/api/v1/vendor-bills/{$bill}", ['revision' => 2] + $values)->assertConflict();
+        $this->postJson("/api/v1/purchase-orders/{$order}/expense", ['revision' => 3])->assertConflict();
+
+        // With the expense in Trash the bill can be edited, and the cost booked from the order instead.
+        $this->deleteJson("/api/v1/expenses/{$expense}", ['confirmation' => 'DELETE'])->assertNoContent();
+        $this->patchJson("/api/v1/vendor-bills/{$bill}", ['revision' => 2] + $values)->assertOk()->assertJsonPath('data.expense', null);
+        $second = $this->postJson("/api/v1/purchase-orders/{$order}/expense", ['revision' => 3])->assertOk()->json('data.expense.id');
+        $this->getJson("/api/v1/vendor-bills/{$bill}")->assertJsonPath('data.order.booked', true);
+        $this->postJson("/api/v1/vendor-bills/{$bill}/expense", ['revision' => 3])->assertConflict();
+
+        $this->deleteJson("/api/v1/expenses/{$second}", ['confirmation' => 'DELETE'])->assertNoContent();
+        $this->getJson("/api/v1/vendor-bills/{$bill}")->assertJsonPath('data.order.booked', false);
+        $this->postJson("/api/v1/vendor-bills/{$bill}/expense", ['revision' => 3])->assertOk();
+    }
+
     public function test_an_accepted_quote_becomes_one_draft_order(): void
     {
         $buyer = User::factory()->create(['role' => UserRole::Staff, 'permissions' => [Permissions::PURCHASING_MANAGE]]);
@@ -108,7 +136,7 @@ class VendorBillsAndQuotesTest extends TestCase
 
         $this->as($buyer);
         $id = $this->postJson('/api/v1/vendor-quotes', ['vendor_id' => $vendor->id, 'number' => 'Q-9', 'title' => 'Tear-off and reroof', 'amount_cents' => 1250000,
-            'quoted_on' => now()->subDays(30)->toDateString(), 'valid_until' => now()->subDay()->toDateString(), 'notes' => 'Includes dumpster.'])
+            'quoted_on' => now()->subDays(30)->toDateString(), 'valid_until' => BusinessDay::today()->subDay()->toDateString(), 'notes' => 'Includes dumpster.'])
             ->assertCreated()->assertJsonPath('data.status', 'received')->assertJsonPath('data.expired', true)->json('data.id');
         $this->postJson("/api/v1/vendor-quotes/{$id}/order", ['revision' => 1])->assertConflict();
         $this->postJson("/api/v1/vendor-quotes/{$id}/transition", ['revision' => 1, 'action' => 'decline'])->assertJsonPath('data.status', 'declined');

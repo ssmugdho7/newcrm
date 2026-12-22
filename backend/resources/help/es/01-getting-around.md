@@ -90,4 +90,6 @@ Also: papelera deshacer borrado recuperar devolver
 1. Abra **Configuración > Papelera**.
 2. Elija el tipo de registro, busque el registro y presione **Restaurar**.
 
-La mayoría de los registros eliminados van a la papelera. Algunas cosas se eliminan para siempre, y su cuadro de confirmación lo dice (por ejemplo, fotos de obra, mensajes del chat del equipo y solicitudes de empleo).
+Un pago restaurado vuelve a contar en su factura. No se puede restaurar si la factura ya se pagó de otra forma.
+
+La mayoría de los registros eliminados van a la papelera. Algunas cosas se eliminan para siempre, y su cuadro de confirmación lo dice (por ejemplo, fotos de obra, mensajes del chat del equipo, solicitudes de empleo y análisis solares).

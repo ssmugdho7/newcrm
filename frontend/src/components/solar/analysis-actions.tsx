@@ -95,5 +95,5 @@ export function SolarProposalCard({ proposal, analysisId, email }: { proposal: S
 export function DeleteSolarAnalysis({ id, name }: { id: number; name: string }) {
   const t = useT();
   return <DeleteDialog label={t("Delete analysis")} title={t("Delete the analysis for {name}?", { name })}
-    description={t("It moves to Trash with its proposals. Customer links stop working. Leads and contracts made from it stay.")} action={deleteSolarAnalysis.bind(null, id)} />;
+    description={t("It is removed for good with its proposals, and customer links stop working. Leads and contracts made from it stay.")} action={deleteSolarAnalysis.bind(null, id)} />;
 }

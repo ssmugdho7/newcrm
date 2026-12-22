@@ -44,6 +44,12 @@ class PurchaseOrder extends Model
         return $this->belongsTo(Expense::class);
     }
 
+    /** Booked as a job cost. An expense in Trash doesn't count: it is out of the books, so this record is free again. */
+    public function booked(): bool
+    {
+        return $this->expense_id !== null && $this->expense !== null;
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

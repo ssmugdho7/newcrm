@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { BookOpen, ChevronRight, Search } from "lucide-react";
 import { buttonClass, Panel } from "@/components/ui";
-import { formatDay } from "@/lib/sales";
 import type { T } from "@/lib/i18n";
 import { groupColor, type PublicKbArticle, type PublicKbGroup, type PublicKbIndex } from "@/lib/knowledge-base";
 import { useT } from "#use-t";
+import { formatDate } from "@/lib/crm";
 
 /**
  * Article HTML. The API cleans it with an allow-list (no scripts, styles, event handlers or
@@ -80,7 +80,7 @@ export function KbArticle({ article, base }: { article: PublicKbArticle; base: s
       <nav className="kb-breadcrumbs" aria-label={t("Breadcrumb")}><Link href={base}>{t("Help center")}</Link><ChevronRight size={14} aria-hidden="true" />
         <Link href={`${base}/category/${article.group.slug}`}>{article.group.name}</Link></nav>
       <h1>{article.subject}</h1>
-      {article.updated_at && <p className="muted"><small>{t("Updated {date}", { date: formatDay(article.updated_at.slice(0, 10), undefined, t.locale) })}</small></p>}
+      {article.updated_at && <p className="muted"><small>{t("Updated {date}", { date: formatDate(article.updated_at, t.locale) })}</small></p>}
       <Panel><ArticleBody html={article.body ?? ""} /></Panel>
     </article>
     {article.related && article.related.length > 0 && <aside className="kb-related" aria-labelledby="kb-related-title">

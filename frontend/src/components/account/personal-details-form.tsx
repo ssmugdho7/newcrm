@@ -6,6 +6,7 @@ import { Button, IconButton, Panel } from "@/components/ui";
 import { savePersonalDetails } from "@/lib/personal-details-actions";
 import { maritalLabels, maxChildren, socialFields, type Child, type PersonalDetails } from "@/lib/personal-details";
 import { useT } from "@/components/i18n-provider";
+import { todayInNewYork } from "@/lib/sales";
 
 /** Date of birth, marital status, children and social links. `member` null edits your own. */
 export function PersonalDetailsForm({ member, details, own }: { member: number | null; details: PersonalDetails | null; own: boolean }) {
@@ -14,7 +15,7 @@ export function PersonalDetailsForm({ member, details, own }: { member: number |
   const [children, setChildren] = useState<(Child & { key: number })[]>(() => (details?.children ?? []).map((child, key) => ({ ...child, key })));
   const [nextKey, setNextKey] = useState(children.length);
   const error = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{t(state.fields[name][0])}</small>;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInNewYork();
   // Submitted by hand so a refused save keeps what was typed (a form action would reset the fields).
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -5,9 +5,8 @@ import { NewProduct, ProductTools } from "@/components/store/product-forms";
 import styles from "@/components/store/store.module.css";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
-import { can } from "@/lib/crm";
+import { can, formatDate } from "@/lib/crm";
 import { byCategory, money, type StoreAdmin } from "@/lib/store";
-import { formatDay } from "@/lib/sales";
 
 export const generateMetadata = translatedTitle("Online store");
 
@@ -24,7 +23,7 @@ export default async function StorePage() {
     <Panel><h2>{t("Latest orders")}</h2>
       {meta.orders.length === 0 ? <p className="muted">{t("No orders yet.")}</p> : <DataTable label={t("Latest orders")}><thead><tr><th>{t("Customer")}</th><th>{t("Ordered")}</th><th className="numeric">{t("Total")}</th><th>{t("Invoice")}</th></tr></thead>
         <tbody>{meta.orders.map((order) => <tr key={order.id}>
-          <th scope="row"><Link href={`/admin/customers/${order.customer_id}`}>{order.customer ?? t("Customer")}</Link><div><small className="muted">{formatDay(order.ordered_at.slice(0, 10), undefined, t.locale)}{order.ordered_by && ` · ${order.ordered_by}`}</small></div></th>
+          <th scope="row"><Link href={`/admin/customers/${order.customer_id}`}>{order.customer ?? t("Customer")}</Link><div><small className="muted">{formatDate(order.ordered_at, t.locale)}{order.ordered_by && ` · ${order.ordered_by}`}</small></div></th>
           <td>{order.items.join(", ")}</td>
           <td className="numeric">{money(order.total_cents)}</td>
           <td>{order.invoice_id ? <Link href={`/admin/sales/${order.invoice_id}`}>{order.void ? t("Void") : order.paid ? t("Paid") : t("Open")}</Link> : <span className="muted">—</span>}</td>

@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\Project;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,7 @@ class FinanceReportController extends Controller
     public function summary(Request $request): JsonResponse
     {
         Gate::authorize(Permissions::SALES_VIEW);
-        $today = CarbonImmutable::today();
+        $today = BusinessDay::today();
         $input = $request->validate(['year' => ['sometimes', 'integer', 'between:2000,'.($today->year + 1)]]);
         $year = (int) ($input['year'] ?? $today->year);
         $start = CarbonImmutable::create($year)->startOfYear()->toDateString();

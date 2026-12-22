@@ -90,4 +90,6 @@ Also: trash undo deleted recover bring back
 1. Open **Settings > Trash**.
 2. Choose the record type, find the record and press **Restore**.
 
-Most deleted records go to Trash. Some things are removed for good, and their delete box says so (for example site photos, team chat messages and job applications).
+A restored invoice payment counts on its invoice again. It can't be restored if the invoice has since been paid some other way.
+
+Most deleted records go to Trash. Some things are removed for good, and their delete box says so (for example site photos, team chat messages, job applications and solar analyses).

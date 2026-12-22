@@ -21,6 +21,7 @@ export async function payInvoice(target: Target, choice: string, token: string, 
   try {
     const { data } = await crmApi<{ data: { status: "paid" | "processing" } }>(path, {
       method: "POST", body: { choice, source_id: token, idempotency_key: idempotencyKey }, authenticated: target.area === "portal",
+      timeoutMs: 25_000, // The card service can take a while; giving up early would leave a paid invoice looking unpaid.
     });
     revalidatePath(target.area === "portal" ? `/portal/documents/${target.id}` : `/invoice/${target.id}/${target.hash}`);
     return data.status === "paid" ? { paid: true, message: "Thank you. Your payment went through." }
@@ -29,6 +30,7 @@ export async function payInvoice(target: Target, choice: string, token: string, 
     if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "The card was declined. Try another card." };
     if (error instanceof ApiError && error.status === 409) return { message: "This invoice is already paid, or another payment is in progress. Reload the page to see the balance." };
     if (error instanceof ApiError && error.status === 429) return { message: "Too many attempts. Wait a minute and try again." };
-    return { message: "Card payments are unavailable right now. Your card was not charged." };
+    if (error instanceof ApiError && error.status === 502) return { message: "Card payments are unavailable right now. Your card was not charged." };
+    return { message: "We could not confirm this payment. Before you try again, wait a few minutes and reload the page to see if it went through." };
   }
 }

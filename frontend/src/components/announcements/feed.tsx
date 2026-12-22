@@ -5,12 +5,12 @@ import { ArticleBody } from "@/components/knowledge-base/reader";
 import { Panel } from "@/components/ui";
 import { crmApi, getT } from "@/lib/api";
 import type { Announcement } from "@/lib/announcements";
-import { formatDay } from "@/lib/sales";
 import type { T } from "@/lib/i18n";
 import { DismissButton } from "./dismiss-button";
 import { useT } from "#use-t";
+import { formatDate } from "@/lib/crm";
 
-const when = (item: Announcement, t: T) => item.created_at ? formatDay(item.created_at.slice(0, 10), undefined, t.locale) : "";
+const when = (item: Announcement, t: T) => item.created_at ? formatDate(item.created_at, t.locale) : "";
 
 /** Announcements the person hasn't dismissed, newest first, on the staff overview and the portal home. */
 export async function AnnouncementFeed({ allHref }: { allHref: string }) {

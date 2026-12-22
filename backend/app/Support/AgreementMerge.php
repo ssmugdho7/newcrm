@@ -155,6 +155,12 @@ final class AgreementMerge
         return (string) preg_replace('/\{(?:'.implode('|', self::INITIALS).')\}/', $initials !== '' ? e($initials) : '—', $content);
     }
 
+    /** A blank to initial, for copies read or printed before anyone signed. */
+    public static function initialBlanks(string $content): string
+    {
+        return (string) preg_replace('/\{(?:'.implode('|', self::INITIALS).')\}/', '______', $content);
+    }
+
     /** @return array<string, string> */
     private static function values(Agreement $agreement): array
     {

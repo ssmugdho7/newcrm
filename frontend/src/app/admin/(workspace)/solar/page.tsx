@@ -28,7 +28,7 @@ export default async function SolarPage({ searchParams }: { searchParams: Promis
   return <div className="solar-page">
     <div className="page-heading"><div><h1>{t("Solar")}</h1><p>{t("Size a solar system for a home, show the savings, then send a proposal and a contract.")}</p></div>
       <Link href="/admin/solar/settings" className={buttonClass()}><Settings size={16} aria-hidden="true" />{t("Solar settings")}</Link></div>
-    {raw.deleted && <p className="notice success" role="status">{t("Analysis moved to Trash.")}</p>}
+    {raw.deleted && <p className="notice success" role="status">{t("Analysis deleted.")}</p>}
     <Panel className="lead-form">
       <h2>{lead ? t("New analysis for {name}", { name: lead.name }) : t("New analysis")}</h2>
       {lead && <p className="muted">{t("It will be linked to the lead")} <Link href={`/admin/leads/${lead.id}`}>{lead.name}</Link>.</p>}

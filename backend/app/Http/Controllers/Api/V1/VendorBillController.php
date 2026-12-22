@@ -9,6 +9,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Vendor;
 use App\Models\VendorBill;
 use App\Models\VendorBillPayment;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -57,7 +58,7 @@ class VendorBillController extends Controller
             'meta' => [
                 'current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
                 'owed_cents' => (int) (clone $open)->sum(DB::raw('amount_cents - paid_cents')),
-                'overdue_cents' => (int) (clone $open)->where('due_on', '<', now()->toDateString())->sum(DB::raw('amount_cents - paid_cents')),
+                'overdue_cents' => (int) (clone $open)->where('due_on', '<', BusinessDay::date())->sum(DB::raw('amount_cents - paid_cents')),
             ],
         ]);
     }
@@ -100,7 +101,7 @@ class VendorBillController extends Controller
         DB::transaction(function () use ($bill, $revision, $values): void {
             $record = $this->lock($bill, $revision);
             abort_if($record->voided_at !== null, 409, 'A void bill cannot be edited.');
-            abort_if($record->paid_cents > 0 || $record->expense_id !== null, 409, 'Remove its payments and expense before editing this bill.');
+            abort_if($record->paid_cents > 0 || $record->booked(), 409, 'Remove its payments and expense before editing this bill.');
             $record->forceFill($values + ['revision' => $record->revision + 1])->save();
         }, 3);
 
@@ -116,7 +117,7 @@ class VendorBillController extends Controller
             $record = $this->lock($bill, (int) $input['revision']);
             if ($input['action'] === 'void') {
                 abort_if($record->voided_at !== null, 409, 'This bill is already void.');
-                abort_if($record->paid_cents > 0 || $record->expense_id !== null, 409, 'Remove its payments and expense before voiding this bill.');
+                abort_if($record->paid_cents > 0 || $record->booked(), 409, 'Remove its payments and expense before voiding this bill.');
                 $record->forceFill(['voided_at' => now()]);
             } else {
                 abort_if($record->voided_at === null, 409, 'This bill is not void.');
@@ -179,8 +180,8 @@ class VendorBillController extends Controller
         DB::transaction(function () use ($request, $bill, $input): void {
             $record = $this->lock($bill, (int) $input['revision']);
             abort_if($record->voided_at !== null, 409, 'A void bill cannot be recorded as an expense.');
-            abort_if($record->expense_id !== null, 409, 'This bill is already recorded as an expense.');
-            abort_if($record->order !== null && $record->order->expense_id !== null, 409, 'Its purchase order is already recorded as an expense.');
+            abort_if($record->booked(), 409, 'This bill is already recorded as an expense.');
+            abort_if($record->order !== null && $record->order->booked(), 409, 'Its purchase order is already recorded as an expense.');
             $vendor = $record->vendor;
             $expense = new Expense;
             $expense->forceFill([
@@ -208,7 +209,7 @@ class VendorBillController extends Controller
         $this->confirm($request, 'Type DELETE exactly to delete this bill.');
         DB::transaction(function () use ($request, $bill, $revision): void {
             $record = $this->lock($bill, $revision);
-            abort_if($record->paid_cents > 0 || $record->expense_id !== null, 409, 'Remove its payments and expense before deleting this bill.');
+            abort_if($record->paid_cents > 0 || $record->booked(), 409, 'Remove its payments and expense before deleting this bill.');
             $record->forceFill(['revision' => $record->revision + 1]);
             $record->moveToTrash($request->user());
         }, 3);
@@ -231,18 +232,18 @@ class VendorBillController extends Controller
             'partly_paid' => $query->whereNull('voided_at')->where('paid_cents', '>', 0)->whereColumn('paid_cents', '<', 'amount_cents'),
             'unpaid' => $query->whereNull('voided_at')->where('paid_cents', 0)->where('amount_cents', '>', 0),
             'open' => $query->whereNull('voided_at')->whereColumn('paid_cents', '<', 'amount_cents'),
-            'overdue' => $query->whereNull('voided_at')->whereColumn('paid_cents', '<', 'amount_cents')->where('due_on', '<', now()->toDateString()),
+            'overdue' => $query->whereNull('voided_at')->whereColumn('paid_cents', '<', 'amount_cents')->where('due_on', '<', BusinessDay::date()),
         };
     }
 
     private function load(int $id): VendorBill
     {
-        return VendorBill::query()->with(['vendor', 'project:id,name,customer_account_id', 'order:id,number,title,expense_id', 'expense:id,title', 'creator:id,name', 'payments.recorder:id,name'])->findOrFail($id);
+        return VendorBill::query()->with(['vendor', 'project:id,name,customer_account_id', 'order:id,number,title,expense_id', 'order.expense:id', 'expense:id,title', 'creator:id,name', 'payments.recorder:id,name'])->findOrFail($id);
     }
 
     private function lock(int $id, int $revision): VendorBill
     {
-        $record = VendorBill::query()->with(['vendor', 'project:id,customer_account_id', 'order:id,expense_id'])->lockForUpdate()->findOrFail($id);
+        $record = VendorBill::query()->with(['vendor', 'project:id,customer_account_id', 'order:id,expense_id', 'order.expense:id', 'expense:id'])->lockForUpdate()->findOrFail($id);
         abort_unless($record->revision === $revision, 409, 'This bill has changed. Refresh before trying again.');
 
         return $record;
@@ -298,7 +299,7 @@ class VendorBillController extends Controller
             'project' => $bill->project ? ['id' => $bill->project->id, 'name' => $bill->project->name] : null,
         ] + ($detail ? [
             'notes' => $bill->notes,
-            'order' => $bill->order ? ['id' => $bill->order->id, 'number' => $bill->order->number(), 'title' => $bill->order->title, 'booked' => $bill->order->expense_id !== null] : null,
+            'order' => $bill->order ? ['id' => $bill->order->id, 'number' => $bill->order->number(), 'title' => $bill->order->title, 'booked' => $bill->order->booked()] : null,
             'expense' => $bill->expense ? ['id' => $bill->expense->id, 'title' => $bill->expense->title] : null,
             'payments' => $bill->payments->map(fn (VendorBillPayment $payment) => [
                 'id' => $payment->id, 'amount_cents' => $payment->amount_cents, 'paid_on' => $payment->paid_on->toDateString(),

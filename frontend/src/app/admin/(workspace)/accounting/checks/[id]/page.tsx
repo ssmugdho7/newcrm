@@ -7,7 +7,7 @@ import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { voidCheck } from "@/lib/accounting-extras-actions";
 import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { accountLabel, money, type CheckOptions, type LedgerCheck } from "@/lib/accounting";
-import { can } from "@/lib/crm";
+import { can, formatDate } from "@/lib/crm";
 import { formatDay } from "@/lib/sales";
 
 export const generateMetadata = translatedTitle("Check");
@@ -40,7 +40,7 @@ export default async function CheckPage({ params, searchParams }: { params: Prom
         {check.entry_id && <Link href={`/admin/accounting/journal/${check.entry_id}`} className={buttonClass()}>{t("Journal entry")}</Link>}
         {manage && <Link href={`/admin/accounting/checks/${check.id}?edit=1`} className={buttonClass({ variant: "primary" })}>{t("Edit")}</Link>}</div></div>
     {saved && notices[saved] && <p className="notice success no-print" role="status">{t(notices[saved])}</p>}
-    {isVoid && <p className="notice no-print" role="status">{check.voided_at ? t("This check is void since {date}. It no longer counts in the books.", { date: formatDay(check.voided_at.slice(0, 10), undefined, t.locale) }) : t("This check is void. It no longer counts in the books.")}</p>}
+    {isVoid && <p className="notice no-print" role="status">{check.voided_at ? t("This check is void since {date}. It no longer counts in the books.", { date: formatDate(check.voided_at, t.locale) }) : t("This check is void. It no longer counts in the books.")}</p>}
     {check.reconciled && <p className="notice no-print">{t("This check cleared in a finished bank reconciliation, so it can't be changed or voided unless that reconciliation is undone.")}</p>}
     <section className={`check-print${isVoid ? " void" : ""}`} aria-label={t("Printable check")}>
       <div className="check-face">

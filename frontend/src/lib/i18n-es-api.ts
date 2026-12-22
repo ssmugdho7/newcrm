@@ -373,6 +373,7 @@ export const esApi: Record<string, string> = {
   "Appointments": "Citas",
   "Call logs": "Registros de llamadas",
   "Media library files": "Archivos de la biblioteca multimedia",
+  "Payments received": "Pagos recibidos",
   // Accounting report headings (app/Support/Ledger/LedgerReports.php)
   "Other expenses": "Otros gastos",
   "Earnings": "Ganancias",

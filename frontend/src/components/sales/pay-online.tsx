@@ -74,6 +74,7 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
     if (!card.current || pending || !selected) return;
     setPending(true);
     setState({});
+    let sent = false;
     try {
       const result = await card.current.tokenize({
         amount: (selected.amount_cents / 100).toFixed(2), currencyCode: "USD", intent: "CHARGE", customerInitiated: true, sellerKeyedIn: false, billingContact: {},
@@ -83,9 +84,11 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
         return;
       }
       // Each token is single use; a fresh key per attempt lets Square drop accidental repeats of this one.
+      sent = true;
       setState(await payInvoice(target, selected.key, result.token, crypto.randomUUID()));
     } catch {
-      setState({ message: t("The payment could not be sent. Check your connection and try again.") });
+      // Once the card was sent, a lost answer doesn't mean the charge failed.
+      setState({ message: sent ? t("We could not confirm this payment. Before you try again, wait a few minutes and reload the page to see if it went through.") : t("The payment could not be sent. Check your connection and try again.") });
     } finally {
       setPending(false);
     }

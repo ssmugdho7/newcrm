@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BusinessDay;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,7 +22,7 @@ class StoreProduct extends Model
     public function currentPrice(): int
     {
         $onSale = $this->sale_price_cents !== null && $this->sale_price_cents < $this->price_cents
-            && ($this->sale_ends_on === null || ! $this->sale_ends_on->isBefore(today()));
+            && ($this->sale_ends_on === null || ! $this->sale_ends_on->isBefore(BusinessDay::today()));
 
         return $onSale ? $this->sale_price_cents : $this->price_cents;
     }

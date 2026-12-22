@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\LedgerLine;
+use App\Support\BusinessDay;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Ledger\LedgerSettings;
 use App\Support\Permissions;
@@ -64,7 +65,7 @@ class AccountingExportController extends Controller
             return $this->download($body, $format, 'chart-of-accounts');
         }
 
-        $to = $input['to'] ?? CarbonImmutable::today()->toDateString();
+        $to = $input['to'] ?? BusinessDay::date();
         $from = $input['from'] ?? LedgerSettings::yearStart(CarbonImmutable::parse($to))->toDateString();
         if ($from > $to) {
             throw ValidationException::withMessages(['from' => 'The start date must be on or before the end date.']);

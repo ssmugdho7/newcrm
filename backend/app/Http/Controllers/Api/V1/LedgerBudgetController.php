@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LedgerAccount;
 use App\Models\LedgerBudget;
 use App\Models\LedgerBudgetLine;
+use App\Support\BusinessDay;
 use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Ledger\LedgerSettings;
@@ -40,7 +41,7 @@ class LedgerBudgetController extends Controller
             }
 
             return $this->summary($budget) + ['income_cents' => $totals['income'], 'expense_cents' => $totals['expense']];
-        })->all(), 'meta' => ['current_year' => LedgerSettings::yearStart(CarbonImmutable::today())->year]]);
+        })->all(), 'meta' => ['current_year' => LedgerSettings::yearStart(BusinessDay::today())->year]]);
     }
 
     public function store(Request $request): JsonResponse
@@ -165,7 +166,7 @@ class LedgerBudgetController extends Controller
      */
     private function actuals(CarbonImmutable $start, string $basis): array
     {
-        $today = CarbonImmutable::today();
+        $today = BusinessDay::today();
         $types = LedgerAccount::query()->pluck('type', 'id');
         $result = [];
         for ($month = 0; $month < 12; $month++) {

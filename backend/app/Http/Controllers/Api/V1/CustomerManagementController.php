@@ -43,7 +43,10 @@ class CustomerManagementController extends Controller
 
         if (($input['q'] ?? '') !== '') {
             $match = '%'.$input['q'].'%';
-            $accounts->where(fn (Builder $query) => $query->whereLike('name', $match)->orWhereLike('phone', $match));
+            // People often remember the person rather than the company, so contacts count too.
+            $accounts->where(fn (Builder $query) => $query->whereLike('name', $match)->orWhereLike('phone', $match)
+                ->orWhereHas('contacts', fn (Builder $contact) => $contact->where(fn (Builder $any) => $any
+                    ->whereLike('name', $match)->orWhereLike('email', $match)->orWhereLike('contact_phone', $match))));
         }
         if (filled($input['group'] ?? null)) {
             $accounts->whereHas('groups', fn (Builder $query) => $query->whereKey($input['group']));

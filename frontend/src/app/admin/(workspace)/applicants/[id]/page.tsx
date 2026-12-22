@@ -8,6 +8,7 @@ import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/li
 import { statusLabels, statusPill, type Application } from "@/lib/job-applications";
 import { formatDay } from "@/lib/sales";
 import { fileSize } from "@/lib/support";
+import { formatDate } from "@/lib/crm";
 
 export const generateMetadata = translatedTitle("Job applicant");
 
@@ -29,7 +30,7 @@ export default async function Applicant({ params }: { params: Promise<{ id: stri
   return <>
     <Link className="back-link" href="/admin/applicants"><ArrowLeft size={16} aria-hidden="true" />{t("Job applicants")}</Link>
     <div className="page-heading"><div><h1>{a.name}</h1>
-      <p><span className={`pill ${statusPill[a.status]}`}>{t(statusLabels[a.status])}</span> {t("Applied {date}", { date: formatDay(a.applied_at.slice(0, 10), undefined, t.locale) })}{a.reviewed_by && <> · {t("last updated by {reviewed_by}", { reviewed_by: a.reviewed_by })}</>}</p></div></div>
+      <p><span className={`pill ${statusPill[a.status]}`}>{t(statusLabels[a.status])}</span> {t("Applied {date}", { date: formatDate(a.applied_at, t.locale) })}{a.reviewed_by && <> · {t("last updated by {reviewed_by}", { reviewed_by: a.reviewed_by })}</>}</p></div></div>
     <Panel><h2>{t("Contact")}</h2>
       <p className="pill-row"><a href={`tel:${a.phone.replace(/[^\d+]/g, "")}`}>{a.phone}</a> <a href={`mailto:${a.email}`}>{a.email}</a></p>
       <dl className={styles.facts}>{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -40,7 +41,7 @@ export default async function Applicant({ params }: { params: Promise<{ id: stri
     {a.about && <Panel><h2>{t("In their words")}</h2><p className={styles.text}>{a.about}</p></Panel>}
     <Panel><h2>{t("Files")}</h2>{a.files.length === 0 ? <p className="muted">{t("No files were sent.")}</p> : <ul className="plain-list">{a.files.map((file) => <li key={file.id}>
       <a className={buttonClass({ size: "compact" })} href={`/applicant-file/${a.id}/${file.id}`}><Download size={14} aria-hidden="true" />{file.kind === "resume" ? t("Resume") : t("Driver's license")}: {file.name}</a> <small className="muted">{fileSize(file.size)}</small></li>)}</ul>}
-      {a.signed_at && <p className="muted">{t("Signed")}{a.signed_name && <> {t("as “{signed_name}”", { signed_name: a.signed_name })}</>} {t("on {date}.", { date: formatDay(a.signed_at.slice(0, 10), undefined, t.locale) })}</p>}</Panel>
+      {a.signed_at && <p className="muted">{t("Signed")}{a.signed_name && <> {t("as “{signed_name}”", { signed_name: a.signed_name })}</>} {t("on {date}.", { date: formatDate(a.signed_at, t.locale) })}</p>}</Panel>
     <Panel><h2>{t("Review")}</h2><ReviewApplication application={a} /></Panel>
   </>;
 }

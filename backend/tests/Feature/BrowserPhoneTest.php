@@ -10,6 +10,7 @@ use App\Support\Phone\PhoneSettings;
 use App\Support\Phone\Twilio;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -39,6 +40,20 @@ class BrowserPhoneTest extends TestCase
         }
 
         return $this->withHeaders(['X-Twilio-Signature' => base64_encode(hash_hmac('sha1', $signed, 'test-token', true))])->post('/api/v1/public/webhooks/twilio/'.$path.($query ? '?'.http_build_query($query) : ''), $body);
+    }
+
+    public function test_only_people_who_can_call_from_the_browser_get_the_floating_phone(): void
+    {
+        $as = function (User $user): TestResponse {
+            Sanctum::actingAs($user);
+
+            return $this->getJson('/api/v1/auth/me')->assertOk();
+        };
+        $as($this->staff())->assertJsonPath('data.browser_phone', true);
+        $as($this->staff(false))->assertJsonPath('data.browser_phone', false);
+        $as(User::factory()->create(['role' => UserRole::Customer]))->assertJsonMissingPath('data.browser_phone');
+        config(['services.twilio.browser_enabled' => false]);
+        $as($this->staff())->assertJsonPath('data.browser_phone', false);
     }
 
     public function test_tokens_require_phone_access_and_are_identity_scoped(): void

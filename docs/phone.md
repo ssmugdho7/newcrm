@@ -84,7 +84,7 @@ Calling from the browser (the old add-on's Voice SDK softphone), the old add-on'
 
 ## Browser calling
 
-Staff with `phone.use` and administrators enable Browser phone once in an open CRM tab and allow microphone access. The phone stays mounted across workspace navigation. It supports incoming answer/decline, outgoing calls, mute, hang up and keypad tones. A second tab cannot register while the first holds its browser lock. The tab must remain open.
+The phone button shows only when browser calling is set up and the person may use the phone. Staff with `phone.use` and administrators enable Browser phone once in an open CRM tab and allow microphone access. The phone stays mounted across workspace navigation. It supports incoming answer/decline, outgoing calls, mute, hang up and keypad tones. A second tab cannot register while the first holds its browser lock. The tab must remain open.
 
 Set `TWILIO_BROWSER_ENABLED=true` with a dedicated `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` and `TWILIO_APPLICATION_SID` on the server. The TwiML application's VoiceUrl uses HTTP POST to `/api/v1/public/webhooks/twilio/voice/browser`. Account secrets stay server-side. The authenticated browser receives a one-hour identity-scoped Voice token and refreshes it before expiry. Every dial is first validated by the API, including record access, before the signed Twilio webhook can claim the call for that staff identity.
 

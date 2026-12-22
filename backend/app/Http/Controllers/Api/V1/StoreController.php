@@ -10,11 +10,11 @@ use App\Models\SalesDocument;
 use App\Models\StoreOrder;
 use App\Models\StoreProduct;
 use App\Models\User;
+use App\Support\BusinessDay;
 use App\Support\OnlineStore;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use App\Support\Telegram\TelegramAlerts;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -104,7 +104,7 @@ class StoreController extends Controller
         $totals = SalesDocument::totals($items, 0, 0);
         $notes = trim((string) ($input['notes'] ?? ''));
         [$invoice, $order] = DB::transaction(function () use ($user, $items, $totals, $lines, $notes): array {
-            $today = CarbonImmutable::today();
+            $today = BusinessDay::today();
             $invoice = new SalesDocument;
             $invoice->forceFill([
                 'customer_account_id' => $user->customer_account_id, 'created_by' => $user->id, 'kind' => 'invoice', 'status' => 'published', 'revision' => 1,
@@ -205,7 +205,7 @@ class StoreController extends Controller
             'unit' => ['nullable', 'string', 'max:40'],
             'price_cents' => ['required', 'integer', 'between:0,100000000'],
             'sale_price_cents' => ['nullable', 'integer', 'between:0,100000000', 'lt:price_cents'],
-            'sale_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'sale_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.BusinessDay::date()],
             'active' => ['sometimes', 'boolean'],
             'image' => ['nullable', File::types(['jpg', 'jpeg', 'png', 'webp'])->max(5120)],
             'remove_image' => ['sometimes', 'boolean'],

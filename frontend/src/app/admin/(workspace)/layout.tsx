@@ -33,7 +33,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     user={{ name: user.name, initials: initials(user.name), role: user.role === "admin" ? t("Administrator") : t("Staff") }}
     signOut={signOut.bind(null, "staff")}>
     <ActivityTracker />
-    <UploadTypesProvider value={uploads}>{user.role === "admin" || (user.permissions ?? []).includes("phone.use") ? <BrowserPhone>{children}</BrowserPhone> : children}</UploadTypesProvider>
+    <UploadTypesProvider value={uploads}>{user.browser_phone ? <BrowserPhone>{children}</BrowserPhone> : children}</UploadTypesProvider>
     <HelpChat userId={user.id} isAdmin={user.role === "admin"} />
   </WorkspaceFrame></I18nProvider>;
 }

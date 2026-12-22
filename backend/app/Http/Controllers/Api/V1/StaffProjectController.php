@@ -73,9 +73,12 @@ class StaffProjectController extends Controller
         $input = $this->validateProject($request, creating: false);
         $record = DB::transaction(function () use ($project, $input): Project {
             $record = Project::query()->lockForUpdate()->findOrFail($project);
-            $members = $input['member_ids'] ?? [];
-            if ($record->tasks()->withTrashed()
-                ->whereHas('assignees', fn ($query) => $query->whereNotIn('users.id', $members))
+            // The form only offers active staff, so former employees already on the team stay on it (they can't sign in).
+            $former = $record->members()->whereNotNull('users.disabled_at')->pluck('users.id')->all();
+            $members = array_values(array_unique([...array_map(intval(...), $input['member_ids'] ?? []), ...$former]));
+            // Finished work keeps its names; only open tasks need someone who is still on the team.
+            if ($record->tasks()->where('status', '!=', 'completed')
+                ->whereHas('assignees', fn ($query) => $query->whereNull('users.disabled_at')->whereNotIn('users.id', $members))
                 ->exists()) {
                 throw ValidationException::withMessages(['member_ids' => 'Reassign affected tasks before removing their staff from this project.']);
             }

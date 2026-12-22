@@ -4,7 +4,7 @@ import { AnnouncementList } from "@/components/announcements/feed";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import { audienceLabel, type Announcement } from "@/lib/announcements";
-import { formatDay } from "@/lib/sales";
+import { formatDate } from "@/lib/crm";
 
 export const generateMetadata = translatedTitle("Announcements");
 
@@ -27,7 +27,7 @@ export default async function Announcements() {
         <tbody>{all.map((item) => <tr key={item.id}>
           <td><strong>{item.name}</strong></td>
           <td>{t(audienceLabel(item))}</td>
-          <td>{item.created_at ? formatDay(item.created_at.slice(0, 10), undefined, t.locale) : "—"}</td>
+          <td>{item.created_at ? formatDate(item.created_at, t.locale) : "—"}</td>
           <td>{item.dismissals === 1 ? t("1 person") : t("{dismissals} people", { dismissals: item.dismissals ?? 0 })}</td>
           <td><Link className={buttonClass({ size: "compact" })} href={`/admin/announcements/${item.id}/edit`} aria-label={t("Edit “{name}”", { name: item.name })}><Pencil size={14} aria-hidden="true" />{t("Edit")}</Link></td>
         </tr>)}</tbody>

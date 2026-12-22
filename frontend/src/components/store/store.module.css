@@ -15,4 +15,4 @@
 .summary strong { font-size: 18px; }
 .hidden { opacity: .6; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 14px; }
-@media (max-width: 760px) { .summary { bottom: 64px; } }
+@media (max-width: 760px) { .summary { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 72px); } }
