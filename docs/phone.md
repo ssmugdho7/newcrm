@@ -71,7 +71,7 @@ Missed-call alerts from the lead manager are listed as not imported.
 
 ## Not built
 
-Calling from the browser (the old add-on's Voice SDK softphone), the old add-on's AI phone agent, call campaigns and callbacks (the old ones were empty), and picture messages.
+The old add-on's AI phone agent, call campaigns and callbacks (the old ones were empty), and picture messages.
 
 ## Data
 

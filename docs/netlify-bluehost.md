@@ -1,16 +1,17 @@
-# Netlify and Bluehost staging
+# Netlify and Bluehost hosting
 
 - Frontend runs as a Next.js server on Netlify. Use `frontend` as the base directory, Node.js 22, and the Netlify Next.js adapter for App Router and Server Actions.
 - Set the server-only runtime environment variable `CRM_API_ORIGIN=https://newcrm.justsmartchoice.com` for Netlify Functions and the applicable deploy contexts. Do not upload the local `.env.local`.
 - Set `CRM_PROXY_SECRET` on Netlify and in the server `.env` to the same long random value (for example `openssl rand -hex 32`). The frontend then forwards each visitor's IP (Netlify's `x-nf-client-connection-ip` header) so sign-in rate limits apply per visitor.
-- Bluehost holds Laravel and MySQL. Use a dedicated schema and database account for this application. Keep `APP_ENV=production`, `APP_DEBUG=false`, and `CRM_DEMO_DATA=false` while staging. The original CRM stays at its existing document root and database.
+- Bluehost holds Laravel and MySQL. Use a dedicated schema and database account for this application. Keep `APP_ENV=production`, `APP_DEBUG=false`, and `CRM_DEMO_DATA=false` in production. The original CRM stays at its existing document root and database.
 - The web root is `public_html/newcrm`. It contains the public entry point and Apache rules. The application, releases, secrets and persistent state live in `~/newcrm-api`. The `current` link selects the release. Keep the application key and persisted storage across releases.
 - Confirm a valid HTTPS certificate before enabling the frontend API connection. Check Laravel health, published appearance, unauthorized routes and authenticated staff/client workflows with provisioned accounts. Keep legacy mail, gateways and customer records disconnected until an approved staging migration.
 
-## Hosted preview
+## Live addresses
 
-- Staff workspace: [smart-choice-crm.netlify.app/admin](https://smart-choice-crm.netlify.app/admin)
-- Customer portal: [smart-choice-crm.netlify.app](https://smart-choice-crm.netlify.app/)
+- Staff workspace: [app.justsmartchoice.com/admin](https://app.justsmartchoice.com/admin)
+- Customer portal: [app.justsmartchoice.com](https://app.justsmartchoice.com/)
+- The same site also answers at [smart-choice-crm.netlify.app](https://smart-choice-crm.netlify.app/)
 - Backend health: [newcrm.justsmartchoice.com/up](https://newcrm.justsmartchoice.com/up)
 
 The Bluehost virtual host uses PHP 8.3. The MySQL schema is isolated from the legacy CRM. Netlify runs the application through its Next.js adapter and uses the Bluehost HTTPS origin from its environment.
