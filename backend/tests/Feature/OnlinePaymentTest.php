@@ -10,6 +10,7 @@ use App\Models\SalesPayment;
 use App\Models\User;
 use App\Support\PortalPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -122,6 +123,19 @@ class OnlinePaymentTest extends TestCase
         Http::assertSent(fn (HttpRequest $request): bool => $request['amount_money']['amount'] === 30000);
         // With the deposit paid, the next instalment is the whole balance, so only the balance is offered.
         $this->getJson($this->link($invoice))->assertJsonCount(1, 'data.choices')->assertJsonPath('data.choices.0.amount_cents', 70000);
+    }
+
+    public function test_a_lost_answer_never_claims_the_card_was_not_charged(): void
+    {
+        $this->enable();
+        $invoice = $this->invoice();
+        Http::fake([self::SANDBOX => Http::failedConnection()]);
+        $this->assertStringNotContainsString('not charged', $this->pay($this->link($invoice))->assertServiceUnavailable()->json('message'));
+        // Square refused our own key, so nothing can have been charged.
+        Http::swap(new Factory);
+        Http::fake([self::SANDBOX => Http::response(['errors' => [['code' => 'UNAUTHORIZED']]], 401)]);
+        $this->pay($this->link($invoice))->assertStatus(502);
+        $this->assertSame(0, SalesPayment::query()->count());
     }
 
     public function test_a_declined_card_records_nothing_and_says_why(): void

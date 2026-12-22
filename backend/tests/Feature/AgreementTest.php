@@ -9,6 +9,7 @@ use App\Models\CustomerAccount;
 use App\Models\Lead;
 use App\Models\User;
 use App\Notifications\AgreementMail;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -99,7 +100,7 @@ class AgreementTest extends TestCase
         };
         $contract = $make(['kind' => 'contract']);
         $proposal = $make(['kind' => 'proposal', 'valid_until' => now()->addWeek()->toDateString()]);
-        $expired = $make(['kind' => 'proposal', 'valid_until' => now()->subDay()->toDateString()]);
+        $expired = $make(['kind' => 'proposal', 'valid_until' => BusinessDay::today()->subDay()->toDateString()]);
         $draft = $make(['kind' => 'proposal', 'status' => 'draft']);
         $foreign = $make(['kind' => 'proposal', 'customer_account_id' => $other->id]);
 

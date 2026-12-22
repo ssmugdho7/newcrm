@@ -4,8 +4,7 @@ import { Panel } from "@/components/ui";
 import { VendorContractActions, VendorContractForm } from "@/components/purchasing/vendor-contract-forms";
 import { VendorContractBody } from "@/components/purchasing/vendor-contract-view";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
-import { can } from "@/lib/crm";
-import { formatDay } from "@/lib/sales";
+import { can, formatDate } from "@/lib/crm";
 import { vendorContractStatuses, vendorContractTone, type VendorContract, type VendorContractOptions } from "@/lib/vendor-contracts";
 
 export const metadata = { title: "Subcontract" };
@@ -30,15 +29,15 @@ export default async function VendorContractPage({ params }: { params: Promise<{
       <div className="task-main">
         {contract.status === "draft" && manage ? <Panel><h2>Draft</h2><VendorContractForm contract={contract} options={options} /></Panel>
           : <VendorContractBody contract={contract} vendorLabel={contract.vendor?.name ?? "Subcontractor"} />}
-        {contract.status === "declined" && <p className="notice info">Declined{contract.declined_at && <> on {formatDay(contract.declined_at.slice(0, 10))}</>}.</p>}
+        {contract.status === "declined" && <p className="notice info">Declined{contract.declined_at && <> on {formatDate(contract.declined_at)}</>}.</p>}
       </div>
       <aside className="task-side">
         <section className="panel task-facts" aria-label="Contract details"><dl>
-          {contract.sent_at && <div><dt>Sent</dt><dd>{formatDay(contract.sent_at.slice(0, 10))}</dd></div>}
-          {contract.last_emailed_at && <div><dt>Emailed</dt><dd>{formatDay(contract.last_emailed_at.slice(0, 10))}</dd></div>}
+          {contract.sent_at && <div><dt>Sent</dt><dd>{formatDate(contract.sent_at)}</dd></div>}
+          {contract.last_emailed_at && <div><dt>Emailed</dt><dd>{formatDate(contract.last_emailed_at)}</dd></div>}
           {contract.created_by && <div><dt>Written by</dt><dd>{contract.created_by.name}</dd></div>}
-          <div><dt>Subcontractor signature</dt><dd>{contract.vendor_signed_at ? formatDay(contract.vendor_signed_at.slice(0, 10)) : "Not yet"}</dd></div>
-          <div><dt>Company signature</dt><dd>{contract.company_signed_at ? formatDay(contract.company_signed_at.slice(0, 10)) : "Not yet"}</dd></div>
+          <div><dt>Subcontractor signature</dt><dd>{contract.vendor_signed_at ? formatDate(contract.vendor_signed_at) : "Not yet"}</dd></div>
+          <div><dt>Company signature</dt><dd>{contract.company_signed_at ? formatDate(contract.company_signed_at) : "Not yet"}</dd></div>
         </dl></section>
         {manage && <section className="panel"><VendorContractActions contract={contract} /></section>}
       </aside>

@@ -7,6 +7,7 @@ use App\Models\CompanyProfile;
 use App\Models\CrmNotification;
 use App\Models\PurchaseOrder;
 use App\Notifications\PurchaseOrderMail;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class PurchaseOrderLinkController extends Controller
             abort_unless(in_array($record->status, ['draft', 'sent'], true), 409, 'Only a draft or ordered purchase order can be emailed.');
             $record->forceFill([
                 'status' => 'sent',
-                'ordered_on' => $record->ordered_on ?? now()->toDateString(),
+                'ordered_on' => $record->ordered_on ?? BusinessDay::date(),
                 'public_hash' => $record->public_hash ?? Str::random(40),
                 'vendor_message' => filled($input['message'] ?? null) ? trim($input['message']) : null,
                 'sent_to' => mb_strtolower($input['to']),

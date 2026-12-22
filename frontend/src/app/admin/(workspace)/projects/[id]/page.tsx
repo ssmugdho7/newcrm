@@ -12,13 +12,14 @@ import { Panel, buttonClass } from "@/components/ui";
 import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import type { RecordNote, Reminder } from "@/lib/follow-up";
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus, Pencil, Plus } from "lucide-react";
 import { crmApi, requireUser } from "@/lib/api";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
 import { pageNumber, type DeliveryPage, type Project, type ChangeOrders, type ProjectPermits as Permits, type ProjectSchedule, type Task } from "@/lib/delivery";
 import { ProjectChangeOrders } from "@/components/delivery/change-orders";
 import { ProjectPermits } from "@/components/delivery/project-permits";
 import { ProjectScheduleCard } from "@/components/delivery/project-scope";
+import { OpenPanelLink } from "@/components/delivery/open-panel-link";
 import { deleteDeliveryRecord } from "@/lib/delivery-actions";
 import { can, type StaffMember } from "@/lib/crm";
 import { FieldPanel } from "@/components/field/field-panel";
@@ -64,6 +65,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   return <div className="delivery-stack"><Link href="/admin/projects" className="back-link">Back to projects</Link>
     <div className="page-heading"><div><h1>{project.name}</h1><p>{project.customer_account.name} · <Status value={project.status} /></p></div>
       <div className="calendar-tools"><Link className={buttonClass()} href={`/admin/calendar/new?project=${id}`}><CalendarPlus size={16} aria-hidden="true" />Book appointment</Link>
+      {canManage && <><OpenPanelLink target="create-task" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />Create task</OpenPanelLink>
+        <OpenPanelLink target="edit-project" className={buttonClass()}><Pencil size={16} aria-hidden="true" />Edit project</OpenPanelLink></>}
       {canManage && <DeleteDialog label="Delete project" title="Move this project to Trash?"
         description="The project, tasks and milestones will disappear from the active workspace. Restore the project to make its active items available again."
         action={deleteDeliveryRecord.bind(null, "projects", id)} />}</div></div>
@@ -92,8 +95,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       </div>
     </div>
     {canManage && <>
-      <DeliveryPanel><details><summary>Create task</summary><TaskForm projectId={id} staff={project.members ?? []} /></details></DeliveryPanel>
-      <DeliveryPanel><details><summary>Edit project</summary><ProjectForm project={project} staff={staff} /></details></DeliveryPanel>
+      <DeliveryPanel><details id="create-task"><summary>Create task</summary><TaskForm projectId={id} staff={project.members ?? []} /></details></DeliveryPanel>
+      <DeliveryPanel><details id="edit-project"><summary>Edit project</summary><ProjectForm project={project} staff={staff} /></details></DeliveryPanel>
     </>}
   </div>;
 }

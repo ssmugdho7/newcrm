@@ -52,6 +52,6 @@ export default async function SolarAnalysisPage({ params }: { params: Promise<{ 
       <div className="solar-proposals">{analysis.proposals_list.map((proposal) => <SolarProposalCard key={proposal.id} proposal={proposal} analysisId={analysis.id} email={analysis.email} />)}</div>
     </Panel>}
     <Panel><h2>The numbers</h2><SolarReportBody report={analysis} t={english} /></Panel>
-    <Panel><h2>Delete</h2><p className="muted">Removes this analysis and its proposals. It can be restored from Trash.</p><DeleteSolarAnalysis id={analysis.id} name={analysis.name} /></Panel>
+    <Panel><h2>Delete</h2><p className="muted">Removes this analysis and its proposals. They can&apos;t be brought back.</p><DeleteSolarAnalysis id={analysis.id} name={analysis.name} /></Panel>
   </div>;
 }

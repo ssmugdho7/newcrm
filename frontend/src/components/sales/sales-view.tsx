@@ -20,13 +20,13 @@ export function StatusPills({ document, t = english }: { document: SalesDocument
 export function SalesList({ records, base, pageHref, t = english }: { records: Page<SalesDocument>; base: string; pageHref?: (page: number) => string; t?: T }) {
   const href = pageHref ?? ((page: number) => `${base}?page=${page}`);
   return <Panel>
-    {records.data.length ? <DataTable label={t("Sales documents")}><thead><tr><th>{t("Document")}</th><th>{t("Status")}</th><th>{t("Date")}</th><th className="numeric">{t("Total")}</th><th className="numeric">{t("Balance due")}</th></tr></thead>
+    {records.data.length ? <DataTable label={t("Sales documents")} className="rows-on-phone"><thead><tr><th>{t("Document")}</th><th>{t("Status")}</th><th>{t("Date")}</th><th className="numeric">{t("Total")}</th><th className="numeric">{t("Balance due")}</th></tr></thead>
       <tbody>{records.data.map((doc) => <tr key={doc.id}>
         <th scope="row"><Link href={`${base}/${doc.id}`}>{doc.title}</Link><div><small>{doc.number}{doc.customer && !base.startsWith("/portal") && ` · ${doc.customer.name}`}</small></div></th>
         <td><StatusPills document={doc} t={t} /></td>
-        <td>{doc.issue_date ? formatDay(doc.issue_date, undefined, t.locale) : "—"}{doc.due_date && doc.kind === "invoice" && doc.status === "published" && doc.balance_cents > 0 && <div><small>{t("Due {date}", { date: formatDay(doc.due_date, undefined, t.locale) })}</small></div>}</td>
-        <td className="numeric">{usd(doc.total_cents)}</td>
-        <td className="numeric">{doc.kind === "invoice" && doc.status === "published" ? <strong className={doc.balance_cents ? undefined : "muted"}>{usd(doc.balance_cents)}</strong> : <span className="muted">—</span>}</td>
+        <td data-label={t("Date")}>{doc.issue_date ? formatDay(doc.issue_date, undefined, t.locale) : "—"}{doc.due_date && doc.kind === "invoice" && doc.status === "published" && doc.balance_cents > 0 && <div><small>{t("Due {date}", { date: formatDay(doc.due_date, undefined, t.locale) })}</small></div>}</td>
+        <td className="numeric" data-label={t("Total")}>{usd(doc.total_cents)}</td>
+        <td className="numeric" data-label={t("Balance due")}>{doc.kind === "invoice" && doc.status === "published" ? <strong className={doc.balance_cents ? undefined : "muted"}>{usd(doc.balance_cents)}</strong> : <span className="muted">—</span>}</td>
       </tr>)}</tbody></DataTable>
       : <div className="empty-state"><CalendarClock size={28} /><h3>{t("No documents here")}</h3><p>{base.startsWith("/portal") ? t("Estimates and invoices shared with you will appear here.") : t("Try another filter, or create a new estimate or invoice.")}</p></div>}
     {records.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Document pages")}>

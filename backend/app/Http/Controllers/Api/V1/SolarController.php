@@ -9,6 +9,7 @@ use App\Models\Lead;
 use App\Models\SolarAnalysis;
 use App\Models\SolarProposal;
 use App\Notifications\SolarProposalMail;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use App\Support\Solar\GoogleSolar;
 use App\Support\Solar\SolarAnalyzer;
@@ -119,7 +120,7 @@ class SolarController extends Controller
         abort_unless($record->isOpen(), 409, 'Only an open proposal can be sent. Make a new one from the analysis.');
         DB::transaction(function () use ($record, $input): void {
             $record->forceFill(['status' => 'sent', 'sent_at' => now(), 'sent_to' => $input['email'],
-                'expires_on' => $record->expires_on?->isPast() === false ? $record->expires_on : now('America/New_York')->addDays(SolarProposal::VALID_DAYS)->toDateString()])->save();
+                'expires_on' => $record->expires_on !== null && ! BusinessDay::hasPassed($record->expires_on) ? $record->expires_on : now('America/New_York')->addDays(SolarProposal::VALID_DAYS)->toDateString()])->save();
             Notification::route('mail', [$input['email'] => $record->analysis?->name() ?: $input['email']])->notify(new SolarProposalMail($record, $input['message'] ?? null));
         });
 

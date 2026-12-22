@@ -12,6 +12,7 @@ use App\Support\Bank\BankCsv;
 use App\Support\Bank\BankSync;
 use App\Support\Bank\Plaid;
 use App\Support\Bank\PlaidError;
+use App\Support\BusinessDay;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Permissions;
 use Carbon\CarbonImmutable;
@@ -39,7 +40,7 @@ class BankFeedController extends Controller
         $feeds = BankFeed::query()->with(['connection', 'account'])
             ->withCount(['transactions as review_count' => fn ($query) => $query->where('status', 'review'), 'transactions as sorted_count' => fn ($query) => $query->whereIn('status', ['matched', 'added'])])
             ->withMax('transactions as last_transaction_on', 'posted_on')->orderBy('id')->get();
-        $books = LedgerReports::netByAccount(null, CarbonImmutable::today()->toDateString());
+        $books = LedgerReports::netByAccount(null, BusinessDay::date());
         $taken = $feeds->whereNotNull('bank_connection_id')->pluck('ledger_account_id')->filter()->all();
 
         return response()->json([

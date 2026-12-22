@@ -4,7 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\RecordActivity;
 use App\Models\SalesDocument;
-use Carbon\CarbonImmutable;
+use App\Support\BusinessDay;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -21,7 +21,7 @@ class CreateRecurringInvoices extends Command
 {
     public function handle(): int
     {
-        $today = CarbonImmutable::today();
+        $today = BusinessDay::today();
         $created = 0;
         $due = SalesDocument::query()->where('kind', 'invoice')->where('status', 'published')
             ->whereNotNull('recurrence')->where('next_recurs_on', '<=', $today->toDateString())->pluck('id');

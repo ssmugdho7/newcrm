@@ -9,6 +9,7 @@ use App\Models\CrmNotification;
 use App\Models\JobApplication;
 use App\Models\JobApplicationFile;
 use App\Models\User;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Http\JsonResponse;
@@ -51,7 +52,7 @@ class JobApplicationController extends Controller
             'address' => ['nullable', 'string', 'max:300'],
             'position' => ['required', Rule::in(JobApplication::POSITIONS)],
             'experience' => ['required', 'string', 'max:50'],
-            'available_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'available_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.BusinessDay::date()],
             'employment_type' => ['required', Rule::in(JobApplication::EMPLOYMENT)],
             'education' => ['nullable', Rule::in(JobApplication::EDUCATION)],
             'skills' => ['nullable', 'string', 'max:500'],

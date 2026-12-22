@@ -12,6 +12,7 @@ use App\Models\SalesDocument;
 use App\Models\Task;
 use App\Models\Todo;
 use App\Models\User;
+use App\Support\BusinessDay;
 use App\Support\DashboardLayout;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -134,7 +135,7 @@ class DashboardController extends Controller
 
     private function unpaid(): array
     {
-        $today = CarbonImmutable::now('America/New_York')->startOfDay();
+        $today = BusinessDay::today();
         $invoices = SalesDocument::query()->receivable()->limit(2000)->get();
         $overdue = $invoices->filter(fn (SalesDocument $invoice): bool => $invoice->paymentStatus($today) === 'overdue');
 

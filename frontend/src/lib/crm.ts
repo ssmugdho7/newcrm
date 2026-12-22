@@ -2,7 +2,7 @@ import { intlLocale, type Locale } from "./i18n";
 export type Area = "staff" | "customer";
 export type StaffMember = { id: number; name: string };
 export type User = StaffMember & {
-  email: string; role: "admin" | "staff" | "customer"; permissions: Permission[]; portal_permissions?: PortalPermission[]; email_notifications?: boolean; two_factor_enabled?: boolean; locale?: "en" | "es";
+  email: string; role: "admin" | "staff" | "customer"; permissions: Permission[]; portal_permissions?: PortalPermission[]; email_notifications?: boolean; two_factor_enabled?: boolean; browser_phone?: boolean; locale?: "en" | "es";
 };
 
 /** A customer contact's own portal rights (see backend app/Support/PortalPermissions.php). */

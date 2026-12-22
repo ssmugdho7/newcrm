@@ -22,7 +22,7 @@ export default async function Trash({ searchParams }: { searchParams: Promise<{ 
     if (error instanceof ApiError && error.status === 422) redirect("/admin/trash");
     throw error;
   });
-  const active = filter ?? types[0]?.value;
+  const active = filter ?? "lead"; // What the API lists when no type is chosen.
   function pageUrl(number: number) {
     const query = new URLSearchParams({ page: String(number) });
     if (active) query.set("type", active);
@@ -43,7 +43,7 @@ export default async function Trash({ searchParams }: { searchParams: Promise<{ 
           <th scope="row">{record.title}</th><td>{formatDate(record.deleted_at)}</td><td>{record.deleted_by ?? "Unknown"}</td>
           <td><RestoreButton type={record.type} id={record.id} title={record.title} /></td>
         </tr>)}</tbody>
-      </DataTable> : <div className="empty-state"><Trash2 size={25} /><h2>Trash is empty</h2><p>Deleted leads will appear here.</p></div>}
+      </DataTable> : <div className="empty-state"><Trash2 size={25} /><h2>Nothing here</h2><p>Deleted {types.find((type) => type.value === active)?.label.toLowerCase() ?? "records"} will appear here.</p></div>}
       {(meta.total > 0 || meta.current_page > 1) && <div className="table-footer">
         <span>{meta.total} {meta.total === 1 ? "record" : "records"}</span>
         <nav className="pager" aria-label="Trash pages">

@@ -4,7 +4,7 @@ import styles from "@/components/applicants/applicants.module.css";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
 import { isStatus, statusLabels, statusPill, type ApplicationList } from "@/lib/job-applications";
-import { formatDay } from "@/lib/sales";
+import { formatDate } from "@/lib/crm";
 
 export const metadata = { title: "Job applicants" };
 
@@ -38,7 +38,7 @@ export default async function Applicants({ searchParams }: { searchParams: Promi
           <th scope="row"><Link href={`/admin/applicants/${row.id}`}>{row.name}</Link><div><small className="muted">{row.phone}</small></div></th>
           <td>{row.position}{row.files > 0 && <div><small className="muted"><Paperclip size={12} aria-hidden="true" /> {row.files} {row.files === 1 ? "file" : "files"}</small></div>}</td>
           <td><span className={`pill ${statusPill[row.status]}`}>{statusLabels[row.status]}</span>{row.rating && <div><small>{row.rating} of 5</small></div>}</td>
-          <td>{formatDay(row.applied_at.slice(0, 10))}</td>
+          <td>{formatDate(row.applied_at)}</td>
         </tr>)}</tbody></DataTable>
         {meta.last_page > 1 && <nav className="pager" aria-label="Pages">
           {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href({ page: meta.current_page - 1 })}>Previous</Link>}

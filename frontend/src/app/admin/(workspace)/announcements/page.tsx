@@ -4,7 +4,7 @@ import { AnnouncementList } from "@/components/announcements/feed";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
 import { crmApi, requireUser } from "@/lib/api";
 import { audienceLabel, type Announcement } from "@/lib/announcements";
-import { formatDay } from "@/lib/sales";
+import { formatDate } from "@/lib/crm";
 
 export const metadata = { title: "Announcements" };
 
@@ -26,7 +26,7 @@ export default async function Announcements() {
         <tbody>{all.map((item) => <tr key={item.id}>
           <td><strong>{item.name}</strong></td>
           <td>{audienceLabel(item)}</td>
-          <td>{item.created_at ? formatDay(item.created_at.slice(0, 10)) : "—"}</td>
+          <td>{item.created_at ? formatDate(item.created_at) : "—"}</td>
           <td>{item.dismissals === 1 ? "1 person" : `${item.dismissals ?? 0} people`}</td>
           <td><Link className={buttonClass({ size: "compact" })} href={`/admin/announcements/${item.id}/edit`} aria-label={`Edit “${item.name}”`}><Pencil size={14} aria-hidden="true" />Edit</Link></td>
         </tr>)}</tbody>

@@ -7,6 +7,7 @@ use App\Models\CustomerAccount;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\BusinessDay;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -94,6 +95,52 @@ class ProjectsTasksTest extends TestCase
         $this->postJson('/api/v1/trash/project/'.$project->id.'/restore')->assertNoContent();
         $this->getJson('/api/v1/tasks')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $task->id);
         $this->assertSoftDeleted(Task::class, ['id' => $removed->id]);
+    }
+
+    public function test_a_project_with_a_former_employee_can_still_be_edited(): void
+    {
+        $this->loginAs($this->user(UserRole::Admin));
+        [$former, $active, $leaving] = [$this->user(UserRole::Staff), $this->user(UserRole::Staff), $this->user(UserRole::Staff)];
+        $project = Project::factory()->create();
+        $project->members()->attach([$former->id, $active->id, $leaving->id]);
+        $project->tasks()->create(['name' => 'Old open task'])->assignees()->attach($former);
+        $done = $project->tasks()->create(['name' => 'Finished task']);
+        $done->forceFill(['status' => 'completed'])->save();
+        $done->assignees()->attach($leaving);
+        $former->forceFill(['disabled_at' => now()])->save();
+
+        // The form lists active staff only, so the former employee isn't sent. They stay on the record.
+        $payload = ['name' => 'New name', 'summary' => 'Work', 'status' => 'in_progress', 'client_visible' => false];
+        $this->putJson("/api/v1/projects/{$project->id}", $payload + ['member_ids' => [$active->id]])->assertOk()->assertJsonPath('data.name', 'New name');
+        $this->assertEqualsCanonicalizing([$former->id, $active->id], $project->members()->pluck('users.id')->all());
+
+        // Someone active with open work still can't be dropped.
+        $project->tasks()->create(['name' => 'Open task'])->assignees()->attach($active);
+        $this->putJson("/api/v1/projects/{$project->id}", $payload + ['member_ids' => []])->assertUnprocessable()->assertJsonValidationErrors('member_ids');
+    }
+
+    public function test_the_task_list_can_be_searched_and_narrowed_to_my_late_tasks(): void
+    {
+        $admin = $this->user(UserRole::Admin);
+        $this->loginAs($admin);
+        $project = Project::factory()->create(['name' => 'Harbor reroof']);
+        $today = BusinessDay::today();
+        $make = fn (string $name, ?string $due, string $status = 'not_started'): Task => $project->tasks()->create(['name' => $name, 'due_on' => $due, 'status' => $status]);
+        $late = $make('Order shingles', $today->subDay()->toDateString());
+        $late->assignees()->attach($admin);
+        $soon = $make('Call inspector', $today->toDateString());
+        $make('Late but done', $today->subDays(3)->toDateString(), 'completed');
+        $make('Next month', $today->addDays(30)->toDateString());
+        $loose = Task::query()->create(['name' => 'Buy gloves']);
+
+        $names = fn (string $query): array => array_column($this->getJson("/api/v1/tasks?{$query}")->assertOk()->json('data'), 'name');
+        $this->assertSame([$late->name], $names('q=shingles'));
+        $this->assertCount(4, $names('q=harbor'));
+        $this->assertSame([$loose->name], $names('q=glove'));
+        $this->assertSame([$late->name], $names('due=overdue'));
+        $this->assertSame([$soon->name], $names('due=week'));
+        $this->assertSame([$late->name], $names('mine=1'));
+        $this->getJson('/api/v1/tasks?due=someday')->assertUnprocessable();
     }
 
     private function user(UserRole $role, ?int $customerAccountId = null): User

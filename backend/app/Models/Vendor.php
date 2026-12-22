@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BusinessDay;
 use App\Support\HasCrmTrash;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -38,7 +39,7 @@ class Vendor extends Model
         if ($this->insurance_expires_on === null) {
             return $this->type === 'subcontractor' ? 'missing' : null;
         }
-        if ($this->insurance_expires_on->lt(today())) {
+        if ($this->insurance_expires_on->lt(BusinessDay::today())) {
             return 'expired';
         }
 

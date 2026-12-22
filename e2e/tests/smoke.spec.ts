@@ -1520,8 +1520,10 @@ test("a project that needs a permit can't be finished until its final inspection
   await permits.getByRole("button", { name: "Add permit" }).click();
   await expect(permits.locator(".pill").filter({ hasText: "Permit issued" })).toBeVisible();
 
-  const edit = page.locator("details").filter({ has: page.getByText("Edit project", { exact: true }) });
-  await edit.getByText("Edit project", { exact: true }).click();
+  // The button at the top opens the form at the bottom of the page.
+  const edit = page.locator("details#edit-project");
+  await page.getByRole("link", { name: "Edit project" }).click();
+  await expect(edit.locator('input[name="name"]')).toBeFocused();
   await edit.locator('select[name="status"]').selectOption("completed");
   await edit.getByRole("button", { name: "Update project" }).click();
   await expect(edit.getByText("Record a passed final inspection for each required permit before finishing this project.")).toBeVisible();
@@ -1533,8 +1535,8 @@ test("a project that needs a permit can't be finished until its final inspection
   await expect(permits.getByText("Every permit has passed final inspection.")).toBeVisible();
 
   await page.reload();
-  await page.getByText("Edit project", { exact: true }).click();
-  const form = page.locator("details").filter({ has: page.getByText("Edit project", { exact: true }) });
+  const form = page.locator("details#edit-project");
+  await form.locator("summary").click();
   await form.locator('select[name="status"]').selectOption("completed");
   await form.getByRole("button", { name: "Update project" }).click();
   await expect(form.getByText("Project updated.")).toBeVisible();
@@ -1672,8 +1674,10 @@ test("a project manager plans days in the scope of work and turns them into task
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/projects");
   await page.getByRole("link", { name: "Covered Patio Planning" }).first().click();
-  const edit = page.locator("details").filter({ has: page.getByText("Edit project", { exact: true }) });
-  await edit.getByText("Edit project", { exact: true }).click();
+  // The button at the top opens the form at the bottom of the page.
+  const edit = page.locator("details#edit-project");
+  await page.getByRole("link", { name: "Edit project" }).click();
+  await expect(edit.locator('input[name="name"]')).toBeFocused();
   await edit.locator('input[name="starts_on"]').fill("2027-03-01");
   await edit.locator('textarea[name="scope_of_work"]').fill("Patio for the Morgans.\nDay 1: Layout and footings\nMark posts with the customer\nDay 3 - Set posts\nDay 8: Roof panels");
   await edit.getByRole("button", { name: "Update project" }).click();
@@ -3044,7 +3048,7 @@ test.describe("solar on a phone", () => {
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
     await expect(page).toHaveURL(/\/admin\/solar\?deleted=1$/);
-    await expect(page.getByRole("status").filter({ hasText: "Analysis moved to Trash." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Analysis deleted." })).toBeVisible();
 
     // Staff without the Solar grant don't get the page.
     const staffPage = await (await browser.newContext()).newPage();
@@ -3331,4 +3335,45 @@ test.describe("links and shared files on a phone", () => {
     }
     await crashes.assertHealthy();
   });
+});
+
+test("lists people check on a phone show their amounts and dates without sideways scrolling", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  // Everything inside the first row of a list sits within the phone's width.
+  const firstRowFits = async (label: string) => {
+    const cells = page.getByRole("table", { name: label }).locator("tbody tr").first().locator("th, td");
+    for (const cell of await cells.all()) {
+      const box = (await cell.boundingBox())!;
+      expect(box.x + box.width, `${label}: ${await cell.textContent()}`).toBeLessThanOrEqual(376);
+    }
+  };
+  await signIn(page, "customer", accounts.customer);
+  await expect(page).toHaveURL(/\/portal$/);
+  await page.goto("/portal/documents");
+  await firstRowFits("Sales documents");
+  await assertNoHorizontalScroll(page);
+  await page.goto("/portal/support");
+  await assertNoHorizontalScroll(page);
+
+  await page.context().clearCookies();
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/tasks");
+  await firstRowFits("Tasks");
+  await page.locator('input[name="q"]').fill("Cabinet installation");
+  await page.getByRole("button", { name: "Apply filter" }).click();
+  await expect(page).toHaveURL(/q=Cabinet/);
+  await expect(page.getByRole("link", { name: "Cabinet installation" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Confirm vendor quote" })).toHaveCount(0);
+  await assertNoHorizontalScroll(page);
+
+  // Sections keep a gap between them, whichever page the visit starts on.
+  await page.goto("/admin/time-off");
+  const [asking, out] = [page.locator(".panel", { hasText: "Ask for time off" }), page.locator(".panel", { hasText: "Who is out" })];
+  const [first, second] = [(await asking.boundingBox())!, (await out.boundingBox())!];
+  expect(second.y - (first.y + first.height)).toBeGreaterThanOrEqual(12);
+  await page.goto("/admin/files");
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
 });

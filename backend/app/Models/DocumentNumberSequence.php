@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +43,7 @@ class DocumentNumberSequence extends Model
     /** The number the next document of this kind would get, without taking it. */
     public function preview(?CarbonImmutable $date = null): string
     {
-        return self::format($this->prefix, $this->next_number, $this->padding, $this->format, $date ?? CarbonImmutable::today());
+        return self::format($this->prefix, $this->next_number, $this->padding, $this->format, $date ?? BusinessDay::today());
     }
 
     /**
@@ -50,7 +51,7 @@ class DocumentNumberSequence extends Model
      */
     public static function take(string $kind, ?CarbonImmutable $date = null): string
     {
-        $date ??= CarbonImmutable::today();
+        $date ??= BusinessDay::today();
 
         return DB::transaction(function () use ($kind, $date): string {
             $sequence = self::query()->lockForUpdate()->find($kind)

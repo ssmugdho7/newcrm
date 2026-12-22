@@ -2,9 +2,9 @@ import Link from "next/link";
 import { BookOpen, ChevronRight, GraduationCap, Lock, Users } from "lucide-react";
 import { Panel } from "@/components/ui";
 import { ArticleBody } from "@/components/knowledge-base/reader";
-import { formatDay } from "@/lib/sales";
 import type { TrainingArticle, TrainingBook } from "@/lib/training";
 import { english, type T } from "@/lib/i18n";
+import { formatDate } from "@/lib/crm";
 
 /** Where a book or article opens: the staff workspace and the portal use different paths. */
 export type TrainingPaths = { book: (id: number) => string; article: (id: number) => string };
@@ -61,7 +61,7 @@ export function TrainingReader({ article, paths, home, t = english }: { article:
       <Link href={paths.book(article.book.id)}>{article.book.name}</Link></nav>
     <h1>{article.title}</h1>
     <p className="muted kb-meta"><ArticleStatus article={article} />
-      {article.updated_at && <small>{t("Updated {date}", { date: formatDay(article.updated_at.slice(0, 10), undefined, t.locale) })}{article.views !== undefined && ` · ${article.views.toLocaleString("en-US")} views`}</small>}</p>
+      {article.updated_at && <small>{t("Updated {date}", { date: formatDate(article.updated_at, t.locale) })}{article.views !== undefined && ` · ${article.views.toLocaleString("en-US")} views`}</small>}</p>
     <Panel><ArticleBody html={article.body ?? ""} /></Panel>
   </article>;
 }

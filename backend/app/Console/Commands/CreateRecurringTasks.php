@@ -5,7 +5,7 @@ namespace App\Console\Commands;
 use App\Models\CrmNotification;
 use App\Models\ProjectActivity;
 use App\Models\Task;
-use Carbon\CarbonImmutable;
+use App\Support\BusinessDay;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -23,7 +23,7 @@ class CreateRecurringTasks extends Command
 {
     public function handle(): int
     {
-        $today = CarbonImmutable::today();
+        $today = BusinessDay::today();
         $created = 0;
         // Tasks in Trash, or on a project in Trash, pause.
         $due = Task::query()->whereNotNull('repeat_every')->whereNotNull('next_repeat_on')

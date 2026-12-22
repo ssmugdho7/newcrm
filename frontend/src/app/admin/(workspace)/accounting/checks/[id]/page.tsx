@@ -7,7 +7,7 @@ import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { voidCheck } from "@/lib/accounting-extras-actions";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { accountLabel, money, type CheckOptions, type LedgerCheck } from "@/lib/accounting";
-import { can } from "@/lib/crm";
+import { can, formatDate } from "@/lib/crm";
 import { formatDay } from "@/lib/sales";
 
 export const metadata = { title: "Check" };
@@ -39,7 +39,7 @@ export default async function CheckPage({ params, searchParams }: { params: Prom
         {check.entry_id && <Link href={`/admin/accounting/journal/${check.entry_id}`} className={buttonClass()}>Journal entry</Link>}
         {manage && <Link href={`/admin/accounting/checks/${check.id}?edit=1`} className={buttonClass({ variant: "primary" })}>Edit</Link>}</div></div>
     {saved && notices[saved] && <p className="notice success no-print" role="status">{notices[saved]}</p>}
-    {isVoid && <p className="notice no-print" role="status">This check is void{check.voided_at ? ` since ${formatDay(check.voided_at.slice(0, 10))}` : ""}. It no longer counts in the books.</p>}
+    {isVoid && <p className="notice no-print" role="status">This check is void{check.voided_at ? ` since ${formatDate(check.voided_at)}` : ""}. It no longer counts in the books.</p>}
     {check.reconciled && <p className="notice no-print">This check cleared in a finished bank reconciliation, so it can&apos;t be changed or voided unless that reconciliation is undone.</p>}
     <section className={`check-print${isVoid ? " void" : ""}`} aria-label="Printable check">
       <div className="check-face">

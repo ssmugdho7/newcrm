@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BusinessDay;
 use App\Support\HasCrmTrash;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -122,7 +123,7 @@ class SalesDocument extends Model
         if ($plan === []) {
             return [];
         }
-        $today ??= CarbonImmutable::today();
+        $today ??= BusinessDay::today();
         $plan = array_values($plan);
         $paid = $this->kind === 'invoice' ? $this->paid_cents : 0;
         $rows = [];
@@ -182,7 +183,7 @@ class SalesDocument extends Model
         if ($this->kind !== 'invoice' || $this->status !== 'published' || $this->balanceCents() === 0) {
             return 0;
         }
-        $today ??= CarbonImmutable::today();
+        $today ??= BusinessDay::today();
         $steps = $this->installments($today);
         if ($steps === []) {
             return $this->due_date === null || $this->due_date->lte($today) ? $this->balanceCents() : 0;
@@ -206,7 +207,7 @@ class SalesDocument extends Model
         if ($this->balanceCents() === 0) {
             return 'paid';
         }
-        $today ??= CarbonImmutable::today();
+        $today ??= BusinessDay::today();
         // With a schedule, an invoice is overdue when an instalment that has come due is not covered yet.
         if ($this->schedule) {
             return in_array('overdue', array_column($this->installments($today), 'status'), true) ? 'overdue' : ($this->paid_cents > 0 ? 'partial' : 'unpaid');

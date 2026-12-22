@@ -5,9 +5,8 @@ import { NewProduct, ProductTools } from "@/components/store/product-forms";
 import styles from "@/components/store/store.module.css";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
-import { can } from "@/lib/crm";
+import { can, formatDate } from "@/lib/crm";
 import { byCategory, money, type StoreAdmin } from "@/lib/store";
-import { formatDay } from "@/lib/sales";
 
 export const metadata = { title: "Online store" };
 
@@ -23,7 +22,7 @@ export default async function StorePage() {
     <Panel><h2>Latest orders</h2>
       {meta.orders.length === 0 ? <p className="muted">No orders yet.</p> : <DataTable label="Latest orders"><thead><tr><th>Customer</th><th>Ordered</th><th className="numeric">Total</th><th>Invoice</th></tr></thead>
         <tbody>{meta.orders.map((order) => <tr key={order.id}>
-          <th scope="row"><Link href={`/admin/customers/${order.customer_id}`}>{order.customer ?? "Customer"}</Link><div><small className="muted">{formatDay(order.ordered_at.slice(0, 10))}{order.ordered_by && ` · ${order.ordered_by}`}</small></div></th>
+          <th scope="row"><Link href={`/admin/customers/${order.customer_id}`}>{order.customer ?? "Customer"}</Link><div><small className="muted">{formatDate(order.ordered_at)}{order.ordered_by && ` · ${order.ordered_by}`}</small></div></th>
           <td>{order.items.join(", ")}</td>
           <td className="numeric">{money(order.total_cents)}</td>
           <td>{order.invoice_id ? <Link href={`/admin/sales/${order.invoice_id}`}>{order.void ? "Void" : order.paid ? "Paid" : "Open"}</Link> : <span className="muted">—</span>}</td>

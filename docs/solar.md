@@ -22,7 +22,7 @@ Staff type a name and address, the yearly use in kWh or the average monthly bill
 - **Make a lead** creates a lead with the source "Solar Portal", alerts lead managers and Telegram, and links it.
 - **Prepare a proposal** makes a proposal that is open for 30 days. Staff can copy its link or **Send by email** (20 a minute). The customer reads the numbers, asks questions (20 a day per proposal; answers and questions are limited to 10 a minute) and accepts with their name and email, or declines. The name, email, phone, IP address and browser are kept with an acceptance. Staff with the grant and the proposal's maker get a notification for each answer and question.
 - **Make a contract** fills a contract template with the solar merge fields (`{system_kw}`, `{system_price}`, `{panel_count}`, `{loan_payment}` and the rest, the old add-on's names, listed in the template editor as "Solar: …") and opens the new draft contract, which is sent and signed like any other contract. Initials boxes from old Solar Pro templates became `{customer_initials}`.
-- Delete moves the analysis and its proposals to Trash. Leads and contracts made from it stay.
+- Delete removes the analysis and its proposals for good. Leads and contracts made from it stay.
 
 ## The public calculator
 

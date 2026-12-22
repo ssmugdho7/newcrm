@@ -8,6 +8,7 @@ use App\Models\BankMatch;
 use App\Models\LedgerAccount;
 use App\Models\LedgerLine;
 use App\Models\LedgerReconciliation;
+use App\Support\BusinessDay;
 use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Permissions;
@@ -38,7 +39,7 @@ class LedgerReconciliationController extends Controller
     {
         Gate::authorize(Permissions::ACCOUNTING_VIEW);
         $input = $request->validate(['account' => ['nullable', 'integer', 'min:1']]);
-        $balances = LedgerReports::netByAccount(null, CarbonImmutable::today()->toDateString());
+        $balances = LedgerReports::netByAccount(null, BusinessDay::date());
         $history = LedgerReconciliation::query()->with('finisher:id,name')
             ->when($input['account'] ?? null, fn ($query, $account) => $query->where('ledger_account_id', $account))
             ->orderByDesc('statement_date')->orderByDesc('id')->limit(100)->get();

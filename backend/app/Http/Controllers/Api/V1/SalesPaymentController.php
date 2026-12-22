@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\RecordActivity;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use App\Support\Phone\AutomaticTexts;
 use App\Support\Telegram\TelegramAlerts;
@@ -87,7 +88,7 @@ class SalesPaymentController extends Controller
             $payment = new SalesPayment;
             $payment->forceFill([
                 'sales_document_id' => $invoice->id, 'credit_note_id' => $credit->id, 'amount_cents' => $input['amount_cents'],
-                'paid_on' => now()->toDateString(), 'method' => SalesPayment::CREDIT, 'reference' => $credit->number(), 'recorded_by' => $request->user()->id,
+                'paid_on' => BusinessDay::date(), 'method' => SalesPayment::CREDIT, 'reference' => $credit->number(), 'recorded_by' => $request->user()->id,
             ])->save();
             $invoice->forceFill(['paid_cents' => $invoice->paid_cents + $payment->amount_cents])->save();
             $credit->forceFill(['paid_cents' => $credit->paid_cents + $payment->amount_cents])->save();

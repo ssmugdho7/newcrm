@@ -11,6 +11,7 @@ use App\Models\LedgerLine;
 use App\Models\LedgerReconciliation;
 use App\Models\SalesPayment;
 use App\Support\Bank\BankMatching;
+use App\Support\BusinessDay;
 use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerPosting;
 use App\Support\Ledger\LedgerReports;
@@ -40,7 +41,7 @@ class AccountingController extends Controller
     {
         Gate::authorize(Permissions::ACCOUNTING_VIEW);
         LedgerSettings::ensureSystemAccounts();
-        $balances = LedgerReports::netByAccount(null, CarbonImmutable::today()->toDateString());
+        $balances = LedgerReports::netByAccount(null, BusinessDay::date());
         $used = LedgerLine::query()->distinct()->pluck('ledger_account_id')->flip();
         $mapped = $this->mappedAccounts();
 
@@ -189,7 +190,7 @@ class AccountingController extends Controller
             'basis' => ['nullable', Rule::in(LedgerSettings::BASES)],
             'account' => ['nullable', 'integer', 'min:1'],
         ]);
-        $today = CarbonImmutable::today();
+        $today = BusinessDay::today();
         $to = $input['to'] ?? $today->toDateString();
         $from = $input['from'] ?? LedgerSettings::yearStart(CarbonImmutable::parse($to))->toDateString();
         if ($from > $to) {

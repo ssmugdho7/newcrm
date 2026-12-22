@@ -3,6 +3,8 @@
 namespace App\Http\Resources;
 
 use App\Models\User;
+use App\Support\Permissions;
+use App\Support\Phone\Twilio;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,6 +24,8 @@ class UserResource extends JsonResource
             'email_notifications' => (bool) ($this->email_notifications ?? true),
             'locale' => in_array($this->locale, User::LOCALES, true) ? $this->locale : 'en',
             'two_factor_enabled' => $this->hasTwoFactor(),
+            // Staff who may call and can do it from the browser get the floating phone on every page.
+            'browser_phone' => $this->when($this->isStaff(), fn (): bool => $this->hasPermission(Permissions::PHONE_USE) && Twilio::browserEnabled()),
         ];
     }
 }

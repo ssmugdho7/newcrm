@@ -74,6 +74,7 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
     if (!card.current || pending || !selected) return;
     setPending(true);
     setState({});
+    let sent = false;
     try {
       const result = await card.current.tokenize({
         amount: (selected.amount_cents / 100).toFixed(2), currencyCode: "USD", intent: "CHARGE", customerInitiated: true, sellerKeyedIn: false, billingContact: {},
@@ -83,16 +84,18 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
         return;
       }
       // Each token is single use; a fresh key per attempt lets Square drop accidental repeats of this one.
+      sent = true;
       setState(await payInvoice(target, selected.key, result.token, crypto.randomUUID()));
     } catch {
-      setState({ message: t("The payment could not be sent. Check your connection and try again.") });
+      // Once the card was sent, a lost answer doesn't mean the charge failed.
+      setState({ message: sent ? t("We could not confirm this payment. Before you try again, wait a few minutes and reload the page to see if it went through.") : t("The payment could not be sent. Check your connection and try again.") });
     } finally {
       setPending(false);
     }
   }
 
   if (state.paid || state.processing) {
-    return <Panel className="pay-online no-print"><p className="notice success" role="status">{state.message}</p></Panel>;
+    return <Panel className="pay-online no-print"><p className="notice success" role="status">{state.message && t(state.message)}</p></Panel>;
   }
 
   return <Panel className="pay-online no-print">
@@ -111,7 +114,7 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
         {!ready && !loadError && <small className="field-hint">{t("Loading the secure card form…")}</small>}
         {loadError && <p className="notice error" role="alert">{t("The card form didn’t load. Check your connection or try another browser.")}</p>}
       </div>
-      {state.message && <p className="notice error" role="alert">{state.message}</p>}
+      {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div><Button variant="primary" disabled={!ready || pending}>{pending ? t("Paying…") : t("Pay {amount}", { amount: selected ? usd(selected.amount_cents) : "" })}</Button></div>
       <p id={`secure-${id}`} className="field-hint"><LockKeyhole size={13} aria-hidden="true" /> {t("Your card details go straight to Square and never touch our servers.")}</p>
     </form>

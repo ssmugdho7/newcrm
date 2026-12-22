@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BusinessDay;
 use App\Support\HasCrmTrash;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +46,6 @@ class VendorQuote extends Model
 
     public function expired(): bool
     {
-        return $this->status === 'received' && $this->valid_until !== null && $this->valid_until->isPast() && ! $this->valid_until->isToday();
+        return $this->status === 'received' && BusinessDay::hasPassed($this->valid_until);
     }
 }

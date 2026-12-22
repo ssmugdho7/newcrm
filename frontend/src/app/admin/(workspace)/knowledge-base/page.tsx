@@ -3,9 +3,8 @@ import { BookOpen, ExternalLink, FolderTree, Plus, Search } from "lucide-react";
 import { GroupSwatch } from "@/components/knowledge-base/reader";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
 import { crmApi, requirePermission } from "@/lib/api";
-import { can } from "@/lib/crm";
+import { can, formatDate } from "@/lib/crm";
 import type { KbList } from "@/lib/knowledge-base";
-import { formatDay } from "@/lib/sales";
 
 const views = { all: "All", public: "Public", staff: "Staff only", hidden: "Drafts" } as const;
 type View = keyof typeof views;
@@ -66,7 +65,7 @@ export default async function KnowledgeBase({ searchParams }: { searchParams: Pr
           <td><span className="kb-group-name"><GroupSwatch color={article.group.color} />{article.group.name}</span></td>
           <td>{article.public ? <span className="pill pill-completed">Public</span> : article.staff_only ? <span className="pill">Staff only</span> : <span className="pill pill-draft">{article.active ? "Group hidden" : "Draft"}</span>}</td>
           <td className="numeric">{article.views.toLocaleString("en-US")}</td>
-          <td>{article.updated_at ? formatDay(article.updated_at.slice(0, 10)) : "—"}</td>
+          <td>{article.updated_at ? formatDate(article.updated_at) : "—"}</td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><BookOpen size={28} aria-hidden="true" /><h3>No articles found</h3><p>{search ? "Try other words or another group." : manage ? "Write the first article for this group." : "Articles will appear here."}</p></div>}
       {list.meta.last_page > 1 && <nav className="table-footer" aria-label="Pages">

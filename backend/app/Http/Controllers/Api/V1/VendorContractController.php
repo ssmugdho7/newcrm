@@ -10,6 +10,7 @@ use App\Models\Vendor;
 use App\Models\VendorContract;
 use App\Models\VendorContractTemplate;
 use App\Notifications\VendorContractMail;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use App\Support\SignatureImage;
 use Carbon\CarbonImmutable;
@@ -298,7 +299,7 @@ class VendorContractController extends Controller
             '{project_name}' => (string) $project?->name,
             '{contract_value}' => '$'.number_format($this->cents($input['value'] ?? null) / 100, 2),
             '{start_date}' => $day($input['starts_on'] ?? null), '{end_date}' => $day($input['ends_on'] ?? null),
-            '{today}' => now()->format('F j, Y'),
+            '{today}' => BusinessDay::today()->format('F j, Y'),
         ]);
     }
 

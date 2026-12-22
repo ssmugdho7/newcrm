@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { projectStatuses, taskStatuses, type DeliveryPage, type Task } from "@/lib/delivery";
 import { english, type T } from "@/lib/i18n";
+import { formatDay } from "@/lib/sales";
 
 import styles from "./delivery.module.css";
 
@@ -14,16 +15,16 @@ export function Status({ value, t = english }: { value: keyof typeof projectStat
   return <span className={`pill pill-${value}`}>{statuses[value] ? t(statuses[value]) : value}</span>;
 }
 
-export function TaskTable({ tasks }: { tasks: Task[] }) {
-  if (!tasks.length) return <div className="empty-state">No tasks yet.</div>;
-  return <DataTable label="Tasks">
+export function TaskTable({ tasks, empty = "No tasks yet." }: { tasks: Task[]; empty?: string }) {
+  if (!tasks.length) return <div className="empty-state">{empty}</div>;
+  return <DataTable label="Tasks" className="rows-on-phone">
     <thead><tr><th scope="col">Task</th><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Due</th><th scope="col">Assigned staff</th></tr></thead>
     <tbody>{tasks.map((task) => <tr key={task.id}>
       <th scope="row"><Link href={`/admin/tasks/${task.id}`}>{task.name}</Link></th>
-      <td>{task.project && task.project_id ? <Link href={`/admin/projects/${task.project_id}`}>{task.project.name}</Link>
+      <td data-label="Project">{task.project && task.project_id ? <Link href={`/admin/projects/${task.project_id}`}>{task.project.name}</Link>
         : <span className="muted">No project{task.customer_account ? ` · ${task.customer_account.name}` : task.lead ? ` · Lead: ${task.lead.name}` : ""}</span>}</td>
-      <td><Status value={task.status} /></td><td>{task.due_on?.slice(0, 10) ?? "—"}</td>
-      <td>{task.assignees.map(({ name }) => name).join(", ") || "Unassigned"}</td>
+      <td><Status value={task.status} /></td><td data-label="Due">{task.due_on ? formatDay(task.due_on.slice(0, 10)) : "—"}</td>
+      <td data-label="Staff">{task.assignees.map(({ name }) => name).join(", ") || "Unassigned"}</td>
     </tr>)}</tbody>
   </DataTable>;
 }

@@ -9,6 +9,7 @@ use App\Models\CrmNotification;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorFile;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,7 @@ class VendorApplicationController extends Controller
         $email = mb_strtolower(trim($input['email']));
         $existing = Vendor::query()->where('application_status', 'pending')->where('email', $email)->first();
         if ($existing !== null) {
-            $existing->forceFill(['notes' => Str::limit(trim(($existing->notes ?? '')."\n\nApplied again on ".now()->toDateString().'.'), 3000, '')])->save();
+            $existing->forceFill(['notes' => Str::limit(trim(($existing->notes ?? '')."\n\nApplied again on ".BusinessDay::date().'.'), 3000, '')])->save();
             $this->storeCertificate($request, $existing);
 
             return $done;

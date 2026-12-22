@@ -6,6 +6,8 @@
 .muted { color: var(--muted); }
 .checkbox { display: flex; align-items: center; gap: 6px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.accounts li { min-width: 0; max-width: 100%; }
+.accounts a { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .accounts { list-style: none; display: flex; flex-wrap: wrap; padding: 12px 0; gap: 8px; margin: 0; }
 .filesNav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .linkForm { margin-top: 14px; }

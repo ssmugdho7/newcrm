@@ -7,6 +7,7 @@ import { DeleteDialog } from "@/components/delete-dialog";
 import { connectBank, disconnectBank, finishBankLink, saveFeed, syncBank, type FinishState } from "@/lib/bank-actions";
 import { feedName, type BankConnection, type BankFeed, type FeedAccount } from "@/lib/bank";
 import { accountLabel } from "@/lib/accounting";
+import { todayInNewYork } from "@/lib/sales";
 
 /** Goes to Plaid's page to sign in to a bank, for the first time or again. */
 export function ConnectBank({ connectionId = null, label, variant = "primary" }: { connectionId?: number | null; label: string; variant?: ButtonVariant }) {
@@ -64,7 +65,7 @@ export function FeedSetup({ feed, accounts, firstDay }: { feed: BankFeed; accoun
       <div className="form-grid">
         <label className="field">Account in your books<select name="ledger_account_id" required defaultValue="">
           <option value="">Choose the account</option>{choices.map((account) => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</select>{error("ledger_account_id")}</label>
-        <label className="field">Bring in transactions from<input type="date" name="start_date" required defaultValue={firstDay} max={new Date().toISOString().slice(0, 10)} />{error("start_date")}</label>
+        <label className="field">Bring in transactions from<input type="date" name="start_date" required defaultValue={firstDay} max={todayInNewYork()} />{error("start_date")}</label>
       </div>
       {state.message && !state.fields?.ledger_account_id && !state.fields?.start_date && <p className="notice error" role="alert">{state.message}</p>}
       <div className="form-actions"><Button variant="primary" disabled={pending}>{pending ? "Getting transactions…" : "Start bringing them in"}</Button></div>

@@ -15,7 +15,7 @@ The customer must exist first. A project keeps its customer after it is created.
 Page: /admin/projects
 Needs: projects.manage
 Also: complete finish project update members delete
-Open the project and press **Edit project** near the bottom. A project marked **Permit needed** can't be completed until each permit's stage is Final inspection passed. **Delete project** moves it and its tasks to Trash.
+Open the project and press **Edit project** at the top. A project marked **Permit needed** can't be completed until each permit's stage is Final inspection passed. **Delete project** moves it and its tasks to Trash.
 
 ## Create a task on a project
 Page: /admin/projects
@@ -34,6 +34,11 @@ Also: standalone task personal assign someone new to-do
 3. Save.
 
 For a private list that nobody else sees, use **My work > My to-dos**.
+
+## Find a task
+Page: /admin/tasks
+Also: search task overdue due this week my tasks filter
+Open **Tasks**. Type part of the task or project name, choose a status or a due date (Overdue, Due in the next 7 days), or tick **Only my tasks**, then press **Apply filter**.
 
 ## Update a task: status, checklist, comments
 Page: /admin/tasks

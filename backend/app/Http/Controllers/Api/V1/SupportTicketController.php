@@ -19,6 +19,7 @@ use App\Support\PortalPermissions;
 use App\Support\Telegram\TelegramAlerts;
 use App\Support\UploadTypes;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -42,12 +43,20 @@ class SupportTicketController extends Controller
             'priority' => ['sometimes', Rule::in(SupportTicket::PRIORITIES)],
             'department' => ['sometimes', 'integer', 'min:1'],
             'tag' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'q' => ['sometimes', 'nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1', 'max:999999'],
         ]);
         $query = SupportTicket::query()->visibleTo($request->user());
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'ticket');
         if (isset($input['department'])) {
             $query->where('support_department_id', $input['department']);
+        }
+        if (filled($input['q'] ?? null)) {
+            $match = '%'.$input['q'].'%';
+            $number = preg_match('/\A#?(\d{1,15})\z/', trim($input['q']), $found) ? (int) $found[1] : null;
+            $query->where(fn (Builder $any) => $any->whereLike('subject', $match)
+                ->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number))
+                ->orWhereHas('contact', fn (Builder $contact) => $contact->where(fn (Builder $person) => $person->whereLike('name', $match)->orWhereLike('email', $match))));
         }
         foreach (['status', 'priority'] as $filter) {
             if (isset($input[$filter])) {

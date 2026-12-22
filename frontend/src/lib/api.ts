@@ -34,7 +34,7 @@ export async function forwardClientIp(headers: Headers) {
   headers.set("X-CRM-Client-IP", ip);
 }
 
-export async function crmApi<T>(path: string, options: { method?: string; body?: unknown; authenticated?: boolean } = {}): Promise<T> {
+export async function crmApi<T>(path: string, options: { method?: string; body?: unknown; authenticated?: boolean; timeoutMs?: number } = {}): Promise<T> {
   const origin = process.env.CRM_API_ORIGIN;
   if (!origin) throw new ApiError(503);
   const headers = new Headers({ Accept: "application/json" });
@@ -57,7 +57,7 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
       headers,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
     });
   } catch {
     throw new ApiError(503);

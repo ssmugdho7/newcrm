@@ -129,7 +129,7 @@ class StaffMemberController extends Controller
 
         return [
             'role' => [...$required, Rule::in([UserRole::Admin->value, UserRole::Staff->value])],
-            'permissions' => ['sometimes', 'array', 'max:20'],
+            'permissions' => ['sometimes', 'array', 'max:'.count(Permissions::keys())],
             'permissions.*' => ['string', 'distinct', Rule::in(Permissions::keys())],
         ];
     }

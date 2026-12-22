@@ -82,9 +82,10 @@ class AgreementPdf
             $party = '<strong>'.e($agreement->lead?->name ?? '').'</strong>';
         }
 
+        $content = AgreementMerge::initialBlanks((string) $agreement->content);
         $body = ($agreement->content_format ?? 'text') === 'html'
-            ? '<div class="body html">'.self::printableHtml((string) $agreement->content).'</div>'
-            : '<div class="body">'.implode('', array_map(fn (string $block): string => '<p>'.nl2br(e($block)).'</p>', preg_split('/\n{2,}/', str_replace("\r\n", "\n", (string) $agreement->content)) ?: [])).'</div>';
+            ? '<div class="body html">'.self::printableHtml($content).'</div>'
+            : '<div class="body">'.implode('', array_map(fn (string $block): string => '<p>'.nl2br(e($block)).'</p>', preg_split('/\n{2,}/', str_replace("\r\n", "\n", $content)) ?: [])).'</div>';
 
         $signed = $agreement->status === 'accepted' ? self::signingRecord($agreement, $staff) : '';
         $closing = match (true) {

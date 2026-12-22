@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BusinessDay;
 use App\Support\HasCrmTrash;
 use App\Support\PortalPermissions;
 use Illuminate\Database\Eloquent\Model;
@@ -79,7 +80,7 @@ class Agreement extends Model
 
     public function isExpired(): bool
     {
-        return $this->valid_until !== null && $this->valid_until->endOfDay()->isPast();
+        return BusinessDay::hasPassed($this->valid_until);
     }
 
     /** Only a sent agreement that hasn't expired can be accepted or declined. */

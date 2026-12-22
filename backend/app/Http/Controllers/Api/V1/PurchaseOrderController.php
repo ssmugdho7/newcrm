@@ -9,6 +9,7 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchasingItem;
 use App\Models\Vendor;
 use App\Models\VendorBill;
+use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -109,8 +110,8 @@ class PurchaseOrderController extends Controller
             $from = ['send' => ['draft'], 'receive' => ['sent'], 'cancel' => ['draft', 'sent']][$input['action']];
             abort_unless(in_array($record->status, $from, true), 409, 'This order cannot make that change.');
             $record->forceFill(match ($input['action']) {
-                'send' => ['status' => 'sent', 'ordered_on' => $record->ordered_on ?? now()->toDateString()],
-                'receive' => ['status' => 'received', 'received_on' => $input['received_on'] ?? now()->toDateString()],
+                'send' => ['status' => 'sent', 'ordered_on' => $record->ordered_on ?? BusinessDay::date()],
+                'receive' => ['status' => 'received', 'received_on' => $input['received_on'] ?? BusinessDay::date()],
                 'cancel' => ['status' => 'cancelled', 'public_hash' => null],
             } + ['revision' => $record->revision + 1])->save();
         }, 3);
@@ -127,8 +128,8 @@ class PurchaseOrderController extends Controller
         DB::transaction(function () use ($request, $order, $input): void {
             $record = $this->lock($order, (int) $input['revision']);
             abort_unless($record->status === 'received', 409, 'Receive the order before recording it as an expense.');
-            abort_if($record->expense_id !== null, 409, 'This order is already recorded as an expense.');
-            abort_if(VendorBill::query()->where('purchase_order_id', $record->id)->whereNotNull('expense_id')->exists(), 409, 'A bill for this order is already recorded as an expense.');
+            abort_if($record->booked(), 409, 'This order is already recorded as an expense.');
+            abort_if(VendorBill::query()->where('purchase_order_id', $record->id)->whereHas('expense')->exists(), 409, 'A bill for this order is already recorded as an expense.');
             $vendor = $record->vendor;
             $expense = new Expense;
             $expense->forceFill([
@@ -137,7 +138,7 @@ class PurchaseOrderController extends Controller
                 'vendor' => $vendor ? mb_substr($vendor->name, 0, 120) : null,
                 'vendor_id' => $vendor?->id,
                 'amount_cents' => $record->total_cents,
-                'spent_on' => ($record->received_on ?? now())->toDateString(),
+                'spent_on' => ($record->received_on ?? BusinessDay::today())->toDateString(),
                 'billable' => (bool) ($input['billable'] ?? false),
                 'project_id' => $record->project_id,
                 'customer_account_id' => $record->project?->customer_account_id,
@@ -217,7 +218,7 @@ class PurchaseOrderController extends Controller
             'id' => $order->id, 'number' => $order->number(), 'title' => $order->title, 'status' => $order->status,
             'total_cents' => $order->total_cents, 'revision' => $order->revision,
             'ordered_on' => $order->ordered_on?->toDateString(), 'expected_on' => $order->expected_on?->toDateString(), 'received_on' => $order->received_on?->toDateString(),
-            'late' => $order->status === 'sent' && $order->expected_on !== null && $order->expected_on->isPast() && ! $order->expected_on->isToday(),
+            'late' => $order->status === 'sent' && BusinessDay::hasPassed($order->expected_on),
             'vendor' => $order->vendor ? ['id' => $order->vendor->id, 'name' => $order->vendor->name, 'type' => $order->vendor->type] : null,
             'project' => $order->project ? ['id' => $order->project->id, 'name' => $order->project->name] : null,
         ] + ($detail ? [

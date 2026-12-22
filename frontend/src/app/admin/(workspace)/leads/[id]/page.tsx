@@ -8,12 +8,11 @@ import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { LeadStatusForm } from "@/components/lead-status-form";
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
-import { can, initials, type Lead, type StaffMember } from "@/lib/crm";
+import { can, initials, type Lead, type StaffMember, formatDate } from "@/lib/crm";
 import { LeadDetailsPanel, LeadNotesPanel } from "@/components/lead-panels";
 import { sourceName, statusName, usdWhole, type LeadNote } from "@/lib/leads";
 import { leadCatalog } from "@/lib/leads-server";
 import type { CallLog, Reminder } from "@/lib/follow-up";
-import { formatDay } from "@/lib/sales";
 import { requestTime } from "@/lib/work";
 
 export const metadata = { title: "Lead" };
@@ -69,7 +68,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             {(lead.tags ?? []).length > 0 && <div><dt>Tags</dt><dd>{lead.tags!.join(", ")}</dd></div>}
             {custom.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
             <div><dt>Assigned</dt><dd>{lead.assignees.map((a) => a.name).join(", ") || "Unassigned"}</dd></div>
-            <div><dt>Added</dt><dd>{formatDay(lead.created_at.slice(0, 10))}</dd></div>
+            <div><dt>Added</dt><dd>{formatDate(lead.created_at)}</dd></div>
           </dl>
         </Panel>
         <RemindersPanel subject={subject} reminders={reminders} staff={staff} viewerId={user.id} now={now} />

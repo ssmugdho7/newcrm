@@ -13,5 +13,5 @@
 .scores li { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .scores strong { display: block; font-size: 20px; }
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.filters a[aria-current="page"] { color: var(--accent-ink, var(--ink)); border-color: var(--accent); }
+.filters a[aria-current="page"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }

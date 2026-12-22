@@ -6,7 +6,7 @@ import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
 type MutationState = { message?: string; saved?: boolean };
 
 function refreshRecords() {
-  for (const path of ["/admin", "/admin/leads", "/admin/projects", "/admin/tasks", "/admin/support", "/admin/files", "/admin/sales", "/admin/trash"]) revalidatePath(path);
+  for (const path of ["/admin", "/admin/leads", "/admin/projects", "/admin/tasks", "/admin/support", "/admin/files", "/admin/sales", "/admin/vendor-bills", "/admin/vendor-quotes", "/admin/trash"]) revalidatePath(path);
 }
 
 export async function trashLead(id: number, _: MutationState, data: FormData): Promise<MutationState> {
@@ -31,6 +31,7 @@ export async function restoreRecord(type: string, id: number): Promise<MutationS
     await crmApi(`/trash/${type}/${id}/restore`, { method: "POST" });
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return { message: "This record is no longer in Trash. Refresh the page." };
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "The record could not be restored." };
     return { message: "The record could not be restored. Try again." };
   }
   refreshRecords();
