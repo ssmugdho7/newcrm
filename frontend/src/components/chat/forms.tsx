@@ -23,7 +23,7 @@ export function PersonPicker({ people }: { people: Person[] }) {
       <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("Find a person…")} /></label>
     {message && <p className="notice error" role="alert">{message}</p>}
     <ul className="chat-people">{shown.map((person) => <li key={person.id}>
-      <button type="button" disabled={pending} onClick={() => start(async () => { const state = await openConversation(person.id); if (state?.message) setMessage(state.message); })}>
+      <button type="button" disabled={pending} onClick={() => start(async () => { const state = await openConversation(person.id); if (state?.message) setMessage(t(state.message)); })}>
         <span className="avatar" aria-hidden="true">{initials(person.name)}</span>{person.name}</button></li>)}</ul>
     {shown.length === 0 && <p className="muted">{people.length ? t("Nobody matches that name.") : t("There is nobody else on the team yet.")}</p>}
   </Panel>;
@@ -58,7 +58,7 @@ export function GroupExit({ room }: { room: ChatRoom }) {
     <p className="muted">{t("If you leave, the group disappears from your list until someone adds you again.")}</p>
     {message && <p className="notice error" role="alert">{message}</p>}
     <div className="chat-exit">
-      <Button type="button" disabled={pending} onClick={() => start(async () => { const state = await leaveGroup(room.id); if (state?.message) setMessage(state.message); })}><LogOut size={16} aria-hidden="true" /> {pending ? t("Leaving…") : t("Leave group")}</Button>
+      <Button type="button" disabled={pending} onClick={() => start(async () => { const state = await leaveGroup(room.id); if (state?.message) setMessage(t(state.message)); })}><LogOut size={16} aria-hidden="true" /> {pending ? t("Leaving…") : t("Leave group")}</Button>
       {room.can_manage && <DeleteDialog quiet label={t("Delete group")} title={t("Delete “{name}”?", { name: room.name })} description={t("Every message and file in this group is deleted for everyone. This can't be undone.")} action={deleteGroup.bind(null, room.id)} />}
     </div></Panel>;
 }

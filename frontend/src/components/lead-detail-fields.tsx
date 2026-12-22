@@ -34,7 +34,7 @@ export function LeadDetailFields({ lead, errors }: { lead?: Partial<Lead>; error
   const [isPublic, setPublic] = useState(lead?.is_public ?? false);
   const error = (name: string) => {
     const message = errors?.[name]?.[0] ?? (name === "tags" ? Object.entries(errors ?? {}).find(([key]) => key.startsWith("tags."))?.[1][0] : undefined);
-    return message && <small className="field-error" id={`error-${name}`}>{message}</small>;
+    return message && <small className="field-error" id={`error-${name}`}>{t(message)}</small>;
   };
   return <>
     <div className="form-grid">

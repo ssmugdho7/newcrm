@@ -30,10 +30,10 @@ class VendorPortalMail extends Notification implements ShouldQueue
         $brand = CompanyProfile::current()->name ?: config('app.name');
         $base = rtrim((string) config('crm.frontend_url'), '/');
 
-        return (new MailMessage)->subject("Your vendor page with {$brand}")
-            ->greeting('Hello,')
-            ->line("{$brand} set up a page where you can see your purchase orders, subcontracts and bills with us, and send us documents such as your certificate of insurance.")
-            ->line('Keep this link private. Anyone who has it can see these records.')
-            ->action('Open your vendor page', $base.$this->vendor->portalPath());
+        return (new MailMessage)->subject(__('Your vendor page with :company', ['company' => $brand]))
+            ->greeting(__('Hello,'))
+            ->line(__(':company set up a page where you can see your purchase orders, subcontracts and bills with us, and send us documents such as your certificate of insurance.', ['company' => $brand]))
+            ->line(__('Keep this link private. Anyone who has it can see these records.'))
+            ->action(__('Open your vendor page'), $base.$this->vendor->portalPath());
     }
 }

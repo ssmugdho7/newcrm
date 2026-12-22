@@ -18,7 +18,7 @@ function Fields({ entry, categories, today }: { entry?: WorkLogEntry; categories
     <div className="form-grid">
       <label className="field">{t("Day")}<input type="date" name="worked_on" required max={today} defaultValue={entry?.worked_on ?? today} /></label>
       <label className="field">{t("Kind of work")}<select name="category" defaultValue={entry?.category ?? "project_task"}>
-        {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
       <label className="field">{t("What you worked on")}<input name="title" required maxLength={255} defaultValue={entry?.title} placeholder={t("Kitchen estimate for the Lees")} /></label>
       <label className="field">{t("Minutes (optional)")}<input type="number" name="minutes" min={0} max={1440} inputMode="numeric" defaultValue={entry?.minutes ?? ""} /></label>
     </div>

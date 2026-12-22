@@ -65,7 +65,7 @@ export function CheckForm({ check, options }: { check?: LedgerCheck; options: Ch
           onChange={(event) => update(line.key, { amount: event.target.value })} /></span></label>
         <label className="field">{t("Note")}<input name="line_description" maxLength={255} value={line.description} onChange={(event) => update(line.key, { description: event.target.value })} /></label>
         <IconButton type="button" aria-label={t("Remove line {index}", { index: index + 1 })} disabled={lines.length <= 1} onClick={() => setLines(lines.filter((item) => item.key !== line.key))}><X size={16} /></IconButton>
-        {lineError(index) && <small className="field-error">{lineError(index)}</small>}
+        {lineError(index) && <small className="field-error">{t(lineError(index))}</small>}
       </li>)}</ol>
       <div className="journal-totals">
         <Button type="button" size="compact" disabled={lines.length >= 30} onClick={() => setLines([...lines, { key: Math.max(...lines.map((line) => line.key)) + 1, account: "", amount: "", description: "" }])}><Plus size={16} aria-hidden="true" />{t("Add line")}</Button>

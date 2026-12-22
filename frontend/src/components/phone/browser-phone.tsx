@@ -36,7 +36,7 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
 
   function attach(call: Call, ringing: boolean) {
     current.current = call; setHasCall(true); setBusy(true); setIncoming(ringing); setMuted(false); setExpanded(true);
-    setStatus(ringing ? t("Incoming call from {From}", { From: call.parameters.From || "unknown caller" }) : t("Calling…"));
+    setStatus(ringing ? t("Incoming call from {From}", { From: call.parameters.From || t("unknown caller") }) : t("Calling…"));
     const end = () => { if (current.current !== call || !mounted.current) return; current.current = null; setHasCall(false); setBusy(false); setIncoming(false); setMuted(false); setStatus(t("Call ended. Ready for calls.")); };
     call.on("accept", () => { if (mounted.current && current.current === call) { setIncoming(false); setStatus(t("Call connected")); } });
     for (const event of ["disconnect", "cancel", "reject"] as const) call.on(event, end);
@@ -84,7 +84,7 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
       return owned;
     } catch (error) {
       created?.destroy(); device.current = null; releaseTab.current?.(); releaseTab.current = null;
-      if (mounted.current) { setReady(false); setStatus(error instanceof Error ? error.message : t("Could not enable your browser phone. Allow microphone access and try again.")); }
+      if (mounted.current) { setReady(false); setStatus(error instanceof Error ? t(error.message) : t("Could not enable your browser phone. Allow microphone access and try again.")); }
       return null;
     } finally { pending.current = false; if (mounted.current && !current.current) setBusy(false); }
   }
@@ -102,7 +102,7 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
       const call = await active.connect({ params: { Call: String(prepared.id) } });
       if (!mounted.current) { call.disconnect(); return; }
       attach(call, false);
-    } catch (error) { if (mounted.current) setStatus(error instanceof Error ? error.message : t("The call could not start.")); }
+    } catch (error) { if (mounted.current) setStatus(error instanceof Error ? t(error.message) : t("The call could not start.")); }
     finally { pending.current = false; if (mounted.current && !current.current) setBusy(false); }
   }
 

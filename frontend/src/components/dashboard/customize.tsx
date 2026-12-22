@@ -45,7 +45,7 @@ export function DashboardCustomizer({ layout }: { layout: DashboardLayout }) {
         setOrder(result.order);
         setHidden(result.hidden);
       }
-      setMessage(result.saved ? { tone: "success", text: result.message ?? t("Saved.") } : { tone: "error", text: result.message ?? t("That didn't save.") });
+      setMessage(result.saved ? { tone: "success", text: t(result.message ?? "Saved.") } : { tone: "error", text: t(result.message ?? "That didn't save.") });
     });
   }
 

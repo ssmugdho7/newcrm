@@ -32,7 +32,7 @@ export function PaymentsPanel({ document, editable }: { document: SalesDocument;
       {state.message && !state.saved && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div className="form-actions"><Button type="button" onClick={() => setOpenedAt(null)}>{t("Cancel")}</Button><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : t("Save payment")}</Button></div>
     </form>}
-    {(state.saved || removal.message) && <p className={`notice ${removal.message && !removal.saved ? "error" : "success"}`} role="status">{t(removal.message ?? "") ?? t(state.message ?? "")}</p>}
+    {(state.saved || removal.message) && <p className={`notice ${removal.message && !removal.saved ? "error" : "success"}`} role="status">{t(removal.message ?? state.message ?? "")}</p>}
     {payments.length > 0 && <DataTable label={t("Payments")}><thead><tr><th>{t("Date")}</th><th>{t("Method")}</th><th>{t("Reference")}</th><th className="numeric">{t("Amount")}</th>{editable && <th><span className="visually-hidden">{t("Actions")}</span></th>}</tr></thead>
       <tbody>{payments.map((payment) => <tr key={payment.id}>
         <td>{formatDay(payment.paid_on, undefined, t.locale)}{editable && payment.recorded_by && <div><small>{t("Recorded by {recorded_by}", { recorded_by: payment.recorded_by })}</small></div>}{editable && !payment.recorded_by && payment.method === "square" && <div><small>{t("Paid online by the customer")}</small></div>}</td>

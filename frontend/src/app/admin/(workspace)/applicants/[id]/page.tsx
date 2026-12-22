@@ -23,8 +23,8 @@ export default async function Applicant({ params }: { params: Promise<{ id: stri
     throw error;
   });
   const facts: [string, string | null][] = [
-    [t("Position"), a.position], [t("Work type"), a.employment_type], [t("Experience"), a.experience], [t("Can start"), a.available_on && formatDay(a.available_on, undefined, t.locale)],
-    [t("Education"), a.education], [t("Lives in"), a.address], [t("Reference"), a.reference], [t("Emergency contact"), a.emergency_contact],
+    [t("Position"), t(a.position)], [t("Work type"), a.employment_type && t(a.employment_type)], [t("Experience"), a.experience], [t("Can start"), a.available_on && formatDay(a.available_on, undefined, t.locale)],
+    [t("Education"), a.education && t(a.education)], [t("Lives in"), a.address], [t("Reference"), a.reference], [t("Emergency contact"), a.emergency_contact],
   ];
   return <>
     <Link className="back-link" href="/admin/applicants"><ArrowLeft size={16} aria-hidden="true" />{t("Job applicants")}</Link>
@@ -33,9 +33,9 @@ export default async function Applicant({ params }: { params: Promise<{ id: stri
     <Panel><h2>{t("Contact")}</h2>
       <p className="pill-row"><a href={`tel:${a.phone.replace(/[^\d+]/g, "")}`}>{a.phone}</a> <a href={`mailto:${a.email}`}>{a.email}</a></p>
       <dl className={styles.facts}>{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      {a.skills.length > 0 && <p className="pill-row">{a.skills.map((skill) => <span key={skill} className="pill">{skill}</span>)}</p>}
+      {a.skills.length > 0 && <p className="pill-row">{a.skills.map((skill) => <span key={skill} className="pill">{t(skill)}</span>)}</p>}
     </Panel>
-    {a.answers.length > 0 && <Panel><h2>{t("Answers")}</h2><ul className={styles.answers}>{a.answers.map((item) => <li key={item.question}><span>{item.question}</span><strong>{item.answer === "yes" ? t("Yes") : t("No")}</strong></li>)}</ul></Panel>}
+    {a.answers.length > 0 && <Panel><h2>{t("Answers")}</h2><ul className={styles.answers}>{a.answers.map((item) => <li key={item.question}><span>{t(item.question)}</span><strong>{item.answer === "yes" ? t("Yes") : t("No")}</strong></li>)}</ul></Panel>}
     {a.assessments && <Panel><h2>{t("Test scores from the old CRM")}</h2><ul className={styles.scores}>{Object.entries(a.assessments).map(([kind, result]) => <li key={kind}><span>{t(tests[kind] ?? kind)}</span><strong>{result.score}%</strong>{result.summary && <small className="muted">{result.summary}</small>}</li>)}</ul></Panel>}
     {a.about && <Panel><h2>{t("In their words")}</h2><p className={styles.text}>{a.about}</p></Panel>}
     <Panel><h2>{t("Files")}</h2>{a.files.length === 0 ? <p className="muted">{t("No files were sent.")}</p> : <ul className="plain-list">{a.files.map((file) => <li key={file.id}>

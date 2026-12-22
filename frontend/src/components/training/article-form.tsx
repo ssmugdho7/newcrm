@@ -15,17 +15,17 @@ export function TrainingArticleForm({ article, books, defaultBook }: { article?:
   return <Panel className="lead-form"><form action={action} className="form-stack">
     <label className="field">{t("Title")}<input name="title" required maxLength={191} defaultValue={article?.title} placeholder={t("How to log a new lead")}
       aria-invalid={Boolean(error("title")) || undefined} />
-      {error("title") && <small className="field-error">{error("title")}</small>}</label>
+      {error("title") && <small className="field-error">{t(error("title"))}</small>}</label>
     <label className="field">{t("Book")}
       <select name="training_book_id" required defaultValue={article?.book.id ?? defaultBook ?? ""} aria-invalid={Boolean(error("training_book_id")) || undefined}>
         <option value="" disabled>{t("Pick a book")}</option>
         {books.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
       </select>
-      {error("training_book_id") && <small className="field-error">{error("training_book_id")}</small>}</label>
+      {error("training_book_id") && <small className="field-error">{t(error("training_book_id"))}</small>}</label>
     <label className="field">{t("Summary")} <span className="muted">{t("(optional)")}</span>
       <textarea name="summary" rows={2} maxLength={500} defaultValue={article?.own_summary ?? ""} placeholder={t("One or two sentences shown in the book's list.")} /></label>
     <RichTextEditor name="body" label={t("Article")} defaultValue={article?.body ?? ""} invalid={Boolean(error("body"))} describedBy={error("body") ? "training-body-error" : "training-body-hint"} />
-    {error("body") ? <small className="field-error" id="training-body-error">{error("body")}</small>
+    {error("body") ? <small className="field-error" id="training-body-error">{t(error("body"))}</small>
       : <small className="field-hint" id="training-body-hint">{t("Pasted text arrives without formatting. YouTube and Vimeo links can be embedded as videos.")}</small>}
     <fieldset className="checkbox-group">
       <legend>{t("Who can read it")}</legend>

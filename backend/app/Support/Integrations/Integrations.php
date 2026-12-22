@@ -7,6 +7,7 @@ use App\Models\CrmSetting;
 use App\Models\IntegrationCredential;
 use App\Support\Phone\PhoneNumber;
 use App\Support\Phone\Twilio;
+use App\Support\Phrases;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
@@ -249,6 +250,8 @@ class Integrations
             ];
         }
 
+        $last = self::lastChecks()[$provider] ?? null;
+
         return [
             'key' => $provider,
             'name' => $definition['name'],
@@ -265,7 +268,7 @@ class Integrations
             'extra' => self::extra($provider),
             'updated_at' => $saved?->updated_at?->toIso8601String(),
             'updated_by' => $saved?->editor?->name,
-            'last_check' => self::lastChecks()[$provider] ?? null,
+            'last_check' => $last === null ? null : ['message' => Phrases::error($last['message'] ?? null)] + $last,
         ];
     }
 

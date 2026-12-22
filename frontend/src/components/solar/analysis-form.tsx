@@ -21,7 +21,7 @@ export function SolarAnalysisForm({ leadId, prefill, equipment, utilities, googl
   const inverters = equipment.filter((item) => item.kind === "inverter" && item.active);
   const field = (name: keyof Prefill, label: string, props: Record<string, unknown> = {}) => <label className="field">{label}
     <input name={name} defaultValue={prefill[name] ?? (name === "state" ? defaultState : "")} aria-invalid={Boolean(error(name))} {...props} />
-    {error(name) && <small className="field-error">{error(name)}</small>}
+    {error(name) && <small className="field-error">{t(error(name))}</small>}
   </label>;
 
   return <form action={action} className="solar-form">
@@ -39,9 +39,9 @@ export function SolarAnalysisForm({ leadId, prefill, equipment, utilities, googl
     <fieldset className="form-grid">
       <legend>{t("Electricity use")}</legend>
       <label className="field">{t("Yearly use (kWh)")}<input name="annual_consumption_kwh" inputMode="decimal" placeholder="12000" aria-invalid={Boolean(error("annual_consumption_kwh"))} />
-        {error("annual_consumption_kwh") && <small className="field-error">{error("annual_consumption_kwh")}</small>}</label>
+        {error("annual_consumption_kwh") && <small className="field-error">{t(error("annual_consumption_kwh"))}</small>}</label>
       <label className="field">{t("Or average monthly bill ($)")}<input name="average_monthly_bill" inputMode="decimal" placeholder="175" aria-invalid={Boolean(error("average_monthly_bill"))} />
-        {error("average_monthly_bill") && <small className="field-error">{error("average_monthly_bill")}</small>}</label>
+        {error("average_monthly_bill") && <small className="field-error">{t(error("average_monthly_bill"))}</small>}</label>
       <label className="field">{t("Utility")}<select name="utility_id" defaultValue=""><option value="">{t("Not sure")}</option>
         {utilities.map((utility) => <option key={utility.id} value={utility.id}>{utility.name}</option>)}</select></label>
     </fieldset>
@@ -50,7 +50,7 @@ export function SolarAnalysisForm({ leadId, prefill, equipment, utilities, googl
       <label className="field">{t("Panel")}<select name="panel_equipment_id" defaultValue=""><option value="">{t("Any ({defaultWatts} W, default price)", { defaultWatts })}</option>
         {panels.map((panel) => <option key={panel.id} value={panel.id}>{t(panel.label)}{panel.watts ? ` ${t("({watts} W)", { watts: panel.watts })}` : ""}</option>)}</select></label>
       <label className="field">{t("Panel size (W)")}<input name="panel_watts" inputMode="numeric" placeholder={String(defaultWatts)} aria-invalid={Boolean(error("panel_watts"))} />
-        {error("panel_watts") && <small className="field-error">{error("panel_watts")}</small>}</label>
+        {error("panel_watts") && <small className="field-error">{t(error("panel_watts"))}</small>}</label>
       <label className="field">{t("Inverter")}<select name="inverter_equipment_id" defaultValue=""><option value="">{t("None chosen")}</option>
         {inverters.map((inverter) => <option key={inverter.id} value={inverter.id}>{t(inverter.label)}</option>)}</select></label>
       <label className="field">{t("How to size it")}<select name="method" defaultValue={googleEnabled ? "google_solar" : "quick_estimate"}>

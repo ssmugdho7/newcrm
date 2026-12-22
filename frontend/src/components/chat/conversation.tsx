@@ -159,7 +159,7 @@ export function Conversation({ initial }: { initial: ChatFeed }) {
     setSending(true);
     const state = await sendMessage(id, data).catch((): ChatMessageState => ({ message: t("That didn't go through. Try again.") }));
     setSending(false);
-    if (!state.sent) { setError(state.message ?? t("That didn't go through. Try again.")); return; }
+    if (!state.sent) { setError(t(state.message ?? "That didn't go through. Try again.")); return; }
     const sent = state.sent;
     if (text.current) text.current.value = "";
     setFile(null);

@@ -14,6 +14,7 @@ function TextField({ name, label, initial = "", error, required, type = "text", 
   name: string; label: string; initial?: string; error?: string; required?: boolean;
   type?: "text" | "tel" | "email" | "password"; max: number; multiline?: boolean; min?: number;
 }) {
+  const t = useT();
   const [value, setValue] = useState(initial);
   const id = useId();
   const input = { id, name, required, maxLength: max, value, "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-error` : undefined };
@@ -22,7 +23,7 @@ function TextField({ name, label, initial = "", error, required, type = "text", 
     {multiline ? <textarea {...input} rows={3} onChange={(event) => setValue(event.target.value)} />
       : <input {...input} type={type} minLength={min} autoComplete={type === "password" ? "new-password" : undefined}
         onChange={(event) => setValue(event.target.value)} />}
-    {error && <small id={`${id}-error`} className="field-error">{error}</small>}
+    {error && <small id={`${id}-error`} className="field-error">{t(error)}</small>}
   </div>;
 }
 
@@ -53,10 +54,10 @@ function ContactFields({ contact, state, prefix = "", editing = false }: {
       type="password" max={72} min={12} required={!editing} error={fieldError("password")} />
     <label className="field">{t("Portal language")}<select name={prefix + "locale"} defaultValue={contact?.locale ?? "en"}>
       {(Object.keys(localeNames) as Locale[]).map((key) => <option key={key} value={key} lang={key}>{t(localeNames[key])}</option>)}
-    </select><small className="field-hint">{t("The customer portal shows in this language. The contact can change it on their profile.")}</small>{fieldError("locale") && <small className="field-error">{fieldError("locale")}</small>}</label>
+    </select><small className="field-hint">{t("The customer portal shows in this language. The contact can change it on their profile.")}</small>{fieldError("locale") && <small className="field-error">{t(fieldError("locale"))}</small>}</label>
     <label className={styles.check}><input type="checkbox" name={prefix + "portal_enabled"} checked={enabled}
       onChange={(event) => setEnabled(event.target.checked)} /> {t("Allow customer portal access")}</label>
-    {fieldError("portal_enabled") && <small className="field-error">{fieldError("portal_enabled")}</small>}
+    {fieldError("portal_enabled") && <small className="field-error">{t(fieldError("portal_enabled"))}</small>}
     <fieldset className="permission-grid">
       <legend>{t("What this contact can see in the portal")}</legend>
       {Object.entries(portalPermissions).map(([key, item]) => <label key={key} className="permission-option">
@@ -64,7 +65,7 @@ function ContactFields({ contact, state, prefix = "", editing = false }: {
         <span><strong>{t(item.label)}</strong><small>{t(item.description)}</small></span>
       </label>)}
     </fieldset>
-    {fieldError("portal_permissions") && <small className="field-error">{fieldError("portal_permissions")}</small>}
+    {fieldError("portal_permissions") && <small className="field-error">{t(fieldError("portal_permissions"))}</small>}
     <p className={styles.hint}>{t("Use at least 12 characters. The CRM does not email the password. Turning off portal access signs the contact out. Shared files and visits are visible to every contact on the account.")}</p>
   </>;
 }

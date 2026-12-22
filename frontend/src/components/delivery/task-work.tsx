@@ -44,7 +44,7 @@ export function ChecklistPanel({ taskId, projectId, items, canManage, viewerId }
       <input name="body" maxLength={200} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={optimistic.length ? t("Add another item…") : t("Break this task into steps…")} aria-label={t("New checklist item")} />
       <Button type="submit" size="compact" disabled={pending || !draft.trim()}><Plus size={14} aria-hidden="true" />{t("Add")}</Button>
     </form>
-    {(error || (state.message && !state.saved)) && <p className="field-error" role="alert">{error ?? t(state.message ?? "")}</p>}
+    {(error || (state.message && !state.saved)) && <p className="field-error" role="alert">{t(error ?? state.message)}</p>}
   </Panel>;
 }
 
@@ -74,7 +74,7 @@ export function CommentsPanel({ taskId, projectId, comments, now }: Ids & { comm
         onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && draft.trim()) { event.preventDefault(); form.current?.requestSubmit(); } }} />
       <div className="comment-actions"><small>{t("Ctrl + Enter to send")} · {t("Only staff see this")}</small><Button type="submit" variant="primary" size="compact" disabled={pending || !draft.trim()}>{pending ? t("Sending…") : t("Comment")}</Button></div>
     </form>
-    {((state.message && !state.saved) || removal.message) && <p className="field-error" role="alert">{t(removal.message ?? "") ?? t(state.message ?? "")}</p>}
+    {((state.message && !state.saved) || removal.message) && <p className="field-error" role="alert">{t(removal.message ?? state.message ?? "")}</p>}
   </Panel>;
 }
 
@@ -119,7 +119,7 @@ export function TimePanel({ taskId, projectId, entries, total, running, now }: I
         : <><div><strong>{t("Track time on this task")}</strong>{running?.task && <small>{t("Stops the timer on {name}", { name: running.task.name })}</small>}</div>
           <Button variant="primary" size="compact" disabled={busy} onClick={() => start(async () => { const r = await startTimer(taskId, projectId); setMessage(r.saved ? undefined : r.message); })}><Play size={13} aria-hidden="true" />{t("Start timer")}</Button></>}
     </div>
-    {message && <p className="field-error" role="alert">{message}</p>}
+    {message && <p className="field-error" role="alert">{t(message)}</p>}
     {manual ? <form action={action} className="form-stack manual-time" key={entries.length}>
       <div className="form-grid">
         <label className="field">{t("Time spent")}<input name="duration" required placeholder="1:30" inputMode="text" autoFocus /></label>

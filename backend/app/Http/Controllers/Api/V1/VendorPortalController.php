@@ -49,7 +49,8 @@ class VendorPortalController extends Controller
             return $record;
         }, 3);
         if ($action === 'email') {
-            Notification::route('mail', [$record->email => $record->name])->notify(new VendorPortalMail($record));
+            Notification::route('mail', [$record->email => $record->name])
+                ->notify((new VendorPortalMail($record))->locale(User::languageOfEmail($record->email)));
         }
 
         return response()->json(['data' => ['portal_link' => $record->portalPath(), 'portal_emailed_at' => $record->portal_emailed_at?->toIso8601String()]]);

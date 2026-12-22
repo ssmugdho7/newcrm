@@ -29,8 +29,9 @@ function TaxRow({ tax }: { tax: TaxRate }) {
 }
 
 function FieldError({ state, name }: { state: { fields?: Record<string, string[]> }; name: string }) {
+  const t = useT();
   const message = state.fields?.[name]?.[0];
-  return message ? <span className="field-error" id={`${name}-error`}>{message}</span> : null;
+  return message ? <span className="field-error" id={`${name}-error`}>{t(message)}</span> : null;
 }
 
 export function CompanyPanel({ company, editable }: { company: CompanyProfile; editable: boolean }) {

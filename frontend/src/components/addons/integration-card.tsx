@@ -51,23 +51,23 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
     <div className={styles.cardSummary}>
       <span className={`metric-icon ${connected ? "green" : "blue"}`} aria-hidden="true"><KeyRound size={19} /></span>
       <div>
-        <h3 id={headingId}>{integration.name}</h3>
-        <p>{integration.summary}</p>
+        <h3 id={headingId}>{t(integration.name)}</h3>
+        <p>{t(integration.summary)}</p>
         <span className={`pill ${status.tone} ${styles.status}`}>{t(status.label)}</span>
       </div>
     </div>
     <div className={styles.gain}>
       <strong>{t("What you get")}</strong>
-      <ul>{integration.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul>
-      <p><strong>{t("Cost:")}</strong> {integration.cost}</p>
-      <p><strong>{t("If you disconnect:")}</strong> {integration.off}</p>
-      {connected && integration.next && <p><strong>{t("Next step:")}</strong> {integration.next}</p>}
+      <ul>{integration.benefits.map((benefit) => <li key={benefit}>{t(benefit)}</li>)}</ul>
+      <p><strong>{t("Cost:")}</strong> {t(integration.cost)}</p>
+      <p><strong>{t("If you disconnect:")}</strong> {t(integration.off)}</p>
+      {connected && integration.next && <p><strong>{t("Next step:")}</strong> {t(integration.next)}</p>}
     </div>
     {(connected || integration.saved_in_crm) && <div className={styles.actions}>
       {connected && integration.page && <Link className={buttonClass({ variant: "primary" })} href={integration.page.href}>{t(integration.page.label)}<ArrowRight size={15} aria-hidden="true" /></Link>}
       {connected && <form action={runTest}><Button disabled={testing}><ShieldCheck size={16} aria-hidden="true" />{testing ? t("Checking…") : t("Test connection")}</Button></form>}
-      {integration.saved_in_crm && <DeleteDialog quiet label={t("Disconnect")} title={t("Disconnect {name}?", { name: integration.name })}
-        description={t("The keys saved here are erased. {off} Keys in the server settings file, if any, still apply.", { off: integration.off })}
+      {integration.saved_in_crm && <DeleteDialog quiet label={t("Disconnect")} title={t("Disconnect {name}?", { name: t(integration.name) })}
+        description={t("The keys saved here are erased. {off} Keys in the server settings file, if any, still apply.", { off: t(integration.off) })}
         action={disconnectIntegration.bind(null, integration.key)} submitLabel={t("Disconnect")} confirmPassword />}
     </div>}
     {test.message ? <Message state={test} /> : connected && integration.last_check && <LastCheck check={integration.last_check} />}
@@ -87,12 +87,12 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
           return <div className="field" key={field.key}>
             <label htmlFor={id}>{t(field.label)}{!field.required && <span className="muted"> {t("(optional)")}</span>}</label>
             {field.type === "select" ? <select id={id} name={field.key} defaultValue={field.value ?? Object.keys(field.options ?? {})[0]}>
-              {Object.entries(field.options ?? {}).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+              {Object.entries(field.options ?? {}).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select>
               : <input id={id} name={field.key} type={field.secret ? "password" : field.type === "tel" ? "tel" : "text"} defaultValue={field.secret ? "" : field.value ?? ""}
                 placeholder={hint ? "••••••••" : undefined} autoComplete="off" spellCheck={false} maxLength={500}
                 aria-invalid={Boolean(error(field.key))} aria-describedby={`${id}-help`} />}
-            <small id={`${id}-help`} className="muted">{hint ? `${hint} ` : field.source === "server" ? `${t("Set in the server settings file.")} ` : ""}{field.help}</small>
-            {error(field.key) && <small className="field-error">{error(field.key)}</small>}
+            <small id={`${id}-help`} className="muted">{hint ? `${hint} ` : field.source === "server" ? `${t("Set in the server settings file.")} ` : ""}{t(field.help)}</small>
+            {error(field.key) && <small className="field-error">{t(error(field.key))}</small>}
           </div>;
         })}
         <div className="field">
@@ -100,7 +100,7 @@ export function IntegrationCard({ integration }: { integration: Integration }) {
           <input id={`${integration.key}-current_password`} name="current_password" type="password" required autoComplete="current-password" maxLength={255}
             aria-invalid={Boolean(error("current_password"))} aria-describedby={`${integration.key}-current_password-help`} />
           <small id={`${integration.key}-current_password-help`} className="muted">{t("Asked every time keys are saved or removed, so nobody can change them from a computer left signed in.")}</small>
-          {error("current_password") && <small className="field-error">{error("current_password")}</small>}
+          {error("current_password") && <small className="field-error">{t(error("current_password"))}</small>}
         </div>
         <Message state={state} />
         <div><Button variant="primary" disabled={saving}><ShieldCheck size={16} aria-hidden="true" />{saving ? t("Saving and checking…") : t("Save and test")}</Button></div>

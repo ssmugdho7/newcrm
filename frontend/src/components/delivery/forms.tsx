@@ -8,7 +8,8 @@ import { Button } from "@/components/ui";
 import { useT } from "@/components/i18n-provider";
 
 function Options({ options }: { options: Record<string, string> }) {
-  return Object.entries(options).map(([value, label]) => <option value={value} key={value}>{label}</option>);
+  const t = useT();
+  return Object.entries(options).map(([value, label]) => <option value={value} key={value}>{t(label)}</option>);
 }
 
 export function StaffCheckboxes({ name, legend, options, selected }: { name: string; legend: string; options: StaffMember[]; selected: number[] }) {
@@ -73,7 +74,7 @@ export function TaskForm({ projectId, task, staff }: { projectId: number | null;
       <div className="form-grid">
         <label className="field">{t("Every")}<input name="repeat_every" type="number" inputMode="numeric" min={1} max={365} defaultValue={task?.repeat_every ?? ""} placeholder={t("Doesn't repeat")} /></label>
         <label className="field">{t("Unit")}<select name="repeat_unit" defaultValue={task?.repeat_unit ?? "week"}>
-          {repeatUnits.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          {repeatUnits.map(({ value, label }) => <option key={value} value={value}>{t(label)}</option>)}
         </select></label>
         <label className="field">{t("Stop after (copies)")}<input name="repeat_cycles" type="number" inputMode="numeric" min={1} max={500} defaultValue={task?.repeat_cycles ?? ""} placeholder={t("Never")} /></label>
       </div>

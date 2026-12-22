@@ -60,7 +60,7 @@ function ScheduleEditor({ document, total, error }: { document?: SalesDocument; 
       </fieldset>)}
       <div><Button type="button" size="compact" disabled={steps.length >= 12} onClick={() => setSteps([...steps, { id: nextId.current++, label: "", type: "percent", percent: "", days: "" }])}><Plus size={15} aria-hidden="true" />{t("Add instalment")}</Button></div>
       <small className={ok ? "field-hint" : "field-error"} role="status">{t("{hint} Use 0 days for an amount due on the issue date, and leave days blank for a stage with no date, like completion.", { hint })}</small>
-      {error && <small className="field-error">{error}</small>}
+      {error && <small className="field-error">{t(error)}</small>}
     </>}
   </fieldset>;
 }

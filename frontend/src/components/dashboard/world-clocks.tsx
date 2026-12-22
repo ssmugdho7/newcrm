@@ -58,7 +58,7 @@ export function WorldClocksWidget({ zones: initial }: { zones: string[] }) {
         setDraft(result.zones);
         setEditing(false);
       }
-      setMessage({ tone: result.saved ? "success" : "error", text: result.message ?? "" });
+      setMessage({ tone: result.saved ? "success" : "error", text: t(result.message ?? "") });
     });
   }
 

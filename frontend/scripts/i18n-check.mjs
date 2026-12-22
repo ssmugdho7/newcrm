@@ -3,7 +3,7 @@
 //   - texts written in t("…"), including both sides of t(one ? "…" : "…"), and in translatedTitle("…");
 //   - labels kept in constants and shown with t(labels[key]), t(option.label) and the like;
 //   - the messages server actions return (src/lib/*-actions.ts), which forms show with t(state.message).
-// Labels that come from the API can't be found this way: add those to the dictionary by hand.
+// Labels that come from the API can't be found this way: they live in src/lib/i18n-es-api.ts and a backend test checks them.
 // Run: npm run i18n:check   (add -- --list for the missing texts alone, or -- --unused for unused Spanish)
 import ts from "typescript";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ const config = ts.getParsedCommandLineOfConfigFile(`${root}tsconfig.json`, { noE
 const program = ts.createProgram(config.fileNames.filter((name) => !name.includes("/.next/")), config.options);
 const checker = program.getTypeChecker();
 const sources = program.getSourceFiles().filter((file) => file.fileName.startsWith(`${root}src/`));
-const dictionaries = ["src/lib/i18n-es.ts", "src/lib/i18n-es-staff.ts"].map((name) => program.getSourceFile(root + name));
+const dictionaries = ["src/lib/i18n-es.ts", "src/lib/i18n-es-staff.ts", "src/lib/i18n-es-api.ts"].map((name) => program.getSourceFile(root + name));
 
 const known = new Map();
 const twice = [];

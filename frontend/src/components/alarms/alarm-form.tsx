@@ -29,15 +29,15 @@ export function AlarmForm({ alarm, tasks, onSaved }: { alarm?: Alarm; tasks: Tas
         aria-invalid={Boolean(error("title"))} /></label>
       <label className="field">{t("Time")}<input name="time" type="time" required defaultValue={alarm?.time ?? "09:00"} aria-invalid={Boolean(error("time"))} /></label>
     </div>
-    {error("title") && <small className="field-error">{error("title")}</small>}
-    {error("time") && <small className="field-error">{error("time")}</small>}
+    {error("title") && <small className="field-error">{t(error("title"))}</small>}
+    {error("time") && <small className="field-error">{t(error("time"))}</small>}
     <fieldset className="alarm-days" aria-describedby={error("days") ? `${prefix}-days-error` : undefined}>
       <legend>{t("Days")}</legend>
       {weekdays.map((item) => <label key={item.day} className="day-chip">
         <input type="checkbox" name="days" value={item.day} defaultChecked={days.has(item.day)} /><span aria-hidden="true">{t(item.short)}</span><span className="visually-hidden">{t(item.label)}</span>
       </label>)}
     </fieldset>
-    {error("days") && <small id={`${prefix}-days-error`} className="field-error">{error("days")}</small>}
+    {error("days") && <small id={`${prefix}-days-error`} className="field-error">{t(error("days"))}</small>}
     <div className="form-grid">
       <label className="field">{t("Time zone")}<select name="timezone" defaultValue={alarm?.timezone ?? "America/New_York"}>
         {alarmTimezones.map((zone) => <option key={zone.value} value={zone.value}>{t(zone.label)}</option>)}
@@ -55,7 +55,7 @@ export function AlarmForm({ alarm, tasks, onSaved }: { alarm?: Alarm; tasks: Tas
       <option value="">{t("No task")}</option>
       {options.map((task) => <option key={task.id} value={task.id}>{task.name}</option>)}
     </select></label>
-    {error("task_id") && <small className="field-error">{error("task_id")}</small>}
+    {error("task_id") && <small className="field-error">{t(error("task_id"))}</small>}
     <label className="field">{t("Note")}<textarea name="note" rows={2} maxLength={500} defaultValue={alarm?.note ?? ""} /></label>
     <label className="checkbox-row"><input type="checkbox" name="email" defaultChecked={alarm?.email ?? false} /> {t("Also email me when it rings")}</label>
     <label className="checkbox-row"><input type="checkbox" name="active" defaultChecked={alarm?.active ?? true} /> {t("On")}</label>

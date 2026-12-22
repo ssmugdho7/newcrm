@@ -55,7 +55,7 @@ export function RecordTagsPanel({ type, id, tags: initial, editable, used, listP
         <span className="muted">{t("Used before:")}</span>
         {offer.map((tag) => <button type="button" className="pill tag-pill" key={tag}
           onClick={() => setText((current) => [...split(current), tag].join(", "))}>+ {tag}</button>)}</div>}
-      {message && <p className="field-error" role="alert">{message}</p>}
+      {message && <p className="field-error" role="alert">{t(message)}</p>}
       <div className="form-actions compact"><Button type="button" size="compact" onClick={() => setEditing(false)}>{t("Cancel")}</Button>
         <Button type="submit" variant="primary" size="compact" disabled={busy}>{busy ? t("Saving…") : t("Save tags")}</Button></div>
     </form> : tags.length ? <ul className="tag-list">{tags.map((tag) => <li key={tag}>

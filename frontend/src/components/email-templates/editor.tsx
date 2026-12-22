@@ -42,7 +42,7 @@ export function EmailTemplateEditor({ template }: { template: EmailTemplate }) {
             title={t(field.description)} onClick={() => insert(field.name)}>{`{${field.name}}`}<span className="visually-hidden">: {t(field.description)}</span></button>)}
         </div>
         <details className="email-template-help"><summary>{t("What each field means")}</summary>
-          <dl>{template.fields.map((field) => <div key={field.name}><dt><code>{`{${field.name}}`}</code></dt><dd>{field.description}</dd></div>)}</dl></details>
+          <dl>{template.fields.map((field) => <div key={field.name}><dt><code>{`{${field.name}}`}</code></dt><dd>{t(field.description)}</dd></div>)}</dl></details>
         {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
         <div className="form-actions">
           <Button type="submit" name="intent" value="preview" disabled={pending}>{t("Preview")}</Button>

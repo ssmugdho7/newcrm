@@ -22,7 +22,7 @@ export function BookForm({ book, staff }: Props) {
   return <Panel className="lead-form"><form action={action} className="form-stack">
     <label className="field">{t("Name")}<input name="name" required maxLength={191} defaultValue={book?.name} placeholder={t("Sales academy")}
       aria-invalid={Boolean(error("name")) || undefined} />
-      {error("name") && <small className="field-error">{error("name")}</small>}</label>
+      {error("name") && <small className="field-error">{t(error("name"))}</small>}</label>
     <label className="field">{t("Description")} <span className="muted">{t("(optional)")}</span>
       <textarea name="description" rows={3} maxLength={2000} defaultValue={book?.description ?? ""} placeholder={t("What this book teaches and who it is for.")} /></label>
     <fieldset className="checkbox-group">
@@ -39,7 +39,7 @@ export function BookForm({ book, staff }: Props) {
           <input type="checkbox" name="member_ids" value={member.id} defaultChecked={chosen.has(member.id)} /> {member.name}</label>)}
       </div>
       <small className="field-hint">{t("People who manage training see every book anyway.")}</small>
-      {error("member_ids") && <small className="field-error">{error("member_ids")}</small>}
+      {error("member_ids") && <small className="field-error">{t(error("member_ids"))}</small>}
     </fieldset>}
     <fieldset className="checkbox-group">
       <legend>{t("Customers")}</legend>

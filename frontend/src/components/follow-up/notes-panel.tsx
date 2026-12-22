@@ -65,7 +65,7 @@ function Note({ subject, note, now }: { subject: NoteSubject; note: RecordNote; 
       {note.can_edit && <Button type="button" variant="ghost" size="compact" onClick={() => setEditing(true)}><Pencil size={14} aria-hidden="true" /> {t("Edit")}</Button>}
       {note.can_delete && <DeleteDialog quiet label={t("Delete")} title={t("Move this note to Trash?")} description={t("It disappears from this page. An administrator can restore it.")} action={deleteNote.bind(null, subject, note.id)} />}
     </div>
-    {problem && <p className="field-error" role="alert">{problem}</p>}
+    {problem && <p className="field-error" role="alert">{t(problem)}</p>}
   </li>;
 }
 

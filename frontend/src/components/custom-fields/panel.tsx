@@ -14,7 +14,7 @@ function FieldInput({ field, error }: { field: CustomFieldValue; error?: string 
   const name = inputName(field);
   const value = field.value ?? "";
   const described = { "aria-invalid": error ? true : undefined, "aria-describedby": error ? `${name}-error` : undefined };
-  const problem = error && <span className="field-error" id={`${name}-error`}>{error}</span>;
+  const problem = error && <span className="field-error" id={`${name}-error`}>{t(error)}</span>;
   if (field.type === "multiselect") {
     const picked = choices(field.value);
     const options = [...field.options, ...picked.filter((choice) => !field.options.includes(choice))];

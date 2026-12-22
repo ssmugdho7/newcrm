@@ -22,7 +22,7 @@ function PermitFields({ permit, stages }: { permit?: ProjectPermit; stages: Reco
     <div className="form-grid">
       <label className="field">{t("Permit type")}<input name="permit_type" required maxLength={100} defaultValue={permit?.permit_type} placeholder={t("Roofing, electrical…")} /></label>
       <label className="field">{t("Stage")}<select name="stage" defaultValue={permit?.stage ?? "planned"}>
-        {Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        {Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
       <label className="field">{t("Permit number (optional)")}<input name="permit_number" maxLength={100} defaultValue={permit?.permit_number ?? ""} /></label>
       <label className="field">{t("City or county (optional)")}<input name="jurisdiction" maxLength={191} defaultValue={permit?.jurisdiction ?? ""} /></label>
       <label className="field">{t("Applied")}<input type="date" name="applied_on" defaultValue={permit?.applied_on ?? ""} /></label>

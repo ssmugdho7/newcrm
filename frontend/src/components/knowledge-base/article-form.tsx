@@ -15,15 +15,15 @@ export function ArticleForm({ article, groups, defaultGroup }: { article?: KbArt
   return <Panel className="lead-form"><form action={action} className="form-stack">
     <label className="field">{t("Title")}<input name="subject" required maxLength={191} defaultValue={article?.subject} placeholder={t("How do I pay an invoice online?")}
       aria-invalid={Boolean(error("subject")) || undefined} />
-      {error("subject") && <small className="field-error">{error("subject")}</small>}</label>
+      {error("subject") && <small className="field-error">{t(error("subject"))}</small>}</label>
     <label className="field">{t("Group")}
       <select name="knowledge_base_group_id" required defaultValue={article?.group.id ?? defaultGroup ?? ""} aria-invalid={Boolean(error("knowledge_base_group_id")) || undefined}>
         <option value="" disabled>{t("Pick a group")}</option>
         {groups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.active ? "" : ` ${t("(hidden)")}`}</option>)}
       </select>
-      {error("knowledge_base_group_id") && <small className="field-error">{error("knowledge_base_group_id")}</small>}</label>
+      {error("knowledge_base_group_id") && <small className="field-error">{t(error("knowledge_base_group_id"))}</small>}</label>
     <RichTextEditor name="body" label={t("Article")} defaultValue={article?.body ?? ""} invalid={Boolean(error("body"))} describedBy={error("body") ? "article-body-error" : "article-body-hint"} />
-    {error("body") ? <small className="field-error" id="article-body-error">{error("body")}</small>
+    {error("body") ? <small className="field-error" id="article-body-error">{t(error("body"))}</small>
       : <small className="field-hint" id="article-body-hint">{t("Pasted text arrives without formatting. Links open in a new tab for readers.")}</small>}
     <fieldset className="checkbox-group">
       <legend>{t("Who can read it")}</legend>

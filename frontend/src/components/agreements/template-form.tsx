@@ -19,11 +19,11 @@ export function TemplateForm({ template, kind }: { template?: AgreementTemplate;
   return <Panel className="lead-form"><form action={action} className="form-stack">
     {!template && <input type="hidden" name="kind" value={kind} />}
     <label className="field">{t("Template name")}<input ref={name} name="name" required maxLength={180} defaultValue={template?.name} placeholder={t("Roof replacement contract")} aria-invalid={Boolean(error("name")) || undefined} />
-      {error("name") && <small className="field-error">{error("name")}</small>}</label>
+      {error("name") && <small className="field-error">{t(error("name"))}</small>}</label>
     <ContractTextEditor id="template-content" label={t("Text")} api={box} defaultValue={template?.content ?? ""} defaultFormat={template?.content_format ?? "text"}
       tools={<AgreementEditorTools kind={template?.kind ?? kind} editor={box} title={() => name.current?.value ?? ""} />}
       placeholder={t("Write the terms as plain text. Insert fields such as {client_company}; they are filled in when the contract is sent.")} invalid={Boolean(error("content"))} />
-    {error("content") && <small className="field-error">{error("content")}</small>}
+    {error("content") && <small className="field-error">{t(error("content"))}</small>}
     {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
     <div className="form-actions"><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : template ? t("Save template") : t("Add template")}</Button></div>
   </form></Panel>;

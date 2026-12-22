@@ -24,7 +24,7 @@ export function AccountForm({ account, accounts, types, groups }: Props) {
       <label className="field">{t("Account name")}<input name="name" required maxLength={120} defaultValue={account?.name ?? ""} placeholder={t("Job materials")} />{error("name")}</label>
       <label className="field">{t("Number (optional)")}<input name="number" maxLength={20} pattern="[A-Za-z0-9.\-]+" defaultValue={account?.number ?? ""} placeholder="5100" inputMode="numeric" />{error("number")}</label>
       <label className="field">{t("Type")}<select name="type" value={type} disabled={account?.built_in} onChange={(event) => { setType(event.target.value); setDetail(""); }}>
-        {(Object.keys(groups) as AccountGroup[]).map((group) => <optgroup key={group} label={groups[group]}>
+        {(Object.keys(groups) as AccountGroup[]).map((group) => <optgroup key={group} label={t(groups[group])}>
           {types.filter((option) => option.group === group).map((option) => <option key={option.key} value={option.key}>{t(option.label)}</option>)}</optgroup>)}
       </select>{account?.built_in && <><input type="hidden" name="type" value={type} /><small>{t("Built-in accounts keep their type.")}</small></>}{error("type")}</label>
       <label className="field">{t("Detail type")}<select name="detail_type" value={detail} onChange={(event) => setDetail(event.target.value)}>

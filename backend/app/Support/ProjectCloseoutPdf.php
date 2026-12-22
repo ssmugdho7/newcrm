@@ -27,7 +27,8 @@ class ProjectCloseoutPdf
 
     public static function render(Project $project): string
     {
-        return PdfLayout::current()->render(self::html($project));
+        // Closeout PDFs are in English, page numbers included, whoever opens them.
+        return SalesPdf::inLocale('en', fn (): string => PdfLayout::current()->render(self::html($project)));
     }
 
     public static function html(Project $project): string

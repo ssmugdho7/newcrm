@@ -53,6 +53,6 @@ export function CallLogPanel({ subject, calls, phone, now }: { subject: Subject;
         </div>
       </li>;
     })}</ol> : !open && <p className="work-empty">{t("No calls logged yet.")}</p>}
-    {removal && <p className="field-error" role="alert">{removal}</p>}
+    {removal && <p className="field-error" role="alert">{t(removal)}</p>}
   </Panel>;
 }

@@ -24,7 +24,7 @@ export function RequestForm({ types, staff }: { types: Record<string, string>; s
     <form action={action} className="form-stack" key={state.saved ? "sent" : "draft"}>
       <div className="form-grid">
         <label className="field">{t("Type")}<select name="leave_type" required defaultValue="vacation">
-          {Object.entries(types).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          {Object.entries(types).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
         <label className="field">{t("Short description")}<input name="subject" required maxLength={190} placeholder={t("Family trip")} /></label>
         <label className="field">{t("From (Eastern time)")}<input type="datetime-local" name="starts_at" required /></label>
         <label className="field">{t("Until (Eastern time)")}<input type="datetime-local" name="ends_at" required /></label>

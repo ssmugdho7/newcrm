@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\Appointment;
 use App\Models\CompanyProfile;
 use App\Support\EmailTemplates;
+use App\Support\ReaderDate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -33,12 +34,12 @@ class BookingMail extends Notification implements ShouldQueue
         $visit = $this->appointment->loadMissing('attendees:id,name');
         $brand = CompanyProfile::current()->name ?: config('app.name');
         $base = rtrim((string) config('crm.frontend_url'), '/');
-        $when = $visit->starts_at->setTimezone('America/New_York')->format('l, F j \a\t g:i A').' Eastern time';
+        $when = ReaderDate::visit($visit->starts_at);
         $with = $visit->attendees->first()?->name;
-        $values = ['contact_name' => $visit->contact_name ?: 'there', 'company' => $brand, 'service' => $visit->title, 'when' => $when,
+        $values = ['contact_name' => $visit->contact_name ?: __('there'), 'company' => $brand, 'service' => $visit->title, 'when' => $when,
             'staff' => $with, 'note' => $this->note];
         $button = $visit->public_key && $this->kind !== 'declined';
 
-        return EmailTemplates::message('booking.'.$this->kind, $values, $button ? 'See or cancel your booking' : null, $button ? $base.'/booking/'.$visit->public_key : null);
+        return EmailTemplates::message('booking.'.$this->kind, $values, $button ? __('See or cancel your booking') : null, $button ? $base.'/booking/'.$visit->public_key : null);
     }
 }

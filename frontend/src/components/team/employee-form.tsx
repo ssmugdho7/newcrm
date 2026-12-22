@@ -26,7 +26,7 @@ function SecretInput({ member, field, masked }: { member: number; field: SecretF
         })}><Eye size={13} aria-hidden="true" />{busy ? "…" : t("Show")}</button>}
         <label className="checkbox-row"><input type="checkbox" name={`clear_${field}`} /> {t("Remove")}</label></> : t("Nothing on file.")}
     </small>
-    {message && <small role="alert" className="field-error">{message}</small>}
+    {message && <small role="alert" className="field-error">{t(message)}</small>}
   </div>;
 }
 

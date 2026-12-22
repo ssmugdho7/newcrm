@@ -76,7 +76,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
 
   function errorText(key: string, message?: string) {
     const text = message ?? formState.fields?.[key]?.[0];
-    return text ? <small id={`${key}_error`} className="field-error">{text}</small> : null;
+    return text ? <small id={`${key}_error`} className="field-error">{t(text)}</small> : null;
   }
 
   const preview = {

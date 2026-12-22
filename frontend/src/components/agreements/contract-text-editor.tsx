@@ -130,7 +130,7 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
     form.set("image", file);
     startUpload(async () => {
       const result = await uploadContractImage(form);
-      if (result.url) { setNote(null); exec("insertHTML", `<img src="${result.url}" alt="">`); } else setNote(result.message ?? t("The image could not be added."));
+      if (result.url) { setNote(null); exec("insertHTML", `<img src="${result.url}" alt="">`); } else setNote(result.message ?? "The image could not be added.");
       if (picker.current) picker.current.value = "";
     });
   };
@@ -172,7 +172,7 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
             }} />}
         <input type="hidden" name="content" value={source ?? html} />
         {uploading && <p className="field-hint" role="status">{t("Adding the image…")}</p>}
-        {note && <p className="field-error" role="alert">{note}</p>}
+        {note && <p className="field-error" role="alert">{t(note)}</p>}
         <small className="field-hint">{t("Paste a formatted contract, or use Edit HTML to paste its source. Scripts and unsafe styles are removed when you save.")}</small>
       </div>}
   </div>;

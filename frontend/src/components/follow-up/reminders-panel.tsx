@@ -26,6 +26,7 @@ function ReminderRow({ reminder, onToggle, onRemove, showSubject }: { reminder: 
 }
 
 export function ReminderList({ reminders, showSubject, empty }: { reminders: Reminder[]; showSubject?: boolean; empty?: string }) {
+  const t = useT();
   const [optimistic, change] = useOptimistic(reminders, (current, next: { id: number; done?: boolean; removed?: boolean }) =>
     next.removed ? current.filter((r) => r.id !== next.id) : current.map((r) => r.id === next.id ? { ...r, done: next.done ?? r.done, due: next.done ? false : r.due } : r));
   const [, start] = useTransition();
@@ -35,7 +36,7 @@ export function ReminderList({ reminders, showSubject, empty }: { reminders: Rem
     <ul className="reminder-list">{optimistic.map((reminder) => <ReminderRow key={reminder.id} reminder={reminder} showSubject={showSubject}
       onToggle={() => start(async () => { change({ id: reminder.id, done: !reminder.done }); const r = await setReminderDone(reminder.subject, reminder.id, !reminder.done); setError(r.message); })}
       onRemove={() => start(async () => { change({ id: reminder.id, removed: true }); const r = await removeReminder(reminder.subject, reminder.id); setError(r.message); })} />)}</ul>
-    {error && <p className="field-error" role="alert">{error}</p>}
+    {error && <p className="field-error" role="alert">{t(error)}</p>}
   </>;
 }
 

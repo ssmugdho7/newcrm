@@ -31,7 +31,7 @@ export function NewFieldForm({ records, portalRecords }: { records: Records; por
     <div className="form-grid">
       <label className="field">{t("Name")}<input name="name" required maxLength={150} placeholder={t("Gate code")} /></label>
       <label className="field">{t("On")}<select name="record_type" value={record} onChange={(event) => setRecord(event.target.value as CustomFieldRecord)}>
-        {Object.entries(records).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        {Object.entries(records).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</select></label>
       <label className="field">{t("Kind")}<select name="type" value={type} onChange={(event) => setType(event.target.value as CustomFieldType)}>
         {Object.entries(fieldTypeLabels).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</select></label>
     </div>

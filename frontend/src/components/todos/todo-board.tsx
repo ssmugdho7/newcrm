@@ -73,7 +73,7 @@ export function TodoBoard({ items: initial, labels, doneTotal, view }: { items: 
       const result = await placeTodos(status, ordered.map((entry) => entry.id));
       if (result.message) {
         setItems(previous);
-        setMessage({ tone: "error", text: result.message });
+        setMessage({ tone: "error", text: t(result.message) });
       } else {
         setMessage({ tone: "status", text: item.status === status ? t("Order saved.") : t("Moved to {labels}.", { labels: labels[status] }) });
       }

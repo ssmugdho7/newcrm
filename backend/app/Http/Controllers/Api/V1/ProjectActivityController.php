@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\ProjectActivity;
+use App\Support\Phrases;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,7 +22,7 @@ class ProjectActivityController extends Controller
             'data' => collect($page->items())->map(fn (ProjectActivity $activity): array => [
                 'id' => $activity->id,
                 'action' => $activity->action,
-                'summary' => $activity->summary,
+                'summary' => Phrases::history($activity->summary),
                 'user' => $activity->user?->name,
                 'task' => $activity->task ? ['id' => $activity->task->id, 'name' => $activity->task->name] : null,
                 'created_at' => $activity->created_at->toISOString(),

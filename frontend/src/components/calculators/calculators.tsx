@@ -55,7 +55,7 @@ export function Calculators({ onUse }: { onUse?: (line: CalculatedLine) => void 
     <div className="form-grid calc-fields">
       {calculator.fields.map((field) => <label key={`${key}-${field.name}`} className="field">{t(field.label)}
         <span className={field.unit ? "money-input suffix" : undefined}>
-          <input name={`calc_${field.name}`} inputMode="decimal" autoComplete="off" maxLength={12} placeholder={t(field.placeholder ?? "") ?? "0"} value={values[field.name] ?? ""}
+          <input name={`calc_${field.name}`} inputMode="decimal" autoComplete="off" maxLength={12} placeholder={field.placeholder ? t(field.placeholder) : "0"} value={values[field.name] ?? ""}
             aria-invalid={errors[field.name] ? true : undefined} onChange={(event) => { setValues({ ...values, [field.name]: event.target.value }); setUsed(null); }} />
           {field.unit && <span aria-hidden="true">{t(field.unit)}</span>}
         </span>

@@ -16,7 +16,7 @@ function AccountSelect({ name, value, onChange, accounts, groups, label }: { nam
   const t = useT();
   return <select name={name} value={value} onChange={(event) => onChange(event.target.value)} aria-label={label} required>
     <option value="">{t("Choose an account")}</option>
-    {(Object.keys(groups) as AccountGroup[]).map((group) => <optgroup key={group} label={groups[group]}>
+    {(Object.keys(groups) as AccountGroup[]).map((group) => <optgroup key={group} label={t(groups[group])}>
       {accounts.filter((account) => account.group === group).map((account) => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</optgroup>)}
   </select>;
 }
@@ -59,7 +59,7 @@ export function JournalForm({ entry, kind, accounts, groups }: Props) {
           onChange={(event) => update(line.key, { credit: event.target.value, debit: event.target.value ? "" : line.debit })} /></span></label>
         <label className="field">{t("Note")}<input name="line_description" maxLength={255} value={line.description} onChange={(event) => update(line.key, { description: event.target.value })} /></label>
         <IconButton type="button" aria-label={t("Remove line {index}", { index: index + 1 })} disabled={lines.length <= 2} onClick={() => setLines(lines.filter((item) => item.key !== line.key))}><X size={16} /></IconButton>
-        {lineError(index) && <small className="field-error">{lineError(index)}</small>}
+        {lineError(index) && <small className="field-error">{t(lineError(index))}</small>}
       </li>)}</ol>
       <div className="journal-totals">
         <Button type="button" size="compact" disabled={lines.length >= 50} onClick={() => setLines([...lines, { key: Math.max(...lines.map((line) => line.key)) + 1, account: "", debit: "", credit: "", description: "" }])}><Plus size={16} aria-hidden="true" />{t("Add line")}</Button>

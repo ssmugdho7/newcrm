@@ -11,7 +11,7 @@ export function CallResultForm({ callId, disposition, notes, dispositions }: { c
   const options = disposition && !dispositions.includes(disposition) ? [disposition, ...dispositions] : dispositions;
   return <form action={action} className="call-result-form">
     <label className="field">{t("Result")}<select name="disposition" defaultValue={disposition ?? ""}><option value="">{t("Not set")}</option>
-      {options.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
+      {options.map((option) => <option key={option} value={option}>{t(option)}</option>)}</select></label>
     <label className="field">{t("Notes")}<textarea name="notes" rows={2} maxLength={5000} defaultValue={notes ?? ""} /></label>
     <div className="form-actions compact"><Button type="submit" size="compact" disabled={pending}>{pending ? t("Saving…") : t("Save")}</Button>
       {state.message && <small className={state.saved ? "field-hint" : "field-error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</small>}</div>

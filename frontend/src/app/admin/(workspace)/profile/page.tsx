@@ -15,7 +15,7 @@ export default async function ProfilePage() {
   ]);
   return <>
     <div className="page-heading"><div><h1>{t("Your profile")}</h1><p>{t("Update your name, language, email alerts, password, two-step sign-in and personal details.")}</p></div></div>
-    <ProfileForms area="staff" name={user.name} email={user.email} role={user.role} emailNotifications={user.email_notifications ?? true} twoFactor={user.two_factor_enabled ?? false} />
+    <ProfileForms area="staff" name={user.name} email={user.email} role={user.role} emailNotifications={user.email_notifications ?? true} twoFactor={user.two_factor_enabled ?? false} locale={user.locale === "es" ? "es" : "en"} />
     <PersonalDetailsForm member={null} details={details} own />
     <p className="field-hint">{t("Your active time in the CRM: {time} today, {time2} this week, {time3} this month. The CRM counts time while you are using it, and team managers can see these totals.", { time: activeTime(active.today), time2: activeTime(active.week), time3: activeTime(active.month) })}</p>
   </>;

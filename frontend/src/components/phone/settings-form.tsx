@@ -20,7 +20,7 @@ export function PhoneSettingsForm({ settings }: { settings: PhoneSettings }) {
           <span><strong>{person.name}</strong><small>{t("Enable Browser phone in the CRM to receive calls")}</small></span>
         </label>)}
       </fieldset>
-      {error("ring_user_ids") && <small className="field-error">{error("ring_user_ids")}</small>}
+      {error("ring_user_ids") && <small className="field-error">{t(error("ring_user_ids"))}</small>}
       <div className="form-grid">
         <label className="field">{t("Greeting")}<textarea name="greeting" rows={2} maxLength={500} defaultValue={settings.greeting} /><small className="field-hint">{t("Read aloud to callers. Leave empty for none.")}</small></label>
         <label className="field">{t("Ring for (seconds)")}<input name="ring_seconds" type="number" min={10} max={60} required defaultValue={settings.ring_seconds} /></label>
@@ -36,22 +36,22 @@ export function PhoneSettingsForm({ settings }: { settings: PhoneSettings }) {
       <div className="direct-lines">{settings.staff.map((person) => <label key={person.id} className="field">{person.name}
         <input name={`direct_${person.id}`} type="tel" inputMode="tel" maxLength={30} defaultValue={person.direct_number ?? ""} placeholder="(555) 123-4567"
           aria-invalid={Boolean(error(`direct_numbers.${person.id}`))} />
-        {error(`direct_numbers.${person.id}`) && <small className="field-error">{error(`direct_numbers.${person.id}`)}</small>}
+        {error(`direct_numbers.${person.id}`) && <small className="field-error">{t(error(`direct_numbers.${person.id}`))}</small>}
       </label>)}</div>
-      {error("direct_numbers") && <small className="field-error">{error("direct_numbers")}</small>}
+      {error("direct_numbers") && <small className="field-error">{t(error("direct_numbers"))}</small>}
     </Panel>
     <Panel className="lead-form">
       <h2>{t("Call results")}</h2>
       <label className="field">{t("Results staff choose after a call")}<textarea name="dispositions" rows={8} required defaultValue={settings.dispositions.join("\n")} aria-describedby="dispositions-hint" /></label>
       <small id="dispositions-hint" className="field-hint">{t("One per line, up to 40.")}</small>
-      {error("dispositions") && <small className="field-error">{error("dispositions")}</small>}
+      {error("dispositions") && <small className="field-error">{t(error("dispositions"))}</small>}
     </Panel>
     <Panel className="lead-form">
       <h2>{t("Automatic texts")}</h2>
       <p className="muted">{t("Sent to contacts who get the matching email and have a phone number. Words in braces are filled in. Numbers that replied STOP are skipped.")}</p>
       <ul className="phone-triggers">{settings.triggers.map((trigger) => <li key={trigger.key}>
         <label className="checkbox-row"><input type="checkbox" name={`text_${trigger.key}_enabled`} defaultChecked={settings.texts[trigger.key]?.enabled} /> <strong>{t(trigger.label)}</strong></label>
-        <small className="muted">{trigger.description}</small>
+        <small className="muted">{t(trigger.description)}</small>
         <label className="field"><span className="visually-hidden">{t("{label} text", { label: t(trigger.label) })}</span>
           <textarea name={`text_${trigger.key}_body`} rows={3} maxLength={640} required defaultValue={settings.texts[trigger.key]?.body ?? trigger.body} /></label>
         <small className="field-hint">{t("Fields: {fields}", { fields: trigger.fields.map((field) => `{${field}}`).join(" ") })}</small>

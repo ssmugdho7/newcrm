@@ -25,20 +25,20 @@ export function AgreementForm({ kind, agreement, customer, lead }: { kind: Agree
     {leadParty && <input type="hidden" name="lead" value={leadParty.id} />}
     <p className="field-hint">{party ? <>{t("For customer")} <strong>{party.name}</strong></> : leadParty ? <>{t("For lead")} <strong>{leadParty.name}</strong></> : null}</p>
     <label className="field">{t("Title")}<input name="title" required maxLength={180} defaultValue={agreement?.title} placeholder={kind === "contract" ? t("Roof replacement agreement") : t("Kitchen remodel proposal")} aria-invalid={Boolean(error("title")) || undefined} />
-      {error("title") && <small className="field-error">{error("title")}</small>}</label>
+      {error("title") && <small className="field-error">{t(error("title"))}</small>}</label>
     <ContractTextEditor id={`terms-${agreement?.id ?? "new"}`} label={kind === "contract" ? t("Terms") : t("Offer")} api={terms}
       defaultValue={agreement?.content ?? ""} defaultFormat={agreement?.content_format ?? "text"}
       tools={<AgreementEditorTools kind={kind} editor={terms} title={() => String(new FormData(form.current ?? undefined).get("title") ?? "")} />}
       placeholder={t("Write it as plain text, or start from a template. Leave a blank line between paragraphs. Fields like {client_company} are filled in when you send it.")}
       invalid={Boolean(error("content"))} describedBy={error("content") ? `terms-error-${agreement?.id ?? "new"}` : undefined} />
-    {error("content") && <small id={`terms-error-${agreement?.id ?? "new"}`} className="field-error">{error("content")}</small>}
+    {error("content") && <small id={`terms-error-${agreement?.id ?? "new"}`} className="field-error">{t(error("content"))}</small>}
     <div className="form-grid">
       <label className="field">{kind === "contract" ? t("Contract value (USD)") : t("Total (USD)")}<input name="value" inputMode="decimal" maxLength={16} defaultValue={agreement?.value_cents ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} />
-        {error("value_cents") && <small className="field-error">{error("value_cents")}</small>}</label>
+        {error("value_cents") && <small className="field-error">{t(error("value_cents"))}</small>}</label>
       {kind === "contract" ? <>
         <label className="field">{t("Starts")}<input type="date" name="starts_on" defaultValue={agreement?.starts_on ?? ""} /></label>
         <label className="field">{t("Ends")}<input type="date" name="ends_on" defaultValue={agreement?.ends_on ?? ""} aria-invalid={Boolean(error("ends_on")) || undefined} />
-          {error("ends_on") && <small className="field-error">{error("ends_on")}</small>}</label>
+          {error("ends_on") && <small className="field-error">{t(error("ends_on"))}</small>}</label>
       </> : <label className="field">{t("Open until")}<input type="date" name="valid_until" defaultValue={agreement?.valid_until ?? ""} /></label>}
     </div>
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}

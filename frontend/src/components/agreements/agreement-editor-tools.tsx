@@ -135,7 +135,7 @@ function FieldDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClose: 
     <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">{t("Search fields")}</span>
       <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search fields, like name or address")} maxLength={60} autoFocus
         onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} /></label>
-    {error && <p className="field-error" role="alert">{error}</p>}
+    {error && <p className="field-error" role="alert">{t(error)}</p>}
     <ul className="saved-reply-results">
       {shown.map((field) => <li key={field.key}><div className="saved-reply-row">
         <button type="button" className="saved-reply-name" onClick={() => onPick(field.key)} aria-label={t("Insert {label}", { label: t(field.label) })}>

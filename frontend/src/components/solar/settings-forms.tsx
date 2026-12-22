@@ -26,14 +26,14 @@ export function SolarSettingsForm({ settings, numbers }: { settings: SolarSettin
       <label className="field">{t("Google roof imagery needed")}<select name="required_quality" defaultValue={settings.required_quality}>
         <option value="HIGH">{t("High only")}</option><option value="MEDIUM">{t("Medium or better")}</option><option value="BASE">{t("Any (base or better)")}</option></select></label>
       <label className="field">{t("Default state")}<input name="default_state" defaultValue={settings.default_state} maxLength={2} required aria-invalid={Boolean(fieldError(state, "default_state"))} />
-        {fieldError(state, "default_state") && <small className="field-error">{fieldError(state, "default_state")}</small>}</label>
+        {fieldError(state, "default_state") && <small className="field-error">{t(fieldError(state, "default_state"))}</small>}</label>
     </fieldset>
     {settingGroups.map((group) => {
       const items = numbers.filter((number) => number.group === group.key);
       return items.length ? <fieldset key={group.key} className="form-grid"><legend>{t(group.title)}</legend>
         {items.map((number) => <label key={number.name} className="field">{t(number.label)}
           <input name={number.name} type="number" step="any" min={number.min} max={number.max} required defaultValue={String(settings[number.name] ?? "")} aria-invalid={Boolean(fieldError(state, number.name))} />
-          {fieldError(state, number.name) && <small className="field-error">{fieldError(state, number.name)}</small>}</label>)}
+          {fieldError(state, number.name) && <small className="field-error">{t(fieldError(state, number.name))}</small>}</label>)}
       </fieldset> : null;
     })}
     <fieldset className="form-stack">

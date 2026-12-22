@@ -13,7 +13,7 @@ export default async function CustomFieldsPage() {
   return <div className="delivery-stack">
     <div className="page-heading"><div><h1>{t("Custom fields")}</h1><p>{t("Extra details your team keeps on customers, projects, documents and staff. They show under “More details” on each record.")}</p></div></div>
     <Panel className="work-panel"><h2>{t("Add a field")}</h2><NewFieldForm records={meta.records} portalRecords={meta.portal_records} /></Panel>
-    {groups.map(({ type, label, fields }) => <Panel className="work-panel" key={type} aria-labelledby={`fields-${type}`}><h2 id={`fields-${type}`}>{label}</h2>
+    {groups.map(({ type, label, fields }) => <Panel className="work-panel" key={type} aria-labelledby={`fields-${type}`}><h2 id={`fields-${type}`}>{t(label)}</h2>
       <ul className="tax-rate-list">{fields.map((field) => <FieldRow key={field.id} field={field} portal={meta.portal_records.includes(type)} />)}</ul></Panel>)}
     {!groups.length && <Panel><div className="empty-state"><p>{t("No custom fields yet.")}</p></div></Panel>}
   </div>;

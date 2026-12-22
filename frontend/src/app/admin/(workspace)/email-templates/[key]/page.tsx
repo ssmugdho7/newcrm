@@ -22,7 +22,7 @@ export default async function EmailTemplatePage({ params, searchParams }: { para
   });
   return <div className="delivery-stack">
     <Link className="back-link" href="/admin/email-templates"><ArrowLeft size={16} aria-hidden="true" /> {t("Back to email wording")}</Link>
-    <div className="page-heading"><div><p className="eyebrow">{data.group}</p><h1>{t(data.label)}</h1><p>{data.description}</p></div></div>
+    <div className="page-heading"><div><p className="eyebrow">{t(data.group)}</p><h1>{t(data.label)}</h1><p>{t(data.description)}</p></div></div>
     {(data.locales?.length ?? 1) > 1 && <nav className="segmented" aria-label={t("Email language")}>
       {(data.locales ?? ["en"]).map((code) => <Link key={code} href={`/admin/email-templates/${key}${code === "es" ? "?lang=es" : ""}`} aria-current={code === data.locale ? "page" : undefined}>{t(localeNames[code])}</Link>)}
     </nav>}

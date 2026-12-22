@@ -39,7 +39,7 @@ export function LeadBoard({ columns: initial, query, catalog }: { columns: Board
       const result = await updateLeadStatus(id, {}, data);
       if (result.message) {
         setColumns(previous);
-        setMessage({ tone: "error", text: `${lead.name}: ${result.message}` });
+        setMessage({ tone: "error", text: `${lead.name}: ${t(result.message)}` });
       } else {
         setMessage({ tone: "status", text: t("{name} moved to {status}.", { name: lead.name, status: t(statusName(catalog, to)) }) });
         router.refresh();

@@ -20,12 +20,12 @@ class EmailTemplates
 
     private const PORTAL_ES = 'También puede iniciar sesión en el portal de clientes en {portal_url} para ver todos sus documentos.';
 
-    /** Languages an email can be written in. English is the default; Spanish goes to contacts who chose it. */
+    /** Languages an email can be written in. English is the default; Spanish goes to customers and staff who chose it. */
     public const LOCALES = ['en', 'es'];
 
     /**
-     * Spanish wording for the emails customers receive. Staff emails (invitations) and booking emails,
-     * which go to visitors with no language choice, stay English.
+     * Spanish wording for every template. A visitor who books without an account gets English unless their
+     * address belongs to someone who chose Spanish.
      *
      * @return array<string, array{subject: string, body: string}>
      */
@@ -44,6 +44,14 @@ class EmailTemplates
                 'body' => "Hola, {contact_name}:\n\nNuestro equipo de soporte respondió a su solicitud:\n\n{reply}\n\n{button}"],
             'account.welcome' => ['subject' => 'Bienvenido a {company}',
                 'body' => "Hola, {contact_name}:\n\nGracias por crear su cuenta en {company}. En el portal de clientes puede seguir sus proyectos, documentos y solicitudes de soporte.\n\nInicie sesión con {email}.\n\n{button}"],
+            'booking.requested' => ['subject' => 'Recibimos su solicitud de cita con {company}',
+                'body' => "Hola, {contact_name}:\n\nGracias. Recibimos su solicitud de {service} para el {when}.\n\nLe atenderá {staff}.\n\nTodavía no está confirmada. Le escribiremos de nuevo cuando el equipo la confirme.\n\n{note}\n\n{button}"],
+            'booking.confirmed' => ['subject' => 'Su cita con {company} está confirmada',
+                'body' => "Hola, {contact_name}:\n\nSu cita de {service} para el {when} está confirmada.\n\nLe atenderá {staff}.\n\n{note}\n\n{button}"],
+            'booking.declined' => ['subject' => 'No pudimos confirmar su cita con {company}',
+                'body' => "Hola, {contact_name}:\n\nLo sentimos, no pudimos aceptar su solicitud de {service} para el {when}.\n\nPuede elegir otra hora en nuestra página de citas.\n\n{note}"],
+            'password.invite' => ['subject' => 'Le invitaron a {company}',
+                'body' => "Hola, {name}:\n\nUn administrador creó una cuenta de personal de {company} para usted.\n\n{button}\n\nEste enlace vence en {minutes} minutos. Si vence, pida a un administrador que le envíe otra invitación."],
             'password.reset' => ['subject' => 'Restablezca su contraseña de {company}',
                 'body' => "Hola, {name}:\n\nRecibimos una solicitud para restablecer la contraseña de su cuenta.\n\n{button}\n\nEste enlace vence en {minutes} minutos. Si usted no lo pidió, puede ignorar este correo."],
         ];
@@ -185,7 +193,7 @@ class EmailTemplates
     /** @param  array<string, string|null>  $values */
     public static function message(string $key, array $values, ?string $buttonText = null, ?string $buttonUrl = null, ?string $locale = null): MailMessage
     {
-        // Notifications to a contact who chose Spanish render inside that locale (User::preferredLocale).
+        // Notifications to someone who chose Spanish render inside that locale (User::preferredLocale).
         $locale ??= in_array(app()->getLocale(), self::LOCALES, true) ? app()->getLocale() : 'en';
         $email = self::render($key, $values, locale: $locale);
         $message = (new MailMessage)->subject($email['subject'])->greeting($email['greeting'] !== '' ? $email['greeting'] : ($locale === 'es' ? 'Hola:' : 'Hello,'));

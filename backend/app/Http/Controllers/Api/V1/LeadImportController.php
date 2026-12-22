@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
 use App\Models\Lead;
 use App\Support\CsvTable;
+use App\Support\Phrases;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -70,7 +71,7 @@ class LeadImportController extends Controller
                 $known[$email] = true;
             }
             if ($error !== null) {
-                $skipped[] = ['row' => $line, 'name' => Str::limit($values['name'] ?? '', 60), 'reason' => $error];
+                $skipped[] = ['row' => $line, 'name' => Str::limit($values['name'] ?? '', 60), 'reason' => Phrases::error($error)];
             } else {
                 $ready[] = $lead;
             }

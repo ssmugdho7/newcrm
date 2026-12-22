@@ -7,9 +7,16 @@ import { initials } from "@/lib/crm";
 import { inviteStaff, resendInvite, resetStaffTwoFactor, updateStaff, type AccountState } from "@/lib/account-actions";
 import { DeleteDialog } from "../delete-dialog";
 import { useT } from "@/components/i18n-provider";
+import { localeNames, type Locale } from "@/lib/i18n";
 
 export type PermissionItem = { key: string; label: string; description: string };
-export type StaffMember = { id: number; name: string; email: string | null; role: "admin" | "staff"; active: boolean; permissions: string[]; two_factor_enabled?: boolean };
+export type StaffMember = { id: number; name: string; email: string | null; role: "admin" | "staff"; active: boolean; locale?: Locale; permissions: string[]; two_factor_enabled?: boolean };
+
+function LanguageField({ defaultValue }: { defaultValue: Locale }) {
+  const t = useT();
+  return <label className="field">{t("Language")}<select name="locale" defaultValue={defaultValue}>{(Object.keys(localeNames) as Locale[]).map((value) => <option key={value} value={value} lang={value}>{t(localeNames[value])}</option>)}</select>
+    <small className="field-hint">{t("Their screens, alerts and emails use this language. They can change it on their profile.")}</small></label>;
+}
 
 function AccessFields({ catalog, role, setRole, granted, idPrefix }: { catalog: PermissionItem[]; role: string; setRole: (role: "admin" | "staff") => void; granted: string[]; idPrefix: string }) {
   const t = useT();
@@ -25,7 +32,7 @@ function AccessFields({ catalog, role, setRole, granted, idPrefix }: { catalog: 
       <legend>{role === "admin" ? t("Administrators can use every feature") : t("Feature access")}</legend>
       {catalog.map((item) => <label key={item.key} className="permission-option" htmlFor={`${idPrefix}-${item.key}`}>
         <input id={`${idPrefix}-${item.key}`} type="checkbox" name="permissions" value={item.key} defaultChecked={role === "admin" || granted.includes(item.key)} key={role} />
-        <span><strong>{t(item.label)}</strong><small>{item.description}</small></span>
+        <span><strong>{t(item.label)}</strong><small>{t(item.description)}</small></span>
       </label>)}
     </fieldset>
   </>;
@@ -44,6 +51,7 @@ export function InviteStaffForm({ catalog }: { catalog: PermissionItem[] }) {
       <div className="form-grid">
         <label className="field">{t("Full name")}<input name="name" required maxLength={120} autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(state.fields?.name) || undefined} /><FieldError state={state} name="name" /></label>
         <label className="field">{t("Work email")}<input name="email" type="email" required maxLength={254} autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} aria-invalid={Boolean(state.fields?.email) || undefined} /><FieldError state={state} name="email" /></label>
+        <LanguageField defaultValue="en" />
       </div>
       <AccessFields catalog={catalog} role={role} setRole={setRole} granted={[]} idPrefix="invite" />
       {state.message && <p className={`notice ${state.saved ? "success" : "error"}`} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
@@ -75,6 +83,7 @@ export function StaffMemberCard({ member, catalog, isSelf }: { member: StaffMemb
     <form action={action} className="form-stack staff-form">
       {member.email === null && <label className="field">{t("Work email")}<input name="email" type="email" maxLength={254} autoComplete="off" aria-invalid={Boolean(state.fields?.email) || undefined} aria-describedby={`member-${member.id}-email-help`} />
         <small id={`member-${member.id}-email-help`}>{t("This account came from the old CRM without a usable email. Add one so they can sign in, then send a password link.")}</small><FieldError state={state} name="email" /></label>}
+      <LanguageField key={member.locale} defaultValue={member.locale === "es" ? "es" : "en"} />
       <AccessFields catalog={catalog} role={role} setRole={setRole} granted={granted} idPrefix={`member-${member.id}`} />
       <label className="switch-row">
         <input type="checkbox" role="switch" name="active" defaultChecked={member.active} disabled={isSelf} />

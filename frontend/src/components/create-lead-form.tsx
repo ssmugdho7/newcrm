@@ -24,7 +24,7 @@ export function CreateLeadForm({ staff, catalog }: { staff: StaffMember[]; catal
   }
   function error(name: string) {
     const message = state.fields?.[name]?.[0];
-    return message && <small className="field-error" id={`error-${name}`}>{message}</small>;
+    return message && <small className="field-error" id={`error-${name}`}>{t(message)}</small>;
   }
 
   return <form className="panel lead-form" action={action}>

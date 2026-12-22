@@ -41,7 +41,7 @@ export function TelegramSettingsForm({ settings }: { settings: TelegramSettings 
               aria-invalid={Boolean(error(`chats.${index}.id`))} aria-describedby={error(`chats.${index}.id`) ? `chat-${row.key}-error` : undefined} /></label>
             <label className="field">{t("Name")}<input name="chat_name" value={row.name} maxLength={80} placeholder={t("Office group")} onChange={(event) => update(index, { name: event.target.value })} /></label>
             <Button type="button" size="compact" className="telegram-remove" onClick={() => remove(index)} aria-label={t("Remove chat {name}", { name: row.name || row.id || index + 1 })}><X size={16} aria-hidden="true" /></Button>
-            {error(`chats.${index}.id`) && <small id={`chat-${row.key}-error`} className="field-error">{error(`chats.${index}.id`)}</small>}
+            {error(`chats.${index}.id`) && <small id={`chat-${row.key}-error`} className="field-error">{t(error(`chats.${index}.id`))}</small>}
           </li>)}
         </ul>
         {!full && <Button type="button" size="compact" onClick={() => addRow()}><Plus size={16} aria-hidden="true" /> {t("Add a chat")}</Button>}
@@ -52,7 +52,7 @@ export function TelegramSettingsForm({ settings }: { settings: TelegramSettings 
           <legend>{t("Send an alert for")}</legend>
           {settings.events.map((event) => <label key={event.key} className="permission-option">
             <input type="checkbox" name="events" value={event.key} defaultChecked={event.enabled} />
-            <span><strong>{t(event.label)}</strong><small>{event.description}</small></span>
+            <span><strong>{t(event.label)}</strong><small>{t(event.description)}</small></span>
           </label>)}
         </fieldset>
       </Panel>
