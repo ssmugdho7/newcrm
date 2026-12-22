@@ -4008,7 +4008,7 @@ export const esStaff: Record<string, string> = {
   "{count} of {count2} features": "{count} de {count2} funciones",
   "{count} online bookings are waiting for confirmation:": "{count} reservas en línea esperan confirmación:",
   "{count} possible matches, or choose an account": "{count} coincidencias posibles, o elija una cuenta",
-  "{count} selected": "{count} seleccionados",
+  "{count} selected": "Seleccionados: {count}",
   "{count} setting found": "{count} opción encontrada",
   "{count} settings found": "{count} opciones encontradas",
   "{count} sheet": "{count} lámina",
