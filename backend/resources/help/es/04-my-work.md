@@ -53,7 +53,7 @@ Also: alarma repetir sonar sonido todos los días recordatorio recurrente
 1. Abra **Mi trabajo > Mis alarmas** y complete **Nueva alarma**: qué recordar, hora, días y sonido.
 2. Guarde. Suena en cualquier página del CRM que tenga abierta y aparece en la campana. Marque la casilla del correo para recibir también un correo.
 
-Para usar su propio sonido, abra la alarma después de guardarla y suba un clip de hasta 3 MB. Una alarma puede sonar hasta unos 15 minutos tarde.
+Para usar su propio sonido, abra la alarma después de guardarla y suba un clip de hasta 3 MB. **Quitar**, al lado, lo elimina. Una alarma puede sonar hasta unos 15 minutos tarde.
 
 ## Escribir notas privadas
 Page: /admin/notes

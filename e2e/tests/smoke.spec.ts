@@ -2468,7 +2468,9 @@ test("an administrator sets the logo and the allowed file types", async ({ page 
   await expect(page).toHaveURL(/\/admin\/agreements\/\d+$/);
   await expect(page.locator(".agreement-logo img")).toBeVisible();
   await page.goto("/admin/appearance");
-  await page.getByRole("listitem").filter({ has: page.getByText("Logo", { exact: true }) }).getByRole("button", { name: "Remove" }).click();
+  // The picture in use shows under its own field, with Remove beside it.
+  await expect(page.locator('[data-published="logo"]')).toContainText("In use now");
+  await page.locator('[data-published="logo"]').getByRole("button", { name: "Remove" }).click();
   const dialog = page.getByRole("dialog", { name: "Remove logo?" });
   await dialog.locator('input[name="confirmation"]').fill("DELETE");
   await dialog.getByRole("button", { name: "Remove image" }).click();
@@ -2998,6 +3000,13 @@ test.describe("on a phone", () => {
     await expect(row.getByRole("status")).toContainText("Sound added");
     await expect(row).toContainText("Own sound");
     await expect(row.locator('select[name="sound"]')).toHaveValue("custom");
+    // Taking the clip off puts the alarm back on a built-in sound.
+    await row.getByRole("button", { name: "Remove", exact: true }).click();
+    const prompt = page.getByRole("dialog", { name: "Remove this sound?" });
+    await prompt.locator('input[name="confirmation"]').fill("DELETE");
+    await prompt.getByRole("button", { name: "Remove sound" }).click();
+    await expect(row.locator('select[name="sound"]')).toHaveValue("chime");
+    await expect(row.getByText("Call James.mp3")).toHaveCount(0);
     await row.getByRole("button", { name: "Close Check the crew schedule" }).click();
 
     await row.getByRole("button", { name: "Delete" }).click();

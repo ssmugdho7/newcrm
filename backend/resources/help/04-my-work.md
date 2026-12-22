@@ -53,7 +53,7 @@ Also: alarm repeat ring sound every day recurring reminder
 1. Open **My work > My alarms** and fill in **New alarm**: what to remember, time, days and sound.
 2. Save. It rings in any CRM page you have open and shows in the bell. Tick the email box to get an email too.
 
-To use your own sound, open the alarm after saving and upload a clip up to 3 MB. An alarm can ring up to about 15 minutes late.
+To use your own sound, open the alarm after saving and upload a clip up to 3 MB. **Remove** next to it takes it off again. An alarm can ring up to about 15 minutes late.
 
 ## Write private notes
 Page: /admin/notes

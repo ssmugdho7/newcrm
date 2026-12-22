@@ -136,8 +136,17 @@ class AlarmTest extends TestCase
 
         Sanctum::actingAs(User::factory()->create(['role' => UserRole::Admin]));
         $this->get("/api/v1/alarms/{$id}/audio")->assertNotFound();
+        $this->deleteJson("/api/v1/alarms/{$id}/audio")->assertNotFound();
 
+        // Taking the sound off deletes the file and puts the alarm back on a built-in sound.
         Sanctum::actingAs($owner);
+        $path = Alarm::query()->find($id)->audio_path;
+        $this->deleteJson("/api/v1/alarms/{$id}/audio")->assertNoContent();
+        Storage::disk('local')->assertMissing($path);
+        $this->getJson('/api/v1/alarms')->assertJsonPath('data.0.sound', 'chime')->assertJsonPath('data.0.audio_name', null);
+        $this->deleteJson("/api/v1/alarms/{$id}/audio")->assertNotFound();
+
+        $this->post("/api/v1/alarms/{$id}/audio", ['audio' => UploadedFile::fake()->create('Again.mp3', 40, 'audio/mpeg')], ['Accept' => 'application/json'])->assertOk();
         $path = Alarm::query()->find($id)->audio_path;
         $this->deleteJson("/api/v1/alarms/{$id}")->assertNoContent();
         Storage::disk('local')->assertMissing($path);

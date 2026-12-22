@@ -314,6 +314,7 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/alarms/{alarm}/snooze',
         'POST api/v1/alarms/{alarm}/audio',
         'GET api/v1/alarms/{alarm}/audio',
+        'DELETE api/v1/alarms/{alarm}/audio',
         // Each staff member's own personal details.
         'POST api/v1/staff-activity',
         'GET api/v1/profile/staff-activity',
