@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Reminder;
 use App\Models\User;
+use App\Support\AssignableStaff;
 use App\Support\RecordSubject;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,6 +50,7 @@ class ReminderController extends Controller
         return response()->json(['data' => $this->presentMany($rows, $user)]);
     }
 
+    /** One reminder for each person chosen (yourself when nobody is), so each ticks off their own. */
     public function store(Request $request): JsonResponse
     {
         abort_unless($request->user()->isStaff(), 403);
@@ -58,26 +59,31 @@ class ReminderController extends Controller
             'subject_id' => ['required', 'integer'],
             'remind_at' => ['required', 'date'],
             'note' => ['required', 'string', 'max:500'],
-            'user_id' => ['sometimes', 'integer', Rule::exists('users', 'id')
-                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
+            'user_id' => ['sometimes', 'integer', AssignableStaff::exists()],
+            ...AssignableStaff::rules('user_ids'),
         ]);
         $user = $request->user();
         $subject = RecordSubject::resolve($user, $input['subject_type'], (int) $input['subject_id']);
-        $target = isset($input['user_id']) ? User::findOrFail($input['user_id']) : $user;
-        $this->ensureTargetCanSee($target, $subject);
+        $chosen = ($input['user_ids'] ?? []) ?: [$input['user_id'] ?? $user->id];
+        $people = User::query()->whereIn('id', $chosen)->orderBy('name')->get();
+        $people->each(fn (User $person) => $this->ensureTargetCanSee($person, $subject, isset($input['user_ids']) ? 'user_ids' : 'user_id'));
         $remindAt = $this->remindAt($input['remind_at']);
 
-        $reminder = new Reminder;
-        $reminder->forceFill([
-            'user_id' => $target->id,
-            'created_by' => $user->id,
-            'subject_type' => $subject->type,
-            'subject_id' => $subject->record->getKey(),
-            'remind_at' => $remindAt,
-            'note' => trim($input['note']),
-        ])->save();
+        $reminders = DB::transaction(fn () => $people->map(function (User $person) use ($user, $subject, $remindAt, $input): Reminder {
+            $reminder = new Reminder;
+            $reminder->forceFill([
+                'user_id' => $person->id,
+                'created_by' => $user->id,
+                'subject_type' => $subject->type,
+                'subject_id' => $subject->record->getKey(),
+                'remind_at' => $remindAt,
+                'note' => trim($input['note']),
+            ])->save();
 
-        return response()->json(['data' => $this->presentMany(collect([$reminder->load('user:id,name', 'creator:id,name')]), $user)[0]], 201);
+            return $reminder->load('user:id,name', 'creator:id,name');
+        }));
+
+        return response()->json(['data' => $this->presentMany($reminders->toBase(), $user)[0], 'meta' => ['created' => $reminders->count()]], 201);
     }
 
     public function update(Request $request, int $reminder): JsonResponse
@@ -124,12 +130,12 @@ class ReminderController extends Controller
         return Reminder::query()->where(fn (Builder $q) => $q->where('user_id', $user->id)->orWhere('created_by', $user->id));
     }
 
-    private function ensureTargetCanSee(User $target, RecordSubject $subject): void
+    private function ensureTargetCanSee(User $target, RecordSubject $subject, string $field): void
     {
         try {
             RecordSubject::resolve($target, $subject->type, $subject->record->getKey());
         } catch (HttpException|ModelNotFoundException) {
-            throw ValidationException::withMessages(['user_id' => "{$target->name} can't see this record."]);
+            throw ValidationException::withMessages([$field => "{$target->name} can't see this record."]);
         }
     }
 

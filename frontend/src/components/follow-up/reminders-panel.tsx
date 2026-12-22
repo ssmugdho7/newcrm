@@ -5,6 +5,7 @@ import { BellRing, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Panel } from "@/components/ui";
 import { addReminder, removeReminder, setReminderDone } from "@/lib/follow-up-actions";
 import { dateTime, reminderPresets, subjectLabels, type Ref, type Reminder, type Subject } from "@/lib/follow-up";
+import { StaffCheckboxes } from "@/components/staff-picker";
 import { useT } from "@/components/i18n-provider";
 
 function ReminderRow({ reminder, onToggle, onRemove, showSubject }: { reminder: Reminder; onToggle: () => void; onRemove: () => void; showSubject?: boolean }) {
@@ -58,10 +59,9 @@ export function RemindersPanel({ subject, reminders, staff, viewerId, now }: { s
     {open && <form action={action} className="follow-form">
       <div className="preset-row" role="group" aria-label={t("Quick times")}>{reminderPresets(now).map((preset) =>
         <button type="button" key={preset.label} className={when === preset.value ? "chip selected" : "chip"} onClick={() => setWhen(preset.value)}>{t(preset.label)}</button>)}</div>
-      <div className="form-grid">
-        <label className="field">{t("When")}<input type="datetime-local" name="remind_at" required value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-        {others.length > 0 && <label className="field">{t("Remind")}<select name="user_id" defaultValue=""><option value="">{t("Me")}</option>{others.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
-      </div>
+      <label className="field">{t("When")}<input type="datetime-local" name="remind_at" required value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+      {others.length > 0 && <><input type="hidden" name="people_shown" value="1" />
+        <StaffCheckboxes name="user_ids" legend={t("Remind")} hint={t("Each person gets their own reminder to tick off.")} options={[{ id: viewerId, name: t("Me") }, ...others]} selected={[viewerId]} keepOnReset /></>}
       <label className="field">{t("What to follow up on")}<input name="note" required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Call back about the vanity options")} /></label>
       {state.message && !state.saved && <p className="field-error" role="alert">{t(state.message)}</p>}
       <div className="form-actions compact"><Button type="button" size="compact" onClick={() => setOpen(false)}>{t("Cancel")}</Button>

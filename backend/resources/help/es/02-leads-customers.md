@@ -11,11 +11,13 @@ Marque **Prospecto público** si todo el personal debe verlo. Las personas asign
 
 ## Dar seguimiento a un prospecto: estado, notas, llamadas y recordatorios
 Page: /admin/leads
-Also: actualizar prospecto embudo tablero etapa cambiar estado arrastrar editar registrar llamada lead
+Also: asignar reasignar personas actualizar prospecto embudo tablero etapa cambiar estado arrastrar editar registrar llamada lead
 1. Abra **Prospectos** y abra el prospecto.
 2. Cambie el **Estado**, presione **Editar detalles**, escriba una nota en **Notas**, use **Registrar una llamada** en **Llamadas** o agregue un seguimiento en **Recordatorios**.
 
 En la página de prospectos, **Tablero** los muestra en columnas. Arrastre una tarjeta a otra columna, o use **Mover a**, para cambiar su estado.
+
+Para cambiar quién atiende un prospecto, ábralo, presione **Cambiar** junto a **Asignado a** y marque una o varias personas.
 
 ## Convertir un prospecto en cliente
 Page: /admin/leads

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { can } from "./crm";
 import { ApiError, crmApi, getT, requireAdmin, requirePermission, requireUser } from "./api";
 import type { Area } from "./crm";
+import { chosenIds } from "./chosen-ids";
 import { attachmentLimits, ticketPriorities, type Ticket, type TicketActionState } from "./support";
 
 function failure(error: unknown): TicketActionState {
@@ -47,8 +48,7 @@ export async function createTicket(area: Area, _: TicketActionState, data: FormD
   if (typeof department === "string" && /^\d{1,15}$/.test(department)) body.set("support_department_id", department);
   if (area === "staff") {
     body.set("contact_id", String(data.get("contact_id") ?? ""));
-    const assignee = data.get("assigned_to");
-    if (typeof assignee === "string" && assignee) body.set("assigned_to", assignee);
+    for (const id of chosenIds(data, "assignee_ids")) body.append("assignee_ids[]", String(id));
   }
   let id: number;
   try {
@@ -78,9 +78,9 @@ export async function sendTicketReply(area: Area, id: number, _: TicketActionSta
 export async function updateTicket(id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
   const user = await requireUser("staff");
   if (!Number.isSafeInteger(id) || id <= 0) return { message: "Invalid ticket." };
-  const body: Record<string, FormDataEntryValue | null> = { status: data.get("status") };
+  const body: Record<string, FormDataEntryValue | number[] | null> = { status: data.get("status") };
   if (data.has("priority")) body.priority = data.get("priority");
-  if (can(user, "support.manage") && data.has("assigned_to")) body.assigned_to = data.get("assigned_to") || null;
+  if (can(user, "support.manage") && data.has("assignees_shown")) body.assignee_ids = chosenIds(data, "assignee_ids");
   if (can(user, "support.manage") && data.has("support_department_id")) body.support_department_id = data.get("support_department_id") || null;
   try {
     await crmApi(`/support/tickets/${id}`, { method: "PATCH", body });

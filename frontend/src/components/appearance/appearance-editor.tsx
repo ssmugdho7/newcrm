@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, startTransition, type FormEvent } from "react";
-import { Check, ImagePlus, RotateCcw, Save } from "lucide-react";
+import { ImageIcon, RotateCcw, Save } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { BrandText } from "@/components/brand-text";
 import { DeleteDialog } from "@/components/delete-dialog";
@@ -12,6 +12,7 @@ import {
 import { removeAppearanceImage, saveAppearance } from "@/lib/appearance-actions";
 import { AppearanceImage } from "./appearance-image";
 import styles from "./appearance-editor.module.css";
+import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
 
 type ImagePreview = { url: string; previous: string | null };
@@ -25,7 +26,6 @@ const logoSlots = [
   { id: "contract_logo", name: "Contract logo", hint: "Printed at the top of contracts and proposals, on screen and when printed. Leave it empty to use the logo." },
   { id: "favicon", name: "Browser icon", hint: "The small icon on browser tabs and bookmarks. A square PNG, at least 32 × 32 pixels." },
 ] as const;
-const allSlots = [...logoSlots, ...slots];
 const copyFields = [
   ["brand_name", "Brand name", 48],
   ["brand_tagline", "Tagline (optional)", 48],
@@ -51,23 +51,42 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
   useEffect(() => () => { if (foreground) URL.revokeObjectURL(foreground.url); }, [foreground]);
   useEffect(() => () => { Object.values(logoPreview).forEach((url) => url && URL.revokeObjectURL(url)); }, [logoPreview]);
 
-  function previewFile(slot: AppearanceSlot, input: HTMLInputElement) {
-    const file = input.files?.[0];
+  function previewFile(slot: AppearanceSlot, files: File[]): boolean {
+    const file = files[0];
     const error = file && (!appearanceImageTypes.includes(file.type) || file.size > appearanceImageMaxBytes)
       ? t("Choose a JPEG, PNG, or WebP image up to 1.5 MB.")
       : undefined;
     setFileErrors((previous) => ({ ...previous, [slot]: error }));
-    if (error) input.value = "";
     if (slot !== "background" && slot !== "foreground") {
       setLogoPreview((previous) => ({ ...previous, [slot]: file && !error ? URL.createObjectURL(file) : undefined }));
-      return;
+      return !error;
     }
     const preview = file && !error ? { url: URL.createObjectURL(file), previous: appearance[`${slot}_image`] } : null;
     if (slot === "background") setBackground(preview);
     else setForeground(preview);
+    return !error;
+  }
+
+  /** The picture visitors see now, with its own Remove. */
+  function published(slot: AppearanceSlot, name: string) {
+    const image = appearance[`${slot}_image`];
+    return image && <div className="file-list"><div className="file-chip" data-published={slot}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of the published image */}
+      <span className="file-thumb" aria-hidden="true"><ImageIcon size={17} /><img src={image} alt="" /></span>
+      <span className="file-name"><span>{t("In use now")}</span><small>{t("A new file replaces it when you publish.")}</small></span>
+      <DeleteDialog
+        label={t("Remove")}
+        title={t("Remove {name}?", { name: t(name).toLowerCase() })}
+        description={slot === "background" || slot === "foreground" ? t("The image will be removed from sign-in and the default appearance will return.") : t("The image will be removed and the default will return.")}
+        action={removeAppearanceImage.bind(null, slot)}
+        submitLabel={t("Remove image")}
+        quiet
+      /></div></div>;
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
+    // The Remove prompt sits outside this form on the page, but React still passes its submit up to here.
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     if (busy || Object.values(fileErrors).some(Boolean)) return;
     const data = new FormData(event.currentTarget);
@@ -131,18 +150,17 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>{t("Logos and browser icon")}</h2>
         <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Logos are visible to visitors.")}</p>
         <div className={styles.stack}>
-          {logoSlots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{t(name)}
-            <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
-              aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
-              aria-describedby={`${id}_hint ${id}_file_error`}
-              onChange={(event) => previewFile(id, event.currentTarget)} />
+          {logoSlots.map(({ id, name, hint }) => <FileField key={`${id}-${appearance[`${id}_image`]}`} label={t(name)} hint={t(hint)} thumbnails={false}
+            name={`${id}_file`} accept={appearanceImageTypes.join(",")}
+            aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])} aria-describedby={`${id}_file_error`}
+            onFiles={(files) => previewFile(id, files)}>
             {(logoPreview[id] ?? appearance[`${id}_image`]) && <span className={`${styles.logoPreview} ${id === "logo_dark" ? styles.logoPreviewDark : ""}`}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file */}
               <img src={logoPreview[id] ?? appearance[`${id}_image`] ?? ""} alt="" />
             </span>}
-            <small className={styles.description} id={`${id}_hint`}>{t(hint)}</small>
+            {published(id, name)}
             {errorText(`${id}_file`, fileErrors[id])}
-          </label>)}
+          </FileField>)}
         </div>
       </Panel>
 
@@ -150,14 +168,13 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>{t("Sign-in images")}</h2>
         <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Published images are visible to visitors.")}</p>
         <div className={styles.stack}>
-          {slots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{t(name)}
-            <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
-              aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
-              aria-describedby={`${id}_hint ${id}_file_error`}
-              onChange={(event) => previewFile(id, event.currentTarget)} />
-            <small className={styles.description} id={`${id}_hint`}>{t(hint)}</small>
+          {slots.map(({ id, name, hint }) => <FileField key={`${id}-${appearance[`${id}_image`]}`} label={t(name)} hint={t(hint)}
+            name={`${id}_file`} accept={appearanceImageTypes.join(",")}
+            aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])} aria-describedby={`${id}_file_error`}
+            onFiles={(files) => previewFile(id, files)}>
+            {published(id, name)}
             {errorText(`${id}_file`, fileErrors[id])}
-          </label>)}
+          </FileField>)}
         </div>
       </Panel>
 
@@ -201,23 +218,6 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
           </div>
         </div>
         <p className={styles.description}>{t("Changes go live when you publish.")}</p>
-      </Panel>
-
-      <Panel className={styles.block}>
-        <h2>{t("Published images")}</h2>
-        <ul className={styles.mediaList}>
-          {allSlots.map(({ id, name }) => <li key={id}>
-            <span>{appearance[`${id}_image`] ? <Check size={17} /> : <ImagePlus size={17} />} {t(name)}</span>
-            {appearance[`${id}_image`] ? <DeleteDialog
-              label={t("Remove")}
-              title={t("Remove {name}?", { name: t(name).toLowerCase() })}
-              description={id === "background" || id === "foreground" ? t("The image will be removed from sign-in and the default appearance will return.") : t("The image will be removed and the default will return.")}
-              action={removeAppearanceImage.bind(null, id)}
-              submitLabel={t("Remove image")}
-              quiet
-            /> : <small className={styles.description}>{t("Default")}</small>}
-          </li>)}
-        </ul>
       </Panel>
     </div>
   </div>;

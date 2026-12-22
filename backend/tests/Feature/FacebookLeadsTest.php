@@ -59,10 +59,11 @@ class FacebookLeadsTest extends TestCase
         $this->configure();
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $rep = User::factory()->create(['role' => UserRole::Staff]);
+        $second = User::factory()->create(['role' => UserRole::Staff]);
         $this->withToken($admin->createToken('t')->plainTextToken);
         $this->postJson('/api/v1/lead-forms', ['name' => 'Any Facebook form', 'channel' => 'facebook', 'source' => 'facebook', 'status' => 'new', 'fields' => []])->assertCreated();
         $routed = $this->postJson('/api/v1/lead-forms', ['name' => 'Roof ad', 'channel' => 'facebook', 'facebook_form_id' => '555', 'source' => 'facebook',
-            'status' => 'new', 'fields' => [], 'assigned_to' => $rep->id, 'allow_duplicates' => false])->assertCreated()->json('data');
+            'status' => 'new', 'fields' => [], 'assignee_ids' => [$rep->id, $second->id], 'allow_duplicates' => false])->assertCreated()->json('data');
         $this->getJson('/api/v1/lead-forms')->assertJsonPath('meta.facebook.configured', true);
         // A Facebook route has no public web form page.
         $this->getJson("/api/v1/public/lead-forms/{$routed['key']}")->assertNotFound();
@@ -79,8 +80,9 @@ class FacebookLeadsTest extends TestCase
             [$lead->name, $lead->email, $lead->phone, $lead->source, $lead->external_id, $lead->lead_form_id]);
         $this->assertStringContainsString('What Needs Fixing: Leaking flat roof', $lead->description);
         $this->assertStringContainsString('Ad: Spring roofs', $lead->description);
-        $this->assertTrue($lead->assignees()->whereKey($rep->id)->exists());
+        $this->assertEqualsCanonicalizing([$rep->id, $second->id], $lead->assignees()->pluck('users.id')->all());
         $this->assertSame(1, CrmNotification::where('user_id', $rep->id)->where('kind', 'lead.facebook')->count());
+        $this->assertSame(1, CrmNotification::where('user_id', $second->id)->where('kind', 'lead.facebook')->count());
         Http::assertSent(fn ($request) => str_contains($request->url(), 'access_token=page-token'));
 
         // The same person through another ad adds a note instead of a duplicate (duplicates are off on this route).

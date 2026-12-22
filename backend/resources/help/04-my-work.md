@@ -42,7 +42,7 @@ Open **My work > My to-dos**, type the item and add it. Drag it between To do, I
 Page: /admin/reminders
 Also: follow up remind me later call back
 1. Open the lead, customer, project or task and find **Reminders**.
-2. Press **Add**, choose when, who to remind and what to follow up on.
+2. Press **Add**, choose when, tick who to remind (one or several people) and write what to follow up on.
 3. Press **Set reminder**.
 
 **My work > Reminders** lists them all. Reminders arrive in the bell, up to about 15 minutes after the time.
@@ -53,7 +53,7 @@ Also: alarm repeat ring sound every day recurring reminder
 1. Open **My work > My alarms** and fill in **New alarm**: what to remember, time, days and sound.
 2. Save. It rings in any CRM page you have open and shows in the bell. Tick the email box to get an email too.
 
-To use your own sound, open the alarm after saving and upload a clip up to 3 MB. An alarm can ring up to about 15 minutes late.
+To use your own sound, open the alarm after saving and upload a clip up to 3 MB. **Remove** takes it off again. An alarm can ring up to about 15 minutes late.
 
 ## Write private notes
 Page: /admin/notes
@@ -122,7 +122,7 @@ Page: /admin/support
 Also: customer request reply close reopen priority ticket help desk saved reply
 1. Open **Communication > Support** and open the ticket.
 2. Write the reply, or use **Insert saved reply**, then send it. The customer gets an email.
-3. Change the status, priority or person under **Manage ticket**.
+3. Change the status or priority, or tick one or several people, under **Manage ticket**.
 
 You see tickets assigned to you and those in your departments. A closed ticket must be reopened before you can reply.
 

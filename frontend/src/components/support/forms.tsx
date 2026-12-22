@@ -8,6 +8,8 @@ import { attachmentLimits, ticketPriorities, ticketStatuses, type DepartmentOpti
 import type { Area, StaffMember } from "@/lib/crm";
 import { fillMergeFields, type ReplyContext } from "@/lib/saved-replies";
 import { SavedReplyPicker } from "./saved-reply-picker";
+import { FileField } from "@/components/file-field";
+import { StaffCheckboxes } from "@/components/staff-picker";
 import { useT } from "@/components/i18n-provider";
 import styles from "./support.module.css";
 
@@ -18,13 +20,12 @@ function Result({ state, saved }: { state: TicketActionState; saved?: string }) 
   return null;
 }
 
+/** Kept after an error, so nobody has to choose their files again. */
 function AttachmentsField({ id, disabled }: { id: string; disabled?: boolean }) {
   const { accept, hint } = useUploadTypes();
   const t = useT();
-  return <label className="field">{t("Attachments (optional)")}
-    <input type="file" name="attachments" multiple accept={accept} disabled={disabled} aria-describedby={id} />
-    <small id={id} className="field-hint">{t("Up to {count} files, 10 MB together.", { count: attachmentLimits.files })} {hint}</small>
-  </label>;
+  return <FileField id={id} label={t("Attachments (optional)")} name="attachments" multiple accept={accept} disabled={disabled} keepOnReset
+    hint={<>{t("Up to {count} files, 10 MB together.", { count: attachmentLimits.files })} {hint}</>} />;
 }
 
 function PriorityField({ id, defaultValue = "normal" }: { id: string; defaultValue?: string }) {
@@ -62,17 +63,11 @@ export function NewTicketForm({ area = "customer", contacts, staff, contactId, d
         <option value="" disabled>{t("Choose a contact")}</option>
         {contacts?.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}{contact.account ? ` (${contact.account})` : ""}</option>)}
       </select>
-      {staff && <>
-        <label className="field" htmlFor="ticket-new-assignee">{t("Assigned to")}</label>
-        <select id="ticket-new-assignee" name="assigned_to" defaultValue="">
-          <option value="">{t("Unassigned")}</option>
-          {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-        </select>
-      </>}
     </div>}
     <label className="field">{t("Subject")}<input required name="subject" maxLength={160} value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
     <div className="form-grid"><PriorityField id="ticket-new-priority" /><DepartmentField id="ticket-new-department" departments={departments} /></div>
     <label className="field">{t("Message")}<textarea required name="message" rows={7} maxLength={10000} value={message} onChange={(event) => setMessage(event.target.value)} /></label>
+    {area === "staff" && staff && <StaffCheckboxes name="assignee_ids" legend={t("Assigned to")} hint={t("Choose one or more people, or leave it empty.")} options={staff} keepOnReset />}
     <AttachmentsField id="ticket-new-files" disabled={pending} />
     <Result state={state} />
     <div><Button variant="primary" disabled={pending}>{pending ? t("Sending…") : t("Submit ticket")}</Button></div>
@@ -125,15 +120,10 @@ export function ManageTicketForm({ ticket, staff, departments }: { ticket: Ticke
         {Object.entries(ticketStatuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
       </select>
       <PriorityField id="ticket-priority" defaultValue={ticket.priority} />
-      {staff && <>
-        <label className="field" htmlFor="ticket-assignee">{t("Assigned to")}</label>
-        <select id="ticket-assignee" name="assigned_to" defaultValue={ticket.assigned_to ?? ""}>
-          <option value="">{t("Unassigned")}</option>
-          {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-        </select>
-      </>}
       {staff && <DepartmentField id="ticket-department" departments={departments} defaultValue={ticket.department?.id} />}
     </div>
+    {staff && <><input type="hidden" name="assignees_shown" value="1" />
+      <StaffCheckboxes name="assignee_ids" legend={t("Assigned to")} hint={t("Everyone ticked can see and answer this ticket.")} options={staff} selected={ticket.assignees?.map(({ id }) => id)} keepOnReset /></>}
     <Result state={state} saved={t("Ticket updated.")} />
     <div><Button disabled={pending}>{pending ? t("Saving…") : t("Save changes")}</Button></div>
   </form>;

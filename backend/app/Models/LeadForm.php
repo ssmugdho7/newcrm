@@ -4,11 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Str;
 
 /** A public web-to-lead form: anyone with its link can submit a lead. */
-#[Fillable(['name', 'source', 'status', 'assigned_to', 'fields', 'submit_label', 'success_message', 'notify', 'allow_duplicates', 'is_active', 'channel', 'facebook_form_id'])]
+#[Fillable(['name', 'source', 'status', 'fields', 'submit_label', 'success_message', 'notify', 'allow_duplicates', 'is_active', 'channel', 'facebook_form_id'])]
 class LeadForm extends Model
 {
     /** Optional lead fields a form can ask for. The name field is always asked and required. */
@@ -41,9 +41,10 @@ class LeadForm extends Model
         });
     }
 
-    public function assignee(): BelongsTo
+    /** Who gets the leads this form brings in. @return BelongsToMany<User, $this> */
+    public function assignees(): BelongsToMany
     {
-        return $this->belongsTo(User::class, 'assigned_to');
+        return $this->belongsToMany(User::class, 'lead_form_assignees')->orderBy('name');
     }
 
     /** The public description of the form, as the form page shows it. */

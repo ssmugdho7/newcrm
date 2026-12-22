@@ -55,7 +55,7 @@ class SupportWorkflowTest extends TestCase
 
         // Assigning alerts the new assignee, who can then see the ticket and its files.
         $this->as($manager);
-        $this->patchJson(self::ROOT."/{$id}", ['assigned_to' => $tech->id, 'priority' => 'urgent'])->assertOk()->assertJsonPath('data.priority', 'urgent');
+        $this->patchJson(self::ROOT."/{$id}", ['assignee_ids' => [$tech->id], 'priority' => 'urgent'])->assertOk()->assertJsonPath('data.priority', 'urgent');
         $this->assertDatabaseHas('crm_notifications', ['user_id' => $tech->id, 'kind' => 'ticket.assigned']);
         $this->getJson(self::ROOT.'?priority=urgent')->assertJsonCount(1, 'data');
 
@@ -63,7 +63,7 @@ class SupportWorkflowTest extends TestCase
         // A support manager logs a phone call as a ticket for the contact; the contact is emailed.
         $this->postJson(self::ROOT, ['subject' => 'Phone: gutter noise', 'message' => 'Customer called about noise.', 'contact_id' => $manager->id])
             ->assertUnprocessable()->assertJsonValidationErrors('contact_id');
-        $phoned = $this->postJson(self::ROOT, ['subject' => 'Phone: gutter noise', 'message' => 'Customer called about noise.', 'contact_id' => $contact->id, 'assigned_to' => $tech->id])
+        $phoned = $this->postJson(self::ROOT, ['subject' => 'Phone: gutter noise', 'message' => 'Customer called about noise.', 'contact_id' => $contact->id, 'assignee_ids' => [$tech->id]])
             ->assertCreated()->assertJsonPath('data.status', 'awaiting_customer')->json('data.id');
         $this->assertDatabaseHas('support_tickets', ['id' => $phoned, 'contact_id' => $contact->id, 'customer_account_id' => $account->id, 'opened_by' => $manager->id]);
         Notification::assertSentTo($contact, TicketAnswered::class);

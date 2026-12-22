@@ -87,6 +87,8 @@ Also: subir empresa nombre favicon icono navegador tema marca logotipo del contr
 3. Si quiere, cambie los colores, el nombre de la marca o las imágenes de inicio de sesión, y mire **Vista previa en vivo**.
 4. Presione **Publicar apariencia**. Nada cambia hasta que lo haga.
 
+Para quitar un archivo que acaba de elegir, presione la × a su lado. Para quitar una imagen publicada, presione **Quitar** junto a **En uso ahora**.
+
 El logotipo que se imprime en las facturas es aparte: **Configuración > Configuración de ventas > Datos de la empresa**.
 
 ## Elegir qué tipos de archivo se pueden subir

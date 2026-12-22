@@ -9,6 +9,7 @@ use App\Models\Lead;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class FollowUpTest extends TestCase
@@ -114,6 +115,25 @@ class FollowUpTest extends TestCase
         $this->getJson('/api/v1/reminders')->assertJsonPath('data.0.due', true);
         $this->patchJson("/api/v1/reminders/{$id}", ['done' => true])->assertOk()->assertJsonPath('data.done', true);
         $this->getJson('/api/v1/reminders')->assertJsonCount(0, 'data');
+    }
+
+    public function test_one_form_reminds_several_people_who_can_see_the_record(): void
+    {
+        $lead = Lead::factory()->create(['created_by' => $this->staff->id]);
+        $lead->assignees()->attach($this->colleague);
+        $body = ['subject_type' => 'lead', 'subject_id' => $lead->id, 'remind_at' => '2026-12-04T16:00:00Z', 'note' => 'Call back'];
+        $this->authenticate($this->staff);
+        // One person who can't see the lead stops the whole request, so nobody is left half reminded.
+        $this->postJson('/api/v1/reminders', $body + ['user_ids' => [$this->staff->id, $this->outsider->id]])->assertUnprocessable()->assertJsonValidationErrors('user_ids');
+        $this->assertDatabaseCount('reminders', 0);
+        $this->postJson('/api/v1/reminders', $body + ['user_ids' => [$this->staff->id, $this->colleague->id]])->assertCreated()->assertJsonPath('meta.created', 2);
+        $this->assertEqualsCanonicalizing([$this->staff->id, $this->colleague->id], DB::table('reminders')->pluck('user_id')->map(intval(...))->all());
+
+        // Ticking yours off leaves the other person's open.
+        $mine = DB::table('reminders')->where('user_id', $this->staff->id)->value('id');
+        $this->patchJson("/api/v1/reminders/{$mine}", ['done' => true])->assertOk();
+        $this->authenticate($this->colleague);
+        $this->getJson('/api/v1/reminders')->assertJsonCount(1, 'data');
     }
 
     public function test_call_logs_follow_lead_visibility(): void

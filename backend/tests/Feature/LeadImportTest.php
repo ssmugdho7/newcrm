@@ -24,6 +24,7 @@ class LeadImportTest extends TestCase
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $staff = User::factory()->create(['role' => UserRole::Staff]);
+        $second = User::factory()->create(['role' => UserRole::Staff]);
         Lead::factory()->create(['email' => 'old@example.test', 'created_by' => $admin->id]);
         $file = "\xEF\xBB\xBFFull Name,Email,Phone Number,Company,Lead Value,Tags,Favourite colour\n"
             ."Ana Ortiz,ana@example.test,555-0101,Ortiz Builders,\"12,500.50\",\"roof, urgent\",blue\n"
@@ -43,14 +44,15 @@ class LeadImportTest extends TestCase
         $this->assertSame(['name', 'email', 'phone', 'company', 'value', 'tags'], $check['columns']);
         $this->assertSame(1, Lead::count());
 
-        $result = $this->post('/api/v1/leads/import', ['file' => $this->csv($file), 'status' => 'new', 'source' => 'website', 'assigned_to' => $staff->id], ['Accept' => 'application/json'])
+        $result = $this->post('/api/v1/leads/import', ['file' => $this->csv($file), 'status' => 'new', 'source' => 'website', 'assignee_ids' => [$staff->id, $second->id]], ['Accept' => 'application/json'])
             ->assertOk()->json('data');
         $this->assertSame(2, $result['created']);
         $ana = Lead::query()->where('email', 'ana@example.test')->sole();
         $this->assertSame([1250050, ['roof', 'urgent'], 'Ortiz Builders', $admin->id], [$ana->value_cents, $ana->tags, $ana->company, $ana->created_by]);
-        $this->assertSame([$staff->id], $ana->assignees()->pluck('users.id')->all());
+        $this->assertEqualsCanonicalizing([$staff->id, $second->id], $ana->assignees()->pluck('users.id')->all());
         $this->assertTrue(Lead::query()->where('name', 'Cara Lee')->exists());
         $this->assertSame(1, CrmNotification::query()->where('user_id', $staff->id)->count());
+        $this->assertSame(1, CrmNotification::query()->where('user_id', $second->id)->count());
     }
 
     public function test_only_administrators_import_and_the_file_needs_a_name_column(): void

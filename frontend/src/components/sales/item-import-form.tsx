@@ -1,17 +1,29 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState, useRef, type FormEvent } from "react";
 import { Button } from "@/components/ui";
 import { importItems } from "@/lib/item-import-actions";
+import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
 
 export function ItemImportForm() {
   const t = useT();
-  const [state, action, pending] = useActionState(importItems, {});
+  const form = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof importItems>>, data: FormData) => {
+    const answer = await importItems(previous, data);
+    if (answer.result && !answer.result.dry_run) form.current?.reset();
+    return answer;
+  }, {});
   const result = state.result;
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  return <form action={action} className="form-stack">
-    <label className="field">{t("CSV file")}<input type="file" name="file" required accept=".csv,text/csv" aria-describedby="item-import-hint" /></label>
+  /** Sends the form without emptying it: after a check, the file and choices are still there to import. */
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    startTransition(() => action(data));
+  }
+  return <form ref={form} action={action} onSubmit={submit} className="form-stack">
+    <FileField label={t("CSV file")} name="file" required accept=".csv,text/csv" aria-describedby="item-import-hint" />
     <small id="item-import-hint" className="field-hint">{t("Save your spreadsheet as CSV. The first row names the columns: Description and Rate are required; Long description, Unit and Group are optional. Groups that don't exist yet are created. Up to 2,000 items and 2 MB.")} <a href="/price-list-import-template.csv" download>{t("Download a template")}</a>.</small>
     <fieldset className="choice-list">
       <legend>{t("When an item with the same description is already in the price list")}</legend>

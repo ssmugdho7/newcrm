@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ApiError, crmApi } from "./api";
+import { chosenIds } from "./chosen-ids";
 import { leadDetails } from "./lead-form";
 
 type FormState = { message?: string; fields?: Record<string, string[]>; saved?: boolean };
@@ -40,6 +41,21 @@ export async function updateLeadDetails(id: number, _: FormState, data: FormData
   }
   revalidatePath(`/admin/leads/${id}`);
   revalidatePath("/admin/leads");
+  return { saved: true };
+}
+
+/** Sets who a lead is assigned to. Taking yourself off a private lead can hide it from you, so that goes back to the list. */
+export async function assignLead(id: number, _: FormState, data: FormData): Promise<FormState> {
+  if (!Number.isSafeInteger(id) || id < 1) return { message: "This lead is no longer available." };
+  try {
+    await crmApi(`/leads/${id}`, { method: "PATCH", body: { assignee_ids: chosenIds(data, "assignee_ids") } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/leads");
+  const visible = await crmApi(`/leads/${id}`).then(() => true).catch((error) => !(error instanceof ApiError && error.status === 404));
+  if (!visible) redirect("/admin/leads");
+  revalidatePath(`/admin/leads/${id}`);
   return { saved: true };
 }
 

@@ -59,4 +59,21 @@ class ProjectVendorsTest extends TestCase
         $this->deleteJson("/api/v1/projects/{$project->id}/vendors/{$link}", ['confirmation' => 'DELETE'])->assertNoContent();
         $this->assertDatabaseCount('project_vendors', 0);
     }
+
+    public function test_several_companies_join_a_project_at_once(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Admin]));
+        $project = Project::factory()->create();
+        $url = "/api/v1/projects/{$project->id}/vendors";
+        [$ace, $bay, $old] = [$this->vendor('Ace Roofing'), $this->vendor('Bay Gutters'), $this->vendor('Old Paint', false)];
+        $this->postJson($url, [])->assertJsonValidationErrors('vendor_id');
+        $this->postJson($url, ['vendor_ids' => []])->assertJsonValidationErrors('vendor_ids');
+        $this->postJson($url, ['vendor_ids' => [$ace->id, $old->id]])->assertJsonValidationErrors('vendor_ids.1');
+        $this->postJson($url, ['vendor_ids' => [$ace->id, $bay->id], 'scope' => 'Back of the house'])->assertCreated()->assertJsonPath('meta.added', 2);
+        $this->assertSame(['Ace Roofing', 'Bay Gutters'], collect($this->getJson($url)->json('data'))->pluck('vendor.name')->sort()->values()->all());
+        $this->assertDatabaseCount('project_activities', 2);
+        // One already there stops the whole request.
+        $this->postJson($url, ['vendor_ids' => [$bay->id, $this->vendor('Cole Tile')->id]])->assertJsonValidationErrors('vendor_ids');
+        $this->assertDatabaseCount('project_vendors', 2);
+    }
 }

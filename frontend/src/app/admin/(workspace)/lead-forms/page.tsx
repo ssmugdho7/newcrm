@@ -21,7 +21,7 @@ export default async function LeadForms() {
           <th scope="row"><Link href={`/admin/lead-forms/${form.id}`}>{form.name}</Link></th>
           <td><span className={`pill ${form.is_active ? "pill-open" : "pill-closed"}`}>{form.is_active ? t("Live") : t("Paused")}</span></td>
           <td>{form.submissions}</td>
-          <td>{form.assigned_name ?? t("Nobody")}</td>
+          <td>{form.assignees.map(({ name }) => name).join(", ") || t("Nobody")}</td>
           <td>{form.channel === "facebook" ? form.facebook_form_id ? t("Facebook lead ads (form {facebook_form_id})", { facebook_form_id: form.facebook_form_id }) : t("Facebook lead ads") : <a href={formPath(form.key)} target="_blank" rel="noreferrer">{t("Open form")}</a>}</td>
         </tr>)}</tbody>
       </DataTable> : <div className="empty-state"><FileInput size={23} /><h2>{t("No lead forms yet")}</h2><p>{t("Create one, then link to it or embed it on your website.")}</p></div>}

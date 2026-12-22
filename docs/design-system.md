@@ -38,6 +38,8 @@ Appearance settings only set the `--brand-*` inputs (`src/lib/appearance.ts`). W
 
 - `CountUp` (`src/components/count-up.tsx`) animates a number once. The real value renders first, so it is correct without JavaScript and for screen readers.
 - The leads board (`src/components/lead-board.tsx`, `/admin/leads?view=board`) loads each status column through the same `/leads` API as the list, so visibility rules are identical. Cards move by drag and drop or the "Move to" menu, and both call the existing `updateLeadStatus` server action.
+- `FileField` (`src/components/file-field.tsx`) is the file input for every form. It lists what was chosen with a × to take each file off, shows small pictures, and with `multiple` adds to the list instead of replacing it. Never use a bare `<input type="file">` in a form. `keepOnReset` keeps the files after an error, for forms that go away once they save.
+- `StaffCheckboxes` (`src/components/staff-picker.tsx`) picks any number of people or companies, with a search box for long lists, a count and **Clear**. Use it for every assignment. A plain select is only for things that can have just one, such as a project's customer.
 - `.segmented` is the view switcher, `.picker-list` is a list of choices to click, and `.back-link` adds the back arrow itself.
 
 ## Rules for new screens

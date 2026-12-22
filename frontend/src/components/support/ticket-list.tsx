@@ -59,7 +59,7 @@ export async function TicketList({ area, query }: { area: Area; query: TicketQue
           <td><span className="pill">{t(ticketStatuses[ticket.status])}</span></td>
           <td><span className={`pill priority-${ticket.priority}`}>{t(ticketPriorities[ticket.priority] ?? ticket.priority)}</span></td>
           <td data-label={t("Department")}>{ticket.department?.name ?? <span className="muted">{t("None")}</span>}</td>
-          {staff && <><td data-label={t("Contact")}>{ticket.contact ?? t("Unknown")}</td><td data-label={t("Assigned to")}>{ticket.assigned_name ?? t("Unassigned")}</td></>}
+          {staff && <><td data-label={t("Contact")}>{ticket.contact ?? t("Unknown")}</td><td data-label={t("Assigned to")}>{ticket.assignees?.map(({ name }) => name).join(", ") || t("Unassigned")}</td></>}
           <td data-label={t("Updated")}>{formatDate(ticket.updated_at, t.locale)}</td>
         </tr>)}</tbody>
       </DataTable> : <div className="empty-state"><MessageSquare size={23} /><h2>{t("No tickets found")}</h2><p>{status || priority || department || tag || search ? t("Try different filters.") : t("Support requests will appear here.")}</p></div>}

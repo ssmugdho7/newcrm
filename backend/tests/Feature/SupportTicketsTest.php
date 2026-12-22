@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\SupportTicket;
 use App\Models\User;
@@ -77,17 +78,17 @@ class SupportTicketsTest extends TestCase
 
         $this->login($admin);
         $this->patchJson($path, ['status' => 'unsupported'])->assertUnprocessable();
-        $this->patchJson($path, ['assigned_to' => $contact->id])->assertUnprocessable();
-        $this->patchJson($path, ['assigned_to' => $staff->id])->assertOk()->assertJsonPath('data.assigned_to', $staff->id);
+        $this->patchJson($path, ['assignee_ids' => [$contact->id]])->assertUnprocessable();
+        $this->patchJson($path, ['assignee_ids' => [$staff->id]])->assertOk()->assertJsonPath('data.assignees.0.id', $staff->id);
 
         $this->login($staff);
         $this->getJson(self::ROOT)->assertOk()->assertJsonCount(1, 'data');
-        $this->patchJson($path, ['assigned_to' => $otherStaff->id])->assertForbidden();
+        $this->patchJson($path, ['assignee_ids' => [$otherStaff->id]])->assertForbidden();
         $this->postJson($path.'/replies', ['message' => 'The inspection is Monday.'])->assertCreated();
         $this->getJson($path)->assertOk()->assertJsonPath('data.status', 'awaiting_customer');
 
         $this->login($contact);
-        $this->getJson($path)->assertOk()->assertJsonPath('replies.1.author', 'Support team')->assertJsonMissingPath('data.assigned_to');
+        $this->getJson($path)->assertOk()->assertJsonPath('replies.1.author', 'Support team')->assertJsonMissingPath('data.assignees');
         $this->postJson($path.'/replies', ['message' => 'Thank you.'])->assertCreated();
         $this->getJson($path)->assertOk()->assertJsonPath('data.status', 'open');
 
@@ -105,9 +106,44 @@ class SupportTicketsTest extends TestCase
         $this->getJson('/api/v1/trash?type=support-ticket')->assertOk()->assertJsonPath('data.0.id', $ticket);
         $this->postJson('/api/v1/trash/support-ticket/'.$ticket.'/restore')->assertNoContent();
         $this->getJson($path)->assertOk()->assertJsonCount(3, 'replies')
-            ->assertJsonPath('data.assigned_to', $staff->id)
+            ->assertJsonPath('data.assignees.0.id', $staff->id)
             ->assertJsonPath('data.status', 'closed');
         $this->assertNotSoftDeleted(SupportTicket::class, ['id' => $ticket]);
+    }
+
+    public function test_several_staff_share_a_ticket_and_only_new_people_are_told(): void
+    {
+        $contact = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => CustomerAccount::factory()->create()->id]);
+        [$ana, $ben, $cy] = [User::factory()->create(['role' => UserRole::Staff, 'name' => 'Ana']), User::factory()->create(['role' => UserRole::Staff, 'name' => 'Ben']), User::factory()->create(['role' => UserRole::Staff, 'name' => 'Cy'])];
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $told = fn (User $person, string $kind) => CrmNotification::query()->where('user_id', $person->id)->where('kind', $kind)->count();
+
+        $this->login($admin);
+        $id = $this->postJson(self::ROOT, ['subject' => 'Leak', 'message' => 'Called in.', 'contact_id' => $contact->id, 'assignee_ids' => [$ben->id, $ana->id]])
+            ->assertCreated()->json('data.id');
+        $path = self::ROOT.'/'.$id;
+        $this->assertSame(['Ana', 'Ben'], array_column($this->getJson($path)->json('data.assignees'), 'name'));
+        $this->patchJson($path, ['assignee_ids' => [$ana->id, $ana->id]])->assertUnprocessable();
+        $this->patchJson($path, ['assignee_ids' => [$ana->id, $ben->id, $cy->id]])->assertOk()->assertJsonCount(3, 'data.assignees');
+        $this->assertSame([1, 1, 1], [$told($ana, 'ticket.assigned'), $told($ben, 'ticket.assigned'), $told($cy, 'ticket.assigned')]);
+
+        // Each of them sees it, answers it and hears the customer; somebody taken off no longer does.
+        $this->patchJson($path, ['assignee_ids' => [$ana->id, $ben->id]])->assertOk();
+        foreach ([$ana, $ben] as $person) {
+            $this->login($person);
+            $this->getJson(self::ROOT)->assertJsonCount(1, 'data');
+            $this->patchJson($path, ['priority' => 'high'])->assertOk()->assertJsonCount(2, 'data.assignees');
+        }
+        $this->login($cy);
+        $this->getJson($path)->assertNotFound();
+        $this->login($contact);
+        $this->getJson($path)->assertJsonMissingPath('data.assignees');
+        $this->postJson($path.'/replies', ['message' => 'Any news?'])->assertCreated();
+        $this->assertSame([1, 1, 0], [$told($ana, 'ticket.reply'), $told($ben, 'ticket.reply'), $told($cy, 'ticket.reply')]);
+
+        $this->login($admin);
+        $this->patchJson($path, ['status' => 'open'])->assertOk()->assertJsonCount(2, 'data.assignees');
+        $this->patchJson($path, ['assignee_ids' => []])->assertOk()->assertJsonCount(0, 'data.assignees');
     }
 
     private function login(User $user): void

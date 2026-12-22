@@ -618,9 +618,9 @@ test("staff put a subcontractor on a project with their scope, then take them of
   await expect(page.getByRole("heading", { name: "Subcontractors" })).toBeVisible();
   await page.getByText("Add a subcontractor or supplier").click();
   const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add to project" }) });
-  const choice = add.locator('select[name="vendor_id"] option').nth(1);
+  const choice = add.locator(".staff-option").first();
   const name = (await choice.textContent())!.trim();
-  await add.locator('select[name="vendor_id"]').selectOption({ index: 1 });
+  await choice.getByRole("checkbox").check();
   await add.locator('textarea[name="scope"]').fill("E2E cabinet install");
   await add.getByRole("button", { name: "Add to project" }).click();
   await expect(page.getByText("Added to the project.")).toBeVisible();
@@ -2442,7 +2442,7 @@ test("an administrator sets the logo and the allowed file types", async ({ page 
   await expect(page).toHaveURL(/\/admin\/agreements\/\d+$/);
   await expect(page.locator(".agreement-logo img")).toBeVisible();
   await page.goto("/admin/appearance");
-  await page.getByRole("listitem").filter({ has: page.getByText("Logo", { exact: true }) }).getByRole("button", { name: "Remove" }).click();
+  await page.locator('[data-published="logo"]').getByRole("button", { name: "Remove" }).click();
   const dialog = page.getByRole("dialog", { name: "Remove logo?" });
   await dialog.locator('input[name="confirmation"]').fill("DELETE");
   await dialog.getByRole("button", { name: "Remove image" }).click();

@@ -1,12 +1,13 @@
 "use client";
 import { useActionState, useState } from "react";
-import { NotebookPen, Pencil } from "lucide-react";
+import { NotebookPen, Pencil, UsersRound } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
-import { addLeadNote, updateLeadDetails } from "@/lib/lead-actions";
-import type { Lead } from "@/lib/crm";
+import { addLeadNote, assignLead, updateLeadDetails } from "@/lib/lead-actions";
+import type { Lead, StaffMember } from "@/lib/crm";
 import type { LeadCatalog, LeadNote } from "@/lib/leads";
 import { timeAgo } from "@/lib/work";
 import { LeadDetailFields } from "./lead-detail-fields";
+import { StaffCheckboxes } from "@/components/staff-picker";
 import { useT } from "@/components/i18n-provider";
 
 /** Edit a lead's contact and legacy detail fields in place. */
@@ -39,6 +40,28 @@ export function LeadDetailsPanel({ lead, catalog, editable }: { lead: Lead; cata
       <div className="form-actions"><Button type="button" onClick={() => setOpen(false)}>{t("Cancel")}</Button>
         <Button type="submit" variant="primary" disabled={pending}>{pending ? t("Saving…") : t("Save details")}</Button></div>
     </form>
+  </Panel>;
+}
+
+/** Who works on a lead. Anyone who can change the lead can add or take off people at any time. */
+export function LeadAssigneesPanel({ lead, staff, editable }: { lead: Lead; staff: StaffMember[]; editable: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof assignLead>>, data: FormData) => {
+    const result = await assignLead(lead.id, previous, data);
+    if (result.saved) setOpen(false);
+    return result;
+  }, {});
+  return <Panel className="work-panel" aria-labelledby="lead-assignees-heading">
+    <header className="work-heading"><UsersRound size={17} aria-hidden="true" /><h2 id="lead-assignees-heading">{t("Assigned")}</h2>
+      {editable && !open && staff.length > 0 && <Button type="button" size="compact" className="heading-action" onClick={() => setOpen(true)}><Pencil size={14} aria-hidden="true" />{t("Change")}</Button>}</header>
+    {!open ? <p className={lead.assignees.length ? undefined : "muted"}>{lead.assignees.map(({ name }) => name).join(", ") || t("Unassigned")}</p>
+      : <form action={action} className="form-stack">
+        <StaffCheckboxes name="assignee_ids" legend={t("Assigned staff")} hint={t("Choose one or more people. Anyone new gets a notice.")} options={staff} selected={lead.assignees.map(({ id }) => id)} keepOnReset />
+        {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
+        <div className="form-actions compact"><Button type="button" size="compact" onClick={() => setOpen(false)}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" size="compact" disabled={pending}>{pending ? t("Saving…") : t("Save")}</Button></div>
+      </form>}
   </Panel>;
 }
 

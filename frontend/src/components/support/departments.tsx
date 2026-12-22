@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { Plus } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { StaffCheckboxes } from "@/components/delivery/forms";
+import { StaffCheckboxes } from "@/components/staff-picker";
 import { checkDepartmentMail, deleteDepartment, saveDepartment } from "@/lib/support-actions";
 import type { StaffMember } from "@/lib/crm";
 import type { Department, TicketActionState } from "@/lib/support";

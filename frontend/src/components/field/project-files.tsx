@@ -5,6 +5,7 @@ import { Button, Panel } from "@/components/ui";
 import { uploadProjectFile } from "@/lib/field-actions";
 import { useUploadTypes } from "@/components/upload-types-context";
 import type { ProjectFile } from "@/lib/field";
+import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
 
 const size = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -22,7 +23,7 @@ export function ProjectFiles({ project, files, portalVisible }: { project: numbe
       <small className="muted">{file.link_url ? t("Link") : size(file.size)} · {file.this_project ? t("This project") : t("Customer account")}{file.customer_upload ? ` · ${t("From the customer")}` : file.customer_visible ? ` · ${t("Shared")}` : file.shared_contacts ? ` · ${file.shared_contacts === 1 ? t("Shared with {shared_contacts} contact", { shared_contacts: file.shared_contacts }) : t("Shared with {shared_contacts} contacts", { shared_contacts: file.shared_contacts })}` : ""}</small>
     </li>)}</ul> : <p className="muted">{t("No files for this customer yet.")}</p>}
     <form action={action} className="form-stack" key={state.saved ? state.message : undefined}>
-      <label className="field">{t("Attach a file")}<input type="file" name="file" required accept={accept} aria-describedby="project-file-types" /></label>
+      <FileField label={t("Attach a file")} name="file" required accept={accept} aria-describedby="project-file-types" />
       <small id="project-file-types" className="field-hint">{hint}</small>
       {portalVisible && <label className="checkbox-row"><input type="checkbox" name="customer_visible" /> {t("Share with the customer")}</label>}
       {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}

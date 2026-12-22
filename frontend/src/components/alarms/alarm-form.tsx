@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Play, Save, Upload } from "lucide-react";
+import { Music, Play, Save, Upload } from "lucide-react";
 import { Button } from "@/components/ui";
-import { saveAlarm, uploadAlarmSound, type AlarmState } from "@/lib/alarm-actions";
+import { removeAlarmSound, saveAlarm, uploadAlarmSound, type AlarmState } from "@/lib/alarm-actions";
 import { alarmSounds, alarmTimezones, weekdays, type Alarm, type AlarmSound } from "@/lib/alarms";
 import { playAlarmSound } from "./sound";
+import { FileField } from "@/components/file-field";
+import { DeleteDialog } from "@/components/delete-dialog";
 import { useT } from "@/components/i18n-provider";
 
 type TaskOption = { id: number; name: string };
@@ -69,10 +71,12 @@ export function AlarmSoundUpload({ alarm }: { alarm: Alarm }) {
   const t = useT();
   const [state, action, pending] = useActionState<AlarmState, FormData>(uploadAlarmSound.bind(null, alarm.id), {});
   return <form action={action} className="alarm-upload" key={state.stamp}>
-    <label className="field">{t("Your own sound (MP3, WAV, M4A or OGG, up to 3 MB)")}
-      <input type="file" name="audio" accept=".mp3,.wav,.m4a,.ogg,audio/mpeg,audio/wav,audio/mp4,audio/ogg" required />
-    </label>
-    {alarm.audio_name && <p className="muted">{t("Now: {audio_name}. Uploading another replaces it.", { audio_name: alarm.audio_name })}</p>}
+    {alarm.audio_name && <div className="file-list"><div className="file-chip">
+      <span className="file-thumb" aria-hidden="true"><Music size={17} /></span>
+      <span className="file-name"><span>{alarm.audio_name}</span><small>{t("In use now. Uploading another replaces it.")}</small></span>
+      <DeleteDialog quiet label={t("Remove")} title={t("Remove this sound?")} description={t("The file is deleted. If the alarm plays it, the alarm goes back to a built-in sound.")}
+        action={removeAlarmSound.bind(null, alarm.id)} submitLabel={t("Remove sound")} /></div></div>}
+    <FileField label={t("Your own sound (MP3, WAV, M4A or OGG, up to 3 MB)")} name="audio" accept=".mp3,.wav,.m4a,.ogg,audio/mpeg,audio/wav,audio/mp4,audio/ogg" required />
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
     <div className="form-actions"><Button disabled={pending}><Upload size={16} aria-hidden="true" /> {pending ? t("Uploading…") : t("Upload sound")}</Button></div>
   </form>;

@@ -40,7 +40,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
         <span className={`pill priority-${ticket.priority}`}>{t("{priority} priority", { priority: t(ticketPriorities[ticket.priority] ?? ticket.priority) })}</span>
         {ticket.department && <span>{ticket.department.name}</span>}
         {ticket.contact && <span>{t("Opened by {name}", { name: ticket.contact })}</span>}
-        {area === "staff" && <span>{ticket.assigned_name ? t("Assigned to {assigned_name}", { assigned_name: ticket.assigned_name }) : t("Unassigned")}</span>}
+        {area === "staff" && <span>{ticket.assignees?.length ? t("Assigned to {assigned_name}", { assigned_name: ticket.assignees.map(({ name }) => name).join(", ") }) : t("Unassigned")}</span>}
       </div>
     </div>
     <Panel className={styles.block}>
@@ -63,7 +63,7 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
     {area === "staff" && <RecordTags type="ticket" id={ticket.id} />}
     {area === "staff" && <Panel className={styles.block}>
       <h2>{t("Manage ticket")}</h2>
-      <ManageTicketForm key={`${ticket.status}-${ticket.priority}-${ticket.assigned_to}-${ticket.department?.id}`} ticket={ticket} staff={staff} departments={departments} />
+      <ManageTicketForm key={`${ticket.status}-${ticket.priority}-${ticket.assignees?.map(({ id: person }) => person).join()}-${ticket.department?.id}`} ticket={ticket} staff={staff} departments={departments} />
     </Panel>}
     {can(user, "support.manage") && <div><DeleteDialog label={t("Delete ticket")} title={t("Delete this ticket?")} description={t("The ticket and its conversation will move to Trash and can be restored by an administrator.")} action={trashTicket.bind(null, ticket.id)} quiet /></div>}
   </div>;

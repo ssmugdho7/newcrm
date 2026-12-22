@@ -554,6 +554,8 @@ return [
     ],
     'history' => [
         'Created the lead' => 'Creó el prospecto',
+        'Assigned the lead to {name}' => 'Asignó el prospecto a {name}',
+        'Unassigned the lead' => 'Dejó el prospecto sin asignar',
         'Lead came in from {name}' => 'El prospecto llegó desde {name}',
         'Changed the status from {word} to {word2}' => 'Cambió el estado de {word} a {word2}',
         'Customer paid {amount} online by card' => 'El cliente pagó {amount} en línea con tarjeta',

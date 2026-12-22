@@ -21,6 +21,6 @@ The lead page has a History panel: who added the lead, each status change and co
 | Read statuses and sources (`GET /api/v1/lead-catalog`) | all staff |
 | Add, edit or remove statuses and sources | administrators |
 | See a lead | lead managers (`leads.view_all`), its creator, its assignees, and every staff member when the lead is public |
-| Edit a lead's status or details, add notes (`PATCH /leads/{id}`, `POST /leads/{id}/notes`) | lead managers, its creator and its assignees |
+| Edit a lead's status or details, change who it is assigned to (one or several people, `assignee_ids`), add notes (`PATCH /leads/{id}`, `POST /leads/{id}/notes`) | lead managers, its creator and its assignees |
 
 A public lead is visible to all staff, as in the legacy CRM, but only its team can change it. Notes are kept per lead with their author and time and are not visible to customers.

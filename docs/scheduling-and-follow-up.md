@@ -96,13 +96,13 @@ API: `GET /api/v1/my-jobs?days=7` (staff, own visits only) and `POST /api/v1/app
 
 ## Reminders
 
-Reminders can be set on any lead, customer, project or task the user can see, for themselves or for a teammate who can also see the record. **Reminders** (`/admin/reminders`) lists open reminders grouped into due now, later today and coming up, plus a Done view.
+Reminders can be set on any lead, customer, project or task the user can see, for themselves, for teammates who can also see the record, or for several people at once. Each person gets their own reminder to tick off (`user_ids` in the API); if one of them can't see the record, nothing is saved. **Reminders** (`/admin/reminders`) lists open reminders grouped into due now, later today and coming up, plus a Done view.
 
 The scheduler runs `crm:send-reminders` on every run of the server's cron job (about every 15 minutes on Bluehost, so a reminder can arrive up to 15 minutes after its time). Each due reminder becomes one bell notification; each reminder is claimed in a locked transaction, so overlapping runs never notify twice. Changing a reminder's time re-arms it. Reminders are in-app only for now; email delivery is separate work.
 
 ## Daily alarms
 
-**My alarms** (`/admin/alarms`) replaces the old CRM's task alarms. Each staff member keeps their own repeating alarms: what to remember, a time of day, the weekdays, a time zone (New York by default), a sound (chime, bell, beep or none, made in the browser, or **your own sound**: after adding an alarm, open it and upload an MP3, WAV, M4A or OGG clip up to 3 MB, such as a spoken reminder), an optional task it is about, an optional note, and whether to also email. Up to 50 per person.
+**My alarms** (`/admin/alarms`) replaces the old CRM's task alarms. Each staff member keeps their own repeating alarms: what to remember, a time of day, the weekdays, a time zone (New York by default), a sound (chime, bell, beep or none, made in the browser, or **your own sound**: after adding an alarm, open it and upload an MP3, WAV, M4A or OGG clip up to 3 MB, such as a spoken reminder; **Remove** deletes it and puts the alarm back on a built-in sound), an optional task it is about, an optional note, and whether to also email. Up to 50 per person.
 
 - Access: owner only, administrators included (`/api/v1/alarms`, staff only; another person's alarm answers 404).
 - Ringing: `crm:fire-alarms` runs on every run of the server's cron job (about every 15 minutes on Bluehost, so an alarm can ring up to 15 minutes late). A due alarm adds a bell notice ("Alarm: …", linking to its task or to My alarms), emails only when the alarm asks for it, and works out the next ring. A ring missed by more than an hour (the server was down) is skipped, not sent late.
@@ -122,7 +122,7 @@ The bell in the staff top bar shows the latest 30 notices and an unread count, a
 | Appointment rescheduled, completed or cancelled | Other attendees |
 | Assigned a task | Newly assigned staff |
 | Comment on a task | The task's assignees |
-| Assigned a new lead | The lead's assignees |
+| Assigned a lead, when it's added or later | Newly assigned staff |
 
 The person who caused an event is never notified about it.
 

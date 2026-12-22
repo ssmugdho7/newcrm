@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, requireAdmin } from "./api";
+import { chosenIds } from "./chosen-ids";
 import { formKeyPattern, type LeadFormRecord, type LeadFormState } from "./lead-forms";
 
 const optionalFields = ["email", "phone", "company", "title", "website", "address", "city", "state", "zip", "country", "description"];
@@ -32,7 +33,7 @@ function formBody(data: FormData, creating: boolean) {
     name: text(data, "name"),
     source: text(data, "source"),
     status: text(data, "status"),
-    assigned_to: text(data, "assigned_to") || null,
+    assignee_ids: chosenIds(data, "assignee_ids"),
     fields,
     submit_label: text(data, "submit_label") || "Send",
     success_message: text(data, "success_message") || "Thank you. We will be in touch soon.",

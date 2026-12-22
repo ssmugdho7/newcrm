@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LeadResource;
 use App\Models\CrmNotification;
 use App\Models\Lead;
 use App\Models\LeadNote;
+use App\Models\RecordActivity;
+use App\Support\AssignableStaff;
 use App\Support\Permissions;
 use App\Support\Telegram\TelegramAlerts;
 use Illuminate\Database\Eloquent\Builder;
@@ -61,9 +62,7 @@ class LeadController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'status' => ['required', 'string', Rule::exists('lead_statuses', 'key')],
             'source' => ['required', 'string', Rule::exists('lead_sources', 'key')],
-            'assignee_ids' => ['sometimes', 'array', 'list', 'max:30'],
-            'assignee_ids.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('users', 'id')
-                ->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
+            ...AssignableStaff::rules(),
         ]);
 
         $lead = DB::transaction(function () use ($input, $request) {
@@ -96,16 +95,40 @@ class LeadController extends Controller
         $record = Lead::query()->visibleTo($request->user())->findOrFail($lead);
         Gate::authorize('update', $record);
 
-        // A status-only change (board, list) or a full edit of the lead's details.
+        // A status-only change (board, list), a full edit of the lead's details, or who it's assigned to.
         $input = $request->validate([
             'status' => ['sometimes', 'required', 'string', Rule::exists('lead_statuses', 'key')],
             'source' => ['sometimes', 'required', 'string', Rule::exists('lead_sources', 'key')],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
+            ...AssignableStaff::rules(),
         ] + array_map(fn (array $rules) => ['sometimes', ...$rules], self::detailRules()));
 
-        $record->update($input);
+        $added = DB::transaction(function () use ($record, $input): array {
+            $record->update(Arr::except($input, ['assignee_ids']));
+
+            return array_key_exists('assignee_ids', $input) ? $this->assign($record, $input['assignee_ids']) : [];
+        });
+        CrmNotification::send($added, $request->user(), 'lead.assigned',
+            "{$request->user()->name} assigned you a lead", $record->name, "/admin/leads/{$record->id}");
 
         return new LeadResource($record->load('assignees:id,name'));
+    }
+
+    /**
+     * Sets who a lead is assigned to and notes the change in its history.
+     *
+     * @param  list<int>  $chosen
+     * @return list<int> the people who are new on it
+     */
+    private function assign(Lead $lead, array $chosen): array
+    {
+        $changes = $lead->assignees()->sync($chosen);
+        if ($changes['attached'] !== [] || $changes['detached'] !== []) {
+            $names = $lead->assignees()->orderBy('name')->pluck('name')->implode(', ');
+            RecordActivity::record('lead', $lead->id, 'assigned', $names === '' ? 'Unassigned the lead' : "Assigned the lead to {$names}");
+        }
+
+        return $changes['attached'];
     }
 
     public function notes(Request $request, int $lead): JsonResponse

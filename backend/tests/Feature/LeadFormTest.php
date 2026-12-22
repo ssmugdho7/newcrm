@@ -32,7 +32,7 @@ class LeadFormTest extends TestCase
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $staff = User::factory()->create(['role' => UserRole::Staff]);
-        $form = $this->makeForm($admin, ['assigned_to' => $staff->id]);
+        $form = $this->makeForm($admin, ['assignee_ids' => [$staff->id]]);
         $this->assertSame(40, strlen($form['key']));
         $this->assertSame([['name' => 'email', 'required' => true], ['name' => 'phone', 'required' => false], ['name' => 'description', 'required' => false]], $form['fields']);
 
@@ -50,17 +50,37 @@ class LeadFormTest extends TestCase
         $this->getJson("/api/v1/public/lead-forms/{$form['key']}")->assertNotFound();
     }
 
+    public function test_a_form_gives_its_leads_to_everyone_chosen(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        [$ana, $ben, $gone] = User::factory()->count(3)->create(['role' => UserRole::Staff])->all();
+        $form = $this->makeForm($admin, ['assignee_ids' => [$ana->id, $ben->id, $gone->id]]);
+        $this->assertCount(3, $form['assignees']);
+        // Saving other settings leaves the people alone, and somebody who left gets no new leads.
+        $this->patchJson("/api/v1/lead-forms/{$form['id']}", ['name' => 'Bath quote'])->assertOk()->assertJsonCount(3, 'data.assignees');
+        $gone->forceFill(['disabled_at' => now()])->save();
+        $this->app['auth']->forgetGuards();
+        $this->postJson("/api/v1/public/lead-forms/{$form['key']}", ['name' => 'Pat', 'email' => 'pat@example.test'])->assertCreated();
+
+        $this->assertEqualsCanonicalizing([$ana->id, $ben->id], Lead::sole()->assignees()->pluck('users.id')->all());
+        foreach ([[$ana, 1], [$ben, 1], [$gone, 0]] as [$person, $notices]) {
+            $this->assertSame($notices, CrmNotification::query()->where('user_id', $person->id)->where('kind', 'lead.web_form')->count());
+        }
+        Sanctum::actingAs($admin);
+        $this->patchJson("/api/v1/lead-forms/{$form['id']}", ['assignee_ids' => []])->assertOk()->assertJsonCount(0, 'data.assignees');
+    }
+
     public function test_visitors_submit_a_lead_that_is_assigned_and_announced(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $staff = User::factory()->create(['role' => UserRole::Staff]);
-        $form = $this->makeForm($admin, ['assigned_to' => $staff->id]);
+        $form = $this->makeForm($admin, ['assignee_ids' => [$staff->id]]);
         $this->app['auth']->forgetGuards();
 
         $this->getJson("/api/v1/public/lead-forms/{$form['key']}")->assertOk()
             ->assertJsonPath('data.name', 'Kitchen quote')
             ->assertJsonPath('data.fields.0', ['name' => 'email', 'label' => 'Email', 'required' => true])
-            ->assertJsonMissingPath('data.source')->assertJsonMissingPath('data.assigned_to');
+            ->assertJsonMissingPath('data.source')->assertJsonMissingPath('data.assignees');
 
         $url = "/api/v1/public/lead-forms/{$form['key']}";
         $this->postJson($url, ['name' => 'Pat Visitor'])->assertJsonValidationErrors('email');
