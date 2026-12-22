@@ -2,11 +2,16 @@
 
 namespace App\Support\Integrations;
 
+use Anthropic\Core\Exceptions\AuthenticationException;
+use Anthropic\Core\Exceptions\NotFoundException;
+use Anthropic\Core\Exceptions\PermissionDeniedException;
 use App\Http\Controllers\Api\V1\GoogleSignInController;
 use App\Models\CrmSetting;
 use App\Models\IntegrationCredential;
 use App\Support\Bank\Plaid;
 use App\Support\Bank\PlaidError;
+use App\Support\Help\ClaudeClient;
+use App\Support\Help\HelpAssistant;
 use App\Support\Phone\PhoneNumber;
 use App\Support\Phone\Twilio;
 use Illuminate\Http\Client\Pool;
@@ -183,6 +188,26 @@ class Integrations
                         'config' => 'services.plaid.client_id', 'rule' => '/\A[0-9a-f]{24}\z/', 'message' => 'A Plaid client ID is 24 letters and numbers.'],
                     ['key' => 'secret', 'label' => 'Secret', 'help' => 'On the same page: the Production secret for Live, or the Sandbox secret for Test.', 'secret' => true, 'required' => true,
                         'config' => 'services.plaid.secret', 'rule' => '/\A[0-9a-f]{30}\z/', 'message' => 'A Plaid secret is 30 letters and numbers.'],
+                ],
+            ],
+            'anthropic' => [
+                'name' => 'Help assistant (Claude)',
+                'summary' => 'Smarter answers when staff ask the Help button how something in the CRM works.',
+                'benefits' => [
+                    'Staff ask in their own words, in any language, and get the steps for their question',
+                    'Follow-up questions work, and answers fit what each person\'s account can open',
+                    'It only reads the built-in guides: it can\'t see customers, invoices or any other record',
+                ],
+                'off' => 'The Help button stays and answers from the built-in guides, matched by keywords.',
+                'cost' => 'Anthropic bills per question from prepaid credit: roughly 1 to 8 cents each with Best answers, well under a cent with Lowest cost. About 10 minutes to set up.',
+                'next' => 'Press the Help button at the bottom right of any staff page and ask a question.',
+                'console' => ['label' => 'Open the Claude Console', 'url' => 'https://platform.claude.com/settings/keys'],
+                'page' => null,
+                'fields' => [
+                    ['key' => 'model', 'label' => 'Answers', 'help' => 'Best answers uses Claude Opus 5.6. Lowest cost uses Claude Haiku 5.5, which is quicker but can miss details.', 'secret' => false, 'required' => false,
+                        'config' => 'services.anthropic.model', 'default' => HelpAssistant::BEST, 'type' => 'select', 'options' => [HelpAssistant::BEST => 'Best answers', HelpAssistant::CHEAPEST => 'Lowest cost']],
+                    ['key' => 'api_key', 'label' => 'API key', 'help' => 'Sign up with a company email, add a payment method under Billing, then press Create key under API keys. Set a monthly spend limit there too.', 'secret' => true, 'required' => true,
+                        'config' => 'services.anthropic.api_key', 'rule' => '/\Ask-ant-(?!admin)[A-Za-z0-9_-]{20,200}\z/', 'message' => 'A Claude API key starts with sk-ant- (an admin key won\'t work here).'],
                 ],
             ],
         ];
@@ -378,6 +403,7 @@ class Integrations
                 'google_solar' => self::testGoogleSolar(),
                 'square' => self::testSquare(),
                 'plaid' => self::testPlaid(),
+                'anthropic' => self::testAnthropic(),
                 'facebook_leads' => self::testFacebook(),
                 'google_signin' => self::testGoogleSignIn(),
                 default => self::answer(false, 'This service has no check.', false),
@@ -444,6 +470,21 @@ class Integrations
     private static function unreachable(): array
     {
         return self::answer(false, 'The service couldn\'t be reached to check the keys. Try Test connection in a minute.', false);
+    }
+
+    private static function testAnthropic(): array
+    {
+        $model = HelpAssistant::model();
+        try {
+            // Looking a model up is free; it doesn't show whether the account has credit left.
+            app(ClaudeClient::class)->make(self::TIMEOUT)->models->retrieve($model);
+        } catch (AuthenticationException|PermissionDeniedException) {
+            return self::answer(false, 'Claude refused the API key. Create a new one in the Claude Console and paste it here.');
+        } catch (NotFoundException) {
+            return self::answer(false, 'The key works, but this Claude account can\'t use that model. Choose the other kind of answers.');
+        }
+
+        return self::answer(true, 'Claude accepted the key. Make sure the account has credit under Billing, then ask the Help button a question.');
     }
 
     private static function testTwilio(): array

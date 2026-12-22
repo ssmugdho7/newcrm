@@ -85,6 +85,16 @@ return [
         'sandbox_base' => env('PLAID_SANDBOX_BASE', 'https://sandbox.plaid.com'),
     ],
 
+    // The staff help assistant. Without a key, the Help button answers from resources/help by keywords.
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY', ''),
+        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-6'),
+        'api_base' => env('ANTHROPIC_API_BASE', 'https://api.anthropic.com'),
+        // Questions Claude answers in a day, per person and for everyone. After that the guides answer.
+        'daily_per_person' => (int) env('ANTHROPIC_DAILY_PER_PERSON', 60),
+        'daily_total' => (int) env('ANTHROPIC_DAILY_TOTAL', 400),
+    ],
+
     // Facebook lead ads (Graph API leadgen webhook). Off until the app secret, verify token and page token are set.
     'facebook_leads' => [
         'app_secret' => env('FACEBOOK_APP_SECRET', ''),

@@ -62,7 +62,7 @@ class IntegrationsTest extends TestCase
 
         $admin = $this->admin();
         $list = $this->as($admin)->getJson('/api/v1/integrations')->assertOk();
-        $this->assertSame(['twilio', 'telegram', 'google_solar', 'square', 'google_signin', 'facebook_leads', 'plaid'], array_column($list->json('data'), 'key'));
+        $this->assertSame(['twilio', 'telegram', 'google_solar', 'square', 'google_signin', 'facebook_leads', 'plaid', 'anthropic'], array_column($list->json('data'), 'key'));
         $this->assertSame(['off', 'off'], [$list->json('data.0.status'), $list->json('data.3.status')]);
         $this->assertNotEmpty($list->json('data.0.benefits'));
         $this->assertNotEmpty($list->json('data.0.cost'));

@@ -1,0 +1,147 @@
+# My work, calendar and communication
+
+## Book an appointment
+Page: /admin/calendar/new
+Also: schedule visit meeting calendar video call google meet zoom jitsi
+1. Open **Calendar** and press **Book appointment** (a lead, customer or project page has the same button).
+2. Type the title, start and end, and where. Tick who attends. They get a notice.
+3. For a video call, paste a link or press **Make a room**.
+4. Link the project, lead or customer, and choose whether it shows in the customer's portal. Save.
+
+Times are Eastern (New York). To cancel but keep a record, open it, press **Edit or reschedule** and set the status to Cancelled.
+
+## Add a personal event to the calendar
+Page: /admin/calendar/events/new
+Also: day off office closed event dentist
+Open **Calendar** and press **Add event**. Only you see it unless you choose to show it on everyone's calendar. Customers never see events.
+
+## Set up online booking
+Page: /admin/calendar/booking
+Needs: appointments.manage
+Also: booking page services hours customers book online confirm request
+1. Open **Settings > Booking page** (or **Calendar > Booking page**).
+2. Add the services, set the company hours, and staff hours if someone differs.
+3. Tick **Take bookings on the public page** and save. **Open the booking page** shows what customers see, and its address is the link to share.
+
+Each booking waits on the calendar until someone opens it and presses **Confirm** or **Decline**. The customer is emailed either way.
+
+## See today's jobs and tell the customer you're on the way
+Page: /admin/my-jobs
+Also: crew visits on my way arrived job done directions field
+1. Open **My work > My jobs**. It lists your visits for the next 7 days, with directions.
+2. Press **On my way**, **Arrived** or **Job done**.
+
+The customer is emailed for the first two only when the visit has the crew email switch on. **Job done** marks the visit completed.
+
+## Keep a private to-do list
+Page: /admin/todos
+Also: my to-dos personal list board
+Open **My work > My to-dos**, type the item and add it. Drag it between To do, In progress and Done. Nobody else sees this list.
+
+## Set a reminder
+Page: /admin/reminders
+Also: follow up remind me later call back
+1. Open the lead, customer, project or task and find **Reminders**.
+2. Press **Add**, choose when, who to remind and what to follow up on.
+3. Press **Set reminder**.
+
+**My work > Reminders** lists them all. Reminders arrive in the bell, up to about 15 minutes after the time.
+
+## Set a daily alarm
+Page: /admin/alarms
+Also: alarm repeat ring sound every day recurring reminder
+1. Open **My work > My alarms** and fill in **New alarm**: what to remember, time, days and sound.
+2. Save. It rings in any CRM page you have open and shows in the bell. Tick the email box to get an email too.
+
+To use your own sound, open the alarm after saving and upload a clip up to 3 MB. An alarm can ring up to about 15 minutes late.
+
+## Write private notes
+Page: /admin/notes
+Also: my notes notebook ideas
+Open **My work > My notes** and use **Add a note**. Nobody else sees them, administrators included. Notes on a customer or project page are for all staff who can open it, unless you tick **Only I can see this note**.
+
+## Log what you worked on
+Page: /admin/work-log
+Also: daily productivity report work log
+Open **My work > Work log**, choose the day and the kind of work, type what you worked on, and press **Add to log**. This is separate from the timesheet.
+
+## Ask for time off
+Page: /admin/time-off
+Also: vacation sick leave pto holiday approve decline who is out off away
+1. Open **My work > Time off** and use **Ask for time off**.
+2. Choose the type, a short description and the times, and press **Send request**.
+
+People with the "Approve time off" permission get a notice and approve or decline it on the same page. You can cancel a request that is waiting, or an approved one that hasn't started.
+
+## Message a teammate or start a group chat
+Page: /admin/chat
+Also: team chat message staff group send file
+1. Press the speech bubbles at the top right, or open **Communication > Team chat**.
+2. Press **New**, choose a person, or name a group and tick its people.
+3. Type and press **Send**. You can attach a file up to 10 MB.
+
+Only the people in a conversation can read it.
+
+## Text a customer
+Page: /admin/phone
+Needs: phone.use
+Also: sms text message conversation stop opt out
+1. Open **Communication > Phone and texts** and press **New text**, or open a conversation. A lead or customer page also has a **Texts** panel.
+2. Type the message and send it. It comes from the business number.
+
+A customer who replied STOP can't be texted until they reply START.
+
+## Call a customer
+Page: /admin/phone
+Needs: phone.use
+Also: phone call dial browser phone answer voicemail recording ring
+Press **Call** on a lead, a customer or a conversation. If the **Browser phone** bar shows at the bottom right, open it, press **Enable browser phone** and allow the microphone, and you can make and receive calls on your computer while the tab stays open. Without it, the CRM rings your own phone first (save its number on the Phone page), then the customer.
+Customers always see the business number. Calls, voicemails and recordings are under **Calls** on the Phone page. After a call, choose a result and press **Save call**.
+
+## Change who answers the phone, the greeting and automatic texts
+Page: /admin/phone/settings
+Needs: admin
+Also: phone settings ring group voicemail record direct line twilio appointment reminder text
+1. Open **Settings > Phone settings**.
+2. Choose who rings, the greeting, voicemail, recording, direct lines, call results and automatic texts.
+3. Press **Save phone settings**.
+
+Automatic texts (such as appointment reminders) are each off until you turn them on. Staff need the "Call and text customers" permission to use the phone. The Twilio keys are under **Settings > Add-ons and connections**.
+
+## Answer a support ticket
+Page: /admin/support
+Also: customer request reply close reopen priority ticket help desk saved reply
+1. Open **Communication > Support** and open the ticket.
+2. Write the reply, or use **Insert saved reply**, then send it. The customer gets an email.
+3. Change the status, priority or person under **Manage ticket**.
+
+You see tickets assigned to you and those in your departments. A closed ticket must be reopened before you can reply.
+
+## Open a ticket for a customer
+Page: /admin/support/new
+Needs: support.manage
+Also: new ticket phone request log
+Open **Communication > Support**, press **New ticket**, find the contact, and fill in the request. The customer gets an email and can answer in the portal.
+
+## Set up support departments and email to ticket
+Page: /admin/support/departments
+Needs: admin
+Also: department mailbox imap members tickets by email
+1. Open **Settings > Support departments** and add a department with its members.
+2. To turn emails into tickets, open the department's **Email to ticket**, fill in the mail server, user name and password, and tick **Check this mailbox every five minutes**. **Check mail now** tests it.
+
+## Add or change saved replies
+Page: /admin/support/replies
+Needs: admin
+Also: canned predefined answers template support
+Open **Settings > Saved replies** and use **Add a saved reply**. {contact_firstname} and the other fields are filled in when staff insert it. Every staff member can use saved replies in a ticket.
+
+## Post an announcement
+Page: /admin/announcements/new
+Needs: admin
+Also: news notice tell everyone staff customers broadcast
+1. Open **Communication > Announcements** and press **New announcement**.
+2. Write the title and message and choose who sees it: staff, customers or both.
+3. Publish it.
+
+It shows on the overview or the portal home until each person dismisses it. Every staff member can read announcements on the same page.

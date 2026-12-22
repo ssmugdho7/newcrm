@@ -1,4 +1,5 @@
 import { BrowserPhone } from "@/components/phone/browser-phone";
+import { HelpChat } from "@/components/help/help-chat";
 import { Brand } from "@/components/brand";
 import { WorkspaceFrame } from "@/components/shell/workspace-frame";
 import { TimerChip } from "@/components/delivery/task-work";
@@ -30,5 +31,6 @@ export default async function Layout({ children }: { children: React.ReactNode }
     signOut={signOut.bind(null, "staff")}>
     <ActivityTracker />
     <UploadTypesProvider value={uploads}>{user.role === "admin" || (user.permissions ?? []).includes("phone.use") ? <BrowserPhone>{children}</BrowserPhone> : children}</UploadTypesProvider>
+    <HelpChat userId={user.id} isAdmin={user.role === "admin"} />
   </WorkspaceFrame>;
 }

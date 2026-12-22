@@ -263,6 +263,8 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/calendar-events/{event}',
         'PUT api/v1/calendar-events/{event}',
         'DELETE api/v1/calendar-events/{event}',
+        'GET api/v1/help',
+        'POST api/v1/help/ask',
         'GET api/v1/links',
         'POST api/v1/links',
         'PATCH api/v1/links/{link}',
