@@ -6,8 +6,14 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 target=scusawco@162.144.17.232
 release="release-$(date -u +%Y%m%d-%H%M%S)"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/smart-choice-bluehost.XXXXXX")"
-trap 'find "$stage" -depth -delete' EXIT
-ssh_options=(-i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o ConnectTimeout=10)
+# Bluehost drops SSH connections opened close together, so every step shares one. /tmp keeps the socket path short.
+control="$(mktemp -d /tmp/crm-deploy.XXXXXX)"
+ssh_options=(-i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o ConnectTimeout=10 -o ControlPath="$control/ssh")
+cleanup() {
+    ssh "${ssh_options[@]}" -O exit "$target" 2>/dev/null || true
+    find "$stage" "$control" -depth -delete
+}
+trap cleanup EXIT
 
 rsync -a --exclude='.env*' --exclude='/vendor' --exclude='/storage' \
     --exclude='/node_modules' --exclude='/tests' --exclude='*.sqlite' \
@@ -17,8 +23,9 @@ install -m 644 "$root/ops/bluehost-index.php" "$stage/public/bluehost-index.php"
     cd "$stage"
     composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader --no-scripts
 )
+ssh "${ssh_options[@]}" -o ControlMaster=yes -o ControlPersist=600 -o ServerAliveInterval=15 -fN "$target"
 ssh "${ssh_options[@]}" "$target" "umask 077; test -f ~/newcrm-api/.env && mkdir ~/newcrm-api/releases/$release"
-rsync -az -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10" "$stage/" "$target:newcrm-api/releases/$release/"
+rsync -az -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ControlPath=$control/ssh" "$stage/" "$target:newcrm-api/releases/$release/"
 
 ssh "${ssh_options[@]}" "$target" "bash -s -- $release" <<'REMOTE'
 set -euo pipefail
