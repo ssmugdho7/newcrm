@@ -15,6 +15,8 @@ class Alarm extends Model
 {
     public const SOUNDS = ['chime', 'bell', 'beep', 'none', 'custom'];
 
+    public const DEFAULT_SOUND = 'chime';
+
     public const AUDIO_TYPES = ['mp3' => 'audio/mpeg', 'wav' => 'audio/wav', 'm4a' => 'audio/mp4', 'ogg' => 'audio/ogg'];
 
     /** How long a fired alarm keeps ringing in open CRM pages until it is dismissed. */

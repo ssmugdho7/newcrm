@@ -87,7 +87,7 @@ Also: upload logo favicon browser icon theme branding contract logo dark mode lo
 3. Change the colors, brand name or sign-in images if you like, and look at **Live preview**.
 4. Press **Publish appearance**. Nothing changes until you do.
 
-To take off a picture that is already live, use **Remove** under **Published images**. The logo printed on invoices is separate: **Settings > Sales settings > Company details**.
+A picture that is already live shows under its field as **In use now**. **Remove** takes it off right away. The logo printed on invoices is separate: **Settings > Sales settings > Company details**.
 
 ## Choose which file types people can upload
 Page: /admin/upload-types

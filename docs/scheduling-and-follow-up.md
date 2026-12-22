@@ -102,7 +102,7 @@ The scheduler runs `crm:send-reminders` on every run of the server's cron job (a
 
 ## Daily alarms
 
-**My alarms** (`/admin/alarms`) replaces the old CRM's task alarms. Each staff member keeps their own repeating alarms: what to remember, a time of day, the weekdays, a time zone (New York by default), a sound (chime, bell, beep or none, made in the browser, or **your own sound**: after adding an alarm, open it and upload an MP3, WAV, M4A or OGG clip up to 3 MB, such as a spoken reminder), an optional task it is about, an optional note, and whether to also email. Up to 50 per person.
+**My alarms** (`/admin/alarms`) replaces the old CRM's task alarms. Each staff member keeps their own repeating alarms: what to remember, a time of day, the weekdays, a time zone (New York by default), a sound (chime, bell, beep or none, made in the browser, or **your own sound**: after adding an alarm, open it and upload an MP3, WAV, M4A or OGG clip up to 3 MB, such as a spoken reminder; **Remove** deletes the clip and the alarm goes back to the chime), an optional task it is about, an optional note, and whether to also email. Up to 50 per person.
 
 - Access: owner only, administrators included (`/api/v1/alarms`, staff only; another person's alarm answers 404).
 - Ringing: `crm:fire-alarms` runs on every run of the server's cron job (about every 15 minutes on Bluehost, so an alarm can ring up to 15 minutes late). A due alarm adds a bell notice ("Alarm: …", linking to its task or to My alarms), emails only when the alarm asks for it, and works out the next ring. A ring missed by more than an hour (the server was down) is skipped, not sent late.

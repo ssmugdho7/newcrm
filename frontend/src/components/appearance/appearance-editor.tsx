@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, startTransition, type FormEvent } from "react";
-import { Check, ImagePlus, RotateCcw, Save } from "lucide-react";
+import { RotateCcw, Save } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { BrandText } from "@/components/brand-text";
 import { DeleteDialog } from "@/components/delete-dialog";
@@ -26,7 +26,6 @@ const logoSlots = [
   { id: "contract_logo", name: "Contract logo", hint: "Printed at the top of contracts and proposals, on screen and when printed. Leave it empty to use the logo." },
   { id: "favicon", name: "Browser icon", hint: "The small icon on browser tabs and bookmarks. A square PNG, at least 32 × 32 pixels." },
 ] as const;
-const allSlots = [...logoSlots, ...slots];
 const copyFields = [
   ["brand_name", "Brand name", 48],
   ["brand_tagline", "Tagline (optional)", 48],
@@ -62,6 +61,8 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
+    // The Remove dialog of a picture is not part of this form, but React still passes its submit up to here.
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     if (busy) return;
     const data = new FormData(event.currentTarget);
@@ -75,6 +76,21 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
 
   const imageField = (id: AppearanceSlot, name: string, hint: string) => <FileField name={`${id}_file`} label={t(name)} hint={t(hint)} error={errorText(`${id}_file`)}
     accept={appearanceImageTypes.join(",")} maxBytes={appearanceImageMaxBytes} disabled={busy} onFiles={([file]) => previewFile(id, file)} />;
+
+  /** The picture visitors see now. Taking it off works at once, without publishing the rest. */
+  const publishedImage = (id: AppearanceSlot, name: string) => appearance[`${id}_image`] && <div className="saved-picture wide" data-published={id}>
+    <span className={`file-thumb ${id === "logo_dark" ? styles.onDark : ""}`} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of the published image */}
+      <img src={appearance[`${id}_image`] ?? ""} alt="" /></span>
+    <span className="file-name"><strong>{t("In use now")}</strong><small>{t("A new file replaces it when you publish.")}</small></span>
+    <DeleteDialog
+      label={t("Remove")}
+      title={t("Remove {name}?", { name: t(name).toLowerCase() })}
+      description={id === "background" || id === "foreground" ? t("The image will be removed from sign-in and the default appearance will return.") : t("The image will be removed and the default will return.")}
+      action={removeAppearanceImage.bind(null, id)}
+      submitLabel={t("Remove image")}
+      quiet
+    /></div>;
 
   const preview = {
     ...draft,
@@ -130,10 +146,11 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <div className={styles.stack}>
           {logoSlots.map(({ id, name, hint }) => <div className={styles.slot} key={`${id}-${appearance[`${id}_image`]}`}>
             {imageField(id, name, hint)}
-            {(logoPreview[id] ?? appearance[`${id}_image`]) && <span className={`${styles.logoPreview} ${id === "logo_dark" ? styles.logoPreviewDark : ""}`}>
+            {logoPreview[id] && <span className={`${styles.logoPreview} ${id === "logo_dark" ? styles.onDark : ""}`}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file */}
-              <img src={logoPreview[id] ?? appearance[`${id}_image`] ?? ""} alt="" />
+              <img src={logoPreview[id]} alt="" />
             </span>}
+            {publishedImage(id, name)}
           </div>)}
         </div>
       </Panel>
@@ -142,7 +159,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>{t("Sign-in images")}</h2>
         <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Published images are visible to visitors.")}</p>
         <div className={styles.stack}>
-          {slots.map(({ id, name, hint }) => <div key={`${id}-${appearance[`${id}_image`]}`}>{imageField(id, name, hint)}</div>)}
+          {slots.map(({ id, name, hint }) => <div className={styles.slot} key={`${id}-${appearance[`${id}_image`]}`}>{imageField(id, name, hint)}{publishedImage(id, name)}</div>)}
         </div>
       </Panel>
 
@@ -186,23 +203,6 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
           </div>
         </div>
         <p className={styles.description}>{t("Changes go live when you publish.")}</p>
-      </Panel>
-
-      <Panel className={styles.block}>
-        <h2>{t("Published images")}</h2>
-        <ul className={styles.mediaList}>
-          {allSlots.map(({ id, name }) => <li key={id}>
-            <span>{appearance[`${id}_image`] ? <Check size={17} /> : <ImagePlus size={17} />} {t(name)}</span>
-            {appearance[`${id}_image`] ? <DeleteDialog
-              label={t("Remove")}
-              title={t("Remove {name}?", { name: t(name).toLowerCase() })}
-              description={id === "background" || id === "foreground" ? t("The image will be removed from sign-in and the default appearance will return.") : t("The image will be removed and the default will return.")}
-              action={removeAppearanceImage.bind(null, id)}
-              submitLabel={t("Remove image")}
-              quiet
-            /> : <small className={styles.description}>{t("Default")}</small>}
-          </li>)}
-        </ul>
       </Panel>
     </div>
   </div>;

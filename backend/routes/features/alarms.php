@@ -12,4 +12,5 @@ Route::prefix('alarms')->controller(AlarmController::class)->group(function (): 
     Route::post('{alarm}/snooze', 'snooze')->whereNumber('alarm');
     Route::post('{alarm}/audio', 'uploadAudio')->whereNumber('alarm')->middleware('throttle:20,1,alarm-audio');
     Route::get('{alarm}/audio', 'audio')->whereNumber('alarm');
+    Route::delete('{alarm}/audio', 'destroyAudio')->whereNumber('alarm');
 });

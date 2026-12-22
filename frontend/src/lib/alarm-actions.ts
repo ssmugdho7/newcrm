@@ -51,6 +51,19 @@ export async function uploadAlarmSound(id: number, _: AlarmState, data: FormData
   return { saved: true, message: "Sound added. The alarm now plays it.", stamp: Date.now() };
 }
 
+export async function removeAlarmSound(id: number, _: AlarmState, data: FormData): Promise<AlarmState> {
+  await requireUser("staff");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
+  if (!Number.isSafeInteger(id) || id < 1) return { message: "That alarm is gone. Reload the page." };
+  try {
+    await crmApi(`/alarms/${id}/audio`, { method: "DELETE" });
+  } catch {
+    return { message: "The sound wasn't removed. Try again." };
+  }
+  revalidatePath("/admin/alarms");
+  return { saved: true };
+}
+
 export async function deleteAlarm(id: number, _: AlarmState, data: FormData): Promise<AlarmState> {
   await requireUser("staff");
   if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
