@@ -142,13 +142,13 @@ function findBare(node, file) {
 for (const file of sources) {
   if (dictionaries.includes(file)) continue;
   const screen = file.fileName.endsWith(".tsx") && !englishOnly.test(file.fileName);
-  const action = /actions\.ts$/.test(file.fileName);
+  const action = /actions\.ts$|\/app\/help-chat\/route\.ts$/.test(file.fileName);
   (function visit(node) {
     if (ts.isCallExpression(node) && node.arguments[0]) {
       const callee = node.expression.getText(file);
       if (callee === "t" || callee === "say" || callee === "(await getT())" || callee === "translatedTitle") for (const text of texts(node.arguments[0])) add(text, node);
     }
-    // Sentences in server actions are messages for the form that called them.
+    // Sentences in server actions (and the Help chat's route) are messages for the screen that called them.
     if (action && isLiteral(node) && (/^\p{Lu}.* .*[.?!]$/u.test(node.text) || (/^\p{Lu}/u.test(node.text) && ts.isPropertyAssignment(node.parent) && node.parent.name.getText(file) === "message"))) add(node.text, node);
     if (isLiteral(node) && !englishOnly.test(file.fileName) && isShownConstant(node)) add(node.text, node);
     if (screen) findBare(node, file);

@@ -12,6 +12,7 @@ Open **Settings → Add-ons and connections** (`/admin/addons`) as a CRM adminis
 | Card payments (Square) | Mode (test or live), application ID, location ID, access token, webhook signature key (optional) | Reads the location | Sales settings |
 | Sign in with Google | Client ID, client secret | Sends Google a made-up sign-in code and reads why it is refused | — |
 | Facebook lead ads | App secret, verify token, page access token | Reads the page, with proof that the app secret belongs to the token's app | Web forms |
+| Help assistant (Claude) | API key, answers (best or lowest cost) | Looks the chosen model up, which is free. It can't tell whether the account has credit left | [Help assistant](help-assistant.md) |
 | Bank feeds (Plaid) | Mode (live or test), client ID, secret | Reads one bank from Plaid's list | [Bank feeds](accounting.md#bank-feeds) |
 
 Each card also says what the service costs and, once connected, the next step (for example, point the Twilio number's call and message addresses at the CRM).

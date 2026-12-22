@@ -457,6 +457,13 @@ return [
         'This Plaid account can\'t use Live mode yet. Finish the Production access request in the Plaid dashboard.' => 'Esta cuenta de Plaid todavía no puede usar el modo Real. Termine la solicitud de acceso Production en el panel de Plaid.',
         'Connected to Plaid in test mode, with made-up banks.' => 'Conectado a Plaid en modo de prueba, con bancos ficticios.',
         'Connected to Plaid.' => 'Conectado a Plaid.',
+        'The conversation is out of order. Start a new chat.' => 'La conversación está desordenada. Empiece un chat nuevo.',
+        'Ask a question first.' => 'Primero haga una pregunta.',
+        'Please keep the question under 1,000 characters.' => 'La pregunta debe tener menos de 1,000 caracteres.',
+        'Claude refused the API key. Create a new one in the Claude Console and paste it here.' => 'Claude rechazó la clave API. Cree una nueva en la consola de Claude y péguela aquí.',
+        'The key works, but this Claude account can\'t use that model. Choose the other kind of answers.' => 'La clave funciona, pero esta cuenta de Claude no puede usar ese modelo. Elija el otro tipo de respuestas.',
+        'Claude accepted the key. Make sure the account has credit under Billing, then ask the Help button a question.' => 'Claude aceptó la clave. Compruebe que la cuenta tenga crédito en Billing y luego haga una pregunta en el botón Ayuda.',
+        'A Claude API key starts with sk-ant- (an admin key won\'t work here).' => 'Una clave API de Claude empieza con sk-ant- (aquí no sirve una clave de administrador).',
     ],
     'alerts' => [
         'Returning lead from {name}' => 'Vuelve un prospecto de {name}',

@@ -105,6 +105,7 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/telegram.php';
         require __DIR__.'/features/alarms.php';
         require __DIR__.'/features/solar.php';
+        require __DIR__.'/features/help.php';
 
         Route::get('portal/projects', [ProjectController::class, 'index']);
     });

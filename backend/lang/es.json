@@ -84,5 +84,16 @@
     "Your vendor page with :company": "Su página de proveedor con :company",
     ":company set up a page where you can see your purchase orders, subcontracts and bills with us, and send us documents such as your certificate of insurance.": ":company creó una página donde puede ver sus órdenes de compra, subcontratos y facturas con nosotros, y enviarnos documentos como su certificado de seguro.",
     "Keep this link private. Anyone who has it can see these records.": "Mantenga este enlace en privado. Cualquiera que lo tenga puede ver estos registros.",
-    "Open your vendor page": "Abrir su página de proveedor"
+    "Open your vendor page": "Abrir su página de proveedor",
+    "The assistant had no answer for that, so here is the closest guide.": "El asistente no tuvo una respuesta, así que esta es la guía más cercana.",
+    "The answer was cut off. Please ask again.": "La respuesta se cortó. Pregunte de nuevo.",
+    "Claude turned the request down, so here is the closest guide. Check the key and the credit left: open [Add-ons and connections](/admin/addons) and test Help assistant (Claude).": "Claude rechazó la solicitud, así que esta es la guía más cercana. Revise la clave y el crédito restante: abra [Complementos y conexiones](/admin/addons) y pruebe Asistente de ayuda (Claude).",
+    "The assistant can't be reached right now, so here is the closest guide.": "El asistente no está disponible en este momento, así que esta es la guía más cercana.",
+    "The assistant has reached today's limit, so here is the closest guide.": "El asistente llegó al límite de hoy, así que esta es la guía más cercana.",
+    " … (This took too long. Please ask a shorter question.)": " … (Tardó demasiado. Haga una pregunta más corta.)",
+    "Only an administrator can do this. Ask one of them, or share these steps:": "Solo un administrador puede hacer esto. Pídaselo a uno o comparta estos pasos:",
+    "Your account can't do this yet. An administrator can turn it on for you under Settings > Staff and permissions.": "Su cuenta todavía no puede hacer esto. Un administrador puede activarlo en Configuración > Personal y permisos.",
+    "Open this page": "Abrir esta página",
+    "I couldn't find a guide for that. Try other words, such as \"add a lead\" or \"record a payment\", or ask an administrator.": "No encontré una guía para eso. Pruebe con otras palabras, como \"agregar un prospecto\" o \"registrar un pago\", o pregunte a un administrador.",
+    "I'm not sure which guide fits. Try one of these, or ask with other words:": "No sé con seguridad qué guía corresponde. Pruebe una de estas o pregunte con otras palabras:"
 }

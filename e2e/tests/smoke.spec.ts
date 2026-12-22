@@ -2798,6 +2798,13 @@ test.describe("on a phone", () => {
         await assertNoHorizontalScroll(page);
         if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/es${path.replaceAll("/", "-")}.png`, fullPage: true });
       }
+      // The Help chat answers with the Spanish button names.
+      await page.getByRole("button", { name: "Pedir ayuda" }).click();
+      const chat = page.getByRole("dialog", { name: "Chat de ayuda" });
+      await chat.getByLabel("Su pregunta").fill("¿Cómo agrego un prospecto?");
+      await chat.getByRole("button", { name: "Enviar" }).click();
+      await expect(chat.getByRole("log")).toContainText("presione Nuevo prospecto");
+      await page.keyboard.press("Escape");
       // A refusal written by the API comes back in Spanish too.
       await page.goto("/admin/profile");
       const change = page.locator('form:has(input[name="password_confirmation"])');
@@ -3152,7 +3159,7 @@ test.describe("add-ons on a phone", () => {
     await expect(page).toHaveURL(/\/admin$/);
     await page.goto("/admin/addons");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add-ons and connections");
-    await expect(page.getByText("0 of 6 services connected")).toBeVisible();
+    await expect(page.getByText("0 of 8 services connected")).toBeVisible();
     const telegram = page.getByRole("region", { name: "Telegram alerts" });
     await expect(telegram).toContainText("What you get");
     await expect(telegram).toContainText("Cost:");
@@ -3187,7 +3194,7 @@ test.describe("add-ons on a phone", () => {
     await expect(telegram.getByRole("alert")).toContainText("Saved, but the service couldn't be reached");
     await expect(telegram.locator(".pill")).toHaveText("Connected");
     await expect(telegram.locator('input[name="bot_token"]')).toHaveValue("");
-    await expect(page.getByText("1 of 6 services connected")).toBeVisible();
+    await expect(page.getByText("1 of 8 services connected")).toBeVisible();
     await expect(page.getByText("Automatic jobs aren't running")).toBeVisible();
     await assertNoHorizontalScroll(page);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/addons.png`, fullPage: true });
@@ -3196,7 +3203,7 @@ test.describe("add-ons on a phone", () => {
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.locator('dialog input[name="current_password"]').fill(demoPassword);
     await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
-    await expect(page.getByText("0 of 6 services connected")).toBeVisible();
+    await expect(page.getByText("0 of 8 services connected")).toBeVisible();
     await expect(page.getByRole("region", { name: "Telegram alerts" }).locator(".pill")).toHaveText("Not connected");
     await crashes.assertHealthy();
   });

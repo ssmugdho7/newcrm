@@ -20,7 +20,7 @@ trap cleanup EXIT
 export APP_ENV=local APP_DEBUG=false CRM_DEMO_DATA=true \
     DB_CONNECTION=sqlite DB_DATABASE="$work/e2e.sqlite" DB_URL= \
     CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array \
-    TELEGRAM_API_BASE=http://127.0.0.1:9 # a closed port: the browser checks never reach Telegram
+    TELEGRAM_API_BASE=http://127.0.0.1:9 ANTHROPIC_API_KEY= ANTHROPIC_API_BASE=http://127.0.0.1:9 # a closed port: the browser checks never reach Telegram or Claude
 touch "$DB_DATABASE"
 
 cd "$root/backend"

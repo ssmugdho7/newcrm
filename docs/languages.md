@@ -12,7 +12,7 @@ Values are `en` and `es`, stored in `users.locale` (default `en`). `PATCH /api/v
 
 ## What is translated
 
-Every page of the workspace and the portal, including labels for screen readers, dates (`es-US` month names) and the messages after saving. Amounts stay in US dollars.
+Every page of the workspace and the portal, including labels for screen readers, dates (`es-US` month names) and the messages after saving. Amounts stay in US dollars. The [Help chat](help-assistant.md) answers from Spanish guides that name the Spanish buttons.
 
 These stay as they were written, because they belong to the company or to a person: names, titles, notes, messages, articles, document lines, lead statuses and sources, custom fields, accounting account names, call results, and saved text message wording.
 
