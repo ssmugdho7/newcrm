@@ -4,6 +4,7 @@ import { Camera, PenLine } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { SignaturePad } from "@/components/agreements/sign-form";
+import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
 import { deleteProjectPhoto, shareProjectPhoto, signProject, uploadProjectPhoto, type FieldState } from "@/lib/field-actions";
 
@@ -14,7 +15,7 @@ export function PhotoUploadForm({ project, tasks }: { project: number; tasks: Ta
   const [state, action, pending] = useActionState(uploadProjectPhoto.bind(null, project), {});
   return <form action={action} className="form-stack field-upload" key={state.saved ? state.message : undefined}>
     <div className="form-grid">
-      <label className="field">{t("Photo")}<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="photo-types" /></label>
+      <FileField label={t("Photo")} name="photo" required accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="photo-types" />
       <label className="field">{t("Caption")}<input name="caption" maxLength={200} placeholder={t("North wall after framing")} /></label>
       {tasks.length > 0 && <label className="field">{t("Task (optional)")}<select name="task" defaultValue=""><option value="">{t("Whole project")}</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.name}</option>)}</select></label>}
     </div>

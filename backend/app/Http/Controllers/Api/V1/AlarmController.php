@@ -84,6 +84,21 @@ class AlarmController extends Controller
         return response()->json(['data' => $this->present($record->load('task:id,name'))]);
     }
 
+    /** Takes your own sound off. An alarm that was playing it goes back to a built-in sound. */
+    public function destroyAudio(Request $request, int $alarm): Response
+    {
+        $record = $this->own($this->staff($request), $alarm);
+        $path = $record->audio_path;
+        abort_if($path === null, 404);
+        $record->forceFill([
+            'audio_path' => null, 'audio_name' => null,
+            'sound' => $record->sound === 'custom' ? Alarm::DEFAULT_SOUND : $record->sound,
+        ])->save();
+        Storage::disk('local')->delete($path);
+
+        return response()->noContent();
+    }
+
     public function audio(Request $request, int $alarm): Response
     {
         $record = $this->own($this->staff($request), $alarm);

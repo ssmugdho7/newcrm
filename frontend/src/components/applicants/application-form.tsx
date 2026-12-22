@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { FileField } from "@/components/file-field";
 import { Button } from "@/components/ui";
 import { submitJobApplication } from "@/lib/job-application-actions";
 import type { ApplicationForm } from "@/lib/job-applications";
@@ -48,8 +49,8 @@ export function JobApplicationForm({ form }: { form: ApplicationForm }) {
     </fieldset>
     <fieldset className={styles.section}><legend>Files and references</legend>
       <div className="form-grid">
-        <label className="field">Resume (optional)<input name="resume" type="file" accept={ACCEPT} /><small className="field-hint">PDF, Word or a photo, up to 10 MB.</small>{error("resume")}</label>
-        <label className="field">Driver&apos;s license photo (optional)<input name="license" type="file" accept={ACCEPT} /><small className="field-hint">Only if the job needs driving.</small>{error("license")}</label>
+        <FileField label="Resume (optional)" name="resume" accept={ACCEPT} hint="PDF, Word or a photo, up to 10 MB.">{error("resume")}</FileField>
+        <FileField label="Driver's license photo (optional)" name="license" accept={ACCEPT} hint="Only if the job needs driving.">{error("license")}</FileField>
       </div>
       <div className="form-grid">
         <label className="field">A work reference (optional)<input name="reference" maxLength={200} placeholder="Name and phone" />{error("reference")}</label>

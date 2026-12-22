@@ -7,6 +7,7 @@ import { Button } from "@/components/ui";
 import { deleteRecordFile, uploadRecordFile, type RecordFileType } from "@/lib/record-file-actions";
 
 import { useUploadTypes } from "@/components/upload-types-context";
+import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
 
 export function RecordFileUpload({ type, id, shareable }: { type: RecordFileType; id: number; shareable: boolean }) {
@@ -15,7 +16,7 @@ export function RecordFileUpload({ type, id, shareable }: { type: RecordFileType
   const hint = `record-file-types-${type}-${id}`;
   const { accept, hint: types } = useUploadTypes();
   return <form action={action} className="form-stack" key={state.saved ? state.message : undefined}>
-    <label className="field">{t("Add a file")}<input type="file" name="file" required accept={accept} aria-describedby={hint} /></label>
+    <FileField label={t("Add a file")} name="file" required accept={accept} aria-describedby={hint} />
     <small id={hint} className="field-hint">{types}</small>
     {shareable && <label className="checkbox-row"><input type="checkbox" name="customer_visible" /> {t("Share with the customer (shows in their Files)")}</label>}
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}

@@ -42,7 +42,7 @@ Abra **Mi trabajo > Mis pendientes**, escriba el pendiente y agréguelo. Arrást
 Page: /admin/reminders
 Also: seguimiento recordar más tarde volver a llamar recordatorio
 1. Abra el prospecto, cliente, proyecto o tarea y busque **Recordatorios**.
-2. Presione **Agregar** y elija cuándo, a quién recordar y sobre qué.
+2. Presione **Agregar** y elija cuándo, marque a quién recordar (una o varias personas) y escriba sobre qué.
 3. Presione **Crear recordatorio**.
 
 **Mi trabajo > Recordatorios** los muestra todos. Los recordatorios llegan a la campana, hasta unos 15 minutos después de la hora.
@@ -53,7 +53,7 @@ Also: alarma repetir sonar sonido todos los días recordatorio recurrente
 1. Abra **Mi trabajo > Mis alarmas** y complete **Nueva alarma**: qué recordar, hora, días y sonido.
 2. Guarde. Suena en cualquier página del CRM que tenga abierta y aparece en la campana. Marque la casilla del correo para recibir también un correo.
 
-Para usar su propio sonido, abra la alarma después de guardarla y suba un clip de hasta 3 MB. Una alarma puede sonar hasta unos 15 minutos tarde.
+Para usar su propio sonido, abra la alarma después de guardarla y suba un clip de hasta 3 MB. **Quitar** lo elimina. Una alarma puede sonar hasta unos 15 minutos tarde.
 
 ## Escribir notas privadas
 Page: /admin/notes
@@ -122,7 +122,7 @@ Page: /admin/support
 Also: petición del cliente responder cerrar reabrir prioridad ticket ayuda respuesta guardada
 1. Abra **Comunicación > Soporte** y abra la solicitud.
 2. Escriba la respuesta, o use **Insertar respuesta guardada**, y envíela. El cliente recibe un correo.
-3. Cambie el estado, la prioridad o la persona en **Administrar solicitud**.
+3. Cambie el estado o la prioridad, o marque una o varias personas, en **Administrar solicitud**.
 
 Usted ve las solicitudes que tiene asignadas y las de sus departamentos. Una solicitud cerrada se debe reabrir antes de poder responder.
 

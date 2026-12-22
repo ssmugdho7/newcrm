@@ -2,7 +2,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
-import { StaffCheckboxes } from "@/components/delivery/forms";
+import { StaffCheckboxes } from "@/components/staff-picker";
 import { deleteBookingService, saveBookingHours, saveBookingService, saveBookingSettings, type BookingState } from "@/lib/booking-actions";
 import { minutes, price, weekdayNames, type BookingHours, type BookingSettings, type BookingStaff } from "@/lib/booking";
 import { useT } from "@/components/i18n-provider";

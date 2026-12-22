@@ -5,20 +5,12 @@ import type { StaffMember } from "@/lib/crm";
 import { projectStatuses, repeatUnits, taskStatuses, type Project, type Task } from "@/lib/delivery";
 import { saveProject, saveTask, setTaskStatus, type DeliveryState } from "@/lib/delivery-actions";
 import { Button } from "@/components/ui";
+import { StaffCheckboxes } from "@/components/staff-picker";
 import { useT } from "@/components/i18n-provider";
 
 function Options({ options }: { options: Record<string, string> }) {
   const t = useT();
   return Object.entries(options).map(([value, label]) => <option value={value} key={value}>{t(label)}</option>);
-}
-
-export function StaffCheckboxes({ name, legend, options, selected }: { name: string; legend: string; options: StaffMember[]; selected: number[] }) {
-  const t = useT();
-  return <fieldset className="staff-picker"><legend>{legend}</legend>
-    {options.length ? <div className="staff-options">{options.map((staff) => <label className="staff-option" key={staff.id}>
-      <input type="checkbox" name={name} value={staff.id} defaultChecked={selected.includes(staff.id)} /> {staff.name}
-    </label>)}</div> : <p>{t("No staff available.")}</p>}
-  </fieldset>;
 }
 
 function Feedback({ state }: { state: DeliveryState }) {

@@ -28,8 +28,8 @@ export type Ticket = {
   updated_at: string;
   created_at: string;
   contact?: string | null;
-  assigned_to?: number | null;
-  assigned_name?: string | null;
+  /** Staff only. */
+  assignees?: { id: number; name: string }[];
   department?: { id: number; name: string } | null;
 };
 export type DepartmentOption = { id: number; name: string };

@@ -1204,7 +1204,7 @@ class LegacyImportTest extends TestCase
         $this->assertSame($form->id, (int) $lead->lead_form_id);
         $this->assertSame(['Roof quote', 'referral', 'new', 'Get a quote', 'Thanks!', false], [$form->name, $form->source, $form->status, $form->submit_label, $form->success_message, $form->allow_duplicates]);
         $this->assertSame([['name' => 'phone', 'required' => true], ['name' => 'description', 'required' => false]], $form->fields);
-        $this->assertNotNull($form->assigned_to);
+        $this->assertSame(1, $form->assignees()->count());
 
         $this->assertSame([['Bathroom estimate', 'project_task', 90], ['Calls', 'other', null]],
             DB::table('work_log_entries')->orderBy('id')->get()->map(fn ($e) => [$e->title, $e->category, $e->minutes === null ? null : (int) $e->minutes])->all());

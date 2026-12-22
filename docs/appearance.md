@@ -15,7 +15,7 @@ The background image appears in sign-in introductions and the staff and customer
 - **Contract logo** heads every contract and proposal: the staff page, the portal, the customer's signing page and the printout. Without it, the logo is used; with neither, nothing is shown.
 - **Browser icon** (favicon) is used for browser tabs and bookmarks. It must be 16 to 1024 pixels on each side; a square PNG of 64 pixels or more works best.
 
-Each can be removed in **Published images** with the confirmation `DELETE`.
+A file you just chose has a × to take it off again before publishing. Each published image shows under its field as **In use now**, where **Remove** takes it down with the confirmation `DELETE`.
 
 The CMS stores a single version of the theme in MySQL. Image bytes are on the backend Laravel local disk outside the web root. Keep that storage persistent across deployments and back it up with the database. Next.js serves published images through a same-origin route. Set PHP upload and post limits to handle six 1.5 MiB images in one request (`post_max_size` 12M, as for file uploads). The Next.js action limit is 11 MB.
 

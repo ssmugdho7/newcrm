@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { Upload } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui";
+import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
 import { importStatement } from "@/lib/bank-actions";
 import type { FeedAccount } from "@/lib/bank";
@@ -16,8 +17,8 @@ export function BankImportForm({ accounts, account }: { accounts: FeedAccount[];
   return <form action={action} className="form-stack">
     <label className="field">{t("Account in your books")}<select name="ledger_account_id" required defaultValue={account || (accounts.length === 1 ? String(accounts[0].id) : "")}>
       <option value="">{t("Choose the account")}</option>{accounts.map((item) => <option key={item.id} value={item.id}>{accountLabel(item)}</option>)}</select>{error("ledger_account_id")}</label>
-    <label className="field">{t("CSV file from your bank")}<input type="file" name="file" accept=".csv,text/csv" required />
-      <small className="muted">{t("On the bank's website, open the account, choose Download or Export, and pick CSV. Up to 5,000 transactions. A file that overlaps the last one is fine: nothing comes in twice.")}</small>{error("file")}</label>
+    <FileField label={t("CSV file from your bank")} name="file" accept=".csv,text/csv" required
+      hint={t("On the bank's website, open the account, choose Download or Export, and pick CSV. Up to 5,000 transactions. A file that overlaps the last one is fine: nothing comes in twice.")}>{error("file")}</FileField>
     <label className="field">{t("In the file, money going out is shown")}<select name="money_out" defaultValue="minus">
       <option value="minus">{t("With a minus sign, or in its own column (most banks)")}</option>
       <option value="plus">{t("Without a minus sign (American Express, Discover)")}</option></select></label>

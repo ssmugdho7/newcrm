@@ -9,7 +9,7 @@ import { LeadStatusForm } from "@/components/lead-status-form";
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import { can, initials, type Lead, type StaffMember, formatDate } from "@/lib/crm";
-import { LeadDetailsPanel, LeadNotesPanel } from "@/components/lead-panels";
+import { LeadAssigneesPanel, LeadDetailsPanel, LeadNotesPanel } from "@/components/lead-panels";
 import { sourceName, statusName, usdWhole, type LeadNote } from "@/lib/leads";
 import { leadCatalog } from "@/lib/leads-server";
 import type { CallLog, Reminder } from "@/lib/follow-up";
@@ -68,10 +68,10 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             {place && <div><dt>{t("Address")}</dt><dd className="pre-line">{place}</dd></div>}
             {(lead.tags ?? []).length > 0 && <div><dt>{t("Tags")}</dt><dd>{lead.tags!.join(", ")}</dd></div>}
             {custom.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-            <div><dt>{t("Assigned")}</dt><dd>{lead.assignees.map((a) => a.name).join(", ") || t("Unassigned")}</dd></div>
             <div><dt>{t("Added")}</dt><dd>{formatDate(lead.created_at, t.locale)}</dd></div>
           </dl>
         </Panel>
+        <LeadAssigneesPanel key={`people-${lead.assignees.map((person) => person.id).join()}`} lead={lead} staff={staff} editable={meta.can_update} />
         <RemindersPanel subject={subject} reminders={reminders} staff={staff} viewerId={user.id} now={now} />
         <RecordHistory type="lead" id={lead.id} page={(await searchParams).history} href={`/admin/leads/${lead.id}`} />
       </aside>

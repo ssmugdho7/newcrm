@@ -7,6 +7,7 @@ import { addCustomerFileLink, changeCustomerSharing, restoreCustomerFile, upload
 import type { CustomerFile, CustomerFileState } from "@/lib/customer-files";
 import { useUploadTypes } from "@/components/upload-types-context";
 import styles from "./files.module.css";
+import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
 
 function Feedback({ state }: { state: CustomerFileState }) {
@@ -19,9 +20,7 @@ export function UploadFileForm({ accountId = null }: { accountId?: number | null
   const { accept, hint } = useUploadTypes();
   const t = useT();
   return <form action={action} className={styles.uploadForm}>
-    <label className="field">{t("Choose a file")}
-      <input type="file" name="file" accept={accept} required aria-describedby="file-types" />
-    </label>
+    <FileField label={t("Choose a file")} name="file" accept={accept} required aria-describedby="file-types" />
     <p id="file-types" className={styles.muted}>{t.locale === "es" ? hint.replace(/^Allowed:/, "Permitidos:").replace(/up to/, "hasta") : hint}</p>
     {accountId !== null && <label className={styles.checkbox}><input type="checkbox" name="customer_visible" value="yes" /> {t("Share with this customer account")}</label>}
     <Feedback state={state} />

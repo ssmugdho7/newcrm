@@ -2,7 +2,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { Button, Panel } from "@/components/ui";
-import { StaffCheckboxes } from "@/components/delivery/forms";
+import { StaffCheckboxes } from "@/components/staff-picker";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { deleteGroup, saveAssignments, saveGroup, type GroupState } from "@/lib/customer-group-actions";
 import type { StaffMember } from "@/lib/crm";

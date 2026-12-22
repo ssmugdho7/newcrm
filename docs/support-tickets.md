@@ -2,7 +2,7 @@
 
 Customers open requests and reply from the portal. A ticket belongs to both an account and the contact who opened it. Other contacts in the same account do not see the ticket. Staff replies show the sender as **Support team** in the portal.
 
-Administrators and staff with the support grant see all tickets and can select an assignee. Other staff see and manage the tickets assigned to them and the tickets in their [departments](#departments). Tickets open when a customer submits a request or replies. A staff response moves the ticket to **Awaiting customer**. Staff can close and reopen a conversation. A closed ticket cannot receive replies until reopened.
+Administrators and staff with the support grant see all tickets and can assign each one to one or several people (`support_ticket_assignees`; `assignee_ids` in the API). Everyone assigned can see and answer the ticket. Other staff see and manage the tickets assigned to them and the tickets in their [departments](#departments). Tickets open when a customer submits a request or replies. A staff response moves the ticket to **Awaiting customer**. Staff can close and reopen a conversation. A closed ticket cannot receive replies until reopened.
 
 Administrators can enter `DELETE` to move a ticket to Trash. Restoring it also restores the existing conversation and assignment. The support API scopes records before reading or changing them, and serializes replies, status and assignment changes against the ticket row.
 
@@ -16,7 +16,7 @@ New tickets and replies can carry up to 5 files, 10 MB together, of the same typ
 
 ## Tickets opened by staff
 
-Support managers (`support.manage`) can open a ticket for an active customer contact from **Support tickets > New ticket**, for example after a phone call. They choose the contact and can assign the ticket. The ticket starts as **Awaiting customer**, records who opened it, and emails the contact when they have support access in the portal and email notices on. The assignee gets an in-app notification. Assigning a ticket later also notifies the new assignee.
+Support managers (`support.manage`) can open a ticket for an active customer contact from **Support tickets > New ticket**, for example after a phone call. They choose the contact and can assign the ticket. The ticket starts as **Awaiting customer**, records who opened it, and emails the contact when they have support access in the portal and email notices on. Each person assigned gets an in-app notification. Changing who is assigned later notifies only the people who were added.
 
 ## Departments
 
@@ -72,6 +72,6 @@ In the dry run against the 2026-12-05 export, all 1,148 replies were imported. T
 
 `php artisan crm:close-stale-tickets` runs daily. It closes tickets that have waited on the customer for longer than `CRM_TICKET_AUTO_CLOSE_DAYS` days. The default, `0`, turns it off. The customer can open a new request, and staff can reopen the ticket.
 
-Import keeps contact, account, assignee, department, priority, message provenance and attachments, and brings departments (`tbldepartments`, with `hidefromclient`) and their staff (`tblstaff_departments`) across.
+Import keeps contact, account, assignee (added to anyone already assigned here), department, priority, message provenance and attachments, and brings departments (`tbldepartments`, with `hidefromclient`) and their staff (`tblstaff_departments`) across.
 
 Run `php artisan test --filter='SupportTicketsTest|SupportWorkflowTest'` in `backend/` for the permission, lifecycle, attachment, priority and restore checks.

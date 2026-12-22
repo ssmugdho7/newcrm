@@ -7,6 +7,7 @@ import { Button, buttonClass } from "@/components/ui";
 import { deleteStoreProduct, saveStoreProduct } from "@/lib/store-actions";
 import { optionLines, type StoreProduct, type StoreState } from "@/lib/store";
 import styles from "./store.module.css";
+import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
 
 const dollars = (cents: number | null | undefined) => cents == null ? "" : (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2);
@@ -25,7 +26,7 @@ function Fields({ product, state, categories }: { product?: StoreProduct; state:
       <label className="field field-wide">{t("Description")}<textarea name="description" rows={3} maxLength={3000} defaultValue={product?.description ?? ""} placeholder={t("What's included, and for what size of home")} />{error("description")}</label>
       <label className="field field-wide">{t("Choices that set the price (optional)")}<textarea name="options" rows={4} maxLength={12000} defaultValue={product ? optionLines(product.options) : ""} placeholder={t("Door size: 2 car garage = 2900 Door size: 3 car garage = 4300 Haul away old door = 550")} />
         <small className="field-hint">{t("One per line. The customer picks one, and its price replaces the regular price.")}</small>{error("options")}</label>
-      <label className="field">{t("Picture (optional)")}<input name="image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" /><small className="field-hint">{t("JPEG, PNG or WebP, up to 5 MB.")}</small>{error("image")}</label>
+      <FileField label={t("Picture (optional)")} name="image" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hint={t("JPEG, PNG or WebP, up to 5 MB.")}>{error("image")}</FileField>
     </div>
     <datalist id="store-categories">{categories.map((name) => <option key={name} value={name} />)}</datalist>
     {product?.has_image && <label className="checkbox-row"><input type="checkbox" name="remove_image" value="yes" /> {t("Remove the picture")}</label>}

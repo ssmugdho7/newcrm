@@ -11,11 +11,13 @@ Tick **Public lead** if every staff member should see it. The people you assign 
 
 ## Follow up on a lead: status, notes, calls and reminders
 Page: /admin/leads
-Also: update lead pipeline board stage change status drag kanban edit lead log call
+Also: assign reassign lead people update lead pipeline board stage change status drag kanban edit lead log call
 1. Open **Leads** and open the lead.
 2. Change the **Status**, press **Edit details**, write a note under **Notes**, use **Log a call** under **Calls**, or add a follow-up under **Reminders**.
 
 On the Leads page, **Board** shows the leads as columns. Drag a card to another column, or use **Move to**, to change its status.
+
+To change who works on a lead, open it, press **Change** next to **Assigned** and tick one or several people.
 
 ## Turn a lead into a customer
 Page: /admin/leads

@@ -6,8 +6,7 @@ export type LeadFormRecord = {
   name: string;
   source: string;
   status: string;
-  assigned_to: number | null;
-  assigned_name: string | null;
+  assignees: { id: number; name: string }[];
   fields: LeadFormField[];
   submit_label: string;
   success_message: string;

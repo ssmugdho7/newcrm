@@ -134,7 +134,7 @@ class SupportMailIntake
                     $locked->touch();
                     $this->attach($locked, $reply->id, $sender, $files);
                 });
-                $staff = $ticket->assigned_to ? [$ticket->assigned_to] : $this->watchers($ticket->support_department_id);
+                $staff = $ticket->assigneeIds() ?: $this->watchers($ticket->support_department_id);
                 CrmNotification::send($staff, $sender, 'ticket.reply', "{$sender->name} replied to {$ticket->subject} by email", Str::limit($text, 200), "/admin/support/{$ticket->id}");
 
                 return ['reply', $ticket->id];

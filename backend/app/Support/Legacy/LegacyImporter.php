@@ -771,12 +771,11 @@ class LegacyImporter
                 }
             }
             $key = preg_match('/^[A-Za-z0-9]{8,64}$/', (string) ($row->form_key ?? '')) ? $row->form_key : Str::random(40);
-            $this->upsert('web_to_lead', (int) $row->id, 'lead_forms', [
+            $formId = $this->upsert('web_to_lead', (int) $row->id, 'lead_forms', [
                 'form_key' => $key,
                 'name' => $this->clip($row->name ?? '', 120) ?: 'Web form '.$row->id,
                 'source' => $this->sourceKeys[(int) ($row->lead_source ?? 0)] ?? 'website',
                 'status' => $this->statusKeys[(int) ($row->lead_status ?? 0)] ?? 'new',
-                'assigned_to' => $this->target('staff', $row->responsible ?? null),
                 'fields' => json_encode($fields),
                 'submit_label' => $this->clip($this->plain($row->submit_btn_name ?? null), 60) ?: 'Send',
                 'success_message' => $this->clip($this->plain($row->success_submit_msg ?? null), 500) ?: 'Thank you. We will be in touch soon.',
@@ -787,6 +786,9 @@ class LegacyImporter
                 'created_at' => $this->date($row->dateadded ?? null) ?? $this->now,
                 'updated_at' => $this->now,
             ]);
+            if ($staff = $this->target('staff', $row->responsible ?? null)) {
+                DB::table('lead_form_assignees')->insertOrIgnore(['lead_form_id' => $formId, 'user_id' => $staff]);
+            }
         }
     }
 
@@ -1214,7 +1216,6 @@ class LegacyImporter
             $ticketId = $this->upsert('tickets', (int) $row->ticketid, 'support_tickets', [
                 'customer_account_id' => $account,
                 'contact_id' => $contact,
-                'assigned_to' => $this->target('staff', $row->assigned ?? null),
                 'support_department_id' => $this->target('departments', $row->department ?? null),
                 'subject' => $this->clip($row->subject ?? '', 160) ?: 'Ticket '.$row->ticketid,
                 'status' => $statuses[(int) ($row->status ?? 1)] ?? 'open',
@@ -1222,6 +1223,10 @@ class LegacyImporter
                 'created_at' => $created,
                 'updated_at' => $this->date($row->lastreply ?? null) ?? $created,
             ]);
+
+            if ($staff = $this->target('staff', $row->assigned ?? null)) {
+                DB::table('support_ticket_assignees')->insertOrIgnore(['support_ticket_id' => $ticketId, 'user_id' => $staff]);
+            }
 
             // The opening message lives on the ticket row; replies in ticket_replies. Rebuild the thread each run.
             DB::table('support_replies')->where('support_ticket_id', $ticketId)->delete();
