@@ -2615,7 +2615,6 @@ export const esStaff: Record<string, string> = {
   "Reminder view": "Vista de recordatorios",
   "Reminders": "Recordatorios",
   "Reminders you tick off appear here.": "Los recordatorios que marque como hechos aparecen aquí.",
-  "Remove": "Quitar",
   "Remove chat {name}": "Quitar chat {name}",
   "Remove child {index}": "Quitar hijo {index}",
   "Remove cPanel connection?": "¿Quitar la conexión con cPanel?",
