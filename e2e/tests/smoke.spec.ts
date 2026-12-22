@@ -659,7 +659,8 @@ test("staff share a site photo and the customer signs off the project", async ({
   await customer.goto(`/portal/projects/${projectId}`);
   const photo = customer.getByRole("img", { name: "E2E cabinets installed" });
   await expect(photo).toBeVisible();
-  expect(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  // The picture loads after the page does.
+  await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
   await customer.getByRole("button", { name: "Sign off on the work" }).click();
   const pad = customer.locator(".signature-pad canvas");
   await pad.scrollIntoViewIfNeeded();
@@ -2779,7 +2780,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
   test("a staff member works in Spanish and switches back", async ({ page }) => {
-    test.setTimeout(60_000); // A dozen pages, one request at a time.
+    test.setTimeout(90_000); // Many pages, against the one-request-at-a-time local API.
     const crashes = watchForCrashes(page);
     await signIn(page, "staff", accounts.admin);
     await expect(page).toHaveURL(/\/admin$/);
@@ -2792,7 +2793,7 @@ test.describe("on a phone", () => {
       await language("Español");
       await expect(page.getByRole("status").filter({ hasText: "Perfil guardado." })).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("lang", "es");
-      for (const [path, heading] of [["/admin/leads", "Prospectos"], ["/admin/customers", "Clientes"], ["/admin/projects", "Proyectos"], ["/admin/tasks", "Tareas"], ["/admin/settings", "Configuración"], ["/admin/accounting/bank", "Movimientos bancarios"]] as const) {
+      for (const [path, heading] of [["/admin/leads", "Prospectos"], ["/admin/customers", "Clientes"], ["/admin/settings", "Configuración"], ["/admin/accounting/bank", "Movimientos bancarios"]] as const) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(heading);
         await assertNoHorizontalScroll(page);

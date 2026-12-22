@@ -113,7 +113,7 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
 
   return <PhoneContext value={{ dial, busy }}>
     {children}
-    <aside className={styles.phone} aria-label={t("Browser phone")}>
+    <aside className={styles.phone} data-browser-phone aria-label={t("Browser phone")}>
       <button type="button" className={styles.toggle} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{incoming ? t("Incoming call — answer") : busy ? t("Call in progress") : ready ? `${t("Phone")} · ${t("Ready")}` : t("Browser phone")}</button>
       {expanded && <div className={styles.body}>
         <p role="status" aria-live="polite">{status}</p>

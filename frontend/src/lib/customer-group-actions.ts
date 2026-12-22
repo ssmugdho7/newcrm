@@ -38,7 +38,7 @@ export async function saveGroup(id: number | null, _: GroupState, form: FormData
     return failure(error);
   }
   refresh();
-  return { saved: true, message: id ? "Group renamed." : (await getT())("Group “{name}” added.", { name }) };
+  return { saved: true, message: id ? "Group renamed." : (await getT())("Group \"{name}\" added.", { name }) };
 }
 
 export async function deleteGroup(id: number, _: GroupState, form: FormData): Promise<GroupState> {

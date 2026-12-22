@@ -3,6 +3,7 @@
  * customer portal also uses live in i18n-es.ts, which wins when a text is in both.
  */
 export const esStaff: Record<string, string> = {
+  "\"{name}\" added.": "“{name}” agregado.",
   "$ amount": "$ monto",
   "$ fixed": "$ fijo",
   "% of subtotal": "% del subtotal",
@@ -589,7 +590,7 @@ export const esStaff: Record<string, string> = {
   "Chicago (Central)": "Chicago (Centro)",
   "Children": "Hijos",
   "Chime": "Campanilla",
-  "Choice line {number} needs a price at the end, like “Door size: 2 car garage = 2900”.": "La línea {number} de opciones necesita un precio al final, como “Tamaño de puerta: garaje de 2 autos = 2900”.",
+  "Choice line {number} needs a price at the end, like \"Door size: 2 car garage = 2900\".": "La línea {number} de opciones necesita un precio al final, como “Tamaño de puerta: garaje de 2 autos = 2900”.",
   "Choices that set the price (optional)": "Opciones que definen el precio (opcional)",
   "Choices, one per line": "Opciones, una por línea",
   "Choose a category.": "Elija una categoría.",
@@ -1390,6 +1391,7 @@ export const esStaff: Record<string, string> = {
   "Greeting": "Saludo",
   "Gross profit": "Ganancia bruta",
   "Group": "Grupo",
+  "Group \"{name}\" added.": "Grupo “{name}” agregado.",
   "Group added.": "Grupo agregado.",
   "Group deleted.": "Grupo eliminado.",
   "Group deleted. Its items are now ungrouped.": "Grupo eliminado. Sus artículos quedaron sin grupo.",
@@ -1398,7 +1400,6 @@ export const esStaff: Record<string, string> = {
   "Group name": "Nombre del grupo",
   "Group renamed.": "Nombre del grupo cambiado.",
   "Group saved.": "Grupo guardado.",
-  "Group “{name}” added.": "Grupo “{name}” agregado.",
   "Groups": "Grupos",
   "Groups organize the help center. A hidden group hides all its articles from customers and visitors.": "Los grupos organizan el centro de ayuda. Un grupo oculto esconde todos sus artículos a clientes y visitantes.",
   "Groups: {groups}.": "Grupos: {groups}.",
@@ -4073,6 +4074,5 @@ export const esStaff: Record<string, string> = {
   "{watts} W": "{watts} W",
   "{where} is empty": "{where} está vacío",
   "{year} totals": "Totales de {year}",
-  "“{name}” added.": "“{name}” agregado.",
   "“{name}” is now in the price list.": "“{name}” ya está en la lista de precios.",
 };

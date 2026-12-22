@@ -49,5 +49,5 @@ export async function saveFieldDefinition(id: number | null, _: FieldState, form
     return failure(error);
   }
   revalidatePath("/admin", "layout");
-  return { saved: true, message: id ? "Field saved." : (await getT())("“{name}” added.", { name: String(body.name) }) };
+  return { saved: true, message: id ? "Field saved." : (await getT())("\"{name}\" added.", { name: String(body.name) }) };
 }

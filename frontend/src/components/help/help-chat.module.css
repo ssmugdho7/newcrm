@@ -1,6 +1,6 @@
 /* Bottom right of every staff page. The browser phone's bar has that corner when it shows, and wins when it opens (a call can't wait). */
 .root { --help-bottom: 16px; }
-:global(body:has(aside[aria-label="Browser phone"])) .root { --help-bottom: 74px; }
+:global(body:has(aside[data-browser-phone])) .root { --help-bottom: 74px; }
 
 .launcher { position: fixed; right: 16px; bottom: max(var(--help-bottom), env(safe-area-inset-bottom)); z-index: 24; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 14.5px; font-weight: 650; cursor: pointer; box-shadow: var(--shadow-lg); transition: transform var(--dur-1) var(--ease), background var(--dur-1) var(--ease); }
 .launcher:hover { background: var(--accent-dark); }
@@ -57,7 +57,7 @@
   .launcher { width: 52px; height: 52px; padding: 0; justify-content: center; }
   .launcher span { display: none; }
   .panel { inset: 0 0 auto; width: auto; height: 100dvh; border: 0; border-radius: 0; }
-  :global(body:has(aside[aria-label="Browser phone"])) .panel { height: calc(100dvh - 74px); }
+  :global(body:has(aside[data-browser-phone])) .panel { height: calc(100dvh - 74px); }
   .composer textarea { font-size: 16px; } /* Smaller text makes iPhones zoom in. */
 }
 @media (prefers-reduced-motion: reduce) { .panel, .typing i { animation: none; } .launcher { transition: none; } }
