@@ -105,6 +105,15 @@ class BankFeedTest extends TestCase
         $this->assertSame([['2026-12-05', -4500, 'Tools']], $read("Date,Description,Amount\n12/05/2026,Tools,45.00\n", true));
         $this->assertSame([['2026-12-05', -4500, 'Tools']], $read("Date;Description;Amount\n12/05/26;Tools;($45.00)\n"));
 
+        // Amounts without signs take their direction from the type column, whatever is chosen on the form.
+        $unsigned = "Account Number,Transaction Description,Transaction Date,Transaction Type,Transaction Amount,Balance\n1234,Lumber,12/01/26,Debit,55.10,100\n1234,Zelle in,12/02/26,Credit,200.00,300\n";
+        $this->assertSame([['2026-12-01', -5510, 'Lumber'], ['2026-12-02', 20000, 'Zelle in']], $read($unsigned));
+        $this->assertSame([['2026-12-01', -5510, 'Lumber'], ['2026-12-02', 20000, 'Zelle in']], $read($unsigned, true));
+        // With signs, the signs decide: a returned debit stays money in.
+        $this->assertSame([['2026-12-01', -5510, 'Lumber'], ['2026-12-02', 5510, 'Returned']], $read("Date,Transaction Type,Description,Amount\n12/01/2026,Debit,Lumber,-55.10\n12/02/2026,Debit,Returned,55.10\n"));
+        // A card whose type column names no direction still follows the form.
+        $this->assertSame([['2026-12-05', -4500, 'Tools']], $read("Date,Description,Type,Amount\n12/05/2026,Tools,Sale,45.00\n", true));
+
         $this->upload($bank, "Name,Phone\nAnn,555\n")->assertUnprocessable()->assertJsonValidationErrors('file');
         $this->upload($this->account('Rent', 'expenses'), $chase)->assertUnprocessable()->assertJsonValidationErrors('ledger_account_id');
         $this->getJson(self::API.'/bank')->assertOk()->assertJsonPath('data.0.review_count', 6)->assertJsonPath('data.0.last_transaction_on', '2026-12-04');

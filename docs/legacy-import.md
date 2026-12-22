@@ -31,7 +31,9 @@ php artisan crm:import-legacy --uploads=/path/to/uploads-copy --media=/path/to/m
 
 The command prints a table of rows read, created, updated and skipped per legacy table, then every skipped record with the reason. It refuses to run when the legacy connection is the application's own database. Everything happens in one transaction: if any step fails, nothing is saved.
 
-It is safe to run again. Each imported record is listed in `legacy_records` (legacy table and ID → new table and ID), so a repeat run updates the same records instead of creating duplicates. Run it once for the rehearsal, then again at cutover to pick up changes.
+**The real import is finished.** The switch-over was on 2026-12-21 and the team works in the new CRM, so don't run it again there. In production the command refuses a repeat unless `--overwrite-live-changes` is given, because it puts the legacy values back over what staff changed since. A `--dry-run` still works.
+
+A repeat run makes no duplicates. Each imported record is listed in `legacy_records` (legacy table and ID → new table and ID), so a repeat run updates the same records instead of creating duplicates. That allowed one run for the rehearsal and another at the switch-over.
 
 ## What comes across
 

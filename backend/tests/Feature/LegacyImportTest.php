@@ -1875,6 +1875,22 @@ class LegacyImportTest extends TestCase
         Storage::disk('local')->assertDirectoryEmpty('customer-files');
     }
 
+    public function test_a_live_crm_refuses_a_repeat_import_unless_told_to_overwrite(): void
+    {
+        $this->import(['--only' => ['customers']]);
+        $customer = CustomerAccount::query()->firstOrFail();
+        $legacyName = $customer->name;
+        $customer->forceFill(['name' => 'Renamed by staff'])->save();
+
+        $this->app['env'] = 'production';
+        $this->artisan('crm:import-legacy', ['--only' => ['customers']])->expectsOutputToContain('This CRM is live')->assertFailed();
+        $this->import(['--only' => ['customers'], '--dry-run' => true]);
+        $this->assertSame('Renamed by staff', $customer->fresh()->name);
+
+        $this->import(['--only' => ['customers'], '--overwrite-live-changes' => true]);
+        $this->assertSame($legacyName, $customer->fresh()->name);
+    }
+
     public function test_it_refuses_to_use_the_application_database_as_the_legacy_source(): void
     {
         $this->artisan('crm:import-legacy', ['--connection' => config('database.default')])->assertFailed();
