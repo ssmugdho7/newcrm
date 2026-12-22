@@ -96,7 +96,7 @@ API: `GET /api/v1/my-jobs?days=7` (staff, own visits only) and `POST /api/v1/app
 
 ## Reminders
 
-Reminders can be set on any lead, customer, project or task the user can see, for themselves or for a teammate who can also see the record. **Reminders** (`/admin/reminders`) lists open reminders grouped into due now, later today and coming up, plus a Done view.
+Reminders can be set on any lead, customer, project or task the user can see, for themselves, a teammate or several people who can also see the record. Each person gets a reminder of their own, so one person ticking it off doesn't close it for the others. The API takes `assignee_ids` (or a single `user_id`) and refuses the whole request, naming who, when someone can't see the record. **Reminders** (`/admin/reminders`) lists open reminders grouped into due now, later today and coming up, plus a Done view.
 
 The scheduler runs `crm:send-reminders` on every run of the server's cron job (about every 15 minutes on Bluehost, so a reminder can arrive up to 15 minutes after its time). Each due reminder becomes one bell notification; each reminder is claimed in a locked transaction, so overlapping runs never notify twice. Changing a reminder's time re-arms it. Reminders are in-app only for now; email delivery is separate work.
 

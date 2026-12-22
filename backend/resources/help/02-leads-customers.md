@@ -4,7 +4,7 @@
 Page: /admin/leads/new
 Also: new inquiry prospect create lead
 1. Open **Leads** and press **New lead**.
-2. Fill in the name and contact details, then the status, source and assigned staff.
+2. Fill in the name and contact details, then the status, source and assigned staff (one person or several).
 3. Press **Create lead**.
 
 Tick **Public lead** if every staff member should see it. The people you assign get a notice.
@@ -16,6 +16,15 @@ Also: update lead pipeline board stage change status drag kanban edit lead log c
 2. Change the **Status**, press **Edit details**, write a note under **Notes**, use **Log a call** under **Calls**, or add a follow-up under **Reminders**.
 
 On the Leads page, **Board** shows the leads as columns. Drag a card to another column, or use **Move to**, to change its status.
+
+## Assign a lead to someone, or to several people
+Page: /admin/leads
+Also: reassign lead change assignee owner give lead salesperson multiple staff unassign
+1. Open the lead and find **Assigned to**.
+2. Press **Change** (or **Assign**), tick everyone who should work on it, and press the **×** next to a name to take that person off.
+3. Press **Save**. The people you added get a notice.
+
+Everyone assigned can open and update the lead.
 
 ## Turn a lead into a customer
 Page: /admin/leads
@@ -31,7 +40,7 @@ Needs: admin
 Also: csv excel upload many leads bulk
 1. Save the spreadsheet as CSV. The first row names the columns, and a Name column is required.
 2. Open **Leads** and press **Import**. **Download a template** shows the columns.
-3. Choose the file, the status, the source and who gets the leads.
+3. Choose the file, the status, the source and who gets the leads. Everyone you tick gets every lead in the file.
 4. Press **Check file** to see which rows would be skipped, then **Import leads**.
 
 Up to 2,000 leads and 2 MB per file.
@@ -50,7 +59,7 @@ Page: /admin/lead-forms
 Needs: admin
 Also: web to lead embed contact form capture facebook lead ads
 1. Open **Settings > Lead forms** (or **Leads > Web forms**) and press **New form**.
-2. Choose where the leads come from, the status, source and who gets them, and which fields to ask for. Save it.
+2. Choose where the leads come from, the status, source and who gets them (one person or several), and which fields to ask for. Save it.
 3. Open the form and copy the **Public link**, or the **Embed code for your website**.
 
 Each submission becomes a lead. Untick **Accept submissions** to pause a form. Facebook lead ads also need Facebook connected under **Settings > Add-ons and connections**.

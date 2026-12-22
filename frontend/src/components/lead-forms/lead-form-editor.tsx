@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui";
+import { listError, PeoplePicker } from "@/components/people-picker";
 import { saveLeadForm } from "@/lib/lead-form-actions";
 import type { FieldOption, LeadFormRecord } from "@/lib/lead-forms";
 import type { LeadCatalog } from "@/lib/leads";
@@ -38,13 +39,10 @@ export function LeadFormEditor({ form, options, catalog, staff }: Props) {
         <select name="source" required defaultValue={form?.source ?? (catalog.sources.some((source) => source.key === "website") ? "website" : catalog.sources[0]?.key)}>
           {catalog.sources.map((source) => <option key={source.key} value={source.key}>{source.name}</option>)}
         </select></label>
-      <label className="field">{t("Assign new leads to")}
-        <select name="assigned_to" defaultValue={form?.assigned_to ?? ""}>
-          <option value="">{t("Nobody (lead managers are told)")}</option>
-          {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-        </select></label>
       {web && <label className="field">{t("Button text")}<input name="submit_label" maxLength={60} defaultValue={form?.submit_label ?? "Send"} /></label>}
     </div>
+    <PeoplePicker name="assignee_ids" legend={t("Assign new leads to")} options={staff} current={form?.assignees} error={listError(state.fields, "assignee_ids")}
+      hint={t("Everyone chosen gets each new lead. With nobody chosen, lead managers are told instead.")} />
     {web && <fieldset className="lead-form-fields">
       <legend>{t("Fields to ask for")}</legend>
       <p className="field-hint">{t("Name is always asked and required.")}</p>
@@ -56,7 +54,7 @@ export function LeadFormEditor({ form, options, catalog, staff }: Props) {
         </select></label>)}
     </fieldset>}
     {web && <label className="field">{t("Message after sending")}<textarea name="success_message" rows={3} maxLength={500} defaultValue={form?.success_message ?? "Thank you. We will be in touch soon."} /></label>}
-    <label className="checkbox-row"><input type="checkbox" name="notify" defaultChecked={form?.notify ?? true} /> {t("Notify the assignee, or lead managers, about each new lead")}</label>
+    <label className="checkbox-row"><input type="checkbox" name="notify" defaultChecked={form?.notify ?? true} /> {t("Notify the people assigned, or lead managers, about each new lead")}</label>
     <label className="checkbox-row"><input type="checkbox" name="allow_duplicates" defaultChecked={form?.allow_duplicates ?? true} /> {t("Create a new lead even when the email is already a lead (off adds a note to the existing lead)")}</label>
     <label className="checkbox-row"><input type="checkbox" name="is_active" defaultChecked={form?.is_active ?? true} /> {t("Accept submissions")}</label>
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}

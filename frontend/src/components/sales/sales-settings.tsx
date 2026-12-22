@@ -1,7 +1,9 @@
 "use client";
 import { useActionState, useState } from "react";
 import { Building2, FileText, Hash, Percent, Plus } from "lucide-react";
+import { FileField, SavedPicture } from "@/components/file-field";
 import { Button, Panel } from "@/components/ui";
+import { megabytes } from "@/lib/files";
 import { saveCompany, saveNumbering, savePdfLayout, saveTaxRate } from "@/lib/sales-actions";
 import { formatRate, numberingFormats, pdfFontSizes, pdfPapers, salesLabels, type CompanyProfile, type PdfLayout, type SalesKind, type SalesSettings, type TaxRate } from "@/lib/sales";
 import { useT } from "@/components/i18n-provider";
@@ -53,11 +55,9 @@ export function CompanyPanel({ company, editable }: { company: CompanyProfile; e
         </div>
         <label className="field">{t("Address")}<textarea name="address" rows={3} maxLength={1000} defaultValue={company.address ?? ""} {...invalid("address")} /><FieldError state={state} name="address" /></label>
         <div className="company-logo">
-          {/* eslint-disable-next-line @next/next/no-img-element -- small data URI from the API, not optimisable */}
-          {company.logo ? <img src={company.logo} alt={t("Current logo")} /> : <p className="muted">{t("No logo yet. PDFs show the business name instead.")}</p>}
-          <label className="field">{company.logo ? t("Replace logo") : t("Logo")}<input name="logo" type="file" accept="image/png,image/jpeg" {...invalid("logo")} />
-            <span className="field-hint">{t("PNG or JPEG, up to 300 KB. A wide logo prints best.")}</span><FieldError state={state} name="logo" /></label>
-          {company.logo && <label className="checkbox-row"><input type="checkbox" name="remove_logo" /> {t("Remove the logo")}</label>}
+          {company.logo ? <SavedPicture key={company.logo} src={company.logo} name="remove_logo" label={t("Current logo")} wide /> : <p className="muted">{t("No logo yet. PDFs show the business name instead.")}</p>}
+          <FileField name="logo" label={company.logo ? t("Replace logo") : t("Logo")} accept="image/png,image/jpeg" maxBytes={megabytes(300 / 1024)} keep={!state.saved}
+            hint={t("PNG or JPEG, up to 300 KB. A wide logo prints best.")} error={state.fields?.logo && <FieldError state={state} name="logo" />} />
         </div>
       </fieldset>
       <Notice state={state} />

@@ -22,7 +22,7 @@ Page: /admin/projects
 Needs: projects.manage
 Also: assign task due date repeat recurring checklist
 1. Open the project and press **Create task**.
-2. Type the name, due date and description, and tick who does it. They must be on the project team.
+2. Type the name, due date and description, and tick everyone who does it. They must be on the project team.
 3. To repeat it, fill in **Every** and the unit. A fresh copy is made each cycle.
 4. Save. The people assigned get a notice.
 
@@ -93,7 +93,17 @@ Also: pictures upload photo camera signature completion job
 
 Sign-offs are in the same part of the project page: type the name and draw the signature. Photos are JPEG, PNG or WebP, up to 3 MB.
 
+## Put subcontractors or suppliers on a project
+Page: /admin/projects
+Needs: purchasing.manage
+Also: add vendor to job trade scope several subcontractors assign subcontractor remove
+1. Open the project, find **Subcontractors** and open **Add a subcontractor or supplier**.
+2. Tick one or more. The trade and scope you type go to each of them, and you can change them one by one afterwards.
+3. Press **Add to project**.
+
+Open a name in the same list to change the trade and scope or to use **Remove from project**.
+
 ## Attach files to a project
 Page: /admin/projects
 Also: documents plans upload project files
-Open the project, find **Files** and use **Attach a file**. It is staff only unless you tick **Share with the customer**.
+Open the project, find **Files**, choose the file under **Attach a file** and press **Attach**. It is staff only unless you tick **Share with the customer**.

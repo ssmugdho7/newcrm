@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import { FileField } from "@/components/file-field";
 import { Button } from "@/components/ui";
+import { megabytes } from "@/lib/files";
 import { importItems } from "@/lib/item-import-actions";
 import { useT } from "@/components/i18n-provider";
 
@@ -11,8 +13,7 @@ export function ItemImportForm() {
   const result = state.result;
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   return <form action={action} className="form-stack">
-    <label className="field">{t("CSV file")}<input type="file" name="file" required accept=".csv,text/csv" aria-describedby="item-import-hint" /></label>
-    <small id="item-import-hint" className="field-hint">{t("Save your spreadsheet as CSV. The first row names the columns: Description and Rate are required; Long description, Unit and Group are optional. Groups that don't exist yet are created. Up to 2,000 items and 2 MB.")} <a href="/price-list-import-template.csv" download>{t("Download a template")}</a>.</small>
+    <FileField name="file" label={t("CSV file")} required accept=".csv,text/csv" maxBytes={megabytes(2)} keep={!result || result.dry_run} hint={<>{t("Save your spreadsheet as CSV. The first row names the columns: Description and Rate are required; Long description, Unit and Group are optional. Groups that don't exist yet are created. Up to 2,000 items and 2 MB.")} <a href="/price-list-import-template.csv" download>{t("Download a template")}</a>.</>} />
     <fieldset className="choice-list">
       <legend>{t("When an item with the same description is already in the price list")}</legend>
       <label className="checkbox-row"><input type="radio" name="existing" value="skip" defaultChecked /> {t("Skip that row")}</label>

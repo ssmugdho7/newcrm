@@ -108,7 +108,7 @@ The import brings `tblpurchasing_hub_quotes` and `tblpurchasing_hub_bills` acros
 
 ## Subcontractors on projects
 
-A project page shows a **Subcontractors** panel to staff with **See purchasing** who can see that project. It lists each subcontractor or supplier on the job with their trade and scope, and links to the vendor. Staff with **Manage purchasing** add an active vendor (once per project), change the trade and scope, or remove the vendor (type `DELETE`); removing the link keeps the vendor's orders and contracts. Adding and removing are written to the project's activity. The vendor's page lists its projects.
+A project page shows a **Subcontractors** panel to staff with **See purchasing** who can see that project. It lists each subcontractor or supplier on the job with their trade and scope, and links to the vendor. Staff with **Manage purchasing** add one or more active vendors at once (each once per project, all with the trade and scope typed), change the trade and scope, or remove the vendor (type `DELETE`); removing the link keeps the vendor's orders and contracts. Adding and removing are written to the project's activity. The vendor's page lists its projects.
 
 The import reads `smartsource_subcontractor_project_links` and keeps each link's trade and scope. Links whose project or subcontractor wasn't imported are skipped.
 

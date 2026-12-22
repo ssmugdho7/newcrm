@@ -17,10 +17,11 @@ export async function importLeads(_: ImportState, data: FormData): Promise<Impor
   if (file.size > 2 * 1024 * 1024) return { message: "The file can be up to 2 MB (about 2,000 leads)." };
   const body = new FormData();
   body.set("file", file);
-  for (const name of ["status", "source", "assigned_to"]) {
+  for (const name of ["status", "source"]) {
     const value = data.get(name);
     if (typeof value === "string" && value) body.set(name, value);
   }
+  for (const id of data.getAll("assignee_ids")) body.append("assignee_ids[]", id);
   body.set("skip_duplicates", data.get("skip_duplicates") === "on" ? "1" : "0");
   const dryRun = data.get("intent") !== "import";
   body.set("dry_run", dryRun ? "1" : "0");

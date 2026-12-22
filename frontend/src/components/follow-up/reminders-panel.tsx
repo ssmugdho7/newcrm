@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useActionState, useOptimistic, useState, useTransition } from "react";
 import { BellRing, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Panel } from "@/components/ui";
+import { PeoplePicker } from "@/components/people-picker";
 import { addReminder, removeReminder, setReminderDone } from "@/lib/follow-up-actions";
 import { dateTime, reminderPresets, subjectLabels, type Ref, type Reminder, type Subject } from "@/lib/follow-up";
 import { useT } from "@/components/i18n-provider";
@@ -50,7 +51,8 @@ export function RemindersPanel({ subject, reminders, staff, viewerId, now }: { s
     if (result.saved) { setOpen(false); setNote(""); setWhen(""); }
     return result;
   }, {});
-  const others = staff.filter((member) => member.id !== viewerId);
+  const me = staff.find((member) => member.id === viewerId);
+  const people = me ? [{ ...me, name: `${me.name} ${t("(you)")}` }, ...staff.filter((member) => member !== me)] : staff;
   return <Panel className="work-panel" aria-labelledby={`reminders-${subject.type}`}>
     <header className="work-heading"><BellRing size={17} aria-hidden="true" /><h2 id={`reminders-${subject.type}`}>{t("Reminders")}</h2>
       {!open && <Button type="button" size="compact" className="heading-action" onClick={() => setOpen(true)}><Plus size={14} aria-hidden="true" />{t("Add")}</Button>}</header>
@@ -60,9 +62,9 @@ export function RemindersPanel({ subject, reminders, staff, viewerId, now }: { s
         <button type="button" key={preset.label} className={when === preset.value ? "chip selected" : "chip"} onClick={() => setWhen(preset.value)}>{t(preset.label)}</button>)}</div>
       <div className="form-grid">
         <label className="field">{t("When")}<input type="datetime-local" name="remind_at" required value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-        {others.length > 0 && <label className="field">{t("Remind")}<select name="user_id" defaultValue=""><option value="">{t("Me")}</option>{others.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
       </div>
       <label className="field">{t("What to follow up on")}<input name="note" required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Call back about the vanity options")} /></label>
+      {people.length > 1 && <PeoplePicker name="assignee_ids" legend={t("Who to remind")} options={people} selected={me ? [me.id] : []} hint={t("Each person gets a reminder of their own.")} />}
       {state.message && !state.saved && <p className="field-error" role="alert">{t(state.message)}</p>}
       <div className="form-actions compact"><Button type="button" size="compact" onClick={() => setOpen(false)}>{t("Cancel")}</Button>
         <Button type="submit" variant="primary" size="compact" disabled={pending}>{pending ? t("Saving…") : t("Set reminder")}</Button></div>

@@ -2,7 +2,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { Button, Panel } from "@/components/ui";
-import { StaffCheckboxes } from "@/components/delivery/forms";
+import { PeoplePicker } from "@/components/people-picker";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { deleteGroup, saveAssignments, saveGroup, type GroupState } from "@/lib/customer-group-actions";
 import type { StaffMember } from "@/lib/crm";
@@ -21,14 +21,12 @@ export function CustomerAssignments({ customer, managers, groups, staff, allGrou
 }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveAssignments.bind(null, customer), {});
-  // A manager who is no longer an active staff member still shows, so saving doesn't drop them by surprise.
-  const people = [...staff, ...managers.filter((manager) => !staff.some((member) => member.id === manager.id))];
   return <Panel>
     <div className="panel-heading"><div><h2>{t("Account managers and groups")}</h2>
       <p>{managers.length ? t("Managed by {managers}.", { managers: managers.map(({ name }) => name).join(", ") }) : t("No account manager yet.")}{groups.length ? ` ${t("Groups: {groups}.", { groups: groups.map(({ name }) => name).join(", ") })}` : ""}</p></div></div>
     <details><summary>{t("Change account managers and groups")}</summary>
       <form action={action} className="form-stack">
-        <StaffCheckboxes name="manager_ids" legend={t("Account managers")} options={people} selected={managers.map(({ id }) => id)} />
+        <PeoplePicker name="manager_ids" legend={t("Account managers")} options={staff} current={managers} />
         <fieldset className="staff-picker"><legend>{t("Groups")}</legend>
           {allGroups.length ? <div className="staff-options">{allGroups.map((group) => <label className="staff-option" key={group.id}>
             <input type="checkbox" name="group_ids" value={group.id} defaultChecked={groups.some(({ id }) => id === group.id)} /> {group.name}

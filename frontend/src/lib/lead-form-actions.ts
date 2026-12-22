@@ -32,7 +32,7 @@ function formBody(data: FormData, creating: boolean) {
     name: text(data, "name"),
     source: text(data, "source"),
     status: text(data, "status"),
-    assigned_to: text(data, "assigned_to") || null,
+    assignee_ids: data.getAll("assignee_ids").map(Number),
     fields,
     submit_label: text(data, "submit_label") || "Send",
     success_message: text(data, "success_message") || "Thank you. We will be in touch soon.",

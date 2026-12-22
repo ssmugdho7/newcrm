@@ -14,6 +14,10 @@ Statuses and sources are editable lists (`lead_statuses`, `lead_sources`), like 
 
 The lead page has a History panel: who added the lead, each status change and conversion to a customer, plus the history imported from the old CRM. See [history](history.md).
 
+## Assigned staff
+
+A lead can have several people. Whoever may edit the lead changes them under **Assigned to** on its page (`PATCH /leads/{id}` with `assignee_ids`): the people added get a notification, and the history gets one line with the names. Someone who takes themselves off a lead they can no longer see goes back to the list.
+
 ## Access
 
 | Action | Who |

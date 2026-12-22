@@ -74,8 +74,9 @@ class ImportFacebookLead implements ShouldQueue
 
         $existing = ! $route->allow_duplicates && filled($values['email'] ?? null)
             ? Lead::query()->where('email', $values['email'])->latest('id')->first() : null;
+        $assigned = $route->activeAssigneeIds();
         try {
-            $lead = DB::transaction(function () use ($route, $values, $details, $existing, $externalId): Lead {
+            $lead = DB::transaction(function () use ($route, $values, $details, $existing, $externalId, $assigned): Lead {
                 LeadForm::query()->whereKey($route->id)->increment('submissions');
                 if ($existing) {
                     $existing->notes()->create(['body' => Str::limit("Came in again from Facebook lead ads ({$route->name}).\n{$details}", 5000)]);
@@ -89,9 +90,7 @@ class ImportFacebookLead implements ShouldQueue
                 $lead->created_by = $route->created_by;
                 $lead->external_id = $externalId;
                 $lead->save();
-                if ($route->assigned_to) {
-                    $lead->assignees()->attach($route->assigned_to);
-                }
+                $lead->assignees()->attach($assigned);
 
                 return $lead;
             });
@@ -107,7 +106,7 @@ class ImportFacebookLead implements ShouldQueue
             TelegramAlerts::lead($lead, 'Facebook lead ad');
         }
         if ($route->notify) {
-            $recipients = $route->assigned_to ? [$route->assigned_to] : User::query()->whereNull('disabled_at')
+            $recipients = $assigned ?: User::query()->whereNull('disabled_at')
                 ->where(fn ($query) => $query->where('role', UserRole::Admin)
                     ->orWhere(fn ($staff) => $staff->where('role', UserRole::Staff)->whereJsonContains('permissions', Permissions::LEADS_VIEW_ALL)))
                 ->pluck('id')->all();

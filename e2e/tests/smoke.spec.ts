@@ -609,7 +609,7 @@ test("staff accept a vendor quote as an order, then pay the vendor's bill in two
   await crashes.assertHealthy();
 });
 
-test("staff put a subcontractor on a project with their scope, then take them off", async ({ page }) => {
+test("staff put two subcontractors on a project at once, then take them off", async ({ page }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
@@ -618,19 +618,20 @@ test("staff put a subcontractor on a project with their scope, then take them of
   await expect(page.getByRole("heading", { name: "Subcontractors" })).toBeVisible();
   await page.getByText("Add a subcontractor or supplier").click();
   const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add to project" }) });
-  const choice = add.locator('select[name="vendor_id"] option').nth(1);
-  const name = (await choice.textContent())!.trim();
-  await add.locator('select[name="vendor_id"]').selectOption({ index: 1 });
+  const names = (await add.locator(".people-option").allInnerTexts()).slice(0, 2).map((text) => text.split("\n").at(-1)!.trim());
+  for (const name of names) await add.getByLabel(name).check();
   await add.locator('textarea[name="scope"]').fill("E2E cabinet install");
   await add.getByRole("button", { name: "Add to project" }).click();
   await expect(page.getByText("Added to the project.")).toBeVisible();
-  const card = page.locator("details").filter({ has: page.locator("summary strong", { hasText: name }) });
-  await card.locator("summary").click();
-  await expect(card.locator('textarea[name="scope"]')).toHaveValue("E2E cabinet install");
-  await card.getByRole("button", { name: "Remove from project" }).click();
-  await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
-  await page.getByRole("dialog").getByRole("button", { name: /remove|delete/i }).click();
-  await expect(card).toHaveCount(0);
+  for (const name of names) {
+    const card = page.locator("details").filter({ has: page.locator("summary strong", { hasText: name }) });
+    await card.locator("summary").click();
+    await expect(card.locator('textarea[name="scope"]')).toHaveValue("E2E cabinet install");
+    await card.getByRole("button", { name: "Remove from project" }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
+    await page.getByRole("dialog").getByRole("button", { name: /remove|delete/i }).click();
+    await expect(card).toHaveCount(0);
+  }
   await crashes.assertHealthy();
 });
 
@@ -787,10 +788,16 @@ test("a customer attaches a file to an urgent ticket and staff open one for a ph
   await page.locator('input[name="subject"]').fill("E2E leaking tap");
   await page.locator('select[name="priority"]').selectOption("urgent");
   await page.locator('textarea[name="message"]').fill("Water under the sink since this morning.");
+  // Files can be added one after another, and the wrong one taken off again before sending.
   await page.locator('input[name="attachments"]').setInputFiles({ name: "sink-notes.txt", mimeType: "text/plain", buffer: Buffer.from("under the sink") });
+  await page.locator('input[name="attachments"]').setInputFiles({ name: "wrong-file.txt", mimeType: "text/plain", buffer: Buffer.from("not this one") });
+  await expect(page.getByRole("list", { name: "Attached files" }).getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("button", { name: "Remove wrong-file.txt" }).click();
+  await expect(page.getByRole("list", { name: "Attached files" }).getByRole("listitem")).toHaveCount(1);
   await page.getByRole("button", { name: "Submit ticket" }).click();
   await expect(page.getByRole("heading", { name: "E2E leaking tap" })).toBeVisible();
   await expect(page.getByText("Urgent priority")).toBeVisible();
+  await expect(page.getByRole("link", { name: "wrong-file.txt" })).toHaveCount(0);
   const link = page.getByRole("link", { name: "sink-notes.txt" });
   const download = await page.request.get((await link.getAttribute("href"))!);
   expect(download.status()).toBe(200);
@@ -806,8 +813,10 @@ test("a customer attaches a file to an urgent ticket and staff open one for a ph
   await staff.locator('select[name="contact_id"]').selectOption({ index: 1 });
   await staff.locator('input[name="subject"]').fill("E2E phone call about invoice");
   await staff.locator('textarea[name="message"]').fill("Called to ask about the deposit. Logged here so you can reply.");
+  for (const name of ["Jordan Ellis", "Casey Nguyen"]) await staff.locator(".people-picker").getByLabel(name).check();
   await staff.getByRole("button", { name: "Submit ticket" }).click();
   await expect(staff.getByRole("heading", { name: "E2E phone call about invoice" })).toBeVisible();
+  await expect(staff.getByText("Assigned to Casey Nguyen, Jordan Ellis")).toBeVisible();
   await expect(staff.getByText("Awaiting customer").first()).toBeVisible();
   await staff.close();
 
@@ -860,14 +869,25 @@ test("an administrator checks a lead spreadsheet, then imports it", async ({ pag
   await page.goto("/admin/leads/import");
   const csv = "Name,Email,Company\nE2E Import Iris,iris@example.test,Iris Decks\n,missing@example.test,\n";
   await page.locator('input[name="file"]').setInputFiles({ name: "leads.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  for (const name of ["Jordan Ellis", "Casey Nguyen"]) await page.locator(".people-picker").getByLabel(name).check();
   await page.getByRole("button", { name: "Check file" }).click();
   await expect(page.getByText("1 lead is ready to import.")).toBeVisible();
   await expect(page.getByText(/Row 3: The name field is required/)).toBeVisible();
-  await page.locator('input[name="file"]').setInputFiles({ name: "leads.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  // The checked file and the people stay in the form, so the import is one more click.
+  await expect(page.getByRole("button", { name: "Remove leads.csv" })).toBeVisible();
+  await expect(page.locator('input[name="assignee_ids"]:checked')).toHaveCount(2);
   await page.getByRole("button", { name: "Import leads" }).click();
   await expect(page.getByText("Imported 1 lead.")).toBeVisible();
   await page.goto("/admin/leads?q=Iris");
-  await expect(page.getByRole("link", { name: "E2E Import Iris" }).first()).toBeVisible();
+  await page.getByRole("link", { name: "E2E Import Iris" }).first().click();
+  // Both people got the lead. On the lead's page one is taken off with the × and another added.
+  const assigned = page.locator("section").filter({ has: page.getByRole("heading", { name: "Assigned to" }) });
+  await expect(assigned.getByRole("listitem")).toHaveCount(2);
+  await assigned.getByRole("button", { name: "Change" }).click();
+  await assigned.getByRole("button", { name: "Remove Casey Nguyen" }).click();
+  await assigned.getByLabel("Avery Bennett").check();
+  await assigned.getByRole("button", { name: "Save" }).click();
+  await expect(assigned.getByRole("listitem")).toHaveText([/Avery Bennett/, /Jordan Ellis/]);
   const template = await page.request.get("/lead-import-template.csv");
   expect(template.status()).toBe(200);
   await crashes.assertHealthy();
@@ -2429,6 +2449,12 @@ test("an administrator sets the logo and the allowed file types", async ({ page 
 
   await page.goto("/admin/appearance");
   await page.locator('input[name="logo_file"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+  // A picture chosen by mistake comes off again with its × before anything is published.
+  const background = page.locator('input[name="background_file"]');
+  await background.setInputFiles({ name: "wrong picture.png", mimeType: "image/png", buffer: png });
+  await page.getByRole("button", { name: "Remove wrong picture.png" }).click();
+  await expect(page.getByText("wrong picture.png", { exact: true })).toHaveCount(0);
+  expect(await background.evaluate((input: HTMLInputElement) => input.files?.length)).toBe(0);
   await page.getByRole("button", { name: "Publish appearance" }).click();
   await expect(page.getByText("Appearance published.")).toBeVisible();
   await page.reload();

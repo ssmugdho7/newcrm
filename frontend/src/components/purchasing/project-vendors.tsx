@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { HardHat } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
+import { PeoplePicker } from "@/components/people-picker";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { removeProjectVendor, saveProjectVendor, type PurchasingState } from "@/lib/purchasing-actions";
 import type { ProjectVendor } from "@/lib/purchasing";
@@ -41,8 +42,7 @@ export function ProjectVendors({ project, links, vendors, editable }: { project:
       : <p className="muted">{t("No subcontractors or suppliers on this project yet.")}</p>}
     {editable && available.length > 0 && <details><summary>{t("Add a subcontractor or supplier")}</summary>
       <form action={action} className="form-stack" key={state.saved ? links.length : undefined}>
-        <label className="field">{t("Who")}<select name="vendor_id" required defaultValue=""><option value="" disabled>{t("Choose…")}</option>
-          {available.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}</select></label>
+        <PeoplePicker name="vendor_ids" legend={t("Who")} options={available} hint={t("Choose one or more. They all start with the trade and scope below, and you can change each one afterwards.")} />
         <label className="field">{t("Trade on this project (optional)")}<input name="trade" maxLength={80} placeholder={t("Uses their usual trade if empty")} /></label>
         <label className="field">{t("Scope (optional)")}<textarea name="scope" rows={3} maxLength={5000} /></label>
         <Notice state={state} />

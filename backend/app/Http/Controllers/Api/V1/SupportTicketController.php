@@ -13,6 +13,7 @@ use App\Models\SupportReply;
 use App\Models\SupportTicket;
 use App\Models\User;
 use App\Notifications\TicketAnswered;
+use App\Support\Assignees;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
@@ -23,12 +24,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -64,7 +65,7 @@ class SupportTicketController extends Controller
             }
         }
 
-        $page = $query->with(['contact:id,name', 'assignee:id,name', 'department:id,name'])->latest('updated_at')->orderByDesc('id')->paginate(20);
+        $page = $query->with(['contact:id,name', 'assignees:id,name', 'department:id,name'])->latest('updated_at')->orderByDesc('id')->paginate(20);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (SupportTicket $ticket) => $this->summary($ticket, $request->user())),
@@ -90,7 +91,7 @@ class SupportTicketController extends Controller
             'support_department_id' => ['sometimes', 'nullable', 'integer', Rule::exists('support_departments', 'id')->when(! $staff, fn ($rule) => $rule->where('hidden_from_customers', false))],
             ...$this->attachmentRules(),
             // Customers can only open tickets for themselves; any contact or assignee they send is ignored.
-            ...($staff ? ['contact_id' => ['required', 'integer'], 'assigned_to' => ['sometimes', 'nullable', 'integer', $this->assignable()]] : []),
+            ...($staff ? ['contact_id' => ['required', 'integer'], ...Assignees::rules(single: 'assigned_to')] : []),
         ]);
         $contact = $staff
             ? User::query()->where('role', UserRole::Customer)->whereNotNull('customer_account_id')->whereNull('disabled_at')->find($input['contact_id'])
@@ -105,11 +106,13 @@ class SupportTicketController extends Controller
                     'contact_id' => $contact->id,
                     'status' => $staff ? SupportTicketStatus::AwaitingCustomer : SupportTicketStatus::Open,
                     'priority' => $input['priority'] ?? 'normal',
-                    'assigned_to' => $input['assigned_to'] ?? null,
                     'support_department_id' => $input['support_department_id'] ?? null,
                 ]);
                 $ticket->opened_by = $staff ? $user->id : null;
                 $ticket->save();
+                if ($staff) {
+                    $ticket->assignTo(Assignees::from($input) ?? []);
+                }
                 $reply = $ticket->replies()->create(['author_id' => $user->id, 'from_staff' => $staff, 'message' => $input['message']]);
                 $this->attach($ticket, $reply, $user, $stored);
 
@@ -125,8 +128,8 @@ class SupportTicketController extends Controller
             if ($contact->email_notifications && $contact->hasPortalPermission(PortalPermissions::SUPPORT)) {
                 $contact->notify(new TicketAnswered($ticket, $input['message']));
             }
-            if ($ticket->assigned_to && $ticket->assigned_to !== $user->id) {
-                CrmNotification::send([$ticket->assigned_to], $user, 'ticket.assigned', "{$user->name} assigned you {$ticket->subject}", null, "/admin/support/{$ticket->id}");
+            if ($assigned = $ticket->activeAssigneeIds()) {
+                CrmNotification::send($assigned, $user, 'ticket.assigned', "{$user->name} assigned you {$ticket->subject}", null, "/admin/support/{$ticket->id}");
             }
         } else {
             CrmNotification::send($this->watchers($ticket), $user, 'ticket.created',
@@ -172,7 +175,7 @@ class SupportTicketController extends Controller
         Gate::authorize('viewAny', SupportTicket::class);
         $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:999999']]);
         $user = $request->user();
-        $ticket = SupportTicket::visibleTo($user)->with(['contact:id,name', 'assignee:id,name', 'department:id,name'])->findOrFail($id);
+        $ticket = SupportTicket::visibleTo($user)->with(['contact:id,name', 'assignees:id,name', 'department:id,name'])->findOrFail($id);
         $page = $ticket->replies()->with('author:id,name')->orderByDesc('id')->paginate(30);
         $files = $ticket->attachments()->orderBy('id')->get(['id', 'support_reply_id', 'name', 'size']);
         $byReply = $files->groupBy('support_reply_id');
@@ -232,7 +235,7 @@ class SupportTicketController extends Controller
                 $contact->notify(new TicketAnswered($ticket, $input['message']));
             }
         } else {
-            $staff = $ticket->assigned_to ? [$ticket->assigned_to] : $this->watchers($ticket);
+            $staff = $ticket->activeAssigneeIds() ?: $this->watchers($ticket);
             CrmNotification::send($staff, $user, 'ticket.reply', "{$user->name} replied to {$ticket->subject}",
                 Str::limit($input['message'], 200), "/admin/support/{$ticket->id}");
         }
@@ -246,31 +249,34 @@ class SupportTicketController extends Controller
         $input = $request->validate([
             'status' => ['sometimes', 'required', Rule::enum(SupportTicketStatus::class)],
             'priority' => ['sometimes', 'required', Rule::in(SupportTicket::PRIORITIES)],
-            'assigned_to' => ['sometimes', 'nullable', 'integer', $this->assignable()],
             'support_department_id' => ['sometimes', 'nullable', 'integer', Rule::exists('support_departments', 'id')],
+            ...Assignees::rules(DB::table('support_ticket_assignees')->where('support_ticket_id', $id)->pluck('user_id')->all(), 'assigned_to'),
         ]);
         if ($input === []) {
             throw ValidationException::withMessages(['status' => 'Choose a status or an assignee.']);
         }
         $user = $request->user();
-        if (array_key_exists('assigned_to', $input) || array_key_exists('support_department_id', $input)) {
+        $assignees = Assignees::from($input);
+        if ($assignees !== null || array_key_exists('support_department_id', $input)) {
             Gate::authorize(Permissions::SUPPORT_MANAGE);
         }
 
-        $before = null;
-        $ticket = DB::transaction(function () use ($user, $id, $input, &$before): SupportTicket {
+        $added = [];
+        $ticket = DB::transaction(function () use ($user, $id, $input, $assignees, &$added): SupportTicket {
             $ticket = SupportTicket::visibleTo($user)->lockForUpdate()->findOrFail($id);
             Gate::authorize('manage', $ticket);
-            $before = $ticket->assigned_to;
-            $ticket->fill($input)->save();
+            $ticket->fill(Arr::except($input, ['assignee_ids', 'assigned_to']))->save();
+            if ($assignees !== null) {
+                $added = $ticket->assignTo($assignees);
+            }
 
             return $ticket;
         });
-        if ($ticket->assigned_to !== null && $ticket->assigned_to !== $before && $ticket->assigned_to !== $user->id) {
-            CrmNotification::send([$ticket->assigned_to], $user, 'ticket.assigned', "{$user->name} assigned you {$ticket->subject}", null, "/admin/support/{$ticket->id}");
+        if ($added !== []) {
+            CrmNotification::send($added, $user, 'ticket.assigned', "{$user->name} assigned you {$ticket->subject}", null, "/admin/support/{$ticket->id}");
         }
 
-        return response()->json(['data' => $this->summary($ticket->load(['contact:id,name', 'assignee:id,name', 'department:id,name']), $user)]);
+        return response()->json(['data' => $this->summary($ticket->load(['contact:id,name', 'assignees:id,name', 'department:id,name']), $user)]);
     }
 
     public function destroy(Request $request, int $id): Response
@@ -295,8 +301,7 @@ class SupportTicketController extends Controller
         ];
         if ($user->isStaff()) {
             $data['contact'] = $ticket->contact?->name;
-            $data['assigned_to'] = $ticket->assigned_to;
-            $data['assigned_name'] = $ticket->assignee?->name;
+            $data += $ticket->assigneeSummary();
         }
 
         return $data;
@@ -315,11 +320,6 @@ class SupportTicketController extends Controller
             ->pluck('id');
 
         return CustomerMail::supportManagers()->pluck('id')->merge($members)->map(fn ($id) => (int) $id)->unique()->values()->all();
-    }
-
-    private function assignable(): Exists
-    {
-        return Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at');
     }
 
     /** @return array<string, list<mixed>> */

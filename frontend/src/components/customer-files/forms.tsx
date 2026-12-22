@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { RotateCcw, Upload } from "lucide-react";
+import { FileField } from "@/components/file-field";
 import { Button, buttonClass } from "@/components/ui";
 import { addCustomerFileLink, changeCustomerSharing, restoreCustomerFile, uploadCustomerFile } from "@/lib/customer-file-actions";
 import type { CustomerFile, CustomerFileState } from "@/lib/customer-files";
@@ -16,13 +17,10 @@ function Feedback({ state }: { state: CustomerFileState }) {
 
 export function UploadFileForm({ accountId = null }: { accountId?: number | null }) {
   const [state, action, pending] = useActionState(uploadCustomerFile.bind(null, accountId), {});
-  const { accept, hint } = useUploadTypes();
+  const { accept, hint, maxBytes } = useUploadTypes();
   const t = useT();
   return <form action={action} className={styles.uploadForm}>
-    <label className="field">{t("Choose a file")}
-      <input type="file" name="file" accept={accept} required aria-describedby="file-types" />
-    </label>
-    <p id="file-types" className={styles.muted}>{t.locale === "es" ? hint.replace(/^Allowed:/, "Permitidos:").replace(/up to/, "hasta") : hint}</p>
+    <FileField name="file" label={t("File to upload")} accept={accept} required hint={hint} maxBytes={maxBytes} keep={!state.saved} />
     {accountId !== null && <label className={styles.checkbox}><input type="checkbox" name="customer_visible" value="yes" /> {t("Share with this customer account")}</label>}
     <Feedback state={state} />
     {state.saved && <p className="notice success" role="status">{t("File uploaded.")}</p>}

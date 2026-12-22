@@ -17,7 +17,7 @@ Each entry has a sentence, who did it and when. "Who" is the staff member. When 
 
 | Record | Entries |
 | --- | --- |
-| Lead | Created the lead (or "Lead came in from {source}" when it arrived by itself); every status change, wherever it was made (board, list, lead page, conversion); conversion to a customer. |
+| Lead | Created the lead (or "Lead came in from {source}" when it arrived by itself); every status change, wherever it was made (board, list, lead page, conversion); who it was assigned to, when that changes on the lead's page; conversion to a customer. |
 | Estimate, invoice, credit note | Created as a draft; published; voided; emailed to the customer (with how many contacts); overdue reminder sent; made into an invoice, and created from an estimate; payment recorded or removed; credit applied (on both the credit note and the invoice); paid online by card; repeating invoice made its next draft, or was stopped; draft moved to Trash. |
 
 Edits to a draft's lines are not recorded, as in the old CRM. Lead notes stay in the Notes panel and calls in the Call log.

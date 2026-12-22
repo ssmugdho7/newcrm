@@ -1,10 +1,12 @@
 "use client";
 import { useActionState, useState, useTransition } from "react";
 import { Camera, PenLine } from "lucide-react";
+import { FileField } from "@/components/file-field";
 import { Button, Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { SignaturePad } from "@/components/agreements/sign-form";
 import { useT } from "@/components/i18n-provider";
+import { megabytes } from "@/lib/files";
 import { deleteProjectPhoto, shareProjectPhoto, signProject, uploadProjectPhoto, type FieldState } from "@/lib/field-actions";
 
 type TaskOption = { id: number; name: string };
@@ -14,11 +16,11 @@ export function PhotoUploadForm({ project, tasks }: { project: number; tasks: Ta
   const [state, action, pending] = useActionState(uploadProjectPhoto.bind(null, project), {});
   return <form action={action} className="form-stack field-upload" key={state.saved ? state.message : undefined}>
     <div className="form-grid">
-      <label className="field">{t("Photo")}<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="photo-types" /></label>
+      <FileField name="photo" label={t("Photo")} required accept="image/jpeg,image/png,image/webp" capture="environment" maxBytes={megabytes(3)} keep={!state.saved}
+        hint={t("JPEG, PNG or WebP, up to 3 MB. On a phone this opens the camera.")} />
       <label className="field">{t("Caption")}<input name="caption" maxLength={200} placeholder={t("North wall after framing")} /></label>
       {tasks.length > 0 && <label className="field">{t("Task (optional)")}<select name="task" defaultValue=""><option value="">{t("Whole project")}</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.name}</option>)}</select></label>}
     </div>
-    <small id="photo-types" className="field-hint">{t("JPEG, PNG or WebP, up to 3 MB. On a phone this opens the camera.")}</small>
     <label className="checkbox-row"><input type="checkbox" name="customer_visible" /> {t("Share with the customer")}</label>
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
     <div><Button disabled={pending}><Camera size={16} aria-hidden="true" />{pending ? t("Uploading…") : t("Add photo")}</Button></div>

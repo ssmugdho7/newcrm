@@ -83,7 +83,7 @@ class CustomerManagementController extends Controller
         $input = $request->validate([
             'group_ids' => ['present', 'array', 'list', 'max:50'],
             'group_ids.*' => ['integer', 'distinct', 'exists:customer_groups,id'],
-            'manager_ids' => ['present', 'array', 'list', 'max:20'],
+            'manager_ids' => ['present', 'array', 'list', 'max:50'],
             'manager_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
         $account = DB::transaction(function () use ($input, $customer, $request): CustomerAccount {

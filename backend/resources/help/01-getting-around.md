@@ -35,6 +35,24 @@ Page: /admin
 Also: theme night color screen bright
 Press the theme button at the top right of any staff page. It cycles between light, dark and "same as your device".
 
+## Attach a file, or take one off
+Page: /admin
+Also: remove attachment wrong file cross x button delete picture upload drag drop choose file image
+1. Press **Choose a file**, or drop the file on that box.
+2. The file shows under the box with its size, and a small picture if it is an image. Press the **×** next to it to take it off again.
+3. Save the form. Nothing is sent or changed before that.
+
+Tickets take several files: use **Add another file**. A logo or product picture that is already saved has a **×** too, and it goes away when you save.
+
+## Choose several people, or take someone off
+Page: /admin
+Also: assign more than one person multiple staff multi select reassign unassign team assignee
+1. Tick everyone you want. In a long list, type a name in **Find a name** first.
+2. The people you chose show at the top. Press the **×** next to a name to take that person off, or **Clear all**.
+3. Save the form.
+
+It works the same for projects, tasks, leads, lead forms, tickets, appointments, reminders, time off, departments, customer account managers and team chat groups.
+
 ## Find a setting
 Page: /admin/settings
 Also: settings configure options preferences setup company

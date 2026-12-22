@@ -42,10 +42,10 @@ Abra **Mi trabajo > Mis pendientes**, escriba el pendiente y agréguelo. Arrást
 Page: /admin/reminders
 Also: seguimiento recordar más tarde volver a llamar recordatorio
 1. Abra el prospecto, cliente, proyecto o tarea y busque **Recordatorios**.
-2. Presione **Agregar** y elija cuándo, a quién recordar y sobre qué.
+2. Presione **Agregar** y elija cuándo, a quién recordar (a usted, a un compañero o a varios) y sobre qué.
 3. Presione **Crear recordatorio**.
 
-**Mi trabajo > Recordatorios** los muestra todos. Los recordatorios llegan a la campana, hasta unos 15 minutos después de la hora.
+**Mi trabajo > Recordatorios** los muestra todos. Cada persona recibe su propio recordatorio y lo marca como hecho por separado. Los recordatorios llegan a la campana, hasta unos 15 minutos después de la hora.
 
 ## Poner una alarma diaria
 Page: /admin/alarms
@@ -122,7 +122,7 @@ Page: /admin/support
 Also: petición del cliente responder cerrar reabrir prioridad ticket ayuda respuesta guardada
 1. Abra **Comunicación > Soporte** y abra la solicitud.
 2. Escriba la respuesta, o use **Insertar respuesta guardada**, y envíela. El cliente recibe un correo.
-3. Cambie el estado, la prioridad o la persona en **Administrar solicitud**.
+3. Cambie el estado, la prioridad o a quién está asignada en **Administrar solicitud**. Puede elegir a varias personas. Cada una puede atender la solicitud y recibe un aviso de las respuestas.
 
 Usted ve las solicitudes que tiene asignadas y las de sus departamentos. Una solicitud cerrada se debe reabrir antes de poder responder.
 

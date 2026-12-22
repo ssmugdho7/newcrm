@@ -83,11 +83,11 @@ Page: /admin/appearance
 Needs: admin
 Also: upload logo favicon browser icon theme branding contract logo dark mode logo tagline powered by
 1. Open **Settings > Appearance**.
-2. Under **Logos and browser icon**, choose the files: Logo, Logo for dark mode, Contract logo and Browser icon. JPEG, PNG or WebP, up to 1.5 MB each.
+2. Under **Logos and browser icon**, choose the files: Logo, Logo for dark mode, Contract logo and Browser icon. JPEG, PNG or WebP, up to 1.5 MB each. If you picked the wrong one, press the **×** next to it.
 3. Change the colors, brand name or sign-in images if you like, and look at **Live preview**.
 4. Press **Publish appearance**. Nothing changes until you do.
 
-The logo printed on invoices is separate: **Settings > Sales settings > Company details**.
+To take off a picture that is already live, use **Remove** under **Published images**. The logo printed on invoices is separate: **Settings > Sales settings > Company details**.
 
 ## Choose which file types people can upload
 Page: /admin/upload-types

@@ -11,6 +11,7 @@ use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -34,23 +35,34 @@ class ProjectVendorController extends Controller
     {
         Gate::authorize(Permissions::PURCHASING_MANAGE);
         $record = $this->project($request, $project);
+        $active = Rule::exists('vendors', 'id')->where('active', true)->whereNull('deleted_at');
         $input = $request->validate([
-            'vendor_id' => ['required', 'integer', Rule::exists('vendors', 'id')->where('active', true)->whereNull('deleted_at')],
+            // Several at once share the trade and scope typed here; each can be edited afterwards.
+            'vendor_ids' => ['required_without:vendor_id', 'array', 'list', 'min:1', 'max:50'],
+            'vendor_ids.*' => ['bail', 'required', 'integer', 'distinct', $active],
+            'vendor_id' => ['sometimes', 'required', 'integer', $active],
             'trade' => ['nullable', 'string', 'max:80'],
             'scope' => ['nullable', 'string', 'max:5000'],
-        ], ['vendor_id.exists' => 'Pick an active subcontractor or supplier.']);
-        if (ProjectVendor::query()->where('project_id', $record->id)->where('vendor_id', $input['vendor_id'])->exists()) {
-            throw ValidationException::withMessages(['vendor_id' => 'They are already on this project. Edit their scope instead.']);
+        ], ['vendor_id.exists' => 'Pick an active subcontractor or supplier.', 'vendor_ids.*.exists' => 'Pick an active subcontractor or supplier.',
+            'vendor_ids.required_without' => 'Pick an active subcontractor or supplier.']);
+        $field = array_key_exists('vendor_ids', $input) ? 'vendor_ids' : 'vendor_id';
+        $ids = $input['vendor_ids'] ?? [$input['vendor_id']];
+        if (ProjectVendor::query()->where('project_id', $record->id)->whereIn('vendor_id', $ids)->exists()) {
+            throw ValidationException::withMessages([$field => 'They are already on this project. Edit their scope instead.']);
         }
-        $vendor = Vendor::query()->findOrFail($input['vendor_id']);
-        $link = new ProjectVendor;
-        $link->forceFill([
-            'project_id' => $record->id, 'vendor_id' => $vendor->id, 'trade' => $this->text($input['trade'] ?? null) ?? $vendor->trade,
-            'scope' => $this->text($input['scope'] ?? null), 'created_by' => $request->user()->id,
-        ])->save();
-        ProjectActivity::record($record->id, $request->user(), 'vendor.added', "added {$vendor->name} to the project");
+        $links = DB::transaction(fn () => Vendor::query()->whereKey($ids)->orderBy('name')->get()->toBase()->map(function (Vendor $vendor) use ($record, $input, $request): ProjectVendor {
+            $link = new ProjectVendor;
+            $link->forceFill([
+                'project_id' => $record->id, 'vendor_id' => $vendor->id, 'trade' => $this->text($input['trade'] ?? null) ?? $vendor->trade,
+                'scope' => $this->text($input['scope'] ?? null), 'created_by' => $request->user()->id,
+            ])->save();
+            ProjectActivity::record($record->id, $request->user(), 'vendor.added', "added {$vendor->name} to the project");
 
-        return response()->json(['data' => $this->present($link->load('vendor'))], 201);
+            return $link->load('vendor');
+        }));
+        $added = $links->map(fn (ProjectVendor $link) => $this->present($link))->all();
+
+        return response()->json(['data' => $added[0], 'added' => $added], 201);
     }
 
     public function update(Request $request, int $project, int $link): JsonResponse

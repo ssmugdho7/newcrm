@@ -589,9 +589,6 @@ dialog::backdrop { background: rgb(8 14 24 / .5); backdrop-filter: blur(3px); }
 .training-tags .pill { display: inline-flex; align-items: center; gap: 4px; }
 .training-article-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .training-empty { margin: 0; padding: 16px clamp(14px, 3vw, 20px); }
-.training-member-list { display: grid; gap: 2px; max-height: 280px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; }
-.training-member-list .checkbox-row[hidden] { display: none; }
-.training-members .search-field { max-width: 360px; }
 .training-reader-actions { justify-content: flex-end; margin-bottom: 0; }
 .training-guides { margin-top: 8px; }
 
@@ -710,6 +707,61 @@ input[type=file] { padding: 6px !important; cursor: pointer; }
 input[type=file]::file-selector-button { margin-right: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); color: var(--ink); font: 600 13px/1.2 "Inter Variable", system-ui, sans-serif; cursor: pointer; transition: background-color var(--dur-1) var(--ease); }
 input[type=file]::file-selector-button:hover { background: var(--surface-3); }
 .lead-avatar { width: 32px; height: 32px; font-size: 11px; }
+
+/* Attaching files (FileField): the file input lies, unseen, over the drop zone, and each chosen file gets a ×. */
+.file-field { align-content: start; min-width: 0; }
+.file-drop { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; border: 1.5px dashed var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--muted); font-weight: 500; transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease); }
+.file-drop > svg { flex: none; color: var(--accent); }
+.file-drop strong { color: var(--ink); font-weight: 650; }
+.file-drop.filled { min-height: 44px; padding-block: 6px; }
+.file-drop:hover, .file-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.file-drop.over { border-style: solid; }
+.file-drop:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.file-drop:has(input[aria-invalid=true]) { border-color: var(--danger); }
+.file-drop[data-disabled] { opacity: .55; }
+.file-drop input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0 !important; border: 0; opacity: 0; cursor: pointer; }
+.file-drop input[type=file]::file-selector-button { width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.file-drop[data-disabled] input[type=file] { cursor: not-allowed; }
+@media (pointer: coarse) { .file-drop-or { display: none; } }
+.file-list { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; min-width: 0; }
+.file-list li, .saved-picture { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 6px 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); animation: pop var(--dur-2) var(--ease) both; }
+.file-thumb { display: grid; place-items: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 7px; background: var(--surface-3); color: var(--muted); }
+.file-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.file-name { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
+.file-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+.file-name small { color: var(--muted); font-weight: 500; }
+.icon-button.file-remove { min-width: 40px; min-height: 40px; color: var(--muted); }
+.icon-button.file-remove:hover { background: var(--red-bg); color: var(--danger); }
+.saved-picture.wide .file-thumb { width: 132px; height: 48px; background: #fff; }
+.saved-picture.wide img { object-fit: contain; padding: 4px; }
+.file-saved { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.saved-picture.removed .file-thumb { opacity: .4; }
+.saved-picture.removed strong { text-decoration: line-through; color: var(--muted); }
+
+/* Choosing several people (PeoplePicker): names on top with a ×, a searchable list of checkboxes below. */
+.people-picker { display: grid; gap: 10px; min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 14px; }
+.people-picker legend { padding: 0 5px; font-weight: 750; font-size: 13.5px; }
+.people-picker p { margin: 0; }
+.people-count { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+.people-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.people-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 4px 9px 4px 13px; border: 1px solid var(--accent-line); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 650; text-align: left; overflow-wrap: anywhere; cursor: pointer; animation: pop var(--dur-2) var(--ease) both; transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
+.people-chip svg { flex: none; }
+/* On a touch screen the last tap counts as hovering, which would leave a chosen name looking like an error. */
+@media (hover: hover) { .people-chip:hover { border-color: color-mix(in srgb, var(--hue-red) 35%, var(--paper)); background: var(--red-bg); color: var(--red-ink); } }
+.people-clear { min-height: 34px; padding: 4px 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.people-clear:hover { color: var(--ink); }
+.people-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 4px; max-height: 232px; margin: 0 -6px; padding: 2px 6px; overflow-y: auto; }
+.people-option { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 40px; padding: 4px 8px; border-radius: 9px; font-weight: 500; overflow-wrap: anywhere; cursor: pointer; transition: background-color var(--dur-1) var(--ease); }
+.people-option[hidden] { display: none; }
+.people-option:hover { background: var(--surface-2); }
+.people-option:has(input:checked) { background: var(--accent-soft); font-weight: 650; }
+.people-option input { flex: none; }
+.people-option .avatar { width: 26px; height: 26px; font-size: 10px; }
+.people-list > .muted { grid-column: 1 / -1; padding: 8px; }
+ul.people-names { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.people-names li { display: flex; align-items: center; gap: 9px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.people-names .avatar { width: 28px; height: 28px; font-size: 10.5px; }
+@media (pointer: coarse) { .people-option { min-height: 44px; } .people-chip, .people-clear { min-height: 40px; } }
 .tone-0.avatar { background: var(--blue-bg); color: var(--blue-ink); }
 .tone-1.avatar { background: var(--violet-bg); color: var(--violet-ink); }
 .tone-2.avatar { background: var(--green-bg); color: var(--green-ink); }
@@ -1414,7 +1466,6 @@ main p a:not([class]), main li > p a:not([class]), .notice a:not([class]) { text
 .numbering-kind { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); min-inline-size: 0; }
 .numbering-kind .form-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .company-logo { display: grid; gap: 12px; }
-.company-logo img { max-width: min(100%, 240px); max-height: 80px; object-fit: contain; justify-self: start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 fieldset.read-only { border: 0; padding: 0; margin: 0; min-width: 0; }
 .pay-online h2 { display: flex; align-items: center; gap: 8px; }
 .pay-choices { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }

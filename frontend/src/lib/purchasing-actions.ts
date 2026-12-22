@@ -125,14 +125,15 @@ export async function changePurchaseOrder(id: number, revision: number, operatio
   return { saved: true };
 }
 
-/** Put a subcontractor or supplier on a project, change their trade and scope, or take them off. */
+/** Put subcontractors or suppliers on a project, change their trade and scope, or take them off. */
 export async function saveProjectVendor(project: number, link: number | null, _: PurchasingState, data: FormData): Promise<PurchasingState> {
   await requirePermission("purchasing.manage");
-  const vendor = text(data, "vendor_id");
+  const vendors = data.getAll("vendor_ids").map(Number);
+  if (!link && !vendors.length) return { message: "Choose at least one subcontractor or supplier." };
   try {
     await crmApi(link ? `/projects/${project}/vendors/${link}` : `/projects/${project}/vendors`, {
       method: link ? "PATCH" : "POST",
-      body: { ...(link ? {} : { vendor_id: /^\d{1,15}$/.test(vendor) ? Number(vendor) : null }), trade: text(data, "trade") || null, scope: text(data, "scope") || null },
+      body: { ...(link ? {} : { vendor_ids: vendors }), trade: text(data, "trade") || null, scope: text(data, "scope") || null },
     });
   } catch (error) { return failure(error); }
   revalidatePath(`/admin/projects/${project}`);

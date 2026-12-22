@@ -1,9 +1,10 @@
 "use client";
-import { useActionState, useState } from "react";
-import { NotebookPen, Pencil } from "lucide-react";
+import { startTransition, useActionState, useState } from "react";
+import { NotebookPen, Pencil, Users } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
-import { addLeadNote, updateLeadDetails } from "@/lib/lead-actions";
-import type { Lead } from "@/lib/crm";
+import { listError, PeoplePicker } from "@/components/people-picker";
+import { addLeadNote, assignLead, updateLeadDetails } from "@/lib/lead-actions";
+import { initials, type Lead, type StaffMember } from "@/lib/crm";
 import type { LeadCatalog, LeadNote } from "@/lib/leads";
 import { timeAgo } from "@/lib/work";
 import { LeadDetailFields } from "./lead-detail-fields";
@@ -39,6 +40,31 @@ export function LeadDetailsPanel({ lead, catalog, editable }: { lead: Lead; cata
       <div className="form-actions"><Button type="button" onClick={() => setOpen(false)}>{t("Cancel")}</Button>
         <Button type="submit" variant="primary" disabled={pending}>{pending ? t("Saving…") : t("Save details")}</Button></div>
     </form>
+  </Panel>;
+}
+
+/** Who works on the lead, and the picker that changes it. */
+export function LeadAssigneesPanel({ lead, staff, editable }: { lead: Lead; staff: StaffMember[]; editable: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof assignLead>>, data: FormData) => {
+    const result = await assignLead(lead.id, previous, data);
+    // In a transition, so the list closes together with the new names arriving, not a moment before them.
+    if (result.saved) startTransition(() => setOpen(false));
+    return result;
+  }, {});
+  return <Panel className="work-panel" aria-labelledby="lead-assignees-heading">
+    <header className="work-heading"><Users size={17} aria-hidden="true" /><h2 id="lead-assignees-heading">{t("Assigned to")}</h2>
+      {editable && staff.length > 0 && !open && <Button type="button" size="compact" className="heading-action" onClick={() => setOpen(true)}>{lead.assignees.length ? t("Change") : t("Assign")}</Button>}</header>
+    {open ? <form action={action} className="form-stack">
+      <PeoplePicker name="assignee_ids" legend={t("Assigned staff")} options={staff} current={lead.assignees} error={listError(state.fields, "assignee_ids")}
+        hint={t("Everyone chosen can open and update the lead.")} />
+      {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
+      <div className="form-actions"><Button type="button" size="compact" onClick={() => setOpen(false)}>{t("Cancel")}</Button>
+        <Button type="submit" variant="primary" size="compact" disabled={pending}>{pending ? t("Saving…") : t("Save")}</Button></div>
+    </form> : lead.assignees.length ? <ul className="people-names">{lead.assignees.map((person) => <li key={person.id}>
+      <span className={`avatar tone-${person.id % 5}`} aria-hidden="true">{initials(person.name)}</span>{person.name}</li>)}</ul>
+      : <p className="muted">{t("Nobody is assigned yet.")}</p>}
   </Panel>;
 }
 

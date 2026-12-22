@@ -1,8 +1,10 @@
 "use client";
 import { useActionState } from "react";
 import { Link2, Mail, Upload, X } from "lucide-react";
+import { FileField } from "@/components/file-field";
 import { Button, Panel } from "@/components/ui";
 import { CopyLink } from "@/components/purchasing/vendor-contract-forms";
+import { megabytes } from "@/lib/files";
 import { updateVendorPortal, uploadPortalDocument, type PurchasingState } from "@/lib/purchasing-actions";
 import type { Vendor } from "@/lib/purchasing";
 import { useT } from "@/components/i18n-provider";
@@ -44,8 +46,8 @@ export function PortalUpload({ id, hash }: { id: number; hash: string }) {
         <option value="insurance">{t("Certificate of insurance")}</option><option value="w9">{t("W-9")}</option><option value="license">{t("Licence")}</option><option value="other">{t("Something else")}</option></select></label>
       <label className="field">{t("Insurance expires (for a certificate)")}<input type="date" name="insurance_expires_on" /></label>
     </div>
-    <label className="field">{t("File")}<input type="file" name="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" /><small className="field-hint">{t("PDF, photo or Word file, up to 5 MB.")}</small>
-      {state.fields?.file && <small className="field-error">{t(state.fields.file[0])}</small>}</label>
+    <FileField name="file" label={t("File")} required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" maxBytes={megabytes(5)} keep={!state.saved}
+      hint={t("PDF, photo or Word file, up to 5 MB.")} error={state.fields?.file && <small className="field-error">{t(state.fields.file[0])}</small>} />
     {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
     <div><Button variant="primary" disabled={pending}><Upload size={16} aria-hidden="true" />{pending ? t("Sending…") : t("Send document")}</Button></div>
   </form>;
