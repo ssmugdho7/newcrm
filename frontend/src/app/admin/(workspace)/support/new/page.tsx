@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Button, Panel } from "@/components/ui";
 import { NewTicketForm } from "@/components/support/forms";
-import { crmApi, requirePermission } from "@/lib/api";
+import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { StaffMember } from "@/lib/crm";
 import type { DepartmentOption, SupportContact } from "@/lib/support";
 
-export const metadata = { title: "New support ticket" };
+export const generateMetadata = translatedTitle("New support ticket");
 
 export default async function NewStaffTicket({ searchParams }: { searchParams: Promise<{ q?: string | string[]; contact?: string | string[] }> }) {
+  const t = await getT();
   await requirePermission("support.manage");
   const query = await searchParams;
   const q = typeof query.q === "string" ? query.q.slice(0, 100) : "";
@@ -18,16 +19,16 @@ export default async function NewStaffTicket({ searchParams }: { searchParams: P
     crmApi<{ data: DepartmentOption[] }>("/support/departments"),
   ]);
   return <>
-    <Link href="/admin/support" className="back-link">Back to support tickets</Link>
-    <div className="page-heading"><div><h1>New support ticket</h1><p>Log a request for a customer contact, for example after a phone call. They get an email and can reply in the portal.</p></div></div>
+    <Link href="/admin/support" className="back-link">{t("Back to support tickets")}</Link>
+    <div className="page-heading"><div><h1>{t("New support ticket")}</h1><p>{t("Log a request for a customer contact, for example after a phone call. They get an email and can reply in the portal.")}</p></div></div>
     <Panel className="lead-form">
       <form action="/admin/support/new" className="filter-bar" role="search">
-        <label className="visually-hidden" htmlFor="contact-search">Find a contact</label>
-        <input id="contact-search" name="q" type="search" placeholder="Find a contact by name or email" defaultValue={q} maxLength={100} />
-        <Button>Search</Button>
+        <label className="visually-hidden" htmlFor="contact-search">{t("Find a contact")}</label>
+        <input id="contact-search" name="q" type="search" placeholder={t("Find a contact by name or email")} defaultValue={q} maxLength={100} />
+        <Button>{t("Search")}</Button>
       </form>
       {contacts.data.length ? <NewTicketForm area="staff" contacts={contacts.data} staff={staff.data} contactId={contact} departments={departments.data} />
-        : <p className="notice">No active customer contacts match. Try another search.</p>}
+        : <p className="notice">{t("No active customer contacts match. Try another search.")}</p>}
     </Panel>
   </>;
 }

@@ -293,7 +293,7 @@ class AgreementController extends Controller
             if (! is_string($email) || $email === '') {
                 return 0;
             }
-            Notification::route('mail', [$email => $record->lead->name])->notify(new AgreementMail($record));
+            Notification::route('mail', [$email => $record->lead->name])->notify((new AgreementMail($record))->locale(User::languageOfEmail($email)));
             $count = 1;
         }
         AutomaticTexts::agreement($record);

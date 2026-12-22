@@ -10,6 +10,6 @@ export default async function PortalAnnouncements() {
   const { data } = await crmApi<{ data: Announcement[] }>("/announcements");
   return <>
     <div className="page-heading"><div><h1>{t("Announcements")}</h1><p>{t("News from Smart Choice. Dismissed announcements stay here.")}</p></div></div>
-    <AnnouncementList items={data} t={t} />
+    <AnnouncementList items={data} />
   </>;
 }

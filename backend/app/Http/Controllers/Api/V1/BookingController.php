@@ -164,7 +164,7 @@ class BookingController extends Controller
         });
         if (filled($record->contact_email)) {
             Notification::route('mail', [$record->contact_email => $record->contact_name ?: $record->contact_email])
-                ->notify(new BookingMail($record, $input['decision'] === 'confirm' ? 'confirmed' : 'declined', $input['note'] ?? null));
+                ->notify((new BookingMail($record, $input['decision'] === 'confirm' ? 'confirmed' : 'declined', $input['note'] ?? null))->locale(User::languageOfEmail($record->contact_email)));
         }
         CrmNotification::send($record->attendees->pluck('id'), $request->user(), 'appointment.changed',
             $record->title.($record->status === 'scheduled' ? ' was confirmed' : ' was declined'), $this->when($record), "/admin/calendar?appointment={$record->id}");
@@ -259,7 +259,8 @@ class BookingController extends Controller
             });
         });
 
-        Notification::route('mail', [$email => $appointment->contact_name])->notify(new BookingMail($appointment, 'requested'));
+        Notification::route('mail', [$email => $appointment->contact_name])
+            ->notify((new BookingMail($appointment, 'requested'))->locale(User::languageOfEmail($email)));
         CrmNotification::send(array_unique([$staff->id, ...$this->managers()]), null, 'appointment.requested',
             "New booking request: {$service->name}", "{$appointment->contact_name} · {$this->when($appointment)} with {$staff->name}", "/admin/calendar?appointment={$appointment->id}");
         TelegramAlerts::notify('booking_requested', "Booking request: {$service->name}", "{$appointment->contact_name} · {$this->when($appointment)} with {$staff->name}",

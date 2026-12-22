@@ -1,3 +1,5 @@
+import { english, intlLocale, type T } from "./i18n";
+
 export type ChecklistItem = { id: number; body: string; done: boolean; done_at: string | null; done_by: string | null; created_by: number };
 export type TaskComment = { id: number; body: string; author: { id: number; name: string } | null; created_at: string; can_delete: boolean };
 export type TimeEntry = {
@@ -16,12 +18,12 @@ export function formatMinutes(minutes: number) {
 }
 
 /** "Just now", "5 min ago", "3 h ago", then a short date. Fixed time zone so server and browser agree. */
-export function timeAgo(iso: string, now = Date.now()) {
+export function timeAgo(iso: string, now = Date.now(), t: T = english) {
   const seconds = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (seconds < 60) return "Just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }).format(new Date(iso));
+  if (seconds < 60) return t("Just now");
+  if (seconds < 3600) return t("{count} min ago", { count: Math.floor(seconds / 60) });
+  if (seconds < 86400) return t("{count} h ago", { count: Math.floor(seconds / 3600) });
+  return new Intl.DateTimeFormat(intlLocale(t.locale), { month: "short", day: "numeric", timeZone: "America/New_York" }).format(new Date(iso));
 }
 
 export function clock(iso: string) {

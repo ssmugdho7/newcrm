@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requirePermission, requireUser } from "./api";
+import { ApiError, crmApi, getT, requirePermission, requireUser } from "./api";
 import type { StoreState } from "./store";
 
 const dollars = (value: FormDataEntryValue | null) => {
@@ -29,7 +29,7 @@ export async function saveStoreProduct(id: number | null, _: StoreState, form: F
     const line = raw.trim();
     if (!line) continue;
     const match = /^(?:(.{1,100}?):\s*)?(.{1,150}?)\s*=\s*\$?([\d,]{1,9}(?:\.\d{1,2})?)$/.exec(line);
-    if (!match) return { message: `Choice line ${number + 1} needs a price at the end, like "Door size: 2 car garage = 2900".`, fields: { options: ["Check this line."] }, stamp: Date.now() };
+    if (!match) return { message: (await getT())("Choice line {number} needs a price at the end, like \"Door size: 2 car garage = 2900\".", { number: number + 1 }), fields: { options: ["Check this line."] }, stamp: Date.now() };
     options.push({ group: match[1]?.trim() || null, label: match[2].trim(), price_cents: Math.round(Number(match[3].replace(/,/g, "")) * 100) });
   }
   if (options.length > 80) return { message: "A product can have up to 80 choices.", fields: { options: ["Too many."] }, stamp: Date.now() };

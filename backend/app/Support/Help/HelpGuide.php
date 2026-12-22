@@ -7,18 +7,25 @@ use App\Models\User;
 /**
  * One how-to from resources/help/*.md. A guide is a "## " heading with optional Page, Needs and Also lines under it,
  * then the steps. Needs is a permission key, or "admin" for administrators only.
+ * resources/help/es has the same guides in the same order in Spanish, with the button names of the Spanish screens.
  */
 final class HelpGuide
 {
     private const STOP_WORDS = ['a', 'an', 'and', 'any', 'are', 'at', 'be', 'can', 'could', 'crm', 'did', 'do', 'does', 'for', 'from', 'get', 'go', 'have', 'help', 'how', 'i', 'if', 'in', 'into', 'is', 'it', 'me', 'my', 'need', 'of', 'on', 'or', 'our', 'please', 'set', 'should', 'so', 'some', 'that', 'the', 'their', 'them', 'there', 'they', 'this', 'to', 'up', 'us', 'use', 'want', 'we', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with', 'would', 'you', 'your', 's', 't', 'm'];
 
+    private const SPANISH_STOP_WORDS = ['al', 'algo', 'como', 'con', 'cual', 'cuando', 'de', 'debo', 'del', 'desde', 'donde', 'el', 'en', 'es', 'esta', 'estan', 'este', 'esto', 'hago', 'hay', 'la', 'las', 'lo', 'los', 'mas', 'me', 'mi', 'mis', 'necesito', 'o', 'para', 'pero', 'poner', 'pongo', 'por', 'porque', 'puede', 'puedo', 'que', 'quien', 'quiero', 'se', 'si', 'sin', 'sobre', 'son', 'su', 'sus', 'tengo', 'un', 'una', 'unos', 'usted', 'y', 'ya'];
+
     /** Words nearly every question has. They still break ties. */
     private const COMMON_WORDS = ['add', 'change', 'create', 'customer', 'find', 'make', 'new', 'open', 'page', 'see', 'show', 'work'];
 
-    /** @var list<self>|null */
-    private static ?array $all = null;
+    private const SPANISH_COMMON_WORDS = ['abrir', 'agregar', 'cambiar', 'cliente', 'crear', 'hacer', 'mostrar', 'nuevo', 'pagina', 'trabajo', 'ver'];
+
+    /** @var array<string, list<self>> by language */
+    private static array $all = [];
 
     private function __construct(
+        /** The English title, which names the guide in every language. */
+        public readonly string $key,
         public readonly string $title,
         public readonly ?string $page,
         public readonly ?string $needs,
@@ -26,14 +33,15 @@ final class HelpGuide
         public readonly string $body,
     ) {}
 
-    /** @return list<self> */
-    public static function all(): array
+    /** @return list<self> the guides in a person's language ("en" or "es") */
+    public static function all(string $locale = 'en'): array
     {
-        if (self::$all !== null) {
-            return self::$all;
+        if (isset(self::$all[$locale])) {
+            return self::$all[$locale];
         }
+        $english = $locale === 'en' ? [] : self::all();
         $guides = [];
-        foreach (glob(resource_path('help/*.md')) ?: [] as $file) {
+        foreach (glob(resource_path($locale === 'en' ? 'help/*.md' : 'help/'.$locale.'/*.md')) ?: [] as $file) {
             foreach (array_slice(preg_split('/^## /m', (string) file_get_contents($file)) ?: [], 1) as $section) {
                 $lines = explode("\n", $section);
                 $title = trim((string) array_shift($lines));
@@ -42,11 +50,12 @@ final class HelpGuide
                     $meta[$match[1]] = trim($match[2]);
                     array_shift($lines);
                 }
-                $guides[] = new self($title, $meta['Page'] ?? null, $meta['Needs'] ?? null, $meta['Also'] ?? '', trim(implode("\n", $lines)));
+                $original = $english[count($guides)] ?? null;
+                $guides[] = new self($original->key ?? $title, $title, $meta['Page'] ?? null, $meta['Needs'] ?? null, trim(($meta['Also'] ?? '').($original === null ? '' : ' '.$original->title.' '.$original->keywords)), trim(implode("\n", $lines)));
             }
         }
 
-        return self::$all = $guides;
+        return self::$all[$locale] = $guides;
     }
 
     public function allowedFor(User $user): bool
@@ -63,18 +72,19 @@ final class HelpGuide
      *
      * @return list<array{guide: self, score: float}>
      */
-    public static function search(string $question): array
+    public static function search(string $question, string $locale = 'en'): array
     {
-        $words = array_unique(self::words($question));
+        $guides = self::all($locale);
+        $words = array_unique(self::words($question, $locale));
         if ($words === []) {
             return [];
         }
         $indexed = array_map(fn (self $guide): array => [
-            'title' => self::words($guide->title), 'keywords' => self::words($guide->keywords), 'body' => self::words($guide->body),
-        ], self::all());
-        $common = self::words(implode(' ', self::COMMON_WORDS));
+            'title' => self::words($guide->title, $locale), 'keywords' => self::words($guide->keywords, $locale), 'body' => self::words($guide->body, $locale),
+        ], $guides);
+        $common = self::words(implode(' ', [...self::COMMON_WORDS, ...($locale === 'es' ? self::SPANISH_COMMON_WORDS : [])]), $locale);
         $found = [];
-        foreach (self::all() as $index => $guide) {
+        foreach ($guides as $index => $guide) {
             $score = 0.0;
             foreach ($words as $word) {
                 $weight = match (true) {
@@ -101,10 +111,10 @@ final class HelpGuide
     }
 
     /** @return list<self> guides about the page someone is on, the closest page first */
-    public static function forPage(string $page): array
+    public static function forPage(string $page, string $locale = 'en'): array
     {
         $found = [];
-        foreach (self::all() as $guide) {
+        foreach (self::all($locale) as $guide) {
             if ($guide->page !== null && $guide->page !== '/admin' && $page !== '/admin' && ($page === $guide->page || str_starts_with($page.'/', $guide->page.'/') || str_starts_with($guide->page, $page.'/'))) {
                 $found[] = $guide;
             }
@@ -114,21 +124,24 @@ final class HelpGuide
         return $found;
     }
 
-    /** Every guide as one text, the same for everyone so Claude can keep it cached. */
-    public static function reference(): string
+    /** Every guide as one text, the same for everyone with that language so Claude can keep it cached. */
+    public static function reference(string $locale = 'en'): string
     {
         return implode("\n\n", array_map(fn (self $guide): string => implode("\n", array_filter([
             '## '.$guide->title,
             $guide->page === null ? null : 'Page: '.$guide->page,
             $guide->needs === null ? null : 'Needs: '.$guide->needs,
             $guide->body,
-        ])), self::all()));
+        ])), self::all($locale)));
     }
 
     /** @return list<string> the words that carry meaning, without endings such as -s and -ing */
-    private static function words(string $text): array
+    private static function words(string $text, string $locale = 'en'): array
     {
         $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($locale === 'es') {
+            return self::spanishWords($words);
+        }
         $kept = array_filter($words, fn (string $word): bool => ! in_array($word, self::STOP_WORDS, true));
 
         return array_values(array_map(function (string $word): string {
@@ -138,6 +151,24 @@ final class HelpGuide
             $stem = mb_strlen($word) > 4 ? (string) preg_replace('/(?:ies|ing|ed|es|s|e|y)\z/u', '', $word) : (string) preg_replace('/(?<=\w\w)s\z/u', '', $word);
 
             return mb_strlen($stem) > 2 ? $stem : $word;
+        }, $kept));
+    }
+
+    /**
+     * People often leave out accents, and verbs change: "agrego", "agregué" and "agregar" are one word here.
+     *
+     * @param  list<string>  $words
+     * @return list<string>
+     */
+    private static function spanishWords(array $words): array
+    {
+        $plain = array_map(fn (string $word): string => strtr($word, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']), $words);
+        $kept = array_filter($plain, fn (string $word): bool => ! in_array($word, self::SPANISH_STOP_WORDS, true) && ! in_array($word, self::STOP_WORDS, true));
+
+        return array_values(array_map(function (string $word): string {
+            $stem = (string) preg_replace('/(?:aciones|acion|iendo|ando|[ai]d[oa]s?|[aei]r(?:l[oae]s?)?|[aei]n|[oae]s?|s|y)\z/', '', $word);
+
+            return strlen($stem) > 2 ? $stem : $word;
         }, $kept));
     }
 }

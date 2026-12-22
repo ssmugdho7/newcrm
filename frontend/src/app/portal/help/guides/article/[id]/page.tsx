@@ -14,5 +14,5 @@ export default async function PortalGuide({ params }: { params: Promise<{ id: st
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
-  return <TrainingReader article={article} paths={portalPaths} home={{ href: "/portal/help", label: t("Help center") }} t={t} />;
+  return <TrainingReader article={article} paths={portalPaths} home={{ href: "/portal/help", label: t("Help center") }} />;
 }

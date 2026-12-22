@@ -30,14 +30,15 @@ class PurchaseOrderMail extends Notification implements ShouldQueue
         $order = $this->order;
         $brand = CompanyProfile::current()->name ?: config('app.name');
         $base = rtrim((string) config('crm.frontend_url'), '/');
-        $mail = (new MailMessage)->subject("Purchase order {$order->number()} from {$brand}")
-            ->greeting('Hello,')
-            ->line("{$brand} sent you purchase order {$order->number()}: {$order->title}.");
+        $words = ['number' => $order->number(), 'title' => $order->title, 'company' => $brand];
+        $mail = (new MailMessage)->subject(__('Purchase order :number from :company', $words))
+            ->greeting(__('Hello,'))
+            ->line(__(':company sent you purchase order :number: :title.', $words));
         if (filled($order->vendor_message)) {
             $mail->line((string) $order->vendor_message);
         }
 
-        return $mail->line('Open the order to see every line and confirm that you received it.')
-            ->action('View the order', $base.$order->publicPath());
+        return $mail->line(__('Open the order to see every line and confirm that you received it.'))
+            ->action(__('View the order'), $base.$order->publicPath());
     }
 }

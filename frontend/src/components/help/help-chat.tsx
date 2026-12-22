@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUp, MessageCircleQuestionMark, Square, SquarePen, X } from "lucide-react";
+import { useT } from "@/components/i18n-provider";
 import { IconButton } from "@/components/ui";
 import { AnswerText } from "./answer-text";
 import styles from "./help-chat.module.css";
@@ -45,6 +46,7 @@ function conversation(messages: Message[], question: string) {
 
 /** The message button on every staff page, and its chat about how the CRM works. The chat lasts until the tab closes. */
 export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean }) {
+  const t = useT();
   const path = usePathname();
   const storageKey = `help-chat:${userId}`;
   const [open, setOpen] = useState(false);
@@ -126,7 +128,7 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
       const response = await fetch("/help-chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ messages: conversation(before, question), page: path }) });
       if (!response.ok || !response.body) {
         const details = await response.json().catch(() => null) as { message?: string } | null;
-        answer = { ...answer, problem: details?.message ?? unreachable };
+        answer = { ...answer, problem: t(details?.message ?? unreachable) };
       } else {
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let rest = "";
@@ -146,10 +148,10 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
           if (done) break;
           render();
         }
-        if (!finished) answer = { ...answer, problem: answer.content ? "The answer was cut off. Please ask again." : unreachable };
+        if (!finished) answer = { ...answer, problem: answer.content ? t("The answer was cut off. Please ask again.") : t(unreachable) };
       }
     } catch {
-      answer = { ...answer, problem: controller.signal.aborted ? "Stopped." : answer.content ? "The answer was cut off. Please ask again." : unreachable };
+      answer = { ...answer, problem: controller.signal.aborted ? t("Stopped.") : answer.content ? t("The answer was cut off. Please ask again.") : t(unreachable) };
     }
     render();
     if (request.current === controller) {
@@ -170,40 +172,40 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
   const suggestions = empty ? start?.suggestions ?? [] : !answering && last?.role === "assistant" ? last.suggestions ?? [] : [];
 
   return <div className={styles.root}>
-    {!open && <button ref={launcher} type="button" className={styles.launcher} onClick={show} aria-haspopup="dialog" aria-expanded={false} aria-label="Ask for help">
-      <MessageCircleQuestionMark size={22} aria-hidden="true" /><span aria-hidden="true">Help</span>
+    {!open && <button ref={launcher} type="button" className={styles.launcher} onClick={show} aria-haspopup="dialog" aria-expanded={false} aria-label={t("Ask for help")}>
+      <MessageCircleQuestionMark size={22} aria-hidden="true" /><span aria-hidden="true">{t("Help")}</span>
     </button>}
-    {open && <section className={styles.panel} role="dialog" aria-label="Help chat" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
+    {open && <section className={styles.panel} role="dialog" aria-label={t("Help chat")} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <header className={styles.header}>
         <span className={styles.mark} aria-hidden="true"><MessageCircleQuestionMark size={18} /></span>
-        <h2>Help</h2>
-        {!empty && <IconButton type="button" onClick={reset} aria-label="Start a new chat" title="New chat"><SquarePen size={17} /></IconButton>}
-        <IconButton type="button" onClick={close} aria-label="Close help"><X size={18} /></IconButton>
+        <h2>{t("Help")}</h2>
+        {!empty && <IconButton type="button" onClick={reset} aria-label={t("Start a new chat")} title={t("New chat")}><SquarePen size={17} /></IconButton>}
+        <IconButton type="button" onClick={close} aria-label={t("Close help")}><X size={18} /></IconButton>
       </header>
-      <div className={styles.log} ref={log} role="log" aria-label="Questions and answers" aria-busy={answering} tabIndex={0}>
+      <div className={styles.log} ref={log} role="log" aria-label={t("Questions and answers")} aria-busy={answering} tabIndex={0}>
         {empty && <div className={styles.welcome}>
-          <strong>How can I help?</strong>
-          <p>Ask how anything in the CRM works, where to find it, or how to do it.</p>
+          <strong>{t("How can I help?")}</strong>
+          <p>{t("Ask how anything in the CRM works, where to find it, or how to do it.")}</p>
         </div>}
         {messages.map((message) => message.role === "user"
-          ? <div key={message.id} className={styles.question} data-latest={message === latest || undefined}><span className="visually-hidden">You: </span>{message.content}</div>
-          : <div key={message.id} className={styles.answer}><span className="visually-hidden">Help: </span>
+          ? <div key={message.id} className={styles.question} data-latest={message === latest || undefined}><span className="visually-hidden">{t("You:")} </span>{message.content}</div>
+          : <div key={message.id} className={styles.answer}><span className="visually-hidden">{t("Help:")} </span>
             {message.content ? <AnswerText text={message.content} onLeave={leave} />
-              : !message.problem && <span className={styles.typing}><span className="visually-hidden">Looking that up…</span><i /><i /><i /></span>}
+              : !message.problem && <span className={styles.typing}><span className="visually-hidden">{t("Looking that up…")}</span><i /><i /><i /></span>}
             {message.problem && <p className={styles.problem}>{message.problem}</p>}</div>)}
-        {suggestions.length > 0 && <div className={styles.suggestions} role="group" aria-label={empty ? "Common questions" : "Related guides"}>
-          <small>{empty ? "Common questions" : "Related"}</small>
+        {suggestions.length > 0 && <div className={styles.suggestions} role="group" aria-label={empty ? t("Common questions") : t("Related guides")}>
+          <small>{empty ? t("Common questions") : t("Related")}</small>
           {suggestions.map((title) => <button key={title} type="button" onClick={() => void ask(title)}>{title}</button>)}
         </div>}
-        {empty && isAdmin && start?.assistant === false && <p className={styles.setup}>Answers come from the built-in guides. To let staff ask in their own words, connect the help assistant in <Link href="/admin/addons" onClick={leave}>Add-ons</Link>.</p>}
+        {empty && isAdmin && start?.assistant === false && <p className={styles.setup}>{t("Answers come from the built-in guides. To let staff ask in their own words, connect the help assistant.")} <Link href="/admin/addons" onClick={leave}>{t("Open Add-ons")}</Link></p>}
       </div>
       <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void ask(draft); }}>
-        <label className="visually-hidden" htmlFor="help-question">Your question</label>
-        <textarea id="help-question" name="question" ref={input} rows={1} maxLength={1000} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onInputKey} placeholder="How do I…" enterKeyHint="send" />
-        {answering ? <button type="button" className={styles.send} onClick={() => request.current?.abort()} aria-label="Stop"><Square size={14} fill="currentColor" aria-hidden="true" /></button>
-          : <button type="submit" className={styles.send} disabled={!draft.trim()} aria-label="Send"><ArrowUp size={18} aria-hidden="true" /></button>}
+        <label className="visually-hidden" htmlFor="help-question">{t("Your question")}</label>
+        <textarea id="help-question" name="question" ref={input} rows={1} maxLength={1000} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onInputKey} placeholder={t("How do I…")} enterKeyHint="send" />
+        {answering ? <button type="button" className={styles.send} onClick={() => request.current?.abort()} aria-label={t("Stop")}><Square size={14} fill="currentColor" aria-hidden="true" /></button>
+          : <button type="submit" className={styles.send} disabled={!draft.trim()} aria-label={t("Send")}><ArrowUp size={18} aria-hidden="true" /></button>}
       </form>
-      <p className={styles.note}>Leave out passwords and customer details.{start?.assistant ? " Answers can be wrong." : ""}</p>
+      <p className={styles.note}>{t("Leave out passwords and customer details.")}{start?.assistant ? ` ${t("Answers can be wrong.")}` : ""}</p>
     </section>}
   </div>;
 }

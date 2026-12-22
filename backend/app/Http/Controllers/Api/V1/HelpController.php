@@ -21,9 +21,10 @@ class HelpController extends Controller
     {
         abort_unless($request->user()->isStaff(), 403);
         $user = $request->user();
+        $locale = $user->preferredLocale() === 'es' ? 'es' : 'en';
         $allowed = fn (HelpGuide $guide): bool => $guide->allowedFor($user);
-        $everyday = array_filter(HelpGuide::all(), fn (HelpGuide $guide): bool => in_array($guide->title, self::EVERYDAY, true));
-        $guides = array_filter([...HelpGuide::forPage($this->page($request->query('page'))), ...$everyday], $allowed);
+        $everyday = array_filter(HelpGuide::all($locale), fn (HelpGuide $guide): bool => in_array($guide->key, self::EVERYDAY, true));
+        $guides = array_filter([...HelpGuide::forPage($this->page($request->query('page')), $locale), ...$everyday], $allowed);
 
         return response()->json(['data' => [
             'assistant' => HelpAssistant::enabled(),

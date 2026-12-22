@@ -136,7 +136,7 @@ class AgreementCommentController extends Controller
         if ($record->customer_account_id !== null) {
             Notification::send(CustomerMail::recipients($record->customer_account_id, Agreement::RIGHTS[$record->kind]), new AgreementCommentMail($comment));
         } elseif (is_string($email = $record->lead?->email) && $email !== '') {
-            Notification::route('mail', [$email => $record->lead->name])->notify(new AgreementCommentMail($comment));
+            Notification::route('mail', [$email => $record->lead->name])->notify((new AgreementCommentMail($comment))->locale(User::languageOfEmail($email)));
         }
     }
 }

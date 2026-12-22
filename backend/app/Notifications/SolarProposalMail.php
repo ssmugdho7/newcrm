@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\CompanyProfile;
 use App\Models\SolarProposal;
+use App\Support\ReaderDate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -31,18 +32,18 @@ class SolarProposalMail extends Notification implements ShouldQueue
         $analysis = $proposal->analysis;
         $brand = CompanyProfile::current()->name ?: config('app.name');
         $base = rtrim((string) config('crm.frontend_url'), '/');
-        $mail = (new MailMessage)->subject("Your solar proposal from {$brand}")
-            ->greeting('Hello '.($analysis?->first_name ?: 'there').',')
-            ->line("{$brand} prepared a solar proposal for ".($analysis?->fullAddress() ?: 'your home').'.');
+        $mail = (new MailMessage)->subject(__('Your solar proposal from :company', ['company' => $brand]))
+            ->greeting(__('Hello :name,', ['name' => $analysis?->first_name ?: __('there')]))
+            ->line(__(':company prepared a solar proposal for :address.', ['company' => $brand, 'address' => $analysis?->fullAddress() ?: __('your home')]));
         foreach (preg_split('/\R{2,}/', trim((string) $this->note)) ?: [] as $paragraph) {
             if (trim($paragraph) !== '') {
                 $mail->line(trim($paragraph));
             }
         }
         if ($proposal->expires_on) {
-            $mail->line('It is open until '.$proposal->expires_on->format('F j, Y').'.');
+            $mail->line(__('It is open until :date.', ['date' => ReaderDate::day($proposal->expires_on)]));
         }
 
-        return $mail->action('View your proposal', $base.$proposal->publicPath());
+        return $mail->action(__('View your proposal'), $base.$proposal->publicPath());
     }
 }

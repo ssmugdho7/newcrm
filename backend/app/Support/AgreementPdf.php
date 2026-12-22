@@ -38,7 +38,8 @@ class AgreementPdf
     /** $staff adds the signer's email and IP address, which only staff see on screen too. */
     public static function render(Agreement $agreement, bool $staff): string
     {
-        return PdfLayout::current()->render(self::html($agreement, $staff));
+        // Agreement PDFs are in English, page numbers included, whoever opens them.
+        return SalesPdf::inLocale('en', fn (): string => PdfLayout::current()->render(self::html($agreement, $staff)));
     }
 
     public static function html(Agreement $agreement, bool $staff): string

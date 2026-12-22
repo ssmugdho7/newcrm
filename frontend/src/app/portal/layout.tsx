@@ -5,7 +5,7 @@ import { PortalNav, type PortalLink } from "@/components/shell/portal-nav";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { crmApi, requireUser } from "@/lib/api";
 import { I18nProvider } from "@/components/i18n-provider";
-import { translator } from "@/lib/i18n";
+import { translatorFor } from "@/lib/i18n-dictionary";
 import { signOut } from "@/lib/actions";
 import { initials, portalCan } from "@/lib/crm";
 import { currentTheme } from "@/lib/theme-server";
@@ -15,7 +15,7 @@ import { getUploadTypes } from "@/lib/upload-types-server";
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const [user, theme, uploads] = await Promise.all([requireUser("customer"), currentTheme(), getUploadTypes()]);
   const locale = user.locale === "es" ? "es" : "en";
-  const t = translator(locale);
+  const t = translatorFor(locale);
   const allowed: PortalLink[] = ["/portal", "/portal/files"];
   if (portalCan(user, "invoices") || portalCan(user, "estimates")) allowed.splice(1, 0, "/portal/documents");
   if (portalCan(user, "contracts") || portalCan(user, "proposals")) allowed.splice(allowed.indexOf("/portal/files"), 0, "/portal/agreements");

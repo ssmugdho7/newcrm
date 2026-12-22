@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Alarm;
 use App\Models\ChatRoom;
 use App\Models\CrmNotification;
+use App\Support\Phrases;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,8 +23,8 @@ class NotificationController extends Controller
             'data' => $rows->map(fn (CrmNotification $n): array => [
                 'id' => $n->id,
                 'kind' => $n->kind,
-                'title' => $n->title,
-                'body' => $n->body,
+                'title' => Phrases::alert($n->title),
+                'body' => Phrases::detail($n->body),
                 'url' => $n->url,
                 'read' => $n->read_at !== null,
                 'created_at' => $n->created_at->toISOString(),

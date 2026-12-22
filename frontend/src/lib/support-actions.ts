@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can } from "./crm";
-import { ApiError, crmApi, requireAdmin, requirePermission, requireUser } from "./api";
+import { ApiError, crmApi, getT, requireAdmin, requirePermission, requireUser } from "./api";
 import type { Area } from "./crm";
 import { attachmentLimits, ticketPriorities, type Ticket, type TicketActionState } from "./support";
 
@@ -18,11 +18,11 @@ function failure(error: unknown): TicketActionState {
 }
 
 /** Builds the multipart body for a message and its attachments, or returns an error to show. */
-function messageBody(data: FormData): FormData | TicketActionState {
+async function messageBody(data: FormData): Promise<FormData | TicketActionState> {
   const body = new FormData();
   body.set("message", String(data.get("message") ?? ""));
   const files = data.getAll("attachments").filter((file): file is File => file instanceof File && file.size > 0 && file.name !== "");
-  if (files.length > attachmentLimits.files) return { message: `Attach up to ${attachmentLimits.files} files at a time.` };
+  if (files.length > attachmentLimits.files) return { message: (await getT())("Attach up to {count} files at a time.", { count: attachmentLimits.files }) };
   if (files.reduce((total, file) => total + file.size, 0) > attachmentLimits.bytes) return { message: "Attachments can be up to 10 MB together." };
   for (const file of files) body.append("attachments[]", file);
   return body;
@@ -38,7 +38,7 @@ function refresh(id: number) {
 export async function createTicket(area: Area, _: TicketActionState, data: FormData): Promise<TicketActionState> {
   if (area === "staff") await requirePermission("support.manage");
   else await requireUser("customer");
-  const body = messageBody(data);
+  const body = await messageBody(data);
   if (!(body instanceof FormData)) return body;
   body.set("subject", String(data.get("subject") ?? ""));
   const priority = data.get("priority");
@@ -64,7 +64,7 @@ export async function createTicket(area: Area, _: TicketActionState, data: FormD
 export async function sendTicketReply(area: Area, id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
   await requireUser(area);
   if (!Number.isSafeInteger(id) || id <= 0) return { message: "Invalid ticket." };
-  const body = messageBody(data);
+  const body = await messageBody(data);
   if (!(body instanceof FormData)) return body;
   try {
     await crmApi(`/support/tickets/${id}/replies`, { method: "POST", body });
@@ -153,10 +153,11 @@ export async function checkDepartmentMail(id: number): Promise<TicketActionState
     return failure(error);
   }
   revalidatePath("/admin/support/departments");
-  if (result.data.mail?.error) return { message: `The mailbox couldn't be read. ${result.data.mail.error}` };
-  const labels: Record<string, string> = { ticket: "new tickets", reply: "replies", ignored: "ignored", unknown_sender: "from unknown senders", not_allowed: "from contacts without support access", duplicate: "already imported" };
+  const t = await getT();
+  if (result.data.mail?.error) return { message: `${t("The mailbox couldn't be read.")} ${t(result.data.mail.error)}` };
+  const labels: Record<string, string> = { ticket: t("new tickets"), reply: t("replies"), ignored: t("ignored"), unknown_sender: t("from unknown senders"), not_allowed: t("from contacts without support access"), duplicate: t("already imported") };
   const parts = Object.entries(result.counts).map(([key, count]) => `${count} ${labels[key] ?? key}`);
-  return { saved: true, message: parts.length ? `Mailbox read: ${parts.join(", ")}.` : "Mailbox read. No new email." };
+  return { saved: true, message: parts.length ? t("Mailbox read: {parts}.", { parts: parts.join(", ") }) : "Mailbox read. No new email." };
 }
 
 export async function deleteDepartment(id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {

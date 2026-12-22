@@ -9,6 +9,7 @@ import { lineDescription } from "@/lib/price-list";
 import { PriceListPicker } from "./price-list-picker";
 import { CalculatorButton } from "@/components/calculators/calculators";
 import { formatDay, formatQuantity, formatRate, instalmentAmounts, lineCents, parseCents, parseSignedCents, previewTotals, recurrenceLabels, salesLabels, schedulePresets, taxLabel, todayInNewYork, usd, type LineTax, type SalesDocument, type SalesKind, type TaxRate } from "@/lib/sales";
+import { useT } from "@/components/i18n-provider";
 
 type Line = { id: number; description: string; quantity: string; price: string; taxes: LineTax[] };
 const taxKey = (tax: LineTax) => `${tax.name}|${tax.rate_milli}`;
@@ -16,6 +17,7 @@ type Step = { id: number; label: string; type: "percent" | "amount"; percent: st
 
 /** Splits the total into instalments: fixed amounts (a down payment) first, then percentages of what is left. */
 function ScheduleEditor({ document, total, error }: { document?: SalesDocument; total: number; error?: string }) {
+  const t = useT();
   const [split, setSplit] = useState(Boolean(document?.schedule?.length));
   const nextId = useRef(100);
   const [steps, setSteps] = useState<Step[]>(() => document?.schedule?.length
@@ -30,40 +32,41 @@ function ScheduleEditor({ document, total, error }: { document?: SalesDocument; 
   const hasPercent = parsed.some((step) => step.type === "percent");
   const ok = hasPercent ? Math.abs(percentSum - 100) < 0.005 && fixed <= total : fixed === total;
   const hint = hasPercent
-    ? `${fixed > 0 ? `Fixed amounts: ${usd(fixed)}. Percentages share the remaining ${usd(Math.max(total - fixed, 0))} and ` : "Percentages "}add up to ${Math.round(percentSum * 100) / 100}%${ok ? "." : fixed > total ? ". The fixed amounts are more than the total." : ". They need to add up to 100%."}`
-    : `Fixed amounts add up to ${usd(fixed)}${ok ? "." : ` of ${usd(total)}. They need to add up to the total.`}`;
+    ? fixed > 0 ? ok ? t("Fixed amounts: {amount}. Percentages share the remaining {amount2} and add up to {percentSum}%.", { amount: usd(fixed), amount2: usd(Math.max(total - fixed, 0)), percentSum: Math.round(percentSum * 100) / 100 }) : fixed > total ? t("Fixed amounts: {amount}. Percentages share the remaining {amount2} and add up to {percentSum}%. The fixed amounts are more than the total.", { amount: usd(fixed), amount2: usd(Math.max(total - fixed, 0)), percentSum: Math.round(percentSum * 100) / 100 }) : t("Fixed amounts: {amount}. Percentages share the remaining {amount2} and add up to {percentSum}%. They need to add up to 100%.", { amount: usd(fixed), amount2: usd(Math.max(total - fixed, 0)), percentSum: Math.round(percentSum * 100) / 100 }) : ok ? t("Percentages add up to {percentSum}%.", { percentSum: Math.round(percentSum * 100) / 100 }) : fixed > total ? t("Percentages add up to {percentSum}%. The fixed amounts are more than the total.", { percentSum: Math.round(percentSum * 100) / 100 }) : t("Percentages add up to {percentSum}%. They need to add up to 100%.", { percentSum: Math.round(percentSum * 100) / 100 })
+    : ok ? t("Fixed amounts add up to {amount}.", { amount: usd(fixed) }) : t("Fixed amounts add up to {amount} of {amount2}. They need to add up to the total.", { amount: usd(fixed), amount2: usd(total) });
   const change = (id: number, update: Partial<Step>) => setSteps(steps.map((step) => step.id === id ? { ...step, ...update } : step));
   return <fieldset className="recurring-box schedule-box">
-    <legend><CalendarRange size={15} aria-hidden="true" /> Payment schedule</legend>
-    <label className="checkbox-row"><input type="checkbox" name="split" checked={split} onChange={(event) => setSplit(event.target.checked)} /> Split into instalments (down payment, progress, balance)</label>
+    <legend><CalendarRange size={15} aria-hidden="true" /> {t("Payment schedule")}</legend>
+    <label className="checkbox-row"><input type="checkbox" name="split" checked={split} onChange={(event) => setSplit(event.target.checked)} /> {t("Split into instalments (down payment, progress, balance)")}</label>
     {split && <>
-      <span className="chip-row" aria-label="Common schedules">{schedulePresets.map((preset) => <button type="button" className="chip" key={preset.label}
-        onClick={() => setSteps(preset.steps.map((step) => ({ id: nextId.current++, ...step, type: step.type ?? "percent" })))}>{preset.label}</button>)}</span>
+      <span className="chip-row" aria-label={t("Common schedules")}>{schedulePresets.map((preset) => <button type="button" className="chip" key={preset.label}
+        onClick={() => setSteps(preset.steps.map((step) => ({ id: nextId.current++, ...step, type: step.type ?? "percent" })))}>{t(preset.label)}</button>)}</span>
       {steps.map((step, index) => <fieldset className="schedule-step" key={step.id}>
-        <legend className="visually-hidden">Instalment {index + 1}</legend>
-        <label className="field">Instalment<input name="schedule_label" required maxLength={60} value={step.label} onChange={(event) => change(step.id, { label: event.target.value })} /></label>
+        <legend className="visually-hidden">{t("Instalment {index}", { index: index + 1 })}</legend>
+        <label className="field">{t("Instalment")}<input name="schedule_label" required maxLength={60} value={step.label} onChange={(event) => change(step.id, { label: event.target.value })} /></label>
         <div className="field">
-          <label htmlFor={`schedule-share-${step.id}`}>{step.type === "amount" ? "Amount" : "Share of the rest"}</label>
+          <label htmlFor={`schedule-share-${step.id}`}>{step.type === "amount" ? t("Amount") : t("Share of the rest")}</label>
           <span className="discount-input">
-            <select name="schedule_type" aria-label={`Instalment ${index + 1} type`} value={step.type} onChange={(event) => change(step.id, { type: event.target.value === "amount" ? "amount" : "percent", percent: "" })}>
-              <option value="percent">%</option><option value="amount">$ fixed</option></select>
+            <select name="schedule_type" aria-label={t("Instalment {index} type", { index: index + 1 })} value={step.type} onChange={(event) => change(step.id, { type: event.target.value === "amount" ? "amount" : "percent", percent: "" })}>
+              <option value="percent">%</option><option value="amount">{t("$ fixed")}</option></select>
             <span className={step.type === "percent" ? "money-input suffix" : "money-input"}>{step.type === "amount" && <span aria-hidden="true">$</span>}
               <input id={`schedule-share-${step.id}`} name="schedule_percent" inputMode="decimal" required maxLength={12} placeholder={step.type === "amount" ? "0.00" : "0"} value={step.percent} onChange={(event) => change(step.id, { percent: event.target.value })} />
               {step.type === "percent" && <span aria-hidden="true">%</span>}</span>
           </span>
         </div>
-        <label className="field">Due (days after issue)<input name="schedule_days" inputMode="numeric" maxLength={4} placeholder="No date" value={step.days} onChange={(event) => change(step.id, { days: event.target.value })} /></label>
-        <p className="sales-line-amount" aria-label={`Instalment ${index + 1} amount`}>{usd(amounts[index] ?? 0)}{step.days === "0" && <small> due today</small>}</p>
-        <IconButton type="button" aria-label={`Remove instalment ${index + 1}`} disabled={steps.length < 3} onClick={() => setSteps(steps.filter((entry) => entry.id !== step.id))}><X size={16} /></IconButton>
+        <label className="field">{t("Due (days after issue)")}<input name="schedule_days" inputMode="numeric" maxLength={4} placeholder={t("No date")} value={step.days} onChange={(event) => change(step.id, { days: event.target.value })} /></label>
+        <p className="sales-line-amount" aria-label={t("Instalment {index} amount", { index: index + 1 })}>{usd(amounts[index] ?? 0)}{step.days === "0" && <small> {t("due today")}</small>}</p>
+        <IconButton type="button" aria-label={t("Remove instalment {index}", { index: index + 1 })} disabled={steps.length < 3} onClick={() => setSteps(steps.filter((entry) => entry.id !== step.id))}><X size={16} /></IconButton>
       </fieldset>)}
-      <div><Button type="button" size="compact" disabled={steps.length >= 12} onClick={() => setSteps([...steps, { id: nextId.current++, label: "", type: "percent", percent: "", days: "" }])}><Plus size={15} aria-hidden="true" />Add instalment</Button></div>
-      <small className={ok ? "field-hint" : "field-error"} role="status">{hint} Use 0 days for an amount due on the issue date, and leave days blank for a stage with no date, like completion.</small>
-      {error && <small className="field-error">{error}</small>}
+      <div><Button type="button" size="compact" disabled={steps.length >= 12} onClick={() => setSteps([...steps, { id: nextId.current++, label: "", type: "percent", percent: "", days: "" }])}><Plus size={15} aria-hidden="true" />{t("Add instalment")}</Button></div>
+      <small className={ok ? "field-hint" : "field-error"} role="status">{t("{hint} Use 0 days for an amount due on the issue date, and leave days blank for a stage with no date, like completion.", { hint })}</small>
+      {error && <small className="field-error">{t(error)}</small>}
     </>}
   </fieldset>;
 }
 
 export function SalesForm({ document, customer, taxes = [] }: { document?: SalesDocument; customer?: { id: number; name: string }; taxes?: TaxRate[] }) {
+  const t = useT();
   const [state, action, pending] = useActionState(saveSalesDocument.bind(null, document?.id ?? null), {});
   const [title, setTitle] = useState(document?.title ?? "");
   const [notes, setNotes] = useState(document?.notes ?? "");
@@ -96,7 +99,7 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
     return next;
   });
   const saveLine = (line: Line) => startSaving(async () => setLineNote({ id: line.id, ...(await saveLineToPriceList(line.description, line.price)) }));
-  const fieldError = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{state.fields[name][0]}</small>;
+  const fieldError = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{t(state.fields[name][0])}</small>;
   const lines = items.map((item) => ({ quantity: Number(item.quantity) || 0, unit_cents: parseCents(item.price) ?? 0, taxes: item.taxes }));
   const discountCents = discountType === "percent"
     ? Math.floor((previewTotals(lines, 0, 0).subtotal * Math.round((Number(discount) || 0) * 100) + 5000) / 10000)
@@ -109,50 +112,50 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
   };
 
   return <Panel className="lead-form sales-editor"><form action={action} className="form-stack">
-    {customer && <><p className="sales-editor-customer">Customer <strong>{customer.name}</strong></p><input type="hidden" name="customer" value={customer.id} />
-      <fieldset className="segmented-choice"><legend>Document type</legend>
+    {customer && <><p className="sales-editor-customer">{t("Customer")} <strong>{customer.name}</strong></p><input type="hidden" name="customer" value={customer.id} />
+      <fieldset className="segmented-choice"><legend>{t("Document type")}</legend>
         {(["estimate", "invoice", "credit_note"] as const).map((value) => <label key={value} className={kind === value ? "selected" : ""}>
-          <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} />{salesLabels[value]}</label>)}
+          <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} />{t(salesLabels[value])}</label>)}
       </fieldset></>}
     {document && <input type="hidden" name="revision" value={document.revision} />}
-    <label className="field">Title<input name="title" maxLength={180} required value={title} onChange={(event) => setTitle(event.target.value)} placeholder={kind === "invoice" ? "Kitchen remodel, final payment" : kind === "credit_note" ? "Credit for delayed start" : "Kitchen remodel estimate"} /></label>
+    <label className="field">{t("Title")}<input name="title" maxLength={180} required value={title} onChange={(event) => setTitle(event.target.value)} placeholder={kind === "invoice" ? t("Kitchen remodel, final payment") : kind === "credit_note" ? t("Credit for delayed start") : t("Kitchen remodel estimate")} /></label>
     <div className="form-grid sales-dates">
-      <label className="field">Issue date<input type="date" name="issue_date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
+      <label className="field">{t("Issue date")}<input type="date" name="issue_date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
       {kind !== "credit_note" && <div className="field">
-        <label htmlFor="due_date">{kind === "invoice" ? "Due date" : "Valid until"}</label>
+        <label htmlFor="due_date">{kind === "invoice" ? t("Due date") : t("Valid until")}</label>
         <input id="due_date" type="date" name="due_date" value={dueDate} min={issueDate || undefined} onChange={(event) => setDueDate(event.target.value)} />
-        <span className="chip-row" aria-label="Quick terms">{(kind === "invoice" ? [["Due on receipt", 0], ["Net 15", 15], ["Net 30", 30]] as const : [["15 days", 15], ["30 days", 30], ["60 days", 60]] as const).map(([label, days]) =>
-          <button type="button" className="chip" key={label} onClick={() => setTerms(days)}>{label}</button>)}</span>
+        <span className="chip-row" aria-label={t("Quick terms")}>{(kind === "invoice" ? [[t("Due on receipt"), 0], [t("Net 15"), 15], [t("Net 30"), 30]] as const : [["15 days", 15], ["30 days", 30], ["60 days", 60]] as const).map(([label, days]) =>
+          <button type="button" className="chip" key={label} onClick={() => setTerms(days)}>{t(label)}</button>)}</span>
         {fieldError("due_date")}
       </div>}
     </div>
-    <div className="sales-lines-head"><h2>Line items</h2>
-      <Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([blank(), ...items])}><Plus size={15} aria-hidden="true" />Add line at top</Button></div>
+    <div className="sales-lines-head"><h2>{t("Line items")}</h2>
+      <Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([blank(), ...items])}><Plus size={15} aria-hidden="true" />{t("Add line at top")}</Button></div>
     <div className="sales-lines">
       {items.map((item, index) => <fieldset key={item.id} className="sales-item">
-        <legend className="visually-hidden">Item {index + 1}</legend>
-        <label className="field sales-desc">Description<input name="description" required maxLength={200} value={item.description} onChange={(event) => update(item.id, { description: event.target.value })} placeholder="What's included" /></label>
-        <label className="field">Qty<input type="number" name="quantity" required min="0.01" max="100000" step="0.01" inputMode="decimal" value={item.quantity} onChange={(event) => update(item.id, { quantity: event.target.value })} /></label>
-        <label className="field">Unit price<span className="money-input"><span aria-hidden="true">$</span><input name="price" inputMode="decimal" required maxLength={12} value={item.price} placeholder="0.00" onChange={(event) => update(item.id, { price: event.target.value })} /></span></label>
-        <p className="sales-line-amount" aria-label={`Item ${index + 1} amount`}>{usd(lineCents(Number(item.quantity) || 0, parseCents(item.price) ?? 0))}</p>
-        <IconButton type="button" aria-label={`Remove item ${index + 1}`} disabled={items.length < 2} onClick={() => setItems(items.filter((entry) => entry.id !== item.id))}><X size={16} /></IconButton>
+        <legend className="visually-hidden">{t("Item {index}", { index: index + 1 })}</legend>
+        <label className="field sales-desc">{t("Description")}<input name="description" required maxLength={200} value={item.description} onChange={(event) => update(item.id, { description: event.target.value })} placeholder={t("What's included")} /></label>
+        <label className="field">{t("Qty")}<input type="number" name="quantity" required min="0.01" max="100000" step="0.01" inputMode="decimal" value={item.quantity} onChange={(event) => update(item.id, { quantity: event.target.value })} /></label>
+        <label className="field">{t("Unit price")}<span className="money-input"><span aria-hidden="true">$</span><input name="price" inputMode="decimal" required maxLength={12} value={item.price} placeholder="0.00" onChange={(event) => update(item.id, { price: event.target.value })} /></span></label>
+        <p className="sales-line-amount" aria-label={t("Item {index} amount", { index: index + 1 })}>{usd(lineCents(Number(item.quantity) || 0, parseCents(item.price) ?? 0))}</p>
+        <IconButton type="button" aria-label={t("Remove item {index}", { index: index + 1 })} disabled={items.length < 2} onClick={() => setItems(items.filter((entry) => entry.id !== item.id))}><X size={16} /></IconButton>
         <input type="hidden" name="line_taxes" value={JSON.stringify(item.taxes)} />
         <div className="sales-item-tools">
           <span className="line-tools">
-            <IconButton type="button" aria-label={`Move item ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={15} /></IconButton>
-            <IconButton type="button" aria-label={`Move item ${index + 1} down`} disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15} /></IconButton>
+            <IconButton type="button" aria-label={t("Move item {index} up", { index: index + 1 })} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={15} /></IconButton>
+            <IconButton type="button" aria-label={t("Move item {index} down", { index: index + 1 })} disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15} /></IconButton>
           </span>
-          <Button type="button" size="compact" variant="ghost" disabled={items.length >= 40} onClick={() => insertAfter(index)}><Plus size={14} aria-hidden="true" />Insert line below</Button>
-          <Button type="button" size="compact" variant="ghost" disabled={saving || !item.description.trim() || parseCents(item.price) === null} onClick={() => saveLine(item)}><BookmarkPlus size={14} aria-hidden="true" />Save to price list</Button>
-          {lineNote?.id === item.id && lineNote.message && <small role={lineNote.saved ? "status" : "alert"} className={lineNote.saved ? "field-hint" : "field-error"}>{lineNote.message}</small>}
+          <Button type="button" size="compact" variant="ghost" disabled={items.length >= 40} onClick={() => insertAfter(index)}><Plus size={14} aria-hidden="true" />{t("Insert line below")}</Button>
+          <Button type="button" size="compact" variant="ghost" disabled={saving || !item.description.trim() || parseCents(item.price) === null} onClick={() => saveLine(item)}><BookmarkPlus size={14} aria-hidden="true" />{t("Save to price list")}</Button>
+          {lineNote?.id === item.id && lineNote.message && <small role={lineNote.saved ? "status" : "alert"} className={lineNote.saved ? "field-hint" : "field-error"}>{t(lineNote.message)}</small>}
         </div>
-        {choices.length > 0 && <fieldset className="sales-item-taxes"><legend>Taxes on item {index + 1}</legend>
+        {choices.length > 0 && <fieldset className="sales-item-taxes"><legend>{t("Taxes on item {index}", { index: index + 1 })}</legend>
           {choices.map((tax) => <label key={taxKey(tax)} className="checkbox-row"><input type="checkbox" checked={item.taxes.some((entry) => taxKey(entry) === taxKey(tax))}
             disabled={item.taxes.length >= 3 && !item.taxes.some((entry) => taxKey(entry) === taxKey(tax))} onChange={() => toggleTax(item, tax)} /> {taxLabel(tax)}</label>)}
         </fieldset>}
       </fieldset>)}
     </div>
-    <div className="sales-line-actions"><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, blank()])}><Plus size={15} aria-hidden="true" />Add line at bottom</Button>
+    <div className="sales-line-actions"><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, blank()])}><Plus size={15} aria-hidden="true" />{t("Add line at bottom")}</Button>
       <PriceListPicker room={40 - items.filter((item) => item.description.trim() || item.price.trim()).length} onAdd={(entry) => setItems((current) => {
         const line = { id: nextId.current++, description: lineDescription(entry), quantity: "1", price: (entry.rate_cents / 100).toFixed(2), taxes: [] };
         // A blank first line is replaced rather than left empty above the new one.
@@ -168,48 +171,49 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
       <div className="form-stack">
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="discount">Discount</label>
+            <label htmlFor="discount">{t("Discount")}</label>
             <span className="discount-input">
-              <select name="discount_type" aria-label="Discount type" value={discountType} onChange={(event) => { setDiscountType(event.target.value === "percent" ? "percent" : "amount"); setDiscount(""); }}>
-                <option value="amount">$ amount</option><option value="percent">% of subtotal</option></select>
+              <select name="discount_type" aria-label={t("Discount type")} value={discountType} onChange={(event) => { setDiscountType(event.target.value === "percent" ? "percent" : "amount"); setDiscount(""); }}>
+                <option value="amount">{t("$ amount")}</option><option value="percent">{t("% of subtotal")}</option></select>
               <span className={discountType === "percent" ? "money-input suffix" : "money-input"}>{discountType === "amount" && <span aria-hidden="true">$</span>}
                 <input id="discount" name="discount" inputMode="decimal" maxLength={12} placeholder={discountType === "percent" ? "0" : "0.00"} value={discount} onChange={(event) => setDiscount(event.target.value)} />
                 {discountType === "percent" && <span aria-hidden="true">%</span>}</span>
             </span>
             {fieldError("discount_cents")}{fieldError("discount_percent_bp")}
           </div>
-          {lineTaxes ? <p className="field-hint">Taxes come from the items. Clear them to use one rate for the whole document.</p>
-            : <label className="field">Tax rate (whole document)<span className="money-input suffix"><input name="tax_rate" inputMode="decimal" maxLength={5} placeholder="0" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /><span aria-hidden="true">%</span></span>{fieldError("tax_basis_points")}</label>}
-          <label className="field">Adjustment (optional)<span className="money-input"><span aria-hidden="true">$</span><input name="adjustment" inputMode="decimal" maxLength={14} placeholder="0.00" value={adjustment} onChange={(event) => setAdjustment(event.target.value)} aria-describedby="adjustment-hint" /></span>
-            <small className="field-hint" id="adjustment-hint">Added after tax. Use a minus sign to take an amount off, like −25.</small>{fieldError("adjustment_cents")}</label>
+          {lineTaxes ? <p className="field-hint">{t("Taxes come from the items. Clear them to use one rate for the whole document.")}</p>
+            : <label className="field">{t("Tax rate (whole document)")}<span className="money-input suffix"><input name="tax_rate" inputMode="decimal" maxLength={5} placeholder="0" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /><span aria-hidden="true">%</span></span>{fieldError("tax_basis_points")}</label>}
+          <label className="field">{t("Adjustment (optional)")}<span className="money-input"><span aria-hidden="true">$</span><input name="adjustment" inputMode="decimal" maxLength={14} placeholder="0.00" value={adjustment} onChange={(event) => setAdjustment(event.target.value)} aria-describedby="adjustment-hint" /></span>
+            <small className="field-hint" id="adjustment-hint">{t("Added after tax. Use a minus sign to take an amount off, like −25.")}</small>{fieldError("adjustment_cents")}</label>
         </div>
         {kind !== "credit_note" && <ScheduleEditor document={document} total={totals.total} error={state.fields?.schedule?.[0]} />}
         {kind === "invoice" && <fieldset className="recurring-box">
-          <legend><Repeat size={15} aria-hidden="true" /> Repeat this invoice</legend>
+          <legend><Repeat size={15} aria-hidden="true" /> {t("Repeat this invoice")}</legend>
           <div className="form-grid">
-            <label className="field">How often<select name="recurrence" value={recurrence} onChange={(event) => setRecurrence(event.target.value)}>
-              <option value="">Doesn&apos;t repeat</option>{Object.entries(recurrenceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            {recurrence && <label className="field">Stop after (optional)<input type="date" name="recurrence_ends_on" value={endsOn} min={issueDate || undefined} onChange={(event) => setEndsOn(event.target.value)} /></label>}
+            <label className="field">{t("How often")}<select name="recurrence" value={recurrence} onChange={(event) => setRecurrence(event.target.value)}>
+              <option value="">{t("Doesn't repeat")}</option>{Object.entries(recurrenceLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
+            {recurrence && <label className="field">{t("Stop after (optional)")}<input type="date" name="recurrence_ends_on" value={endsOn} min={issueDate || undefined} onChange={(event) => setEndsOn(event.target.value)} /></label>}
           </div>
-          {recurrence && <small className="field-hint">Once published, a new draft is created on each date for you to review and publish.</small>}
+          {recurrence && <small className="field-hint">{t("Once published, a new draft is created on each date for you to review and publish.")}</small>}
         </fieldset>}
       </div>
       <dl className="sales-totals" aria-live="polite">
-        <div><dt>Subtotal</dt><dd>{usd(totals.subtotal)}</dd></div>
-        {totals.discount > 0 && <div><dt>Discount{discountType === "percent" && ` (${Number(discount)}%)`}</dt><dd>−{usd(totals.discount)}</dd></div>}
+        <div><dt>{t("Subtotal")}</dt><dd>{usd(totals.subtotal)}</dd></div>
+        {totals.discount > 0 && <div><dt>{t("Discount")}{discountType === "percent" && ` (${Number(discount)}%)`}</dt><dd>−{usd(totals.discount)}</dd></div>}
         {lineTaxes ? totals.taxes.map((row) => <div key={taxKey(row)}><dt>{row.name} ({formatRate(row.rate_milli)})</dt><dd>{usd(row.cents)}</dd></div>)
-          : totals.tax > 0 && <div><dt>Tax ({Number(taxRate)}%)</dt><dd>{usd(totals.tax)}</dd></div>}
-        {totals.adjustment !== 0 && <div><dt>Adjustment</dt><dd>{totals.adjustment < 0 ? "−" : ""}{usd(Math.abs(totals.adjustment))}</dd></div>}
-        <div className="grand"><dt>Total</dt><dd>{usd(totals.total)}</dd></div>
+          : totals.tax > 0 && <div><dt>{t("Tax ({taxRate}%)", { taxRate: Number(taxRate) })}</dt><dd>{usd(totals.tax)}</dd></div>}
+        {totals.adjustment !== 0 && <div><dt>{t("Adjustment")}</dt><dd>{totals.adjustment < 0 ? "−" : ""}{usd(Math.abs(totals.adjustment))}</dd></div>}
+        <div className="grand"><dt>{t("Total")}</dt><dd>{usd(totals.total)}</dd></div>
       </dl>
     </div>
-    <label className="field">Customer-visible notes<textarea name="notes" rows={3} maxLength={3000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Payment instructions, scope notes or terms" /></label>
-    {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{state.message}</p>}
-    <div className="form-actions"><Button variant="primary" disabled={pending}>{pending ? "Saving…" : "Save draft"}</Button></div>
+    <label className="field">{t("Customer-visible notes")}<textarea name="notes" rows={3} maxLength={3000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t("Payment instructions, scope notes or terms")} /></label>
+    {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
+    <div className="form-actions"><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : t("Save draft")}</Button></div>
   </form></Panel>;
 }
 
 export function SalesControls({ document }: { document: SalesDocument }) {
+  const t = useT();
   const operation = document.status === "draft" ? "publish" : "void";
   const [state, action, pending] = useActionState(changeSalesDocument.bind(null, document.id, document.revision, operation), {});
   const [other, setOther] = useState<SalesState>({});
@@ -217,23 +221,23 @@ export function SalesControls({ document }: { document: SalesDocument }) {
   const canVoid = document.status === "published" && document.paid_cents === 0;
   return <div className="sales-controls">
     {(document.status === "draft" || canVoid) && <form action={action} className="sales-publish">
-      {operation === "publish" && <label className="checkbox-row"><input type="checkbox" name="notify" defaultChecked /> Email it to the customer</label>}
+      {operation === "publish" && <label className="checkbox-row"><input type="checkbox" name="notify" defaultChecked /> {t("Email it to the customer")}</label>}
       <Button variant={operation === "publish" ? "primary" : "secondary"} disabled={pending}>
-        {pending ? "Saving…" : operation === "publish" ? "Publish to customer portal" : "Void document"}
+        {pending ? t("Saving…") : operation === "publish" ? t("Publish to customer portal") : t("Void document")}
       </Button>
     </form>}
     {document.status === "published" &&
-      <Button disabled={busy} onClick={() => start(async () => setOther(await emailSalesDocument(document.id)))}><Mail size={16} aria-hidden="true" />{busy ? "Sending…" : "Email to customer"}</Button>}
+      <Button disabled={busy} onClick={() => start(async () => setOther(await emailSalesDocument(document.id)))}><Mail size={16} aria-hidden="true" />{busy ? t("Sending…") : t("Email to customer")}</Button>}
     {document.kind === "estimate" && document.status === "published" && !document.converted_invoice &&
-      <Button variant="primary" disabled={busy} onClick={() => start(async () => setOther(await convertEstimate(document.id)))}><ArrowRightLeft size={16} aria-hidden="true" />{busy ? "Converting…" : "Convert to invoice"}</Button>}
+      <Button variant="primary" disabled={busy} onClick={() => start(async () => setOther(await convertEstimate(document.id)))}><ArrowRightLeft size={16} aria-hidden="true" />{busy ? t("Converting…") : t("Convert to invoice")}</Button>}
     {document.recurrence && document.status === "published" &&
-      <Button disabled={busy} onClick={() => start(async () => setOther(await stopRecurring(document.id, document.revision)))}><Repeat size={16} aria-hidden="true" />Stop repeating</Button>}
-    {document.status === "draft" && <DeleteDialog label="Delete draft" title="Delete this draft?"
-      description="The draft moves to Trash. You can restore it from the admin workspace."
+      <Button disabled={busy} onClick={() => start(async () => setOther(await stopRecurring(document.id, document.revision)))}><Repeat size={16} aria-hidden="true" />{t("Stop repeating")}</Button>}
+    {document.status === "draft" && <DeleteDialog label={t("Delete draft")} title={t("Delete this draft?")}
+      description={t("The draft moves to Trash. You can restore it from the admin workspace.")}
       action={changeSalesDocument.bind(null, document.id, document.revision, "delete")} quiet />}
-    {state.message && !state.saved && <p role="alert" className="field-error">{state.message}</p>}
-    {other.message && <p role={other.saved ? "status" : "alert"} className={other.saved ? "field-hint" : "field-error"}>{other.message}</p>}
-    {document.status === "published" && document.paid_cents > 0 && <p className="field-hint">Remove its payments before voiding this invoice.</p>}
-    {document.recurrence && document.next_recurs_on && <p className="field-hint">Next draft on {formatDay(document.next_recurs_on)}.</p>}
+    {state.message && !state.saved && <p role="alert" className="field-error">{t(state.message)}</p>}
+    {other.message && <p role={other.saved ? "status" : "alert"} className={other.saved ? "field-hint" : "field-error"}>{t(other.message)}</p>}
+    {document.status === "published" && document.paid_cents > 0 && <p className="field-hint">{t("Remove its payments before voiding this invoice.")}</p>}
+    {document.recurrence && document.next_recurs_on && <p className="field-hint">{t("Next draft on {date}.", { date: formatDay(document.next_recurs_on, undefined, t.locale) })}</p>}
   </div>;
 }

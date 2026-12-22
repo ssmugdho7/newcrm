@@ -7,12 +7,13 @@ import type { RecordNote } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
 import { PersonalDetailsForm } from "@/components/account/personal-details-form";
 import type { PersonalDetails } from "@/lib/personal-details";
-import { ApiError, crmApi, requirePermission } from "@/lib/api";
+import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { TeamMember } from "@/lib/team";
 
-export const metadata = { title: "Team member" };
+export const generateMetadata = translatedTitle("Team member");
 
 export default async function TeamMemberPage({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getT();
   await requirePermission("hr.manage");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
@@ -25,8 +26,8 @@ export default async function TeamMemberPage({ params }: { params: Promise<{ id:
     crmApi<{ data: RecordNote[] }>(`/record-notes?subject_type=staff&subject_id=${data.id}`),
   ]);
   return <>
-    <Link href="/admin/team" className="back-link">Back to team and payroll</Link>
-    <div className="page-heading"><div><h1>{data.name}</h1><p>{data.email}{data.disabled ? " · Disabled" : ""}</p></div></div>
+    <Link href="/admin/team" className="back-link">{t("Back to team and payroll")}</Link>
+    <div className="page-heading"><div><h1>{data.name}</h1><p>{data.email}{data.disabled ? ` · ${t("Disabled")}` : ""}</p></div></div>
     <EmployeeForm key={data.record?.revision ?? 0} member={data.id} record={data.record} />
     <PersonalDetailsForm member={data.id} details={personal} own={false} />
     <NotesPanel subject={{ type: "staff", id: data.id }} notes={notes} now={requestTime()} />

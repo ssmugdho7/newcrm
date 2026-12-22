@@ -13,7 +13,7 @@ import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import type { RecordNote, Reminder } from "@/lib/follow-up";
 import { CalendarPlus, Pencil, Plus } from "lucide-react";
-import { crmApi, requireUser } from "@/lib/api";
+import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
 import { pageNumber, type DeliveryPage, type Project, type ChangeOrders, type ProjectPermits as Permits, type ProjectSchedule, type Task } from "@/lib/delivery";
 import { ProjectChangeOrders } from "@/components/delivery/change-orders";
@@ -27,9 +27,11 @@ import type { FieldRecords, ProjectFile } from "@/lib/field";
 import { ProjectFiles } from "@/components/field/project-files";
 import { ProjectVendors } from "@/components/purchasing/project-vendors";
 import type { ProjectVendor } from "@/lib/purchasing";
+import { intlLocale } from "@/lib/i18n";
 
-export const metadata = { title: "Project details" };
+export const generateMetadata = translatedTitle("Project details");
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ page?: string; milestone_page?: string; activity?: string }> }) {
+  const t = await getT();
   const user = await requireUser("staff");
   const canManage = can(user, "projects.manage");
   const id = recordId((await params).id);
@@ -62,21 +64,21 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const now = requestTime();
   const moreActivity = activity.meta.total > activity.data.length && activityLimit < 100
     ? `${href}?${new URLSearchParams({ page: String(page), milestone_page: String(milestonePage), activity: String(activityLimit + 25) })}` : undefined;
-  return <div className="delivery-stack"><Link href="/admin/projects" className="back-link">Back to projects</Link>
+  return <div className="delivery-stack"><Link href="/admin/projects" className="back-link">{t("Back to projects")}</Link>
     <div className="page-heading"><div><h1>{project.name}</h1><p>{project.customer_account.name} · <Status value={project.status} /></p></div>
-      <div className="calendar-tools"><Link className={buttonClass()} href={`/admin/calendar/new?project=${id}`}><CalendarPlus size={16} aria-hidden="true" />Book appointment</Link>
-      {canManage && <><OpenPanelLink target="create-task" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />Create task</OpenPanelLink>
-        <OpenPanelLink target="edit-project" className={buttonClass()}><Pencil size={16} aria-hidden="true" />Edit project</OpenPanelLink></>}
-      {canManage && <DeleteDialog label="Delete project" title="Move this project to Trash?"
-        description="The project, tasks and milestones will disappear from the active workspace. Restore the project to make its active items available again."
+      <div className="calendar-tools"><Link className={buttonClass()} href={`/admin/calendar/new?project=${id}`}><CalendarPlus size={16} aria-hidden="true" />{t("Book appointment")}</Link>
+      {canManage && <><OpenPanelLink target="create-task" className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />{t("Create task")}</OpenPanelLink>
+        <OpenPanelLink target="edit-project" className={buttonClass()}><Pencil size={16} aria-hidden="true" />{t("Edit project")}</OpenPanelLink></>}
+      {canManage && <DeleteDialog label={t("Delete project")} title={t("Move this project to Trash?")}
+        description={t("The project, tasks and milestones will disappear from the active workspace. Restore the project to make its active items available again.")}
         action={deleteDeliveryRecord.bind(null, "projects", id)} />}</div></div>
-    <DeliveryPanel><h2>Summary</h2><p className="delivery-text">{project.summary}</p>
-      <p>Project team: {project.members?.map(({ name }) => name).join(", ") || "Unassigned"}</p>
-      <p>{project.client_visible ? "Visible in customer portal" : "Staff only"}</p>
-      {project.starts_on && <p>Starts {new Date(`${project.starts_on}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>}
-      {project.scope_of_work && <details><summary>Scope of work</summary><p className="delivery-text">{project.scope_of_work}</p></details>}</DeliveryPanel>
+    <DeliveryPanel><h2>{t("Summary")}</h2><p className="delivery-text">{project.summary}</p>
+      <p>{t("Project team: {members}", { members: project.members?.map(({ name }) => name).join(", ") || "Unassigned" })}</p>
+      <p>{project.client_visible ? t("Visible in customer portal") : t("Staff only")}</p>
+      {project.starts_on && <p>{t("Starts {date}", { date: new Date(`${project.starts_on}T12:00:00`).toLocaleDateString(intlLocale(t.locale), { month: "long", day: "numeric", year: "numeric" }) })}</p>}
+      {project.scope_of_work && <details><summary>{t("Scope of work")}</summary><p className="delivery-text">{project.scope_of_work}</p></details>}</DeliveryPanel>
     {(schedule.entries.length > 0 || canManage) && <ProjectScheduleCard project={id} schedule={schedule} editable={canManage} />}
-    <Panel><div className="panel-heading"><h2>Project tasks</h2></div>
+    <Panel><div className="panel-heading"><h2>{t("Project tasks")}</h2></div>
       <TaskTable tasks={tasks.data} /><DeliveryPagination result={tasks} href={href} query={{ milestone_page: String(milestonePage) }} /></Panel>
     <ProjectMilestones result={milestones} project={id} canManage={canManage} href={href} query={{ page: String(page) }} />
     {(permits.meta.permit_required || permits.data.length > 0 || canManage) && <ProjectPermits project={id} permits={permits} editable={canManage} />}
@@ -95,8 +97,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       </div>
     </div>
     {canManage && <>
-      <DeliveryPanel><details id="create-task"><summary>Create task</summary><TaskForm projectId={id} staff={project.members ?? []} /></details></DeliveryPanel>
-      <DeliveryPanel><details id="edit-project"><summary>Edit project</summary><ProjectForm project={project} staff={staff} /></details></DeliveryPanel>
+      <DeliveryPanel><details id="create-task"><summary>{t("Create task")}</summary><TaskForm projectId={id} staff={project.members ?? []} /></details></DeliveryPanel>
+      <DeliveryPanel><details id="edit-project"><summary>{t("Edit project")}</summary><ProjectForm project={project} staff={staff} /></details></DeliveryPanel>
     </>}
   </div>;
 }

@@ -11,6 +11,7 @@ use App\Support\Bank\BankMatching;
 use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Permissions;
+use App\Support\Phrases;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -203,12 +204,12 @@ class BankTransactionController extends Controller
             $source = LedgerEntry::query()->where('source_type', $match->source_type)
                 ->where(fn ($query) => $query->where('source_id', $match->source_id)->orWhere(fn ($own) => $own->whereNull('source_id')->where('id', $match->source_id)))->first();
 
-            return ['entry_id' => $source?->id, 'memo' => $source?->memo, 'number' => $source?->number, 'date' => $source?->entry_date->toDateString(), 'source_type' => $match->source_type, 'amount_cents' => $match->amount_cents];
+            return ['entry_id' => $source?->id, 'memo' => Phrases::book($source?->memo, $source?->isManual() ?? false), 'number' => Phrases::book($source?->number, $source?->isManual() ?? false), 'date' => $source?->entry_date->toDateString(), 'source_type' => $match->source_type, 'amount_cents' => $match->amount_cents];
         })->all();
 
         return [
-            'id' => $row->id, 'date' => $row->posted_on->toDateString(), 'description' => $row->description, 'amount_cents' => $row->amount_cents,
-            'category' => $row->category, 'check_number' => $row->check_number, 'status' => $row->status, 'note' => $row->note,
+            'id' => $row->id, 'date' => $row->posted_on->toDateString(), 'description' => Phrases::book($row->description), 'amount_cents' => $row->amount_cents,
+            'category' => Phrases::label($row->category), 'check_number' => $row->check_number, 'status' => $row->status, 'note' => Phrases::error($row->note),
             'bank_change' => $row->bank_change, 'entry_id' => $entry?->id, 'matched' => $matched,
             // Where the money went in the books, other than the bank account itself.
             'posted_to' => $entry === null || $matched !== [] ? [] : $entry->lines->slice(1)->map(fn ($line): array => ['name' => $line->account->name, 'number' => $line->account->number])->values()->all(),

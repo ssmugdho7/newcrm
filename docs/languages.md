@@ -1,31 +1,46 @@
 # Languages (English and Spanish)
 
-The old CRM let each customer and staff member pick English or Spanish. The rebuild keeps that choice per person and, so far, shows the **customer portal**, **customer emails** and **estimate, invoice and credit note PDFs** in Spanish for people who pick it. Staff screens are still English only.
+Each person picks English or Spanish, as in the old CRM. The choice covers the **staff workspace**, the **customer portal**, **alerts**, **error messages**, the **emails** they receive, and **estimate, invoice and credit note PDFs**.
 
 ## Who picks the language
 
-- **Customers** choose **Language** on their profile in the portal (`/portal/profile`). The change applies at once.
-- **Staff with customer management** set a contact's **Portal language** on the contact form (customer page, add or edit contact). Leaving the field out of an API call keeps the contact's current language. New contacts start in English.
-- Staff can have a language stored (it is imported), but the staff workspace always shows English until it is translated. The staff profile has no language field yet.
+- **Staff** choose **Language** on their profile (`/admin/profile`). An administrator can also set it when inviting someone and on the person's card on the Staff page.
+- **Customers** choose **Language** on their profile in the portal (`/portal/profile`).
+- **Staff with customer management** set a contact's **Portal language** on the contact form. Leaving the field out of an API call keeps the contact's current language. New contacts start in English.
 
-Values are `en` and `es`, stored in `users.locale` (default `en`). `PATCH /api/v1/auth/profile` accepts `locale`; contact create and update (`/api/v1/customers/{id}/contacts…`) and lead conversion accept `locale` for the contact. Anything else is a validation error.
+Values are `en` and `es`, stored in `users.locale` (default `en`). `PATCH /api/v1/auth/profile`, the staff endpoints (administrators only), contact create and update, and lead conversion accept `locale`. Anything else is a validation error.
 
 ## What is translated
 
-Every portal page and the shared pieces it uses: navigation, projects, milestones, site photos and sign-offs, documents and the statement, paying by card, contracts and proposals (signing, declining, comments), files and trash, support tickets, help center and guides, announcements and the profile. Dates use Spanish month names (`es-US`). Amounts stay in US dollars.
+Every page of the workspace and the portal, including labels for screen readers, dates (`es-US` month names) and the messages after saving. Amounts stay in US dollars. The [Help chat](help-assistant.md) answers from Spanish guides that name the Spanish buttons.
 
-What customers or staff wrote (project names, document lines, ticket messages, help articles, announcements) shows as written. Some messages that come straight from the server (for example a Square card decline or a validation message) can still be in English.
+These stay as they were written, because they belong to the company or to a person: names, titles, notes, messages, articles, document lines, lead statuses and sources, custom fields, accounting account names, call results, and saved text message wording.
 
-## How it works in the code
+These stay in English on purpose:
+
+- pages for people who are not signed in or have no account: sign-in, sign-up, booking, job applications, lead forms, vendor pages and public document links (the solar pages have their own English/Spanish switch);
+- agreement and project closeout PDFs;
+- automatic texts and Telegram notices, whose wording the company edits;
+- the word `DELETE` typed to confirm.
+
+## How it works on the screens
 
 - `frontend/src/lib/i18n.ts` has the translator. The English text is the key, so English pages need no lookup and anything missing falls back to English. Placeholders look like `{name}`.
-- `frontend/src/lib/i18n-es.ts` holds the Spanish. Add an entry for every new `t("…")` text.
-- Server components and actions use `await getT()` (from `lib/api.ts`). Shared components take an optional `t` prop that defaults to English, so staff pages are unchanged. Client components use `useT()`; the portal layout wraps pages in `I18nProvider` and sets `lang` on the portal.
-- `npm run i18n:check` (also in CI) fails when a `t("…")` text has no Spanish. Labels passed as variables (status names, payment methods) are not found by the check: add those by hand.
+- The Spanish is in three files under `frontend/src/lib/`: `i18n-es.ts` (portal and shared pieces), `i18n-es-staff.ts` (workspace, sorted), and `i18n-es-api.ts` (labels the API sends, such as permissions and add-ons).
+- Client components use `useT()` from `@/components/i18n-provider`. Async server components and Server Actions use `await getT()` from `lib/api.ts`. Components used in both places import `useT` from `#use-t`. Page titles use `translatedTitle("…")`.
+- Write whole sentences: `t("{count} open tasks", { count })`, never pieces joined together.
+- `npm run i18n:check` (also in CI) fails when a text has no Spanish, when a translation loses a `{placeholder}`, and when a text is shown without `t(…)`.
+
+## How it works in the API
+
+- `SpeakTheReadersLanguage` sets the language of each signed-in request. Laravel's own validation messages are in `backend/lang/es/`.
+- The API writes and stores its sentences in English (errors, alerts, history, automatic accounting entries). `App\Support\Phrases` translates them when they are read, from `backend/lang/es/phrases.php`, so old lines are covered and two people can read the same line in two languages. Reword a sentence in the code and its line there must follow.
+- Entries people typed themselves are never translated.
+- `tests/Feature/SpanishTest.php` fails when an error message, alert or label in the code has no Spanish.
 
 ## Emails
 
-Notifications go out in the person's language (`User::preferredLocale()`: Spanish only for customers who chose it). The customer emails (invoice, estimate and credit note sent, overdue reminder, ticket answered, password reset) have standard Spanish wording in `EmailTemplates::spanish()`. Administrators edit each language separately on **Email wording** (English / Spanish switch; Spanish wording is stored under the key `invoice.sent:es`). The email frame (button help text, "Saludos,") comes from `backend/lang/es.json`, and due dates read "15 de enero de 2027". Staff invitations and booking emails stay English.
+Every email goes out in the recipient's language (`User::preferredLocale()`), for customers and staff. An email sent to a bare address uses the language of the account with that address (`User::languageOfEmail()`), or English. Standard Spanish wording is in `EmailTemplates::spanish()` and `backend/lang/es.json`. Administrators edit each language separately on **Email wording** (Spanish is stored under `invoice.sent:es`). If the English wording was customized, edit the Spanish one too: it does not follow.
 
 ## PDFs
 
@@ -38,8 +53,8 @@ Line items, titles and notes print as typed.
 
 ## Import from the old CRM
 
-`crm:import-legacy` reads `tblstaff.default_language` and `tblclients.default_language` (contacts take their customer's language; the old CRM had no per-contact language). Blank means the old CRM's system language (`tbloptions.active_language`, English). Values starting with `spanish` become `es`; everything else becomes `en`. Re-running the import does not overwrite the language of someone who has already signed in to the rebuild. In the December 2026 copy: 10 customers Spanish, 41 English, 36 blank; 3 staff Spanish.
+`crm:import-legacy` reads `tblstaff.default_language` and `tblclients.default_language` (contacts take their customer's language; the old CRM had no per-contact language). Blank means the old CRM's system language (`tbloptions.active_language`, English). Values starting with `spanish` become `es`; everything else becomes `en`. Re-running the import does not overwrite the language of someone who has already signed in to the rebuild. In the December 2026 copy: 10 customers Spanish, 41 English, 36 blank; 3 staff Spanish. Those three see the workspace in Spanish as soon as this version is live, and can switch back on their profile.
 
 ## Not built yet
 
-Spanish staff screens, Spanish contract and proposal PDFs, Spanish automatic texts, Spanish booking emails (visitors have no language choice), and a language on leads (12 Spanish leads in the old CRM).
+Spanish contract and proposal PDFs, Spanish automatic texts, Spanish for signed-out visitors (they have no stored choice), and a language on leads (12 Spanish leads in the old CRM).

@@ -2,16 +2,17 @@ import Link from "next/link";
 import { BookOpen, ExternalLink, FolderTree, Plus, Search } from "lucide-react";
 import { GroupSwatch } from "@/components/knowledge-base/reader";
 import { buttonClass, DataTable, Panel } from "@/components/ui";
-import { crmApi, requirePermission } from "@/lib/api";
+import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { can, formatDate } from "@/lib/crm";
 import type { KbList } from "@/lib/knowledge-base";
 
 const views = { all: "All", public: "Public", staff: "Staff only", hidden: "Drafts" } as const;
 type View = keyof typeof views;
 
-export const metadata = { title: "Knowledge base" };
+export const generateMetadata = translatedTitle("Knowledge base");
 
 export default async function KnowledgeBase({ searchParams }: { searchParams: Promise<{ q?: string; group?: string; view?: string; page?: string }> }) {
+  const t = await getT();
   const user = await requirePermission("knowledge_base.view");
   const { q, group: rawGroup, view: rawView, page } = await searchParams;
   const search = typeof q === "string" ? q.trim().slice(0, 100) : "";
@@ -36,42 +37,42 @@ export default async function KnowledgeBase({ searchParams }: { searchParams: Pr
   };
   const manage = can(user, "knowledge_base.manage");
   return <>
-    <div className="page-heading"><div><h1>Knowledge base</h1><p>Help articles for customers and the team. Public articles also appear in the customer portal and on the help center.</p></div>
+    <div className="page-heading"><div><h1>{t("Knowledge base")}</h1><p>{t("Help articles for customers and the team. Public articles also appear in the customer portal and on the help center.")}</p></div>
       <span className="heading-actions">
-        <Link href="/knowledge-base" className={buttonClass()} target="_blank" rel="noopener"><ExternalLink size={16} aria-hidden="true" />Help center</Link>
-        <Link href="/admin/knowledge-base/groups" className={buttonClass()}><FolderTree size={16} aria-hidden="true" />Groups</Link>
-        {manage && <Link href={`/admin/knowledge-base/new${group ? `?group=${group}` : ""}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />New article</Link>}
+        <Link href="/knowledge-base" className={buttonClass()} target="_blank" rel="noopener"><ExternalLink size={16} aria-hidden="true" />{t("Help center")}</Link>
+        <Link href="/admin/knowledge-base/groups" className={buttonClass()}><FolderTree size={16} aria-hidden="true" />{t("Groups")}</Link>
+        {manage && <Link href={`/admin/knowledge-base/new${group ? `?group=${group}` : ""}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />{t("New article")}</Link>}
       </span></div>
     <div className="filter-bar sales-filters">
-      <nav className="segmented scroll-x" aria-label="Article views">
-        {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key, page: 1 })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>{views[key]}</Link>)}
+      <nav className="segmented scroll-x" aria-label={t("Article views")}>
+        {(Object.keys(views) as View[]).map((key) => <Link key={key} href={href({ view: key, page: 1 })} className={key === view ? "active" : undefined} aria-current={key === view ? "page" : undefined}>{t(views[key])}</Link>)}
       </nav>
       <form action="/admin/knowledge-base" className="search-inline">
         {view !== "all" && <input type="hidden" name="view" value={view} />}
-        <label className="select-inline"><span className="visually-hidden">Group</span>
+        <label className="select-inline"><span className="visually-hidden">{t("Group")}</span>
           <select name="group" defaultValue={group}>
-            <option value="">All groups</option>
+            <option value="">{t("All groups")}</option>
             {list.groups.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.articles_count})</option>)}
           </select></label>
-        <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">Search articles</span>
-          <input name="q" defaultValue={search} placeholder="Search titles and text…" maxLength={100} /></label>
-        <button className={buttonClass()}>Search</button>
+        <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">{t("Search articles")}</span>
+          <input name="q" defaultValue={search} placeholder={t("Search titles and text…")} maxLength={100} /></label>
+        <button className={buttonClass()}>{t("Search")}</button>
       </form>
     </div>
     <Panel>
-      {list.data.length ? <DataTable label="Articles"><thead><tr><th>Article</th><th>Group</th><th>Visibility</th><th className="numeric">Views</th><th>Updated</th></tr></thead>
+      {list.data.length ? <DataTable label={t("Articles")}><thead><tr><th>{t("Article")}</th><th>{t("Group")}</th><th>{t("Visibility")}</th><th className="numeric">{t("Views")}</th><th>{t("Updated")}</th></tr></thead>
         <tbody>{list.data.map((article) => <tr key={article.id}>
           <th scope="row"><Link href={`/admin/knowledge-base/${article.id}`}>{article.subject}</Link><div><small className="muted kb-excerpt">{article.excerpt}</small></div></th>
           <td><span className="kb-group-name"><GroupSwatch color={article.group.color} />{article.group.name}</span></td>
-          <td>{article.public ? <span className="pill pill-completed">Public</span> : article.staff_only ? <span className="pill">Staff only</span> : <span className="pill pill-draft">{article.active ? "Group hidden" : "Draft"}</span>}</td>
+          <td>{article.public ? <span className="pill pill-completed">{t("Public")}</span> : article.staff_only ? <span className="pill">{t("Staff only")}</span> : <span className="pill pill-draft">{article.active ? t("Group hidden") : t("Draft")}</span>}</td>
           <td className="numeric">{article.views.toLocaleString("en-US")}</td>
-          <td>{article.updated_at ? formatDate(article.updated_at) : "—"}</td>
+          <td>{article.updated_at ? formatDate(article.updated_at, t.locale) : "—"}</td>
         </tr>)}</tbody></DataTable>
-        : <div className="empty-state"><BookOpen size={28} aria-hidden="true" /><h3>No articles found</h3><p>{search ? "Try other words or another group." : manage ? "Write the first article for this group." : "Articles will appear here."}</p></div>}
-      {list.meta.last_page > 1 && <nav className="table-footer" aria-label="Pages">
-        {list.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href({ page: list.meta.current_page - 1 })}>Previous</Link>}
-        <span>Page {list.meta.current_page} of {list.meta.last_page} · {list.meta.total} articles</span>
-        {list.meta.current_page < list.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={href({ page: list.meta.current_page + 1 })}>Next</Link>}
+        : <div className="empty-state"><BookOpen size={28} aria-hidden="true" /><h3>{t("No articles found")}</h3><p>{search ? t("Try other words or another group.") : manage ? t("Write the first article for this group.") : t("Articles will appear here.")}</p></div>}
+      {list.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Pages")}>
+        {list.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href({ page: list.meta.current_page - 1 })}>{t("Previous")}</Link>}
+        <span>{t("Page {current_page} of {last_page}", { current_page: list.meta.current_page, last_page: list.meta.last_page })} · {t("{total} articles", { total: list.meta.total })}</span>
+        {list.meta.current_page < list.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={href({ page: list.meta.current_page + 1 })}>{t("Next")}</Link>}
       </nav>}
     </Panel>
   </>;

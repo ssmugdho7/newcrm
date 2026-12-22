@@ -10,10 +10,10 @@ export default async function HelpHome({ searchParams }: { searchParams: Promise
   const t = await getT();
   const guides = await crmApi<TrainingIndex>("/training").then((index) => index.data).catch(() => []);
   return <>
-    <KbHomePage base="/portal/help" searchParams={searchParams} t={t} />
+    <KbHomePage base="/portal/help" searchParams={searchParams} />
     {guides.length > 0 && <section aria-labelledby="guides-title" className="training-guides">
       <h2 className="kb-section-title" id="guides-title">{t("Guides for your project")}</h2>
-      <BookGrid books={guides} paths={portalPaths} empty="" t={t} />
+      <BookGrid books={guides} paths={portalPaths} empty="" />
     </section>}
   </>;
 }

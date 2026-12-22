@@ -7,6 +7,7 @@ use App\Models\BankMatch;
 use App\Models\BankTransaction;
 use App\Models\LedgerEntry;
 use App\Support\Ledger\LedgerPosting;
+use App\Support\Phrases;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -132,7 +133,8 @@ final class BankMatching
     {
         return [
             'entry_id' => (int) $row->entry_id, 'account_id' => (int) $row->account_id, 'date' => substr((string) $row->entry_date, 0, 10),
-            'source_type' => $row->source_type, 'number' => $row->number, 'memo' => $row->memo, 'customer' => $row->customer,
+            'source_type' => $row->source_type, 'number' => Phrases::book($row->number, in_array($row->source_type, LedgerEntry::MANUAL, true)),
+            'memo' => Phrases::book($row->memo, in_array($row->source_type, LedgerEntry::MANUAL, true)), 'customer' => $row->customer,
             'account' => ['id' => (int) $row->account_id, 'name' => $row->account_name, 'number' => $row->account_number], 'amount_cents' => (int) $row->net_cents,
         ];
     }

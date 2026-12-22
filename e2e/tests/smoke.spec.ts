@@ -659,7 +659,8 @@ test("staff share a site photo and the customer signs off the project", async ({
   await customer.goto(`/portal/projects/${projectId}`);
   const photo = customer.getByRole("img", { name: "E2E cabinets installed" });
   await expect(photo).toBeVisible();
-  expect(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  // The picture loads after the page does.
+  await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
   await customer.getByRole("button", { name: "Sign off on the work" }).click();
   const pad = customer.locator(".signature-pad canvas");
   await pad.scrollIntoViewIfNeeded();
@@ -2781,6 +2782,50 @@ test("an administrator adds accounts and a balanced journal entry, and the balan
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
+
+  test("a staff member works in Spanish and switches back", async ({ page }) => {
+    test.setTimeout(90_000); // Many pages, against the one-request-at-a-time local API.
+    const crashes = watchForCrashes(page);
+    await signIn(page, "staff", accounts.admin);
+    await expect(page).toHaveURL(/\/admin$/);
+    const language = async (name: string) => {
+      await page.goto("/admin/profile");
+      await page.locator('select[name="locale"]').selectOption({ label: name });
+      await page.locator('form:has(select[name="locale"]) button[type="submit"]').click();
+    };
+    try {
+      await language("Español");
+      await expect(page.getByRole("status").filter({ hasText: "Perfil guardado." })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("lang", "es");
+      for (const [path, heading] of [["/admin/leads", "Prospectos"], ["/admin/customers", "Clientes"], ["/admin/settings", "Configuración"], ["/admin/accounting/bank", "Movimientos bancarios"]] as const) {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(heading);
+        await assertNoHorizontalScroll(page);
+        if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/es${path.replaceAll("/", "-")}.png`, fullPage: true });
+      }
+      // The Help chat answers with the Spanish button names.
+      await page.getByRole("button", { name: "Pedir ayuda" }).click();
+      const chat = page.getByRole("dialog", { name: "Chat de ayuda" });
+      await chat.getByLabel("Su pregunta").fill("¿Cómo agrego un prospecto?");
+      await chat.getByRole("button", { name: "Enviar" }).click();
+      await expect(chat.getByRole("log")).toContainText("presione Nuevo prospecto");
+      await page.keyboard.press("Escape");
+      // A refusal written by the API comes back in Spanish too.
+      await page.goto("/admin/profile");
+      const change = page.locator('form:has(input[name="password_confirmation"])');
+      await change.locator('input[name="current_password"]').fill("not-my-password-1");
+      await change.locator('input[name="password"]').fill("Another-password-2026");
+      await change.locator('input[name="password_confirmation"]').fill("Another-password-2026");
+      await change.locator('button[type="submit"]').click();
+      await expect(change).toContainText("La contraseña actual");
+    } finally {
+      // The other checks expect this demo administrator in English.
+      await language("English");
+    }
+    await expect(page.getByRole("status").filter({ hasText: "Profile saved." })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await crashes.assertHealthy();
+  });
 
   test("a customer switches the portal to Spanish and back", async ({ page }) => {
     const crashes = watchForCrashes(page);

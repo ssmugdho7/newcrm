@@ -13,7 +13,7 @@ import styles from "./support.module.css";
 
 function Result({ state, saved }: { state: TicketActionState; saved?: string }) {
   const t = useT();
-  if (state.message) return <p className="notice error" role="alert">{state.message}</p>;
+  if (state.message) return <p className="notice error" role="alert">{t(state.message)}</p>;
   if (state.saved && saved) return <p className="notice success" role="status">{t(saved)}</p>;
   return null;
 }
@@ -57,15 +57,15 @@ export function NewTicketForm({ area = "customer", contacts, staff, contactId, d
   const t = useT();
   return <form action={action} className={styles.fieldForm}>
     {area === "staff" && <div className="form-grid">
-      <label className="field" htmlFor="ticket-contact">Contact</label>
+      <label className="field" htmlFor="ticket-contact">{t("Contact")}</label>
       <select id="ticket-contact" name="contact_id" required defaultValue={contactId ?? ""}>
-        <option value="" disabled>Choose a contact</option>
+        <option value="" disabled>{t("Choose a contact")}</option>
         {contacts?.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}{contact.account ? ` (${contact.account})` : ""}</option>)}
       </select>
       {staff && <>
-        <label className="field" htmlFor="ticket-new-assignee">Assigned to</label>
+        <label className="field" htmlFor="ticket-new-assignee">{t("Assigned to")}</label>
         <select id="ticket-new-assignee" name="assigned_to" defaultValue="">
-          <option value="">Unassigned</option>
+          <option value="">{t("Unassigned")}</option>
           {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
         </select>
       </>}
@@ -108,32 +108,33 @@ export function ReplyForm({ area, id, context }: { area: Area; id: number; conte
     <label className="field">{t("Reply")}<textarea ref={box} name="message" required rows={context ? 8 : 5} maxLength={10000}
       value={message} onChange={(event) => setMessage(event.target.value)} disabled={pending} /></label>
     {context && <div className={styles.replyTools}><SavedReplyPicker onInsert={insert} disabled={pending} />
-      {/\[[^\]\n]{1,40}\]|\{[a-z_]+\}/.test(message) && <small className="field-hint" role="status">Fill in the [brackets] and {"{fields}"} before sending.</small>}</div>}
+      {/\[[^\]\n]{1,40}\]|\{[a-z_]+\}/.test(message) && <small className="field-hint" role="status">{t("Fill in the [brackets] and {fields} before sending.")}</small>}</div>}
     <AttachmentsField key={round} id={`reply-files-${id}`} disabled={pending} />
-    <Result state={state} saved="Reply sent." />
+    <Result state={state} saved={t("Reply sent.")} />
     <div><Button variant="primary" disabled={pending}>{pending ? t("Sending…") : t("Send reply")}</Button></div>
   </form>;
 }
 
 export function ManageTicketForm({ ticket, staff, departments }: { ticket: Ticket; staff?: StaffMember[]; departments?: DepartmentOption[] }) {
+  const t = useT();
   const [state, action, pending] = useActionState(updateTicket.bind(null, ticket.id), {});
   return <form action={action} className={styles.fieldForm}>
     <div className="form-grid">
-      <label className="field" htmlFor="ticket-status">Status</label>
+      <label className="field" htmlFor="ticket-status">{t("Status")}</label>
       <select id="ticket-status" name="status" defaultValue={ticket.status}>
-        {Object.entries(ticketStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {Object.entries(ticketStatuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
       </select>
       <PriorityField id="ticket-priority" defaultValue={ticket.priority} />
       {staff && <>
-        <label className="field" htmlFor="ticket-assignee">Assigned to</label>
+        <label className="field" htmlFor="ticket-assignee">{t("Assigned to")}</label>
         <select id="ticket-assignee" name="assigned_to" defaultValue={ticket.assigned_to ?? ""}>
-          <option value="">Unassigned</option>
+          <option value="">{t("Unassigned")}</option>
           {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
         </select>
       </>}
       {staff && <DepartmentField id="ticket-department" departments={departments} defaultValue={ticket.department?.id} />}
     </div>
-    <Result state={state} saved="Ticket updated." />
-    <div><Button disabled={pending}>{pending ? "Saving…" : "Save changes"}</Button></div>
+    <Result state={state} saved={t("Ticket updated.")} />
+    <div><Button disabled={pending}>{pending ? t("Saving…") : t("Save changes")}</Button></div>
   </form>;
 }

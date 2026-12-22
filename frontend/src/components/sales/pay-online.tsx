@@ -95,7 +95,7 @@ export function PayOnline({ target, options }: { target: Target; options: Paymen
   }
 
   if (state.paid || state.processing) {
-    return <Panel className="pay-online no-print"><p className="notice success" role="status">{state.message && t(state.message)}</p></Panel>;
+    return <Panel className="pay-online no-print"><p className="notice success" role="status">{t(state.message)}</p></Panel>;
   }
 
   return <Panel className="pay-online no-print">

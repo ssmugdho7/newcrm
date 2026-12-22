@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { DepartmentsPanel } from "@/components/support/departments";
-import { crmApi, requireUser } from "@/lib/api";
+import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { StaffMember } from "@/lib/crm";
 import type { Department } from "@/lib/support";
 
-export const metadata = { title: "Support departments" };
+export const generateMetadata = translatedTitle("Support departments");
 
 /** Staff can see departments and their members; administrators change them. */
 export default async function SupportDepartments() {
+  const t = await getT();
   const user = await requireUser("staff");
   const editable = user.role === "admin";
   const [departments, staff] = await Promise.all([
@@ -15,8 +16,8 @@ export default async function SupportDepartments() {
     editable ? crmApi<{ data: StaffMember[] }>("/staff") : Promise.resolve({ data: [] as StaffMember[] }),
   ]);
   return <>
-    <Link href="/admin/support" className="back-link">Back to support tickets</Link>
-    <div className="page-heading"><div><h1>Support departments</h1><p>Customers pick a department when they open a ticket. Its members see its tickets and hear about new ones.</p></div></div>
+    <Link href="/admin/support" className="back-link">{t("Back to support tickets")}</Link>
+    <div className="page-heading"><div><h1>{t("Support departments")}</h1><p>{t("Customers pick a department when they open a ticket. Its members see its tickets and hear about new ones.")}</p></div></div>
     <DepartmentsPanel departments={departments.data} staff={staff.data} editable={editable} />
   </>;
 }

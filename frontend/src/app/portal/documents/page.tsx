@@ -18,6 +18,6 @@ export default async function Documents({ searchParams }: { searchParams: Promis
   return <>
     <div className="page-heading"><div><h1>{t("Documents")}</h1><p>{t("Estimates and invoices shared with your account.")}{owed > 0 && <> {t("Balance due on this page:")} <strong>{usd(owed)}</strong>.</>}</p></div>
       {portalCan(user, "invoices") && <Link className={buttonClass()} href="/portal/statement"><FileText size={16} aria-hidden="true" />{t("Account statement")}</Link>}</div>
-    <SalesList records={records} base="/portal/documents" t={t} />
+    <SalesList records={records} base="/portal/documents" />
   </>;
 }

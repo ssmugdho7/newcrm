@@ -1,3 +1,5 @@
+import { english, type T } from "./i18n";
+
 export type AlarmSound = "chime" | "bell" | "beep" | "none" | "custom";
 export type Alarm = {
   id: number; title: string; note: string | null; time: string; days: number[]; timezone: string; sound: AlarmSound; audio_name: string | null;
@@ -19,12 +21,12 @@ export const alarmTimezones = [
   { value: "America/Los_Angeles", label: "Los Angeles (Pacific)" }, { value: "Asia/Dhaka", label: "Dhaka" }, { value: "UTC", label: "UTC" },
 ];
 
-export function describeDays(days: number[]) {
+export function describeDays(days: number[], t: T = english) {
   const set = new Set(days);
-  if (set.size === 7) return "Every day";
-  if (set.size === 5 && [1, 2, 3, 4, 5].every((day) => set.has(day))) return "Weekdays";
-  if (set.size === 2 && set.has(6) && set.has(7)) return "Weekends";
-  return weekdays.filter((item) => set.has(item.day)).map((item) => item.short).join(", ");
+  if (set.size === 7) return t("Every day");
+  if (set.size === 5 && [1, 2, 3, 4, 5].every((day) => set.has(day))) return t("Weekdays");
+  if (set.size === 2 && set.has(6) && set.has(7)) return t("Weekends");
+  return weekdays.filter((item) => set.has(item.day)).map((item) => t(item.short)).join(", ");
 }
 
 export function clockLabel(time: string) {

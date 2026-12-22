@@ -2,6 +2,12 @@
   "name": "frontend",
   "version": "0.1.0",
   "private": true,
+  "imports": {
+    "#use-t": {
+      "react-server": "./src/lib/use-t.server.ts",
+      "default": "./src/lib/use-t.client.ts"
+    }
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

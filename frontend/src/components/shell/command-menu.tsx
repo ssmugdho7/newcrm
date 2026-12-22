@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CalendarPlus, CornerDownLeft, FilePlus2, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
 import { allows, isGroup, type Access, type NavEntry, type SettingSection } from "./nav";
+import { useT } from "@/components/i18n-provider";
 
 type Command = { id: string; label: string; group: string; href: string; icon: LucideIcon; keywords?: string };
 
@@ -11,6 +12,7 @@ export const openCommandMenuEvent = "crm:open-command-menu";
 
 /** Ctrl/Cmd + K jump-to menu: pages the user can already see, quick create actions, and searches the list pages support. */
 export function CommandMenu({ entries, sections, access }: { entries: NavEntry[]; sections: SettingSection[]; access: Access }) {
+  const t = useT();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
@@ -18,27 +20,27 @@ export function CommandMenu({ entries, sections, access }: { entries: NavEntry[]
 
   const commands = useMemo(() => {
     const term = query.trim();
-    const pages: Command[] = entries.flatMap((entry) => (isGroup(entry) ? entry.links : [entry]).map((link) => ({ id: link.href, label: link.label, group: "Go to", href: link.href, icon: link.icon, keywords: isGroup(entry) ? entry.title : undefined })));
+    const pages: Command[] = entries.flatMap((entry) => (isGroup(entry) ? entry.links : [entry]).map((link) => ({ id: link.href, label: link.label, group: t("Go to"), href: link.href, icon: link.icon, keywords: isGroup(entry) ? entry.title : undefined })));
     // Listed once something is typed, so the first view stays short.
-    const settings: Command[] = !term ? [] : sections.flatMap((section) => section.links.map((link) => ({ id: link.href, label: link.label, group: "Settings", href: link.href, icon: link.icon, keywords: `${section.title} ${link.description} ${link.keywords} settings` })));
+    const settings: Command[] = !term ? [] : sections.flatMap((section) => section.links.map((link) => ({ id: link.href, label: link.label, group: t("Settings"), href: link.href, icon: link.icon, keywords: `${section.title} ${link.description} ${link.keywords} ${t("Settings")}` })));
     const create: Command[] = [
-      { id: "new-lead", label: "New lead", group: "Create", href: "/admin/leads/new", icon: UserPlus },
-      { id: "new-appointment", label: "Book an appointment", group: "Create", href: "/admin/calendar/new", icon: CalendarPlus },
-      ...(allows(access, "customers.manage") ? [{ id: "new-customer", label: "New customer", group: "Create", href: "/admin/customers/new", icon: UserPlus }] : []),
-      ...(allows(access, "projects.manage") ? [{ id: "new-project", label: "New project", group: "Create", href: "/admin/projects/new", icon: FolderPlus }] : []),
-      ...(allows(access, "sales.manage") ? [{ id: "new-sale", label: "New estimate or invoice", group: "Create", href: "/admin/sales/new", icon: FilePlus2 },
-        { id: "new-expense", label: "Add an expense", group: "Create", href: "/admin/expenses/new", icon: Receipt },
-        { id: "overdue", label: "Overdue invoices", group: "Go to", href: "/admin/sales?view=overdue", icon: AlertTriangle }] : []),
+      { id: "new-lead", label: t("New lead"), group: t("Create"), href: "/admin/leads/new", icon: UserPlus },
+      { id: "new-appointment", label: t("Book an appointment"), group: t("Create"), href: "/admin/calendar/new", icon: CalendarPlus },
+      ...(allows(access, "customers.manage") ? [{ id: "new-customer", label: t("New customer"), group: t("Create"), href: "/admin/customers/new", icon: UserPlus }] : []),
+      ...(allows(access, "projects.manage") ? [{ id: "new-project", label: t("New project"), group: t("Create"), href: "/admin/projects/new", icon: FolderPlus }] : []),
+      ...(allows(access, "sales.manage") ? [{ id: "new-sale", label: t("New estimate or invoice"), group: t("Create"), href: "/admin/sales/new", icon: FilePlus2 },
+        { id: "new-expense", label: t("Add an expense"), group: t("Create"), href: "/admin/expenses/new", icon: Receipt },
+        { id: "overdue", label: t("Overdue invoices"), group: t("Go to"), href: "/admin/sales?view=overdue", icon: AlertTriangle }] : []),
     ];
     const lower = term.toLowerCase();
     const matches = [...pages, ...settings, ...create].filter((command) => !lower || `${command.label} ${command.keywords ?? ""}`.toLowerCase().includes(lower));
     const searches: Command[] = term ? [
-      { id: "search-leads", label: `Search leads for “${term}”`, group: "Search", href: `/admin/leads?${new URLSearchParams({ q: term })}`, icon: Search },
-      { id: "search-projects", label: `Search projects for “${term}”`, group: "Search", href: `/admin/projects?${new URLSearchParams({ q: term })}`, icon: Search },
-      ...(allows(access, "customers.manage") ? [{ id: "search-customers", label: `Search customers for “${term}”`, group: "Search", href: `/admin/customers?${new URLSearchParams({ q: term })}`, icon: Search }] : []),
+      { id: "search-leads", label: t("Search leads for “{term}”", { term }), group: t("Search"), href: `/admin/leads?${new URLSearchParams({ q: term })}`, icon: Search },
+      { id: "search-projects", label: t("Search projects for “{term}”", { term }), group: t("Search"), href: `/admin/projects?${new URLSearchParams({ q: term })}`, icon: Search },
+      ...(allows(access, "customers.manage") ? [{ id: "search-customers", label: t("Search customers for “{term}”", { term }), group: t("Search"), href: `/admin/customers?${new URLSearchParams({ q: term })}`, icon: Search }] : []),
     ] : [];
     return [...matches, ...searches];
-  }, [entries, sections, access, query]);
+  }, [entries, sections, access, query, t]);
 
   useEffect(() => {
     function open() { setQuery(""); setIndex(0); dialog.current?.showModal(); }
@@ -63,14 +65,14 @@ export function CommandMenu({ entries, sections, access }: { entries: NavEntry[]
   }
 
   let lastGroup = "";
-  return <dialog ref={dialog} className="command-dialog" aria-label="Search and jump to" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+  return <dialog ref={dialog} className="command-dialog" aria-label={t("Search and jump to")} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
     <div className="command-input"><Search size={18} aria-hidden="true" />
       <input autoFocus value={query} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={onKeyDown}
-        placeholder="Search or jump to…" aria-label="Search or jump to" role="combobox" aria-expanded="true" aria-controls="command-list"
+        placeholder={t("Search or jump to…")} aria-label={t("Search or jump to")} role="combobox" aria-expanded="true" aria-controls="command-list"
         aria-activedescendant={commands[index] ? `command-${commands[index].id}` : undefined} maxLength={120} />
       <kbd>Esc</kbd>
     </div>
-    <div className="command-list" id="command-list" role="listbox" aria-label="Results">
+    <div className="command-list" id="command-list" role="listbox" aria-label={t("Results")}>
       {commands.length ? commands.map((command, position) => {
         const heading = command.group !== lastGroup ? command.group : null;
         lastGroup = command.group;
@@ -79,12 +81,12 @@ export function CommandMenu({ entries, sections, access }: { entries: NavEntry[]
           {heading && <p className="command-group" role="presentation">{heading}</p>}
           <button type="button" id={`command-${command.id}`} role="option" aria-selected={position === index} className="command-item"
             onMouseMove={() => setIndex(position)} onClick={(event) => run(command, event.currentTarget)} tabIndex={-1}>
-            <Icon size={17} aria-hidden="true" /><span>{command.label}</span>
+            <Icon size={17} aria-hidden="true" /><span>{t(command.label)}</span>
             {position === index && <CornerDownLeft size={14} aria-hidden="true" />}
           </button>
         </div>;
-      }) : <p className="command-empty">No matches. Try another word.</p>}
+      }) : <p className="command-empty">{t("No matches. Try another word.")}</p>}
     </div>
-    <div className="command-footer" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>
+    <div className="command-footer" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> {t("to move")}</span><span><kbd>↵</kbd> {t("to open")}</span><span><kbd>Esc</kbd> {t("to close")}</span></div>
   </dialog>;
 }

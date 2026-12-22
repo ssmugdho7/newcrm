@@ -7,6 +7,7 @@ use App\Models\SalesItem;
 use App\Models\SalesItemGroup;
 use App\Support\CsvTable;
 use App\Support\Permissions;
+use App\Support\Phrases;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +64,7 @@ class SalesItemImportController extends Controller
                 $error = 'This item is already in the price list.';
             }
             if ($error !== null) {
-                $skipped[] = ['row' => $line, 'name' => Str::limit($values['description'] ?? '', 60), 'reason' => $error];
+                $skipped[] = ['row' => $line, 'name' => Str::limit($values['description'] ?? '', 60), 'reason' => Phrases::error($error)];
 
                 continue;
             }

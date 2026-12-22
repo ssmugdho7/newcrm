@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\SalesDocument;
 use App\Models\User;
 use App\Support\EmailTemplates;
+use App\Support\ReaderDate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -41,7 +42,7 @@ class CustomerDocumentMail extends Notification implements ShouldQueue
         $values = [
             'contact_name' => $notifiable->name, 'company' => $brand, 'portal_url' => $base.'/sign-in',
             'number' => $document->number(), 'title' => $document->title, 'total' => $money($document->total_cents),
-            'due_date' => $spanish ? $document->due_date?->locale('es')->translatedFormat('j \\d\\e F \\d\\e Y') : $document->due_date?->format('F j, Y'),
+            'due_date' => $document->due_date ? ReaderDate::day($document->due_date) : null,
             'balance' => $money($document->balanceCents()),
         ];
         $path = $document->publicPath();

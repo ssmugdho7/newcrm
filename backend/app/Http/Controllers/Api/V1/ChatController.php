@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChatMessage;
 use App\Models\ChatRoom;
 use App\Models\User;
+use App\Support\Phrases;
 use App\Support\UploadTypes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,7 +48,7 @@ class ChatController extends Controller
             'data' => $rooms->map(fn (ChatRoom $room): array => $this->summary($room, $user) + [
                 'unread' => $unread[$room->id] ?? 0,
                 'last' => ($message = $latest->get($room->id)) === null ? null : [
-                    'text' => $message->preview(),
+                    'text' => filled($message->body) && $message->removed_at === null ? $message->preview() : Phrases::label($message->preview()),
                     'author' => $message->user_id === $user->id ? 'You' : $message->author?->name,
                     'at' => $message->created_at?->toISOString(),
                 ],
@@ -309,7 +310,7 @@ class ChatController extends Controller
         return [
             'id' => $room->id,
             'kind' => $room->isDirect() ? 'direct' : 'group',
-            'name' => $room->isDirect() ? ($others->first()?->name ?? 'Former staff member') : $room->name,
+            'name' => $room->isDirect() ? ($others->first()?->name ?? Phrases::label('Former staff member')) : $room->name,
             'members' => $room->members->sortBy('name')->values()->map(fn (User $member): array => [
                 'id' => $member->id, 'name' => $member->name, 'active' => $member->disabled_at === null, 'last_read_id' => (int) $member->pivot->last_read_id,
             ]),
@@ -325,7 +326,7 @@ class ChatController extends Controller
         return [
             'id' => $message->id,
             'body' => $message->body,
-            'author' => $message->author?->name ?? 'Former staff member',
+            'author' => $message->author?->name ?? Phrases::label('Former staff member'),
             'mine' => $message->user_id === $user->id,
             'at' => $message->created_at?->toISOString(),
             'edited' => $message->edited_at !== null && ! $removed,
@@ -347,7 +348,7 @@ class ChatController extends Controller
             ->latest('id')->limit(30)->get()
             ->map(fn (ChatMessage $message): array => [
                 'id' => $message->id, 'room_id' => $message->chat_room_id, 'room' => $names[$message->chat_room_id],
-                'author' => $message->user_id === $user->id ? 'You' : ($message->author?->name ?? 'Former staff member'),
+                'author' => $message->user_id === $user->id ? 'You' : ($message->author?->name ?? Phrases::label('Former staff member')),
                 'text' => Str::limit(filled($message->body) ? Str::excerpt(Str::squish($message->body), $term, ['radius' => 70]) ?? $message->preview() : (string) $message->file_name, 200),
                 'at' => $message->created_at?->toISOString(),
             ])->all();

@@ -8,6 +8,7 @@ use App\Models\AgreementTemplate;
 use App\Models\Lead;
 use App\Models\SolarAnalysis;
 use App\Models\SolarProposal;
+use App\Models\User;
 use App\Notifications\SolarProposalMail;
 use App\Support\BusinessDay;
 use App\Support\Permissions;
@@ -121,7 +122,8 @@ class SolarController extends Controller
         DB::transaction(function () use ($record, $input): void {
             $record->forceFill(['status' => 'sent', 'sent_at' => now(), 'sent_to' => $input['email'],
                 'expires_on' => $record->expires_on !== null && ! BusinessDay::hasPassed($record->expires_on) ? $record->expires_on : now('America/New_York')->addDays(SolarProposal::VALID_DAYS)->toDateString()])->save();
-            Notification::route('mail', [$input['email'] => $record->analysis?->name() ?: $input['email']])->notify(new SolarProposalMail($record, $input['message'] ?? null));
+            Notification::route('mail', [$input['email'] => $record->analysis?->name() ?: $input['email']])
+                ->notify((new SolarProposalMail($record, $input['message'] ?? null))->locale(User::languageOfEmail($input['email'])));
         });
 
         return response()->json(['data' => $this->detail($record->analysis()->firstOrFail())]);

@@ -8,10 +8,12 @@ import { chatChangedEvent } from "@/lib/chat";
 import { timeAgo } from "@/lib/work";
 import { AlarmRinger } from "@/components/alarms/alarm-ringer";
 import type { RingingAlarm } from "@/lib/alarms";
+import { useT } from "@/components/i18n-provider";
 
 const icons: Record<string, typeof Bell> = { "reminder.due": BellRing, "alarm.due": AlarmClock, "appointment.invited": CalendarDays, "appointment.changed": CalendarDays, "task.assigned": ClipboardList, "task.comment": MessageSquare, "lead.assigned": UsersRound, "record.viewed": Eye };
 
 export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[]; unread: number; chat_unread?: number; alarms?: RingingAlarm[] }; now: number }) {
+  const t = useT();
   const [feed, setFeed] = useState(initial);
   const [open, setOpen] = useState(false);
   const [clock, setClock] = useState(now);
@@ -42,27 +44,27 @@ export function NotificationBell({ initial, now }: { initial: { data: CrmNotice[
   });
 
   const chat = feed.chat_unread ?? 0;
-  return <><AlarmRinger alarms={feed.alarms ?? []} /><Link href="/admin/chat" className="icon-button chat-link" aria-label={chat ? `Team messages, ${chat} unread` : "Team messages"}>
+  return <><AlarmRinger alarms={feed.alarms ?? []} /><Link href="/admin/chat" className="icon-button chat-link" aria-label={chat ? t("Team messages, {chat} unread", { chat }) : t("Team messages")}>
     <MessagesSquare size={18} aria-hidden="true" />{chat > 0 && <span className="bell-badge" aria-hidden="true">{chat > 9 ? "9+" : chat}</span>}
   </Link>
   <div className="bell" ref={box}>
-    <button type="button" className="icon-button bell-button" aria-label={feed.unread ? `Notifications, ${feed.unread} unread` : "Notifications"} aria-expanded={open} aria-haspopup="dialog"
+    <button type="button" className="icon-button bell-button" aria-label={feed.unread ? t("Notifications, {unread} unread", { unread: feed.unread }) : t("Notifications")} aria-expanded={open} aria-haspopup="dialog"
       onClick={() => { setOpen(!open); setClock(Date.now()); }}>
       <Bell size={18} aria-hidden="true" />{feed.unread > 0 && <span className="bell-badge" aria-hidden="true">{feed.unread > 9 ? "9+" : feed.unread}</span>}
     </button>
-    {open && <div className="bell-panel" role="dialog" aria-label="Notifications">
-      <header><strong>Notifications</strong>{feed.unread > 0 && <button type="button" className="text-button" onClick={() => markRead()}>Mark all read</button>}</header>
+    {open && <div className="bell-panel" role="dialog" aria-label={t("Notifications")}>
+      <header><strong>{t("Notifications")}</strong>{feed.unread > 0 && <button type="button" className="text-button" onClick={() => markRead()}>{t("Mark all read")}</button>}</header>
       {feed.data.length ? <ul>{feed.data.map((notice) => {
         const Icon = icons[notice.kind] ?? Bell;
         const body = <><span className="bell-icon" aria-hidden="true"><Icon size={15} /></span>
-          <span className="bell-text"><span>{notice.title}</span>{notice.body && <small>{notice.body}</small>}<time dateTime={notice.created_at}>{timeAgo(notice.created_at, clock)}</time></span>
-          {!notice.read && <span className="bell-dot" aria-label="Unread" />}</>;
+          <span className="bell-text"><span>{notice.title}</span>{notice.body && <small>{notice.body}</small>}<time dateTime={notice.created_at}>{timeAgo(notice.created_at, clock, t)}</time></span>
+          {!notice.read && <span className="bell-dot" aria-label={t("Unread")} />}</>;
         return <li key={notice.id} className={notice.read ? undefined : "unread"}>
           {notice.url ? <Link href={notice.url} onClick={() => { setOpen(false); if (!notice.read) markRead([notice.id]); }}>{body}</Link>
             : <button type="button" onClick={() => markRead([notice.id])}>{body}</button>}
         </li>;
-      })}</ul> : <p className="bell-empty">You&apos;re all caught up.</p>}
-      <footer><Link href="/admin/reminders" onClick={() => setOpen(false)}>My reminders</Link><Link href="/admin/alarms" onClick={() => setOpen(false)}>My alarms</Link><Link href="/admin/calendar" onClick={() => setOpen(false)}>Calendar</Link></footer>
+      })}</ul> : <p className="bell-empty">{t("You're all caught up.")}</p>}
+      <footer><Link href="/admin/reminders" onClick={() => setOpen(false)}>{t("My reminders")}</Link><Link href="/admin/alarms" onClick={() => setOpen(false)}>{t("My alarms")}</Link><Link href="/admin/calendar" onClick={() => setOpen(false)}>{t("Calendar")}</Link></footer>
     </div>}
   </div></>;
 }

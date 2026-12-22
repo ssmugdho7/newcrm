@@ -7,6 +7,7 @@ import { GripVertical } from "lucide-react";
 import { updateLeadStatus } from "@/lib/actions";
 import { formatDate, initials, type Lead, type LeadStatus } from "@/lib/crm";
 import { sourceName, statusName, statusPill, type LeadCatalog } from "@/lib/leads";
+import { useT } from "@/components/i18n-provider";
 
 export type BoardColumn = { status: LeadStatus; leads: Lead[]; total: number };
 
@@ -16,6 +17,7 @@ export type BoardColumn = { status: LeadStatus; leads: Lead[]; total: number };
  * so permissions and validation stay in the API.
  */
 export function LeadBoard({ columns: initial, query, catalog }: { columns: BoardColumn[]; query: string; catalog: LeadCatalog }) {
+  const t = useT();
   const router = useRouter();
   const [columns, setColumns] = useState(initial);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -37,9 +39,9 @@ export function LeadBoard({ columns: initial, query, catalog }: { columns: Board
       const result = await updateLeadStatus(id, {}, data);
       if (result.message) {
         setColumns(previous);
-        setMessage({ tone: "error", text: `${lead.name}: ${result.message}` });
+        setMessage({ tone: "error", text: `${lead.name}: ${t(result.message)}` });
       } else {
-        setMessage({ tone: "status", text: `${lead.name} moved to ${statusName(catalog, to)}.` });
+        setMessage({ tone: "status", text: t("{name} moved to {status}.", { name: lead.name, status: statusName(catalog, to) }) });
         router.refresh();
       }
     });
@@ -47,8 +49,8 @@ export function LeadBoard({ columns: initial, query, catalog }: { columns: Board
 
   return <>
     {message && <p className={message.tone === "error" ? "notice error" : "visually-hidden"} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
-    <div className="lead-board" aria-label="Leads by status">
-      {columns.map((column) => <section key={column.status} className={`board-column${over === column.status ? " is-over" : ""}`} aria-label={`${statusName(catalog, column.status)}, ${column.total} leads`}
+    <div className="lead-board" aria-label={t("Leads by status")}>
+      {columns.map((column) => <section key={column.status} className={`board-column${over === column.status ? " is-over" : ""}`} aria-label={t("{status}, {total} leads", { status: statusName(catalog, column.status), total: column.total })}
         onDragOver={(event) => { if (dragging !== null) { event.preventDefault(); setOver(column.status); } }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(null); }}
         onDrop={(event) => { event.preventDefault(); setOver(null); if (dragging !== null) move(dragging, column.status); setDragging(null); }}>
@@ -65,17 +67,17 @@ export function LeadBoard({ columns: initial, query, catalog }: { columns: Board
               <div><Link className="lead-link" href={`/admin/leads/${lead.id}`}><strong>{lead.name}</strong></Link>{(lead.email || lead.phone) && <small>{lead.email || lead.phone}</small>}</div>
               <GripVertical size={16} className="board-grip" aria-hidden="true" />
             </div>
-            <p className="board-meta">{lead.company ? `${lead.company} · ` : ""}{sourceName(catalog, lead.source)} · {formatDate(lead.created_at)}</p>
-            <p className="board-meta">{lead.assignees.map((member) => member.name).join(", ") || "Unassigned"}</p>
-            <label className="board-move"><span>Move to</span>
-              <select value={lead.status} onChange={(event) => move(lead.id, event.target.value as LeadStatus)} aria-label={`Move ${lead.name} to another status`}>
+            <p className="board-meta">{lead.company ? `${lead.company} · ` : ""}{sourceName(catalog, lead.source)} · {formatDate(lead.created_at, t.locale)}</p>
+            <p className="board-meta">{lead.assignees.map((member) => member.name).join(", ") || t("Unassigned")}</p>
+            <label className="board-move"><span>{t("Move to")}</span>
+              <select value={lead.status} onChange={(event) => move(lead.id, event.target.value as LeadStatus)} aria-label={t("Move {name} to another status", { name: lead.name })}>
                 {catalog.statuses.map((option) => <option key={option.key} value={option.key}>{option.name}</option>)}
               </select>
             </label>
           </article>)}
-          {column.leads.length === 0 && <p className="board-empty">Drop a lead here</p>}
+          {column.leads.length === 0 && <p className="board-empty">{t("Drop a lead here")}</p>}
           {column.total > column.leads.length && <Link className="board-more" href={`/admin/leads?${new URLSearchParams({ ...(query ? { q: query } : {}), status: column.status })}`}>
-            View all {column.total} in the list</Link>}
+            {t("View all {total} in the list", { total: column.total })}</Link>}
         </div>
       </section>)}
     </div>

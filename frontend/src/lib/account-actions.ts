@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ApiError, crmApi, getT, requireAdmin, requireUser } from "./api";
-import { translator, type T } from "./i18n";
+import type { Locale, T } from "./i18n";
+import { translatorFor } from "./i18n-dictionary";
 import { permissions, type Area, type Permission } from "./crm";
 
 export type AccountState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
@@ -11,6 +12,12 @@ export type AccountState = { message?: string; saved?: boolean; fields?: Record<
 const text = (data: FormData, name: string) => {
   const value = data.get(name);
   return typeof value === "string" ? value : "";
+};
+
+/** The language picked on a form, or undefined when the form has no such choice. */
+const chosenLocale = (data: FormData): Locale | undefined => {
+  const value = text(data, "locale");
+  return value === "es" || value === "en" ? value : undefined;
 };
 
 function failure(error: unknown, fallback: string, t?: T): AccountState {
@@ -52,15 +59,14 @@ export async function resetPassword(area: Area, _: AccountState, data: FormData)
 export async function updateProfile(area: Area, _: AccountState, data: FormData): Promise<AccountState> {
   await requireUser(area);
   const t = await getT();
-  const chosen = text(data, "locale");
-  const locale = chosen === "es" || chosen === "en" ? chosen : undefined;
+  const locale = chosenLocale(data);
   try {
     await crmApi("/auth/profile", { method: "PATCH", body: { name: text(data, "name").trim(), email_notifications: data.get("email_notifications") === "on", ...(locale ? { locale } : {}) } });
   } catch (error) {
     return failure(error, t("We couldn't save your profile. Try again."), t);
   }
   revalidatePath(area === "staff" ? "/admin" : "/portal", "layout");
-  return { saved: true, message: translator(locale ?? t.locale)("Profile saved.") };
+  return { saved: true, message: translatorFor(locale ?? t.locale)("Profile saved.") };
 }
 
 export async function changePassword(area: Area, _: AccountState, data: FormData): Promise<AccountState> {
@@ -84,7 +90,7 @@ export async function inviteStaff(_: AccountState, data: FormData): Promise<Acco
   await requireAdmin();
   const role = text(data, "role") === "admin" ? "admin" : "staff";
   try {
-    await crmApi("/staff-members", { method: "POST", body: { name: text(data, "name").trim(), email: text(data, "email").trim(), role, permissions: role === "admin" ? [] : grants(data) } });
+    await crmApi("/staff-members", { method: "POST", body: { name: text(data, "name").trim(), email: text(data, "email").trim(), role, locale: chosenLocale(data) ?? "en", permissions: role === "admin" ? [] : grants(data) } });
   } catch (error) {
     return failure(error, "We couldn't send the invite. Try again.");
   }
@@ -98,7 +104,7 @@ export async function updateStaff(id: number, _: AccountState, data: FormData): 
   const role = text(data, "role") === "admin" ? "admin" : "staff";
   try {
     const email = text(data, "email").trim();
-    await crmApi(`/staff-members/${id}`, { method: "PATCH", body: { role, permissions: role === "admin" ? [] : grants(data), active: data.get("active") === "on", ...(email ? { email } : {}) } });
+    await crmApi(`/staff-members/${id}`, { method: "PATCH", body: { role, permissions: role === "admin" ? [] : grants(data), active: data.get("active") === "on", locale: chosenLocale(data), ...(email ? { email } : {}) } });
   } catch (error) {
     if (error instanceof ApiError && error.status === 422) {
       const first = Object.values(error.fields ?? {})[0]?.[0];

@@ -10,13 +10,18 @@ const text = (data: FormData, name: string) => {
   return typeof value === "string" ? value.trim() : "";
 };
 
-function failure(error: unknown, what: string): KbActionState {
+const problems = {
+  article: { gone: "This article no longer exists.", failed: "The article could not be saved. Try again." },
+  group: { gone: "This group no longer exists.", failed: "The group could not be saved. Try again." },
+} as const;
+
+function failure(error: unknown, what: keyof typeof problems): KbActionState {
   if (error instanceof ApiError) {
     if (error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the fields and try again.", fields: error.fields };
     if (error.status === 403) return { message: "You do not have permission to change the knowledge base." };
-    if (error.status === 404) return { message: `This ${what} no longer exists.` };
+    if (error.status === 404) return { message: problems[what].gone };
   }
-  return { message: `The ${what} could not be saved. Try again.` };
+  return { message: problems[what].failed };
 }
 
 function refresh() {

@@ -3,7 +3,8 @@ import { BookOpen, ChevronRight, GraduationCap, Lock, Users } from "lucide-react
 import { Panel } from "@/components/ui";
 import { ArticleBody } from "@/components/knowledge-base/reader";
 import type { TrainingArticle, TrainingBook } from "@/lib/training";
-import { english, type T } from "@/lib/i18n";
+import type { T } from "@/lib/i18n";
+import { useT } from "#use-t";
 import { formatDate } from "@/lib/crm";
 
 /** Where a book or article opens: the staff workspace and the portal use different paths. */
@@ -16,15 +17,17 @@ const count = (n: number, t: T) => t(n === 1 ? "{count} article" : "{count} arti
 
 /** Who can open a book, for the people who manage training. */
 export function BookAccess({ book }: { book: TrainingBook }) {
+  const t = useT();
   if (book.everyone === undefined) return null;
   return <span className="training-tags">
-    {book.everyone ? <span className="pill"><Users size={13} aria-hidden="true" />Everyone</span>
-      : <span className="pill pill-draft"><Lock size={13} aria-hidden="true" />{!book.members_count ? "Managers only" : book.members_count === 1 ? "1 reader" : `${book.members_count} readers`}</span>}
-    {book.customer_visible && <span className="pill pill-completed">Customers</span>}
+    {book.everyone ? <span className="pill"><Users size={13} aria-hidden="true" />{t("Everyone")}</span>
+      : <span className="pill pill-draft"><Lock size={13} aria-hidden="true" />{!book.members_count ? t("Managers only") : book.members_count === 1 ? t("1 reader") : t("{members_count} readers", { members_count: book.members_count })}</span>}
+    {book.customer_visible && <span className="pill pill-completed">{t("Customers")}</span>}
   </span>;
 }
 
-export function BookGrid({ books, paths, empty, t = english }: { books: TrainingBook[]; paths: TrainingPaths; empty: string; t?: T }) {
+export function BookGrid({ books, paths, empty }: { books: TrainingBook[]; paths: TrainingPaths; empty: string }) {
+  const t = useT();
   if (!books.length) return <Panel><div className="empty-state"><GraduationCap size={28} aria-hidden="true" /><h3>{t("No books yet")}</h3><p>{empty}</p></div></Panel>;
   return <ul className="kb-groups">
     {books.map((book) => <li key={book.id}><Panel className="kb-group-card">
@@ -37,10 +40,11 @@ export function BookGrid({ books, paths, empty, t = english }: { books: Training
 }
 
 export function ArticleStatus({ article }: { article: TrainingArticle }) {
+  const t = useT();
   if (article.published === undefined) return null;
   return <span className="training-tags">
-    {!article.published && <span className="pill pill-draft">Draft</span>}
-    {article.for_customers && <span className="pill pill-completed">Customers</span>}
+    {!article.published && <span className="pill pill-draft">{t("Draft")}</span>}
+    {article.for_customers && <span className="pill pill-completed">{t("Customers")}</span>}
   </span>;
 }
 
@@ -55,13 +59,14 @@ export function TrainingArticleList({ articles, paths, empty, showBook = false }
   </ul></Panel>;
 }
 
-export function TrainingReader({ article, paths, home, t = english }: { article: TrainingArticle; paths: TrainingPaths; home: { href: string; label: string }; t?: T }) {
+export function TrainingReader({ article, paths, home }: { article: TrainingArticle; paths: TrainingPaths; home: { href: string; label: string }; }) {
+  const t = useT();
   return <article className="kb-article">
-    <nav className="kb-breadcrumbs" aria-label={t("Breadcrumb")}><Link href={home.href}>{home.label}</Link><ChevronRight size={14} aria-hidden="true" />
+    <nav className="kb-breadcrumbs" aria-label={t("Breadcrumb")}><Link href={home.href}>{t(home.label)}</Link><ChevronRight size={14} aria-hidden="true" />
       <Link href={paths.book(article.book.id)}>{article.book.name}</Link></nav>
     <h1>{article.title}</h1>
     <p className="muted kb-meta"><ArticleStatus article={article} />
-      {article.updated_at && <small>{t("Updated {date}", { date: formatDate(article.updated_at, t.locale) })}{article.views !== undefined && ` · ${article.views.toLocaleString("en-US")} views`}</small>}</p>
+      {article.updated_at && <small>{t("Updated {date}", { date: formatDate(article.updated_at, t.locale) })}{article.views !== undefined && ` · ${t("{views} views", { views: article.views.toLocaleString("en-US") })}`}</small>}</p>
     <Panel><ArticleBody html={article.body ?? ""} /></Panel>
   </article>;
 }

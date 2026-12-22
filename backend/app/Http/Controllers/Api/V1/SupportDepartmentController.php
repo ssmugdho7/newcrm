@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\SupportDepartment;
 use App\Models\SupportTicket;
+use App\Support\Phrases;
 use App\Support\SupportMailIntake;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -135,7 +136,7 @@ class SupportDepartmentController extends Controller
                 'enabled' => $department->mail_enabled, 'host' => $department->imap_host, 'port' => $department->imap_port,
                 'encryption' => $department->imap_encryption, 'username' => $department->imap_username, 'folder' => $department->imap_folder,
                 'delete_after_import' => $department->imap_delete_after_import, 'password_set' => filled($department->imap_password),
-                'checked_at' => $department->mail_checked_at?->toISOString(), 'error' => $department->mail_error,
+                'checked_at' => $department->mail_checked_at?->toISOString(), 'error' => Phrases::error($department->mail_error),
             ],
         ];
     }

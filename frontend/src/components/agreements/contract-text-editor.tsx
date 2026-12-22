@@ -6,6 +6,7 @@ import { applyCommand, commands } from "../knowledge-base/rich-text-editor";
 import { uploadContractImage } from "@/lib/agreement-template-actions";
 import { htmlToText, scrubHtml, textToHtml } from "@/lib/document-html";
 import type { ContentFormat } from "@/lib/agreements";
+import { useT } from "@/components/i18n-provider";
 
 /** What the Templates and Insert field tools use to put text where the cursor is. */
 export type ContractEditorApi = {
@@ -25,6 +26,7 @@ type Props = {
  * pasting a contract's source. The field is always named `content`, with `content_format` beside it.
  */
 export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat = "text", placeholder, invalid, describedBy, api, tools }: Props) {
+  const t = useT();
   const [format, setFormat] = useState<ContentFormat>(defaultFormat);
   const [html, setHtml] = useState(defaultFormat === "html" ? defaultValue : "");
   const [source, setSource] = useState<string | null>(null);
@@ -90,7 +92,7 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
       setFormat("html");
     } else {
       const current = source ?? area.current?.innerHTML ?? html;
-      if (htmlToText(current) && !window.confirm("Switch to plain text? Formatting, tables and images will be removed.")) return;
+      if (htmlToText(current) && !window.confirm(t("Switch to plain text? Formatting, tables and images will be removed."))) return;
       setFormat("text");
       setSource(null);
       setHtml("");
@@ -136,9 +138,9 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
   return <div className="field contract-text">
     <div className="contract-text-head">
       <label htmlFor={format === "text" ? id : undefined} id={`${id}-label`}>{label}</label>
-      <fieldset className="segmented-choice compact-choice"><legend className="visually-hidden">Text style</legend>
+      <fieldset className="segmented-choice compact-choice"><legend className="visually-hidden">{t("Text style")}</legend>
         {(["text", "html"] as const).map((value) => <label key={value} className={format === value ? "selected" : ""}>
-          <input type="radio" name={`${id}-format`} value={value} checked={format === value} onChange={() => switchTo(value)} />{value === "text" ? "Plain text" : "Formatted"}</label>)}
+          <input type="radio" name={`${id}-format`} value={value} checked={format === value} onChange={() => switchTo(value)} />{value === "text" ? t("Plain text") : t("Formatted")}</label>)}
       </fieldset>
     </div>
     {tools}
@@ -146,17 +148,17 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
     {format === "text" ? <textarea ref={box} id={id} name="content" required rows={14} defaultValue={defaultFormat === "text" ? defaultValue : ""} placeholder={placeholder}
       aria-invalid={invalid || undefined} aria-describedby={describedBy} />
       : <div className="rich-text">
-        <div className="rich-text-toolbar" role="toolbar" aria-label={`${label} formatting`}>
-          {commands.map((item) => { const { label: text, icon: Icon, shortcut } = item; return <button key={text} type="button" className="icon-button" title={shortcut ? `${text} (${shortcut})` : text} aria-label={text}
-            disabled={source !== null} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand(item, exec)}><Icon size={16} aria-hidden="true" /></button>; })}
-          <button type="button" className="icon-button" title="Insert image" aria-label="Insert image" disabled={source !== null || uploading}
+        <div className="rich-text-toolbar" role="toolbar" aria-label={t("{label} formatting", { label })}>
+          {commands.map((item) => { const { icon: Icon, shortcut } = item; const text = t(item.label); return <button key={text} type="button" className="icon-button" title={shortcut ? `${text} (${shortcut})` : text} aria-label={text}
+            disabled={source !== null} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand(item, exec, t)}><Icon size={16} aria-hidden="true" /></button>; })}
+          <button type="button" className="icon-button" title={t("Insert image")} aria-label={t("Insert image")} disabled={source !== null || uploading}
             onMouseDown={(event) => event.preventDefault()} onClick={() => picker.current?.click()}><ImagePlus size={16} aria-hidden="true" /></button>
-          <button type="button" className={source !== null ? "icon-button active" : "icon-button"} title="Edit HTML" aria-label="Edit HTML" aria-pressed={source !== null}
+          <button type="button" className={source !== null ? "icon-button active" : "icon-button"} title={t("Edit HTML")} aria-label={t("Edit HTML")} aria-pressed={source !== null}
             onMouseDown={(event) => event.preventDefault()} onClick={showSource}><Code2 size={16} aria-hidden="true" /></button>
           <input ref={picker} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={(event) => upload(event.target.files?.[0])} />
         </div>
         {source !== null
-          ? <textarea className="contract-source" aria-label={`${label} HTML`} rows={18} value={source} spellCheck={false} onChange={(event) => setSource(event.target.value)} />
+          ? <textarea className="contract-source" aria-label={t("{label} HTML", { label })} rows={18} value={source} spellCheck={false} onChange={(event) => setSource(event.target.value)} />
           : <div ref={area} id={id} className="rich-text-area agreement-html" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
             aria-labelledby={`${id}-label`} aria-invalid={invalid || undefined} aria-describedby={describedBy} tabIndex={0}
             onInput={sync} onBlur={sync}
@@ -169,9 +171,9 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
               sync();
             }} />}
         <input type="hidden" name="content" value={source ?? html} />
-        {uploading && <p className="field-hint" role="status">Adding the image…</p>}
-        {note && <p className="field-error" role="alert">{note}</p>}
-        <small className="field-hint">Paste a formatted contract, or use Edit HTML to paste its source. Scripts and unsafe styles are removed when you save.</small>
+        {uploading && <p className="field-hint" role="status">{t("Adding the image…")}</p>}
+        {note && <p className="field-error" role="alert">{t(note)}</p>}
+        <small className="field-hint">{t("Paste a formatted contract, or use Edit HTML to paste its source. Scripts and unsafe styles are removed when you save.")}</small>
       </div>}
   </div>;
 }

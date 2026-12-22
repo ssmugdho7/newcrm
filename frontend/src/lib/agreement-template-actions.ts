@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApiError, crmApi, requirePermission } from "./api";
+import { ApiError, crmApi, getT, requirePermission } from "./api";
 import type { AgreementKind, AgreementTemplate, ContentFormat, MergeField } from "./agreements";
 
 export type TemplateState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };
@@ -39,7 +39,7 @@ export async function saveAsTemplate(kind: AgreementKind, name: string, content:
     return failure(error);
   }
   revalidatePath("/admin/agreements/templates", "layout");
-  return { saved: true, message: `Saved as the template “${name.trim()}”.` };
+  return { saved: true, message: (await getT())("Saved as the template “{name}”.", { name: name.trim() }) };
 }
 
 /** The full text of one template, for the preview and Insert in the contract editor. */

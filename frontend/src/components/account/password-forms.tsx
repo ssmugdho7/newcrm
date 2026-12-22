@@ -10,8 +10,9 @@ import type { Area } from "@/lib/crm";
 const signInHref = (area: Area) => area === "staff" ? "/admin/sign-in" : "/sign-in";
 
 export function FieldError({ state, name, id = name }: { state: AccountState; name: string; id?: string }) {
+  const t = useT();
   const message = state.fields?.[name]?.[0];
-  return message ? <small className="field-error" id={`${id}-error`}>{message}</small> : null;
+  return message ? <small className="field-error" id={`${id}-error`}>{t(message)}</small> : null;
 }
 
 export function PasswordInput({ name, label, autoComplete, state, hint }: { name: string; label: string; autoComplete: string; state: AccountState; hint?: string }) {

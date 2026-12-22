@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { Conversation } from "@/components/chat/conversation";
-import { ApiError, crmApi, requireUser } from "@/lib/api";
+import { ApiError, crmApi, requireUser, translatedTitle } from "@/lib/api";
 import { chatIdPattern, type ChatFeed } from "@/lib/chat";
 
-export const metadata = { title: "Conversation" };
+export const generateMetadata = translatedTitle("Conversation");
 
 export default async function ChatConversation({ params }: { params: Promise<{ id: string }> }) {
   await requireUser("staff");

@@ -31,20 +31,22 @@ class CrewUpdateMail extends Notification implements ShouldQueue
         $update = $this->update->loadMissing('appointment', 'user');
         $visit = $update->appointment;
         $brand = CompanyProfile::current()->name ?: config('app.name');
-        $crew = $update->user?->name ?? 'Our crew';
+        $crew = $update->user?->name ?? __('Our crew');
         $base = rtrim((string) config('crm.frontend_url'), '/');
 
-        $message = (new MailMessage)->greeting("Hello {$notifiable->name},");
+        $words = ['company' => $brand, 'crew' => $crew, 'visit' => $visit->title, 'minutes' => $update->eta_minutes];
+
+        $message = (new MailMessage)->greeting(__('Hello :name,', ['name' => $notifiable->name]));
         if ($update->kind === 'on_the_way') {
-            $message->subject("{$brand} is on the way")
-                ->line("{$crew} is on the way for {$visit->title}".($update->eta_minutes ? " and should arrive in about {$update->eta_minutes} minutes." : '.'));
+            $message->subject(__(':company is on the way', $words))
+                ->line(__($update->eta_minutes ? ':crew is on the way for :visit and should arrive in about :minutes minutes.' : ':crew is on the way for :visit.', $words));
         } else {
-            $message->subject("{$brand} has arrived")->line("{$crew} has arrived for {$visit->title}.");
+            $message->subject(__(':company has arrived', $words))->line(__(':crew has arrived for :visit.', $words));
         }
         if ($update->note) {
             $message->line($update->note);
         }
 
-        return $message->line("You can see your upcoming visits when you sign in at {$base}/sign-in.");
+        return $message->line(__('You can see your upcoming visits when you sign in at :url.', ['url' => $base.'/sign-in']));
     }
 }
