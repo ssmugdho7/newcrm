@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\BankConnection;
 use App\Models\IntegrationCredential;
 use App\Support\Integrations\Integrations;
 use App\Support\Legacy\LegacyPassword;
@@ -90,6 +91,10 @@ class IntegrationController extends Controller
         if ($errors === [] && ($mismatch = Integrations::mismatch($provider, $values)) !== null) {
             $errors[$mismatch[0]] = $mismatch[1];
         }
+        if ($provider === 'plaid' && ! isset($errors['client_id']) && $this->banksConnected()
+            && (($values['client_id'] ?? '') !== (string) Integrations::value('services.plaid.client_id') || ($values['environment'] ?? 'production') !== (string) Integrations::value('services.plaid.environment'))) {
+            $errors['client_id'] = 'Banks are connected with the current Plaid account. Disconnect them on Bank feeds before changing it.';
+        }
         // Checked last, so a wrong password never reaches the outside service, and every other mistake shows with it.
         if (($wrong = $this->passwordError($request)) !== null) {
             $errors['current_password'] = $wrong;
@@ -136,6 +141,10 @@ class IntegrationController extends Controller
         if (($wrong = $this->passwordError($request)) !== null) {
             throw ValidationException::withMessages(['current_password' => $wrong]);
         }
+        if ($provider === 'plaid' && $this->banksConnected()) {
+            // Without the keys the connections couldn't be ended, and Plaid would keep charging for them.
+            throw ValidationException::withMessages(['confirmation' => 'Disconnect each bank on Bank feeds first, so Plaid stops charging for it.']);
+        }
         IntegrationCredential::query()->where('provider', $provider)->delete();
         Integrations::clearCheck($provider);
         Log::info('Integration keys removed', ['provider' => $provider, 'by' => $request->user()->id]);
@@ -171,6 +180,11 @@ class IntegrationController extends Controller
         Log::notice('Integration change refused: wrong password', ['by' => $user->id]);
 
         return 'That password is incorrect.';
+    }
+
+    private function banksConnected(): bool
+    {
+        return BankConnection::query()->exists();
     }
 
     private function requireAdmin(Request $request): void

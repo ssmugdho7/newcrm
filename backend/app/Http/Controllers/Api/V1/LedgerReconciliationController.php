@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\BankFeed;
+use App\Models\BankMatch;
 use App\Models\LedgerAccount;
 use App\Models\LedgerLine;
 use App\Models\LedgerReconciliation;
@@ -209,7 +211,8 @@ class LedgerReconciliationController extends Controller
         $rows = $this->eligible($record)->orderBy('ledger_entries.entry_date')->orderBy('ledger_entries.id')->orderBy('ledger_lines.id')
             ->limit(self::LINE_LIMIT + 1)
             ->get(['ledger_lines.id', 'ledger_lines.debit_cents', 'ledger_lines.credit_cents', 'ledger_lines.description', 'ledger_lines.reconciliation_id',
-                'ledger_entries.id as entry_id', 'ledger_entries.entry_date', 'ledger_entries.number', 'ledger_entries.memo', 'ledger_entries.source_type']);
+                'ledger_entries.id as entry_id', 'ledger_entries.entry_date', 'ledger_entries.number', 'ledger_entries.memo', 'ledger_entries.source_type', 'ledger_entries.source_id']);
+        $confirmed = $this->confirmedByBank($record);
         $cleared = $this->clearedBalance($record);
         $latest = LedgerReconciliation::query()->where('ledger_account_id', $record->ledger_account_id)->orderByDesc('statement_date')->orderByDesc('id')->first();
 
@@ -226,8 +229,24 @@ class LedgerReconciliationController extends Controller
                 'memo' => $row->memo, 'description' => $row->description, 'source_type' => $row->source_type,
                 'amount_cents' => $sign * ((int) $row->debit_cents - (int) $row->credit_cents),
                 'cleared' => (int) $row->reconciliation_id === $record->id,
+                'on_feed' => isset($confirmed[$row->source_type.':'.($row->source_id ?? $row->entry_id)]),
             ])->values()->all(),
         ];
+    }
+
+    /** @return array<string, true> entries a bank transaction up to the statement date was matched to or added as */
+    private function confirmedByBank(LedgerReconciliation $record): array
+    {
+        $feed = BankFeed::query()->where('ledger_account_id', $record->ledger_account_id)->first();
+        if ($feed === null) {
+            return [];
+        }
+        $sorted = fn () => $feed->transactions()->whereIn('status', ['matched', 'added'])->where('posted_on', '<', $record->statement_date->addDay()->toDateString());
+        $own = $sorted()->pluck('id')->map(fn ($id): string => 'bank:'.$id);
+        $matched = BankMatch::query()->where('ledger_account_id', $record->ledger_account_id)->whereIn('bank_transaction_id', $sorted()->select('id'))
+            ->get(['source_type', 'source_id'])->map(fn (BankMatch $match): string => $match->source_type.':'.$match->source_id);
+
+        return array_fill_keys([...$own, ...$matched], true);
     }
 
     private function dollars(int $cents): string

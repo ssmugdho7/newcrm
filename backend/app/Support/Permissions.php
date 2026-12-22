@@ -66,7 +66,7 @@ final class Permissions
             self::SALES_VIEW => ['label' => 'See sales and finance', 'description' => 'Read-only: estimates, invoices, contracts, expenses, their files and PDFs, and finance reports. No changes.'],
             self::SALES_MANAGE => ['label' => 'Manage sales and finance', 'description' => 'Estimates, invoices, payments, expenses and finance reports. Includes seeing them.'],
             self::ACCOUNTING_VIEW => ['label' => 'See the accounting books', 'description' => 'Read-only: chart of accounts, journal and accounting reports such as profit and loss and the balance sheet.'],
-            self::ACCOUNTING_MANAGE => ['label' => 'Keep the accounting books', 'description' => 'Add and change accounts, journal entries and transfers, and choose how invoices, payments and expenses post. Includes seeing them.'],
+            self::ACCOUNTING_MANAGE => ['label' => 'Keep the accounting books', 'description' => 'Add and change accounts, journal entries and transfers, sort bank transactions, and choose how invoices, payments and expenses post. Includes seeing them.'],
             self::PURCHASING_VIEW => ['label' => 'See purchasing', 'description' => 'Read-only: subcontractors, suppliers, their documents and purchase orders. No changes.'],
             self::PURCHASING_MANAGE => ['label' => 'Manage purchasing', 'description' => 'Subcontractors, suppliers and purchase orders, and turning received orders into expenses. Includes seeing them.'],
             self::KNOWLEDGE_BASE_VIEW => ['label' => 'Read the knowledge base', 'description' => 'Read every article in the staff knowledge base, including staff-only ones. Customer articles are public anyway.'],
