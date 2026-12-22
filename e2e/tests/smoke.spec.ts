@@ -1448,8 +1448,9 @@ test("an administrator shares a training book with one staff member, and custome
   await page.getByRole("link", { name: "New book" }).click();
   await page.locator('input[name="name"]').fill(bookName);
   await page.getByLabel("Only the people I choose (and whoever created the book)").check();
-  await page.getByRole("searchbox", { name: "Find a staff member" }).fill("jordan");
-  await page.getByLabel("Jordan Ellis").check();
+  await page.getByRole("searchbox", { name: "Find a name" }).fill("jordan");
+  await expect(page.locator('input[name="member_ids"]:visible')).toHaveCount(1);
+  await page.locator(".people-picker").getByLabel("Jordan Ellis").check();
   await page.getByRole("button", { name: "Add book" }).click();
   await expect(page.getByRole("heading", { level: 1, name: bookName })).toBeVisible();
   await expect(page.getByText("Readers: Jordan Ellis")).toBeVisible();

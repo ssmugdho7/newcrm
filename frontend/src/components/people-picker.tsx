@@ -17,6 +17,8 @@ type Props = {
   hint?: string;
   empty?: string;
   error?: string;
+  /** Show the search box however short the list is. */
+  search?: boolean;
   onChange?: (ids: number[]) => void;
 };
 
@@ -28,7 +30,7 @@ const SEARCH_FROM = 9;
  * Choose any number of people (or subcontractors). The chosen ones show at the top with a × to take them off, and
  * the list under them is plain checkboxes that share one name, so a form sends them like any other field.
  */
-export function PeoplePicker({ name, legend, options, selected, current = [], hint, empty, error, onChange }: Props) {
+export function PeoplePicker({ name, legend, options, selected, current = [], hint, empty, error, search, onChange }: Props) {
   const t = useT();
   const start = selected ?? current.map(({ id }) => id);
   const signature = start.join();
@@ -89,7 +91,7 @@ export function PeoplePicker({ name, legend, options, selected, current = [], hi
         <span aria-hidden="true">{person.name}</span><span className="visually-hidden">{t("Remove {name}", { name: person.name })}</span><X size={14} aria-hidden="true" /></button>)}
       {picked.length > 1 && <button type="button" className="people-clear" onClick={(event) => { change([]); continueFromList(event); }}>{t("Clear all")}</button>}
     </div>}
-    {people.length >= SEARCH_FROM && <label className="search-field"><Search size={16} aria-hidden="true" /><span className="visually-hidden">{t("Find a name")}</span>
+    {(search || people.length >= SEARCH_FROM) && <label className="search-field"><Search size={16} aria-hidden="true" /><span className="visually-hidden">{t("Find a name")}</span>
       <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} onKeyDown={onKey} placeholder={t("Find a name…")} autoComplete="off" /></label>}
     {people.length ? <div className="people-list">{people.map((person) => <label key={person.id} className="people-option" hidden={!shows(person)}>
       <input type="checkbox" name={name} value={person.id} checked={chosen.includes(person.id)} onChange={() => toggle(person.id)} />

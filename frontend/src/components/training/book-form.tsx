@@ -27,7 +27,7 @@ export function BookForm({ book, staff }: Props) {
       <label className="checkbox-row"><input type="radio" name="access" value="everyone" checked={access === "everyone"} onChange={() => setAccess("everyone")} /> {t("Everyone on the team")}</label>
       <label className="checkbox-row"><input type="radio" name="access" value="selected" checked={access === "selected"} onChange={() => setAccess("selected")} /> {t("Only the people I choose (and whoever created the book)")}</label>
     </fieldset>
-    {access === "selected" && <PeoplePicker name="member_ids" legend={t("Readers")} options={staff} selected={(book?.members ?? []).map(({ id }) => id)}
+    {access === "selected" && <PeoplePicker search name="member_ids" legend={t("Readers")} options={staff} selected={(book?.members ?? []).map(({ id }) => id)}
       hint={t("People who manage training see every book anyway.")} error={listError(state.fields, "member_ids")} />}
     <fieldset className="checkbox-group">
       <legend>{t("Customers")}</legend>
