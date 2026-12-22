@@ -2475,6 +2475,7 @@ test("an administrator sets the logo and the allowed file types", async ({ page 
   const dialog = page.getByRole("dialog", { name: "Remove logo?" });
   await dialog.locator('input[name="confirmation"]').fill("DELETE");
   await dialog.getByRole("button", { name: "Remove image" }).click();
+  await expect(page.locator('[data-published="logo"]')).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".brand-logo")).toHaveCount(0);
 
