@@ -98,6 +98,15 @@ Also: phone call dial browser phone answer voicemail recording ring
 Press **Call** on a lead, a customer or a conversation. If the **Browser phone** bar shows at the bottom right, open it, press **Enable browser phone** and allow the microphone, and you can make and receive calls on your computer while the tab stays open. Without it, the CRM rings your own phone first (save its number on the Phone page), then the customer.
 Customers always see the business number. Calls, voicemails and recordings are under **Calls** on the Phone page. After a call, choose a result and press **Save call**.
 
+## Call a teammate
+Page: /admin/phone
+Needs: phone.use
+Also: colleague coworker staff number direct line extension browser phone
+1. Open the **Browser phone** bar at the bottom right.
+2. Press a name under **Call a teammate**.
+
+Everyone with a direct line is listed, except you. Your teammate sees the business number, not your name. If someone is missing, an administrator adds their direct line in **Settings > Phone settings**.
+
 ## Change who answers the phone, the greeting and automatic texts
 Page: /admin/phone/settings
 Needs: admin
