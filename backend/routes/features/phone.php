@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('phone')->controller(PhoneController::class)->group(function (): void {
     Route::get('overview', 'overview');
     Route::post('browser-token', 'browserToken')->middleware('throttle:20,1,phone-token');
+    Route::get('staff', 'staff');
     Route::get('conversations', 'conversations');
     Route::get('texts', 'texts');
     Route::post('texts', 'send')->middleware('throttle:30,1,phone-texts');

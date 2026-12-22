@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Call, Device } from "@twilio/voice-sdk";
-import { browserPhoneToken, prepareBrowserCall } from "@/lib/browser-phone-actions";
+import { PhoneCall } from "lucide-react";
+import { browserPhoneToken, phoneColleagues, prepareBrowserCall, type PhoneColleague } from "@/lib/browser-phone-actions";
 import styles from "./browser-phone.module.css";
 import { useT } from "@/components/i18n-provider";
 
@@ -26,6 +27,7 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
   const [number, setNumber] = useState("");
   const [status, setStatus] = useState("Enable your browser phone to make and receive calls.");
   const [expanded, setExpanded] = useState(false);
+  const [colleagues, setColleagues] = useState<PhoneColleague[] | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -33,6 +35,14 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
     window.addEventListener("beforeunload", leave);
     return () => { mounted.current = false; device.current?.destroy(); device.current = null; releaseTab.current?.(); window.removeEventListener("beforeunload", leave); };
   }, []);
+
+  // Loaded the first time the phone opens; after a failed load, opening it again retries.
+  useEffect(() => {
+    if (!expanded || colleagues) return;
+    let active = true;
+    void phoneColleagues().catch(() => null).then((list) => { if (active && list) setColleagues(list); });
+    return () => { active = false; };
+  }, [expanded, colleagues]);
 
   function attach(call: Call, ringing: boolean) {
     current.current = call; setHasCall(true); setBusy(true); setIncoming(ringing); setMuted(false); setExpanded(true);
@@ -118,6 +128,14 @@ export function BrowserPhone({ children }: { children: React.ReactNode }) {
       {expanded && <div className={styles.body}>
         <p role="status" aria-live="polite">{status}</p>
         {!ready && !busy && <button type="button" onClick={() => void enable()}>{t("Enable browser phone")}</button>}
+        {!busy && colleagues && colleagues.length > 0 && <section className={styles.staff} aria-labelledby="phone-staff-heading">
+          <h2 id="phone-staff-heading">{t("Call a teammate")}</h2>
+          <ul>{colleagues.map((person) => <li key={person.id}>
+            <button type="button" aria-label={t("Call {name} at {number}", { name: person.name, number: person.display })} onClick={() => void dial(person.phone)}>
+              <span>{person.name}</span><span className={styles.line}><PhoneCall size={14} aria-hidden="true" />{person.display}</span>
+            </button>
+          </li>)}</ul>
+        </section>}
         {ready && !busy && <form onSubmit={(event) => { event.preventDefault(); void dial(number); }}>
           <label>{t("Phone number")}<input type="tel" value={number} onChange={(event) => setNumber(event.target.value)} placeholder={t("Number to call")} required maxLength={30} /></label>
           <button type="submit">{t("Call from browser")}</button>

@@ -3,6 +3,13 @@
 import { ApiError, crmApi, requirePermission } from "./api";
 
 type Subject = { type: "lead" | "customer"; id: number };
+export type PhoneColleague = { id: number; name: string; phone: string; display: string };
+
+/** Colleagues with a direct line. An empty list only hides the shortcuts, so a failed load isn't an error here. */
+export async function phoneColleagues(): Promise<PhoneColleague[] | null> {
+  await requirePermission("phone.use");
+  return crmApi<{ data: PhoneColleague[] }>("/phone/staff").then((result) => result.data).catch(() => null);
+}
 export async function browserPhoneToken(): Promise<{ token: string } | { error: string }> {
   await requirePermission("phone.use");
   try {

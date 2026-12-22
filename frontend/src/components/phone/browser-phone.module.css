@@ -8,6 +8,12 @@
 .body button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .body button:disabled { opacity:.5; cursor:default; }
 .body input { display:block; width:100%; padding:.6rem; margin:.4rem 0; border:1px solid var(--line-strong); border-radius:7px; color:inherit; background:transparent; }
+.staff { margin:.75rem 0; }
+.staff h2 { margin:0 0 .4rem; font-size:.875rem; font-weight:650; }
+.staff ul { display:grid; gap:.35rem; margin:0; padding:0; list-style:none; }
+.staff button { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.1rem .75rem; width:100%; min-height:44px; text-align:left; overflow-wrap:anywhere; }
+.staff button:hover { background:var(--control-hover); border-color:var(--accent-line); }
+.line { display:inline-flex; align-items:center; gap:.35rem; color:var(--accent); font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .controls { display:flex; flex-wrap:wrap; gap:.5rem; margin:.6rem 0; }
 .keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:.35rem; margin:.75rem 0; }
 .body small { display:block; line-height:1.5; opacity:.8; }

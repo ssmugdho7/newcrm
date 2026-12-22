@@ -27,6 +27,13 @@
   --table-cell-line: color-mix(in srgb, var(--ink) 7%, var(--paper));
   --focus: color-mix(in srgb, var(--accent) 55%, #4c8de3);
 
+  /* Smart Choice colours from the logo and the old CRM. Every decorative gradient uses these, whatever the primary colour is. */
+  --sc-green-deep: #0a3d33;
+  --sc-green-dark: #0e6f5b;
+  --sc-green: #169179;
+  --sc-blue: #3598db;
+  --sc-orange: #f28c28;
+
   /* Status hues. Backgrounds and text are mixed with the surface so they hold in dark mode. */
   --hue-blue: #2f6fc4;
   --hue-violet: #7552b3;
@@ -171,7 +178,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 
 /* ---------- Brand ---------- */
 .brand { display: flex; align-items: center; gap: 10px; color: inherit; line-height: 1.2; min-width: 0; }
-.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(140deg, color-mix(in srgb, var(--accent), white 14%), var(--accent-dark)); color: var(--accent-ink); flex: 0 0 auto; box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--accent) 80%, transparent), 0 1px 0 rgb(255 255 255 / .25) inset; }
+.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(140deg, var(--sc-green), var(--sc-green-dark)); color: white; flex: 0 0 auto; box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--sc-green-dark) 80%, transparent), 0 1px 0 rgb(255 255 255 / .25) inset; }
 .brand strong, .brand small { display: block; }
 .brand strong { font-family: "Manrope Variable", system-ui, sans-serif; font-size: 15px; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .brand small { font-size: 10.5px; margin-top: 2px; color: currentColor; opacity: .7; }
@@ -228,7 +235,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .workspace[data-collapsed="true"] .workspace-nav a, .workspace[data-collapsed="true"] .nav-parent > button { justify-content: center; padding-inline: 0; }
 .sidebar-footer { display: flex; gap: 9px; align-items: center; margin-top: auto; padding: 10px 4px 0; border-top: 1px solid var(--line); }
 .workspace[data-collapsed="true"] .sidebar-footer { flex-direction: column; }
-.avatar { display: inline-grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(140deg, var(--blue-bg), var(--violet-bg)); color: var(--blue-ink); font-size: 12px; font-weight: 800; letter-spacing: .02em; }
+.avatar { display: inline-grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(140deg, var(--green-bg), var(--blue-bg)); color: var(--green-ink); font-size: 12px; font-weight: 800; letter-spacing: .02em; }
 .sidebar-user { min-width: 0; flex: 1; }
 .sidebar-user strong, .sidebar-user small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-user strong { font-size: 13px; color: var(--ink); }
@@ -273,10 +280,10 @@ tbody tr { animation: fade var(--dur-2) var(--ease) both; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Overview banner, metrics, panels ---------- */
-.overview-banner { position: relative; isolation: isolate; overflow: hidden; display: flex; justify-content: space-between; align-items: end; gap: 16px; padding: clamp(22px, 3vw, 34px); border-radius: calc(var(--radius) + 4px); color: white; background-color: #183459; background-image: radial-gradient(60% 120% at 100% 0%, color-mix(in srgb, var(--brand-accent, #245ba0), white 22%) 0%, transparent 60%), radial-gradient(50% 90% at 0% 100%, #6d4fc233 0%, transparent 70%), linear-gradient(125deg, #142a49 0%, color-mix(in srgb, var(--brand-accent, #245ba0), #0d1b30 30%) 100%), var(--appearance-background, none); background-size: cover; background-position: center; box-shadow: var(--shadow-md); }
+.overview-banner { position: relative; isolation: isolate; overflow: hidden; display: flex; justify-content: space-between; align-items: end; gap: 16px; padding: clamp(22px, 3vw, 34px); border-radius: calc(var(--radius) + 4px); color: white; background-color: var(--sc-green-deep); background-image: radial-gradient(60% 120% at 100% 0%, color-mix(in srgb, var(--sc-blue) 55%, transparent) 0%, transparent 60%), radial-gradient(50% 90% at 0% 100%, color-mix(in srgb, var(--sc-orange) 16%, transparent) 0%, transparent 70%), linear-gradient(125deg, var(--sc-green-deep) 0%, var(--sc-green-dark) 100%), var(--appearance-background, none); background-size: cover; background-position: center; box-shadow: var(--shadow-md); }
 .overview-banner::after { content: ""; position: absolute; inset: 0; z-index: -1; background-image: radial-gradient(rgb(255 255 255 / .09) 1px, transparent 1px); background-size: 18px 18px; mask-image: linear-gradient(90deg, transparent 30%, black); }
-.overview-banner .eyebrow { color: #c5ddff; }
-.overview-banner p:last-child { margin-top: 8px; color: #dbe7fb; }
+.overview-banner .eyebrow { color: #c4efe3; }
+.overview-banner p:last-child { margin-top: 8px; color: #e0f4ee; }
 .overview-banner .banner-button { background: #fff; color: #17355e; border-color: transparent; box-shadow: 0 8px 24px -10px rgb(0 0 0 / .45); }
 .overview-banner .banner-button:hover { background: #eef4ff; transform: translateY(-1px); }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
@@ -421,28 +428,28 @@ dialog::backdrop { background: rgb(8 14 24 / .5); backdrop-filter: blur(3px); }
 
 /* ---------- Sign-in ---------- */
 .sign-in-page { position: relative; min-height: 100dvh; display: grid; grid-template-columns: minmax(380px, 46%) 1fr; background: var(--page); }
-.sign-in-aside { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: clamp(28px, 4.5vw, 64px); background: #0c1a2f; color: #f4f8fe; }
+.sign-in-aside { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: clamp(28px, 4.5vw, 64px); background: #072a24; color: #f3fbf8; }
 .sign-in-aside.has-appearance-image::before { content: ""; position: absolute; inset: 0; z-index: -3; background: var(--appearance-background) center / cover no-repeat; opacity: .35; }
 .aurora { position: absolute; inset: -20%; z-index: -2; filter: blur(60px) saturate(1.2); opacity: .9; }
 .aurora span { position: absolute; border-radius: 50%; mix-blend-mode: screen; animation: drift 22s var(--ease) infinite alternate; }
-.aurora span:nth-child(1) { width: 60%; height: 60%; left: 40%; top: 0; background: radial-gradient(circle, color-mix(in srgb, var(--brand-accent, #245ba0), white 15%), transparent 65%); }
-.aurora span:nth-child(2) { width: 55%; height: 55%; left: -5%; top: 45%; background: radial-gradient(circle, #6d4fc2, transparent 65%); animation-duration: 28s; animation-delay: -6s; }
-.aurora span:nth-child(3) { width: 45%; height: 45%; left: 45%; top: 55%; background: radial-gradient(circle, #1aa58a, transparent 65%); opacity: .55; animation-duration: 34s; animation-delay: -12s; }
+.aurora span:nth-child(1) { width: 60%; height: 60%; left: 40%; top: 0; background: radial-gradient(circle, var(--sc-green), transparent 65%); }
+.aurora span:nth-child(2) { width: 55%; height: 55%; left: -5%; top: 45%; background: radial-gradient(circle, color-mix(in srgb, var(--sc-blue) 70%, black), transparent 65%); animation-duration: 28s; animation-delay: -6s; }
+.aurora span:nth-child(3) { width: 45%; height: 45%; left: 45%; top: 55%; background: radial-gradient(circle, var(--sc-orange), transparent 65%); opacity: .3; animation-duration: 34s; animation-delay: -12s; }
 @keyframes drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(8%, -6%) scale(1.12); } 100% { transform: translate(-6%, 8%) scale(.94); } }
 .sign-in-grid { position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgb(255 255 255 / .05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .05) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse 80% 70% at 30% 40%, black, transparent 75%); }
 .sign-in-aside .brand { color: white; }
 .sign-in-story { max-width: 470px; animation: rise 700ms var(--ease) 120ms both; }
-.sign-in-badge { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 20px; padding: 6px 12px 6px 8px; border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; background: rgb(255 255 255 / .07); backdrop-filter: blur(8px); color: #d9e6fa; font-size: 12.5px; font-weight: 600; }
-.sign-in-badge svg { color: #9fc4ff; }
+.sign-in-badge { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 20px; padding: 6px 12px 6px 8px; border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; background: rgb(255 255 255 / .07); backdrop-filter: blur(8px); color: #d8f1e9; font-size: 12.5px; font-weight: 600; }
+.sign-in-badge svg { color: #7fdcc4; }
 .sign-in-story h2 { font-size: clamp(34px, 3.8vw, 54px); font-weight: 800; letter-spacing: -.035em; line-height: 1.05; text-wrap: balance; }
-.sign-in-story h2 em { font-style: normal; background: linear-gradient(90deg, #9fc4ff, #c9b6ff 60%, #8ee6cf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sign-in-story h2 em { font-style: normal; background: linear-gradient(90deg, #7fdcc4, #9fd0f3 60%, #ffc48a); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .sign-in-points { display: grid; gap: 12px; margin: 30px 0 0; padding: 0; list-style: none; }
-.sign-in-points li { display: flex; align-items: center; gap: 12px; color: #d3e0f3; font-weight: 500; animation: rise 600ms var(--ease) both; }
+.sign-in-points li { display: flex; align-items: center; gap: 12px; color: #d5ebe4; font-weight: 500; animation: rise 600ms var(--ease) both; }
 .sign-in-points li:nth-child(1) { animation-delay: 260ms; }
 .sign-in-points li:nth-child(2) { animation-delay: 340ms; }
 .sign-in-points li:nth-child(3) { animation-delay: 420ms; }
-.sign-in-points svg { flex: 0 0 auto; width: 32px; height: 32px; padding: 7px; border-radius: 9px; background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .12); color: #b9d4ff; }
-.sign-in-footer { display: flex; justify-content: space-between; gap: 12px; color: #9fb3cf; font-size: 12px; }
+.sign-in-points svg { flex: 0 0 auto; width: 32px; height: 32px; padding: 7px; border-radius: 9px; background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .12); color: #a5e6d5; }
+.sign-in-footer { display: flex; justify-content: space-between; gap: 12px; color: #a3c4bb; font-size: 12px; }
 .sign-in-content { position: relative; display: grid; place-items: center; padding: 32px 24px; }
 .sign-in-tools { position: absolute; top: 16px; right: 16px; }
 .sign-in-card { width: min(100%, 400px); animation: rise 600ms var(--ease) both; }

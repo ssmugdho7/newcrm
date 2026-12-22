@@ -69,6 +69,21 @@ class PhoneController extends Controller
         ]]);
     }
 
+    /** Colleagues with a direct line, to call from the browser phone. Personal numbers (call_phone) are never listed. */
+    public function staff(Request $request): JsonResponse
+    {
+        $this->authorizeUse($request);
+        $people = User::query()->whereIn('role', ['admin', 'staff'])->whereNull('disabled_at')->whereNotNull('direct_number')
+            ->whereKeyNot($request->user()->id)->orderBy('name')->get(['id', 'name', 'direct_number']);
+
+        return response()->json(['data' => $people
+            ->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name, 'phone' => PhoneNumber::normalize($person->direct_number)])
+            // The business number rings the whole group, so it is nobody's own line even if it was saved as one.
+            ->filter(fn (array $person): bool => $person['phone'] !== null && $person['phone'] !== Twilio::from())
+            ->map(fn (array $person): array => [...$person, 'display' => PhoneNumber::display($person['phone'])])
+            ->values()]);
+    }
+
     /** Conversations, newest first: one row per number, with its last text and unread count. */
     public function conversations(Request $request): JsonResponse
     {

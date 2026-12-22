@@ -2187,6 +2187,8 @@ export const esStaff: Record<string, string> = {
   "Number and year (INV-000123-26)": "Número y año (INV-000123-26)",
   "Number the pages (Page 1 of 2)": "Numerar las páginas (Página 1 de 2)",
   "Number to call": "Número al que llamar",
+  "Call a teammate": "Llamar a un compañero",
+  "Call {name} at {number}": "Llamar a {name} al {number}",
   "Number, month and year (INV-000123-12-26)": "Número, mes y año (INV-000123-12-26)",
   "Numbered list": "Lista numerada",
   "Numbering for each document type": "Numeración de cada tipo de documento",
