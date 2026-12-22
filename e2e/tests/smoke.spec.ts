@@ -14,7 +14,7 @@ const adminPages = [
   "/admin/agreements", "/admin/agreements/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/team/activity", "/admin/applicants", "/admin/store", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
-  "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
+  "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/accounting/bank", "/admin/accounting/bank/import", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
   "/admin/phone", "/admin/phone/settings", "/admin/telegram", "/admin/alarms", "/admin/solar", "/admin/solar/settings",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
@@ -2649,6 +2649,78 @@ test("an administrator writes a check, reconciles the bank against its statement
   const exported = await page.request.get("/accounting-export/accounts-csv");
   expect(exported.status()).toBe(200);
   expect(await exported.text()).toContain(bank);
+  await crashes.assertHealthy();
+});
+
+test("a bank statement is uploaded, matched to the books, added to an account and undone on a phone", async ({ page }) => {
+  test.setTimeout(75_000); // Many saves in a row, against the one-request-at-a-time local API.
+  const crashes = watchForCrashes(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const stamp = Date.now().toString().slice(-6);
+  const bank = `E2E feed account ${stamp}`, payee = `E2E Landlord ${stamp}`;
+  await page.goto("/admin/accounting/accounts/new");
+  await page.locator('input[name="name"]').fill(bank);
+  await page.locator('select[name="type"]').selectOption("bank");
+  await page.getByRole("button", { name: "Add account" }).click();
+  await expect(page.getByRole("status")).toHaveText("Account added.");
+  await page.goto("/admin/accounting/checks/new");
+  await page.locator('select[name="ledger_account_id"]').selectOption({ label: bank });
+  await page.locator('input[name="check_date"]').fill("2026-12-01");
+  await page.locator('input[name="payee"]').fill(payee);
+  await page.locator('select[name="line_account"]').first().selectOption({ label: "Uncategorised expense" });
+  await page.locator('input[name="line_amount"]').first().fill("250.17");
+  await page.getByRole("button", { name: "Write check" }).click();
+  await expect(page).toHaveURL(/\?saved=written$/);
+
+  await page.goto("/admin/accounting/bank/import");
+  await page.locator('select[name="ledger_account_id"]').selectOption({ label: bank });
+  await page.locator('input[name="file"]').setInputFiles({ name: "statement.csv", mimeType: "text/csv", buffer: Buffer.from(
+    `Date,Description,Amount,Check Number\n12/03/2026,Check paid ${stamp},-250.17,1001\n12/04/2026,Fuel stop ${stamp},-41.93,\n12/05/2026,Deposit ${stamp},310.29,\n`) });
+  await page.getByRole("button", { name: "Bring them in" }).click();
+  await expect(page).toHaveURL(/\/admin\/accounting\/bank\?feed=\d+&saved=file/);
+  await expect(page.getByRole("status")).toContainText("3 new transactions.");
+  await assertNoHorizontalScroll(page);
+
+  await expect(page.locator(".bank-row", { hasText: "Check paid" })).toContainText(payee);
+  await page.getByRole("button", { name: `Confirm the match for Check paid ${stamp}` }).click();
+  await expect(page.locator(".bank-row", { hasText: "Check paid" })).toHaveCount(0);
+  await page.getByLabel(`Account for Fuel stop ${stamp}`).selectOption({ label: "Uncategorised expense" });
+  await page.getByRole("button", { name: `Add Fuel stop ${stamp}` }).click();
+  await expect(page.locator(".bank-row", { hasText: "Fuel stop" })).toHaveCount(0);
+
+  // The deposit is 300.29 of sales and a 10.00 refund: the blank line takes the rest.
+  await page.getByRole("link", { name: `More for Deposit ${stamp}` }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Deposit ${stamp}`);
+  await expect(page.locator(".journal-totals")).toContainText("$310.29 left to place");
+  await page.getByLabel("Line 1 account").selectOption({ label: "Sales" });
+  await expect(page.locator(".journal-totals")).toContainText("Nothing left to place");
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByLabel("Line 2 account").selectOption({ label: "Uncategorised expense" });
+  await page.getByLabel("Line 2 amount").fill("10");
+  await expect(page.getByLabel("Line 1 amount")).toHaveAttribute("placeholder", "300.29");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/&saved=sorted$/);
+  await expect(page.getByRole("heading", { level: 3, name: "All sorted" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Sorted", exact: true }).click();
+  await expect(page.locator(".bank-row", { hasText: "Check paid" })).toContainText("Matched to");
+  await expect(page.locator(".bank-row", { hasText: "Deposit" })).toContainText("Sales, Uncategorised expense");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: `Undo Fuel stop ${stamp}` }).click();
+  await expect(page).toHaveURL(/&saved=undone$/);
+  await expect(page.locator(".bank-row", { hasText: "Fuel stop" })).toBeVisible();
+
+  await page.goto("/admin/accounting/reconcile");
+  await page.locator('select[name="account_id"]').selectOption({ label: bank });
+  await page.locator('input[name="statement_date"]').fill("2100-01-01");
+  await page.locator('input[name="statement_balance"]').fill("60.12");
+  await page.getByRole("button", { name: "Start reconciling" }).click();
+  await page.getByRole("button", { name: "Tick the 2 the bank feed shows" }).click();
+  await expect(page.locator(".reconcile-totals .balanced")).toContainText("$0.00");
+  await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
 });
 

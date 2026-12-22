@@ -34,7 +34,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
       <JournalForm entry={entry} kind={entry.source_type === "transfer" ? "transfer" : "journal"} accounts={data} groups={meta.groups} />
     </>;
   }
-  const recordHref = entry.link ? { sales: `/admin/sales/${entry.link.id}`, expense: `/admin/expenses/${entry.link.id}`, check: `/admin/accounting/checks/${entry.link.id}` }[entry.link.kind] : null;
+  const recordHref = entry.link ? { sales: `/admin/sales/${entry.link.id}`, expense: `/admin/expenses/${entry.link.id}`, check: `/admin/accounting/checks/${entry.link.id}`, bank: `/admin/accounting/bank/${entry.link.id}` }[entry.link.kind] : null;
   return <>
     <div className="page-heading"><div><h1>{title}</h1><p>{t(sourceLabels[entry.source_type])}{entry.number ? ` · ${entry.number}` : ""} · {formatDay(entry.date, undefined, t.locale)}{entry.customer ? ` · ${entry.customer.name}` : ""}</p></div>
       <div className="heading-actions">
@@ -51,7 +51,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
         </tr>)}</tbody>
         <tfoot><tr><th scope="row">{t("Total")}</th><td /><td className="numeric"><strong>{money(entry.total_cents)}</strong></td><td className="numeric"><strong>{money(entry.total_cents)}</strong></td></tr></tfoot>
       </DataTable>
-      {!entry.manual && <p className="muted">{t("This entry comes from the {sourceLabels}. It changes when that record changes, and goes away if the record is voided or moved to Trash.", { sourceLabels: t(sourceLabels[entry.source_type]).toLowerCase() })}</p>}
+      {!entry.manual && <p className="muted">{entry.source_type === "bank" ? t("This entry comes from a bank transaction. Undo the transaction on Bank feeds to change it.") : t("This entry comes from the {sourceLabels}. It changes when that record changes, and goes away if the record is voided or moved to Trash.", { sourceLabels: t(sourceLabels[entry.source_type]).toLowerCase() })}</p>}
       {entry.created_by && <p className="muted">{t("Added by {created_by}.", { created_by: entry.created_by })}</p>}
       {manage && <div className="form-actions"><DeleteDialog label={t("Delete entry")} title={t("Delete this entry?")} description={t("Its lines come out of every account and report. This can't be undone.")} action={deleteEntry.bind(null, entry.id)} quiet /></div>}
     </Panel>

@@ -76,6 +76,15 @@ return [
         'version' => env('SQUARE_VERSION', '2026-11-18'),
     ],
 
+    // Bank feeds in Accounting. Off until the client ID and secret are set.
+    'plaid' => [
+        'environment' => env('PLAID_ENVIRONMENT', 'production'),
+        'client_id' => env('PLAID_CLIENT_ID', ''),
+        'secret' => env('PLAID_SECRET', ''),
+        'production_base' => env('PLAID_PRODUCTION_BASE', 'https://production.plaid.com'),
+        'sandbox_base' => env('PLAID_SANDBOX_BASE', 'https://sandbox.plaid.com'),
+    ],
+
     // Facebook lead ads (Graph API leadgen webhook). Off until the app secret, verify token and page token are set.
     'facebook_leads' => [
         'app_secret' => env('FACEBOOK_APP_SECRET', ''),

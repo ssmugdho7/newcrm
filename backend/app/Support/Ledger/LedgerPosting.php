@@ -8,6 +8,7 @@ use App\Models\LedgerEntry;
 use App\Models\LedgerLine;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
+use App\Support\Bank\BankMatching;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -140,6 +141,7 @@ final class LedgerPosting
                     DB::table('ledger_lines')->where('id', $line)->update(['reconciliation_id' => $mark->reconciliation_id]);
                 }
             }
+            BankMatching::recheckAll();
 
             return collect(LedgerEntry::AUTOMATIC)->mapWithKeys(fn (string $kind): array => [$kind => LedgerEntry::query()->where('source_type', $kind)->count()])->all();
         });
@@ -149,6 +151,7 @@ final class LedgerPosting
     {
         if ($id !== null) {
             LedgerEntry::query()->where('source_type', $kind)->where('source_id', $id)->delete();
+            BankMatching::recheck($kind, $id);
         }
     }
 
@@ -210,6 +213,7 @@ final class LedgerPosting
                 'description' => $line['description'], 'position' => $position, 'reconciliation_id' => $mark,
             ]);
         }
+        BankMatching::recheck($entry->source_type, $entry->source_id ?? $entry->id);
     }
 
     /** Posts an issued check (debit what it pays for, credit the bank); a void check has no entry. */

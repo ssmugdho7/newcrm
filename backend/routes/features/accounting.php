@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\AccountingController;
 use App\Http\Controllers\Api\V1\AccountingExportController;
+use App\Http\Controllers\Api\V1\BankFeedController;
+use App\Http\Controllers\Api\V1\BankTransactionController;
 use App\Http\Controllers\Api\V1\LedgerBudgetController;
 use App\Http\Controllers\Api\V1\LedgerCheckController;
 use App\Http\Controllers\Api\V1\LedgerReconciliationController;
@@ -42,6 +44,24 @@ Route::prefix('accounting')->group(function (): void {
     Route::get('budgets/{budget}', [LedgerBudgetController::class, 'show'])->whereNumber('budget');
     Route::patch('budgets/{budget}', [LedgerBudgetController::class, 'update'])->whereNumber('budget');
     Route::delete('budgets/{budget}', [LedgerBudgetController::class, 'destroy'])->whereNumber('budget');
+
+    Route::controller(BankFeedController::class)->prefix('bank')->group(function (): void {
+        Route::get('', 'index');
+        Route::post('link', 'link')->middleware('throttle:10,1,bank-link');
+        Route::post('link/finish', 'finishLink')->middleware('throttle:20,1,bank-link-finish');
+        Route::post('import', 'import')->middleware('throttle:20,1,bank-import');
+        Route::patch('feeds/{feed}', 'update')->whereNumber('feed');
+        Route::post('connections/{connection}/sync', 'sync')->whereNumber('connection')->middleware('throttle:20,1,bank-sync');
+        Route::delete('connections/{connection}', 'disconnect')->whereNumber('connection');
+    });
+    Route::controller(BankTransactionController::class)->prefix('bank/transactions')->group(function (): void {
+        Route::get('', 'index');
+        Route::post('confirm', 'confirm');
+        Route::get('{transaction}', 'show')->whereNumber('transaction');
+        Route::post('{transaction}/sort', 'sort')->whereNumber('transaction');
+        Route::post('{transaction}/exclude', 'exclude')->whereNumber('transaction');
+        Route::post('{transaction}/undo', 'undo')->whereNumber('transaction');
+    });
 
     Route::get('export/{file}', AccountingExportController::class)->whereIn('file', AccountingExportController::FILES)->middleware('throttle:20,1,accounting-export');
 });

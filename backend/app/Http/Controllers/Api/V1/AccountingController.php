@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\BankFeed;
 use App\Models\LedgerAccount;
 use App\Models\LedgerCheck;
 use App\Models\LedgerEntry;
 use App\Models\LedgerLine;
 use App\Models\LedgerReconciliation;
 use App\Models\SalesPayment;
+use App\Support\Bank\BankMatching;
 use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerPosting;
 use App\Support\Ledger\LedgerReports;
@@ -84,6 +86,7 @@ class AccountingController extends Controller
         abort_if($record->system_key !== null || isset($this->mappedAccounts()[$record->id]), 409, 'Automatic posting uses this account.');
         abort_if($record->lines()->exists() || $record->children()->exists(), 409, 'This account has entries or sub-accounts. Make it inactive instead.');
         abort_if(LedgerCheck::query()->where('ledger_account_id', $record->id)->exists() || LedgerReconciliation::query()->where('ledger_account_id', $record->id)->exists(), 409, 'Checks or reconciliations use this account. Make it inactive instead.');
+        abort_if(BankFeed::query()->where('ledger_account_id', $record->id)->exists(), 409, 'A bank feed goes to this account. Make it inactive instead.');
         $record->delete();
 
         return response()->noContent();
@@ -167,7 +170,10 @@ class AccountingController extends Controller
         $record = LedgerEntry::query()->findOrFail($entry);
         abort_unless($record->isManual(), 409, 'This entry comes from a record. Change the record instead.');
         abort_if($record->isReconciled(), 409, 'This entry cleared in a finished reconciliation. Undo that reconciliation first.');
-        $record->delete();
+        DB::transaction(function () use ($record): void {
+            $record->delete();
+            BankMatching::recheck($record->source_type, $record->id);
+        });
 
         return response()->noContent();
     }
@@ -404,6 +410,7 @@ class AccountingController extends Controller
             'payment' => isset($payments[$entry->source_id]) ? ['kind' => 'sales', 'id' => $payments[$entry->source_id]] : null,
             'expense' => ['kind' => 'expense', 'id' => $entry->source_id],
             'check' => ['kind' => 'check', 'id' => $entry->source_id],
+            'bank' => ['kind' => 'bank', 'id' => $entry->source_id],
             default => null,
         };
 

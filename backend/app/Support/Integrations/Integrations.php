@@ -5,6 +5,8 @@ namespace App\Support\Integrations;
 use App\Http\Controllers\Api\V1\GoogleSignInController;
 use App\Models\CrmSetting;
 use App\Models\IntegrationCredential;
+use App\Support\Bank\Plaid;
+use App\Support\Bank\PlaidError;
 use App\Support\Phone\PhoneNumber;
 use App\Support\Phone\Twilio;
 use App\Support\Phrases;
@@ -160,6 +162,28 @@ class Integrations
                         'config' => 'services.facebook_leads.verify_token', 'rule' => '/\A\S{16,120}\z/', 'message' => 'Use at least 16 characters with no spaces.'],
                     ['key' => 'page_access_token', 'label' => 'Page access token', 'help' => 'A long-lived token for your Facebook page with the leads_retrieval permission.', 'secret' => true, 'required' => true,
                         'config' => 'services.facebook_leads.page_access_token', 'rule' => '/\A[A-Za-z0-9]{40,400}\z/', 'message' => 'That doesn\'t look like a page access token.'],
+                ],
+            ],
+            'plaid' => [
+                'name' => 'Bank feeds (Plaid)',
+                'summary' => 'Bring bank and card transactions into Accounting by themselves.',
+                'benefits' => [
+                    'New transactions arrive several times a day, ready to match to payments, expenses and checks',
+                    'You sign in to the bank on Plaid\'s own page: the CRM never sees the bank password',
+                    'Read-only: the CRM can\'t move money',
+                ],
+                'off' => 'No new transactions arrive; you can still upload statement files. What is already in the books stays. Disconnect each bank on Bank feeds first.',
+                'cost' => 'Plaid\'s free Trial plan covers up to 10 bank sign-ins. After that it charges monthly for each one. About 20 minutes to set up.',
+                'next' => 'Connect your bank on Bank feeds.',
+                'console' => ['label' => 'Open the Plaid dashboard', 'url' => 'https://dashboard.plaid.com/developers/keys'],
+                'page' => ['label' => 'Bank feeds', 'href' => '/admin/accounting/bank'],
+                'fields' => [
+                    ['key' => 'environment', 'label' => 'Mode', 'help' => 'Live works with your real bank. Test uses Plaid\'s made-up banks and its Sandbox secret.', 'secret' => false, 'required' => false,
+                        'config' => 'services.plaid.environment', 'default' => 'production', 'type' => 'select', 'options' => ['production' => 'Live (real banks)', 'sandbox' => 'Test (sandbox)']],
+                    ['key' => 'client_id', 'label' => 'Client ID', 'help' => 'In the Plaid dashboard, under Developers > Keys.', 'secret' => false, 'required' => true,
+                        'config' => 'services.plaid.client_id', 'rule' => '/\A[0-9a-f]{24}\z/', 'message' => 'A Plaid client ID is 24 letters and numbers.'],
+                    ['key' => 'secret', 'label' => 'Secret', 'help' => 'On the same page: the Production secret for Live, or the Sandbox secret for Test.', 'secret' => true, 'required' => true,
+                        'config' => 'services.plaid.secret', 'rule' => '/\A[0-9a-f]{30}\z/', 'message' => 'A Plaid secret is 30 letters and numbers.'],
                 ],
             ],
         ];
@@ -356,6 +380,7 @@ class Integrations
                 'telegram' => self::testTelegram(),
                 'google_solar' => self::testGoogleSolar(),
                 'square' => self::testSquare(),
+                'plaid' => self::testPlaid(),
                 'facebook_leads' => self::testFacebook(),
                 'google_signin' => self::testGoogleSignIn(),
                 default => self::answer(false, 'This service has no check.', false),
@@ -488,6 +513,23 @@ class Integrations
         return $answers;
     }
 
+    private static function testPlaid(): array
+    {
+        try {
+            // Any one bank from Plaid's list: proves the keys without touching an account.
+            Plaid::call('/institutions/get', ['count' => 1, 'offset' => 0, 'country_codes' => ['US']], self::TIMEOUT);
+        } catch (PlaidError $error) {
+            return match ($error->plaidCode) {
+                'INVALID_API_KEYS' => self::answer(false, 'Plaid refused the client ID and secret. Copy them again, and check that the secret is the '.(Plaid::sandbox() ? 'Sandbox' : 'Production').' one.'),
+                'UNAUTHORIZED_ENVIRONMENT' => self::answer(false, 'This Plaid account can\'t use Live mode yet. Finish the Production access request in the Plaid dashboard.'),
+                default => self::unreachable(),
+            };
+        }
+
+        return self::answer(true, Plaid::sandbox() ? 'Connected to Plaid in test mode, with made-up banks.' : 'Connected to Plaid.');
+    }
+
+    /** @return array{ok: bool, refused: bool, message: string} */
     private static function testTelegram(): array
     {
         $response = Http::timeout(self::TIMEOUT)->get(rtrim((string) config('services.telegram.api_base'), '/').'/bot'.self::value('services.telegram.bot_token').'/getMe');
