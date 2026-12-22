@@ -16,8 +16,8 @@ class LedgerEntry extends Model
 
     public const AUTOMATIC = ['invoice', 'credit_note', 'payment', 'expense'];
 
-    /** Entries written by an accounting record of their own, such as a check. */
-    public const RECORDS = ['check'];
+    /** Entries written by an accounting record of their own, such as a check or a sorted bank transaction. */
+    public const RECORDS = ['check', 'bank'];
 
     protected $guarded = ['id'];
 

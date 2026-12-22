@@ -21,6 +21,7 @@ ScheduleCatchUp::daily(Schedule::command('crm:invoice-reminders')->withoutOverla
 ScheduleCatchUp::daily(Schedule::command('crm:text-appointment-reminders')->withoutOverlapping(), 'appointment-texts', '10:00', 'America/New_York');
 ScheduleCatchUp::daily(Schedule::command('crm:close-stale-tickets')->withoutOverlapping(), 'close-stale-tickets', '03:00');
 ScheduleCatchUp::daily(Schedule::command('crm:check-integrations')->withoutOverlapping(), 'check-integrations', '08:00', 'America/New_York');
+ScheduleCatchUp::every(Schedule::command('crm:sync-bank-feeds')->withoutOverlapping(30), 'sync-bank-feeds', 240);
 ScheduleCatchUp::every(Schedule::command('crm:fetch-support-mail')->withoutOverlapping(10), 'fetch-support-mail', 5);
 // Sends queued email (QUEUE_CONNECTION=database) from the same every-minute cron, without a long-running worker.
 Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping();

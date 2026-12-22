@@ -19,6 +19,7 @@ export function ReconcileForm({ reconciliation }: { reconciliation: Reconciliati
   const difference = statement === null ? null : statement - clearedBalance;
   const card = reconciliation.account.type === "credit_card";
   const toggle = (id: number) => { const next = new Set(cleared); if (next.has(id)) next.delete(id); else next.add(id); setCleared(next); };
+  const shown = reconciliation.lines.filter((line) => line.on_feed && !cleared.has(line.id)).map((line) => line.id);
   const all = reconciliation.lines.length > 0 && cleared.size === reconciliation.lines.length;
   return <form action={action} className="form-stack">
     <Panel className="lead-form">
@@ -37,6 +38,7 @@ export function ReconcileForm({ reconciliation }: { reconciliation: Reconciliati
     <Panel>
       {reconciliation.lines.length ? <>
         <div className="reconcile-head"><label className="checkbox-row"><input type="checkbox" checked={all} onChange={() => setCleared(all ? new Set() : new Set(reconciliation.lines.map((line) => line.id)))} />Tick everything</label>
+          {shown.length > 0 && <Button type="button" size="compact" onClick={() => setCleared(new Set([...cleared, ...shown]))}>Tick the {shown.length} the bank feed shows</Button>}
           <span className="muted">{cleared.size} of {reconciliation.lines.length} ticked</span></div>
         <ul className="reconcile-lines">{reconciliation.lines.map((line) => <li key={line.id} className={cleared.has(line.id) ? "ticked" : undefined}>
           <label>

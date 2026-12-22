@@ -2,16 +2,16 @@
 
 The **Accounting** pages (`/admin/accounting`) replace the legacy "Accounting Hub" module (Perfex `accounting` 1.4.5): a chart of accounts, a double-entry journal that invoices, credit notes, payments and expenses post to by themselves, manual journal entries and transfers, and the main reports.
 
-In the legacy CRM the module was used only for its chart of accounts (153 accounts) and its automatic postings (318 rows, covering about half of the invoices, payments and expenses). Nobody used its journal entries, transfers, reconciliations, budgets, checks, bills, bank feeds, Plaid or QuickBooks export. The owner asked for [checks](#checks), [reconciliation](#reconciliation), [budgets](#budgets) and the [QuickBooks export](#quickbooks-export) anyway (2026-12-14); they start empty. Bills are the purchasing module's [vendor bills](purchasing.md). Bank feeds (Plaid) are not built: they need a Plaid account.
+In the legacy CRM the module was used only for its chart of accounts (153 accounts) and its automatic postings (318 rows, covering about half of the invoices, payments and expenses). Nobody used its journal entries, transfers, reconciliations, budgets, checks, bills, bank feeds, Plaid or QuickBooks export. The owner asked for [checks](#checks), [reconciliation](#reconciliation), [budgets](#budgets) and the [QuickBooks export](#quickbooks-export) anyway (2026-12-14); they start empty. Bills are the purchasing module's [vendor bills](purchasing.md). [Bank feeds](#bank-feeds) were added at the owner's request (2026-12-22): uploaded statements work right away, and connecting a bank needs a Plaid account.
 
 ## Access and visibility
 
 | Grant | What it opens |
 | --- | --- |
-| `accounting.view` | Chart of accounts with balances, the journal, checks, reconciliations, budgets, reports, QuickBooks exports and the settings page, read-only |
-| `accounting.manage` | Adding and changing accounts, journal entries and transfers, writing and voiding checks, reconciling, budgets, posting settings and **Post everything again**. Includes `accounting.view` |
+| `accounting.view` | Chart of accounts with balances, the journal, bank feeds, checks, reconciliations, budgets, reports, QuickBooks exports and the settings page, read-only |
+| `accounting.manage` | Adding and changing accounts, journal entries and transfers, writing and voiding checks, sorting bank transactions, uploading statements and choosing where a bank account goes, reconciling, budgets, posting settings and **Post everything again**. Includes `accounting.view` |
 
-Administrators hold both. `sales.view` and `sales.manage` do **not** open the books. Customers never reach them (403). The legacy staff permissions on any `accounting_*` feature import as `accounting.view` (view) or `accounting.manage` (create, edit, delete).
+Administrators hold both, and only they can connect a bank, sign in to it again or disconnect it (403 for everyone else). `sales.view` and `sales.manage` do **not** open the books. Customers never reach them (403). The legacy staff permissions on any `accounting_*` feature import as `accounting.view` (view) or `accounting.manage` (create, edit, delete).
 
 ## Chart of accounts
 
@@ -53,12 +53,41 @@ Each record has at most one journal entry, rewritten whenever the record is save
 - **Void**: typed `DELETE`. The check stays listed as void with its number, and its entry is removed. A void check can't be changed (409).
 - A check whose line cleared in a finished reconciliation can't be changed or voided (409) until that reconciliation is undone.
 
+## Bank feeds
+
+`/admin/accounting/bank` brings in what the bank and cards show, so each transaction can be tied to the books. Nothing is posted until a person confirms it.
+
+**Where transactions come from**
+
+- **Connect a bank** (administrators, through [Plaid](addons.md#services)). The person signs in to the bank on Plaid's own page, so the bank password never reaches the CRM, and the connection can only read. For each bank account found, `accounting.manage` people then choose the account in the books (Bank or Cash for bank accounts, Credit card for cards) and the first day to bring in. Accounts left without a choice bring in nothing. Plaid gives up to a year of history on a new connection. `crm:sync-bank-feeds` runs every four hours, and **Refresh** asks right away. Only posted US dollar transactions come in; pending ones wait until the bank posts them.
+- **Upload a statement** (`accounting.manage`): a CSV file from the bank's website, up to 2 MB and 5,000 transactions, for a Bank, Cash or Credit card account that isn't connected. It needs a date, a description and an amount, or separate debit and credit columns. Summary lines above the headings (Bank of America) and files without headings (Wells Fargo) are read too. For cards that show charges as positive amounts (American Express, Discover), choose that on the form. Lines without a date or amount are skipped and counted. Uploading the same file, or one that overlaps, adds only what is new.
+
+**Sorting**, on the list or on the transaction's own page:
+
+- **Match** ties it to an entry the books already have. An entry on the bank's own account (a check, a transfer) is matched without posting anything. A payment or expense that posted to a stand-in account ("Zelle", "Cash") also posts the move from that account to the real bank account, so the stand-in empties out. One deposit can match several payments, and a fee taken out goes on its own line with a minus.
+- **Add** posts it to a chosen account, or split over up to 30. The account is remembered for the next transaction from that merchant.
+- **Leave out** keeps a duplicate or a personal charge out of the books.
+- What was matched and added must equal the bank's amount to the cent (422). An entry can be matched on one account only once (409).
+- A match is suggested only when it is the one entry with that amount from 30 days before to 7 days after, or the check with that number (up to 180 days before). When two would fit, the row says so and a person picks. **Confirm all** takes the suggested matches on the page.
+- **Undo** removes what was posted and puts the transaction back. It is refused (409) when that entry cleared in a finished reconciliation.
+
+**When something changes later**
+
+- If a matched payment, expense, check or entry is changed to another amount or account, voided or deleted, the transaction goes back to **To sort** with a note, and what it posted is removed.
+- If the bank corrects or takes back a transaction that is already sorted, the books stay as they are and the row shows the bank's change. Undo applies it.
+- If the bank asks for a new sign-in, administrators get a bell notice and the page shows **Sign in again**.
+- **Disconnect** (typed `DELETE`) ends the connection at Plaid, which also ends its monthly charge. If Plaid doesn't confirm, the connection stays here so it can be tried again. Transactions already here stay. Connecting again, or moving from uploaded files to a connection, recognises transactions with the same date and amount instead of adding them twice.
+
+Entries posted from here have source `bank` and link back to the transaction. They can't be edited in the journal (409), and **Post everything again** leaves them alone. An account used by a bank feed can't be deleted (409).
+
+Plaid's access tokens are saved encrypted with `APP_KEY` and never sent to the browser. If `APP_KEY` is lost, the connections have to be ended in the Plaid dashboard.
+
 ## Reconciliation
 
 `/admin/accounting/reconcile`, for active **Bank**, **Cash** and **Credit card** accounts.
 
 1. Start with the statement's end date and ending balance (for a card, what the statement says is owed). It must be after the last finished statement of that account; only one can be in progress per account (409).
-2. The page lists every line on the account up to that date that no earlier reconciliation cleared, as money in or out (charges and payments for a card). Tick what is on the statement. The opening balance is the last finished statement's ending balance.
+2. The page lists every line on the account up to that date that no earlier reconciliation cleared, as money in or out (charges and payments for a card). Tick what is on the statement. When the account has a bank feed, **Tick the N the bank feed shows** ticks every line already tied to a bank transaction. The opening balance is the last finished statement's ending balance.
 3. **Finish** works only when the cleared balance equals the statement balance (422 otherwise). **Save for later** keeps the ticks.
 
 - Each journal line remembers which reconciliation cleared it. A manual journal entry or check with a line in a finished reconciliation can't be changed or deleted (409).
@@ -124,10 +153,14 @@ All reports are worked out from the journal when opened, and print or save as PD
 | `PUT /api/v1/accounting/settings`, `POST /api/v1/accounting/rebuild` (6 a minute) | manage |
 | `GET /api/v1/accounting/checks?account&status&q`, `GET …/checks/{id}` | view; with bank accounts and their next number, accounts and vendors |
 | `POST /api/v1/accounting/checks`, `PUT …/checks/{id}`, `POST …/checks/{id}/void` | manage |
+| `GET /api/v1/accounting/bank`, `GET …/bank/transactions?feed&view&q`, `GET …/bank/transactions/{id}?q` | view; the last one includes entries it could match |
+| `POST /api/v1/accounting/bank/transactions/{id}/sort` (`matches`, `splits`, `note`), `POST …/{id}/exclude`, `POST …/{id}/undo`, `POST …/bank/transactions/confirm` (up to 25) | manage |
+| `PATCH /api/v1/accounting/bank/feeds/{id}` (`ledger_account_id`, `start_date`), `POST …/bank/import` (`file`, `ledger_account_id`, `money_out`), `POST …/bank/connections/{id}/sync` (both 20 a minute) | manage |
+| `POST /api/v1/accounting/bank/link` (10 a minute), `POST …/bank/link/finish` (20 a minute), `DELETE …/bank/connections/{id}` (`confirmation`) | administrators |
 | `GET /api/v1/accounting/reconciliations?account`, `GET …/reconciliations/{id}` | view |
 | `POST /api/v1/accounting/reconciliations`, `PATCH …/{id}` (statement date, balance, `cleared` line ids), `POST …/{id}/finish`, `DELETE …/{id}` (undo) | manage |
 | `GET /api/v1/accounting/budgets`, `GET …/budgets/{id}?basis` | view |
 | `POST /api/v1/accounting/budgets` (`name`, `year`, `fill`), `PATCH …/{id}` (`name`, `amounts` by account id), `DELETE …/{id}` | manage |
 | `GET /api/v1/accounting/export/{journal-iif|journal-csv|accounts-iif|accounts-csv}?from&to` (20 a minute) | view |
 
-Tests: `backend/tests/Feature/AccountingTest.php`, `AccountingExtrasTest.php` (checks, reconciliation, budgets, exports), the accounting case in `LegacyImportTest.php`, and the "adds accounts and a balanced journal entry" and "writes a check, reconciles the bank" browser checks.
+Tests: `backend/tests/Feature/AccountingTest.php`, `AccountingExtrasTest.php` (checks, reconciliation, budgets, exports), `BankFeedTest.php` (a stand-in for Plaid, no real bank), the accounting case in `LegacyImportTest.php`, and the "adds accounts and a balanced journal entry" and "writes a check, reconciles the bank" and "a bank statement is uploaded" browser checks.

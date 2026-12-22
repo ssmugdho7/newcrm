@@ -5,10 +5,10 @@ export type LedgerAccount = {
   description: string | null; active: boolean; built_in: boolean; balance_cents?: number; in_use?: boolean;
 };
 export type ChartOfAccounts = { data: LedgerAccount[]; meta: { types: AccountType[]; groups: Record<AccountGroup, string> } };
-export type EntrySource = "journal" | "transfer" | "invoice" | "credit_note" | "payment" | "expense" | "check";
+export type EntrySource = "journal" | "transfer" | "invoice" | "credit_note" | "payment" | "expense" | "check" | "bank";
 export type LedgerLine = { id: number; debit_cents: number; credit_cents: number; description: string | null; reconciled?: boolean; account: { id: number; name: string; number: string | null; type: string } };
 export type LedgerEntry = {
-  id: number; date: string; source_type: EntrySource; source_id: number | null; link: { kind: "sales" | "expense" | "check"; id: number } | null; manual: boolean;
+  id: number; date: string; source_type: EntrySource; source_id: number | null; link: { kind: "sales" | "expense" | "check" | "bank"; id: number } | null; manual: boolean;
   number: string | null; memo: string | null; customer: { id: number; name: string } | null; created_by: string | null; total_cents: number; lines: LedgerLine[];
 };
 export type Basis = "accrual" | "cash";
@@ -30,7 +30,7 @@ export type AccountingReport = ProfitAndLoss | BalanceSheet | TrialBalance | Gen
 
 export const reportNames = { "profit-and-loss": "Profit and loss", "balance-sheet": "Balance sheet", "trial-balance": "Trial balance", "general-ledger": "General ledger" } as const;
 export type ReportName = keyof typeof reportNames;
-export const sourceLabels: Record<EntrySource, string> = { journal: "Journal entry", transfer: "Transfer", invoice: "Invoice", credit_note: "Credit note", payment: "Payment", expense: "Expense", check: "Check" };
+export const sourceLabels: Record<EntrySource, string> = { journal: "Journal entry", transfer: "Transfer", invoice: "Invoice", credit_note: "Credit note", payment: "Payment", expense: "Expense", check: "Check", bank: "Bank transaction" };
 export const basisLabels: Record<Basis, string> = { accrual: "Accrual (when billed)", cash: "Cash (when paid)" };
 export const roleLabels: Record<PostingRole, { label: string; hint: string; groups: AccountGroup[] }> = {
   receivable: { label: "Money customers owe", hint: "Invoices add to it; payments take it away.", groups: ["asset"] },
@@ -72,7 +72,7 @@ export type ReconciliationSummary = {
   id: number; account_id: number; statement_date: string; statement_balance_cents: number; opening_balance_cents: number;
   status: "in_progress" | "finished"; finished_at: string | null; finished_by: string | null;
 };
-export type ReconcileLine = { id: number; entry_id: number; date: string; number: string | null; memo: string | null; description: string | null; source_type: EntrySource; amount_cents: number; cleared: boolean };
+export type ReconcileLine = { id: number; entry_id: number; date: string; number: string | null; memo: string | null; description: string | null; source_type: EntrySource; amount_cents: number; cleared: boolean; on_feed?: boolean };
 export type Reconciliation = ReconciliationSummary & {
   account: { id: number; name: string; number: string | null; type: string };
   cleared_balance_cents: number; difference_cents: number; changed: boolean; can_undo: boolean; truncated: boolean; lines: ReconcileLine[];

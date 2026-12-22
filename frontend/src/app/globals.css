@@ -1917,6 +1917,52 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .reconcile-amount.out { color: var(--muted); }
 .reconcile-open { font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .reconcile-lines li { transition: none; } }
+/* Bank feeds */
+.bank-feeds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-bottom: 16px; }
+.bank-feed { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease); }
+.bank-feed:hover { text-decoration: none; border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
+.bank-feed[aria-current="page"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.bank-feed-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.bank-feed-name .pill { flex: none; }
+.bank-balances { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--muted); }
+.bank-balances strong { color: var(--ink); }
+.bank-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.bank-search { display: flex; gap: 8px; flex: 0 1 380px; min-width: 0; }
+.bank-search .search-field { flex: 1; min-width: 0; }
+.bank-confirm-all { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 20px 0; }
+.bank-confirm-all .notice { margin: 0; }
+.bank-rows { list-style: none; margin: 0; padding: 0; }
+.bank-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.bank-row:last-child { border-bottom: 0; }
+.bank-row > .notice { grid-column: 1 / -1; margin: 0; }
+.bank-what { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.bank-what small, .bank-match small { color: var(--muted); }
+.bank-what .bank-note { color: var(--gold-ink); }
+.bank-amount { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.bank-amount.in { color: var(--green-ink); }
+.bank-sort { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.bank-sort > span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.bank-add { display: flex; flex: 1 1 220px; gap: 8px; min-width: 0; }
+.bank-add select { flex: 1; min-width: 0; width: 100%; }
+.bank-match { display: flex; flex: 1 1 100%; align-items: center; gap: 10px; min-width: 0; }
+.bank-match > .pill { flex: none; }
+.bank-match > span:not(.pill) { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 1000px) {
+  .bank-row { grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1.2fr); }
+  .bank-sort { grid-column: auto; flex-wrap: nowrap; }
+  .bank-match { flex: 1 1 220px; }
+}
+.bank-setups, .bank-connections { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 14px; }
+.bank-setup { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.bank-setup h3 { margin: 0 0 10px; }
+.bank-connection { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
+.bank-connection > div:first-child { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; }
+.bank-connection .notice { margin: 6px 0 0; }
+.bank-connection-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bank-action .notice { margin: 8px 0 0; }
+.bank-page > .panel + *, .bank-page > .bank-feeds + .panel { margin-top: 16px; }
+.lead-form .bank-book-search { padding: 0 0 14px; border-bottom: 0; }
+.bank-candidates { max-height: 440px; overflow-y: auto; padding: 2px; }
 .budget-editor > *, .budget-editor section > .panel { min-width: 0; }
 .budget-grid table { min-width: 1100px; }
 .budget-grid td input { width: 100%; min-width: 64px; text-align: right; padding: 6px; }
