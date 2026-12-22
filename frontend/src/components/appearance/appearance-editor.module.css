@@ -28,11 +28,11 @@
   padding: 18px;
   display: grid;
   gap: 10px;
-  background: radial-gradient(ellipse at 110% 65%, #3e72b4, transparent 70%), #14263f;
-  color: #f4f8fe;
+  background: radial-gradient(ellipse at 110% 65%, var(--sc-green), transparent 70%), var(--sc-green-deep);
+  color: #f3fbf8;
 }
 .cover.withImage {
-  background-image: linear-gradient(#14263fbb, #14263fe8), var(--appearance-background);
+  background-image: linear-gradient(#0a3d33bb, #0a3d33e8), var(--appearance-background);
   background-position: center;
   background-size: cover;
 }

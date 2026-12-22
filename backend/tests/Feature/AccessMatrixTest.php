@@ -630,6 +630,7 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/accounting/bank/transactions/{transaction}/undo',
         'GET api/v1/accounting/export/{file}',
         // Phone inbox, call list, placing calls and texts (phone.use) and phone settings (administrators).
+        'GET api/v1/phone/staff',
         'GET api/v1/phone/conversations',
         'POST api/v1/phone/texts',
         'POST api/v1/phone/texts/read',

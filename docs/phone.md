@@ -20,6 +20,7 @@ This replaces the old CRM's core Twilio SMS triggers and the Smart Choice Call C
 | --- | --- | --- | --- |
 | Phone page: every conversation and the call list | Yes | No (sent to the overview) | No |
 | Send texts and place calls | Yes, when Twilio is on | No | No |
+| Colleagues' direct lines on the browser phone | Yes | No | No |
 | Texts and calls on a lead or customer page | Yes | Read only, on records they can open | No |
 | Play a recording or voicemail | Yes | Only on records they can open, or their own calls | No |
 | Phone settings | Administrators only | No | No |
@@ -83,6 +84,8 @@ The old add-on's AI phone agent, call campaigns and callbacks (the old ones were
 - Settings are stored in `crm_settings` under the key `phone`. The migration is `2027_02_08_090000`.
 
 ## Browser calling
+
+**Call a teammate** at the top of the browser phone lists every active colleague who has a direct line (Phone settings, Direct lines), and pressing one calls that number. Personal phone numbers are never listed. It comes from `GET /api/v1/phone/staff`, which needs `phone.use`. The colleague sees the business number as the caller. If they don't answer, or their browser phone is off, the call goes to their voicemail.
 
 The phone button shows only when browser calling is set up and the person may use the phone. Staff with `phone.use` and administrators enable Browser phone once in an open CRM tab and allow microphone access. The phone stays mounted across workspace navigation. It supports incoming answer/decline, outgoing calls, mute, hang up and keypad tones. A second tab cannot register while the first holds its browser lock. The tab must remain open.
 

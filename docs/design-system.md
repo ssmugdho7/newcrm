@@ -10,6 +10,7 @@ All colours, radii, shadows and motion timings are CSS variables at the top of `
 | --- | --- | --- |
 | Surfaces and text | `--page`, `--paper`, `--surface-2`, `--surface-3`, `--ink`, `--muted`, `--subtle`, `--line`, `--line-strong` | Derived from the Appearance settings in light mode. Dark mode has its own values. |
 | Brand | `--accent`, `--accent-dark`, `--accent-soft`, `--accent-line`, `--accent-ink` | `--accent` is the Appearance primary colour, lightened in dark mode. |
+| Smart Choice gradients | `--sc-green-deep`, `--sc-green-dark`, `--sc-green`, `--sc-blue`, `--sc-orange` | Fixed colours from the logo and the old CRM, for decorative gradients (sign-in, overview banner, brand mark). They don't follow the Appearance primary colour. |
 | Status | `--blue-bg` / `--blue-ink`, `--violet-*`, `--gold-*`, `--green-*`, `--red-*`, `--danger` | Mixed with the surface, so they work in both themes. |
 | Depth | `--shadow-sm`, `--shadow-md`, `--shadow-lg`, `--radius`, `--radius-sm` | One shadow per layer: resting, hovered, floating. |
 | Motion | `--ease`, `--ease-spring`, `--dur-1` (140 ms), `--dur-2` (240 ms), `--dur-3` (420 ms) | Use these for every transition and animation. |

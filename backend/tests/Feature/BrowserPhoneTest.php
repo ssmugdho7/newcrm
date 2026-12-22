@@ -110,6 +110,32 @@ class BrowserPhoneTest extends TestCase
         $this->assertSame($a->id, $call->fresh()->user_id);
     }
 
+    public function test_the_phone_lists_colleagues_direct_lines_only(): void
+    {
+        $line = fn (string $name, ?string $number, array $extra = []): User => tap(
+            User::factory()->create(['role' => UserRole::Staff, 'name' => $name, ...$extra]),
+            fn (User $user) => $user->forceFill(['direct_number' => $number, 'call_phone' => '+15557770000'])->save(),
+        );
+        $second = $line('Zed Second', '+15554440002');
+        $first = $line('Amy First', '+15554440001');
+        $line('No Line', null);
+        $line('Business Number', Twilio::from());
+        $line('Left Company', '+15554440003')->forceFill(['disabled_at' => now()])->save();
+        $me = $this->staff();
+        $me->forceFill(['direct_number' => '+15554440004'])->save();
+
+        $this->getJson('/api/v1/phone/staff')->assertUnauthorized();
+        foreach ([$this->staff(false), User::factory()->create(['role' => UserRole::Customer])] as $denied) {
+            Sanctum::actingAs($denied);
+            $this->getJson('/api/v1/phone/staff')->assertForbidden();
+        }
+        Sanctum::actingAs($me);
+        $this->getJson('/api/v1/phone/staff')->assertOk()->assertExactJson(['data' => [
+            ['id' => $first->id, 'name' => 'Amy First', 'phone' => '+15554440001', 'display' => '(555) 444-0001'],
+            ['id' => $second->id, 'name' => 'Zed Second', 'phone' => '+15554440002', 'display' => '(555) 444-0002'],
+        ]]);
+    }
+
     public function test_direct_lines_ring_assigned_browser_and_no_answer_uses_voicemail(): void
     {
         $a = $this->staff();
