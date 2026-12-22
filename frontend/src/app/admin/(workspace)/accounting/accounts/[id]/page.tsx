@@ -17,7 +17,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   if (!account) notFound();
   const type = meta.types.find((item) => item.key === account.type);
   return <>
-    <div className="page-heading"><div><h1>{accountLabel(account)}</h1><p>{t(type?.label ?? "")}{account.detail_type ? ` · ${account.detail_type}` : ""} · {t("Balance today {amount}", { amount: money(account.balance_cents ?? 0) })}</p></div>
+    <div className="page-heading"><div><h1>{accountLabel(account)}</h1><p>{t(type?.label ?? "")}{account.detail_type ? ` · ${t(account.detail_type)}` : ""} · {t("Balance today {amount}", { amount: money(account.balance_cents ?? 0) })}</p></div>
       <div className="heading-actions"><Link href={`/admin/accounting/reports?report=general-ledger&account=${account.id}`} className={buttonClass()}>{t("See its history")}</Link></div></div>
     {can(user, "accounting.manage") ? <AccountForm account={account} accounts={data} types={meta.types} groups={meta.groups} />
         : <Panel className="lead-form"><p>{account.description ?? t("No description.")}</p></Panel>}

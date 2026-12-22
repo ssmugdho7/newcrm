@@ -26,7 +26,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
     throw error;
   }
   const manage = can(user, "accounting.manage") && entry.manual;
-  const title = entry.memo ?? `${sourceLabels[entry.source_type]}${entry.number ? ` ${entry.number}` : ""}`;
+  const title = entry.memo ?? `${t(sourceLabels[entry.source_type])}${entry.number ? ` ${entry.number}` : ""}`;
   if (manage && edit === "1") {
     const { data, meta } = await crmApi<ChartOfAccounts>("/accounting/accounts");
     return <>

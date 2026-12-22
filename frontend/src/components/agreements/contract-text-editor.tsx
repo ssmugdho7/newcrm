@@ -149,8 +149,8 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
       aria-invalid={invalid || undefined} aria-describedby={describedBy} />
       : <div className="rich-text">
         <div className="rich-text-toolbar" role="toolbar" aria-label={t("{label} formatting", { label })}>
-          {commands.map((item) => { const { label: text, icon: Icon, shortcut } = item; return <button key={text} type="button" className="icon-button" title={shortcut ? `${text} (${shortcut})` : text} aria-label={text}
-            disabled={source !== null} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand(item, exec)}><Icon size={16} aria-hidden="true" /></button>; })}
+          {commands.map((item) => { const { icon: Icon, shortcut } = item; const text = t(item.label); return <button key={text} type="button" className="icon-button" title={shortcut ? `${text} (${shortcut})` : text} aria-label={text}
+            disabled={source !== null} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand(item, exec, t)}><Icon size={16} aria-hidden="true" /></button>; })}
           <button type="button" className="icon-button" title={t("Insert image")} aria-label={t("Insert image")} disabled={source !== null || uploading}
             onMouseDown={(event) => event.preventDefault()} onClick={() => picker.current?.click()}><ImagePlus size={16} aria-hidden="true" /></button>
           <button type="button" className={source !== null ? "icon-button active" : "icon-button"} title={t("Edit HTML")} aria-label={t("Edit HTML")} aria-pressed={source !== null}

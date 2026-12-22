@@ -38,9 +38,9 @@ class AccountStatement
             $lines[] = [
                 'date' => $document->issue_date->toDateString(), 'order' => $document->kind === 'invoice' ? 0 : 2, 'id' => $document->id,
                 'type' => $document->kind, 'document_id' => $document->id,
-                'description' => $document->kind === 'invoice'
+                'description' => Phrases::book($document->kind === 'invoice'
                     ? 'Invoice '.$document->number().($document->due_date ? ', due '.$document->due_date->format('M j, Y') : '')
-                    : 'Credit note '.$document->number(),
+                    : 'Credit note '.$document->number()),
                 'amount_cents' => $amount,
             ];
         }
@@ -53,7 +53,7 @@ class AccountStatement
             $lines[] = [
                 'date' => $payment->paid_on->toDateString(), 'order' => 1, 'id' => $payment->id,
                 'type' => 'payment', 'document_id' => $payment->sales_document_id,
-                'description' => 'Payment on invoice '.$payment->document?->number().' ('.str_replace('_', ' ', $payment->method).($payment->reference ? ', '.$payment->reference : '').')',
+                'description' => Phrases::book('Payment on invoice '.$payment->document?->number().' ('.str_replace('_', ' ', $payment->method).($payment->reference ? ', '.$payment->reference : '').')'),
                 'amount_cents' => -$payment->amount_cents,
             ];
         }

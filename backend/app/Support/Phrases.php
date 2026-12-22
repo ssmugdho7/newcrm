@@ -44,6 +44,15 @@ final class Phrases
         return self::say('history', $text, $locale);
     }
 
+    /**
+     * What an automatic accounting entry or a statement line says ("Payment for invoice INV-000012"). Entries
+     * people wrote themselves are never changed, so pass $written for those.
+     */
+    public static function book(?string $text, bool $written = false, ?string $locale = null): ?string
+    {
+        return $written ? $text : self::say('books', $text, $locale);
+    }
+
     public static function label(?string $text, ?string $locale = null): ?string
     {
         return self::say('labels', $text, $locale);

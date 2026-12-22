@@ -17,10 +17,10 @@ function Section({ section, href }: { section: ReportSection; href: (id: number)
   return <tbody>
     <tr className="report-heading"><th scope="rowgroup" colSpan={2}>{t(section.label)}</th></tr>
     {section.rows.length ? section.rows.map((row) => <tr key={`${row.id ?? row.name}`}>
-      <th scope="row" className="indent">{row.id ? <Link href={href(row.id)}>{accountLabel(row)}</Link> : row.name}</th>
+      <th scope="row" className="indent">{row.id ? <Link href={href(row.id)}>{accountLabel(row)}</Link> : t(row.name)}</th>
       <td className="numeric">{money(row.amount_cents)}</td></tr>)
       : <tr><td className="indent muted" colSpan={2}>{t("Nothing in this period")}</td></tr>}
-    <tr className="report-subtotal"><th scope="row">{t("Total {label}", { label: section.label.charAt(0).toLowerCase() + section.label.slice(1) })}</th><td className="numeric">{money(section.total_cents)}</td></tr>
+    <tr className="report-subtotal"><th scope="row">{t("Total {label}", { label: t(section.label).charAt(0).toLowerCase() + t(section.label).slice(1) })}</th><td className="numeric">{money(section.total_cents)}</td></tr>
   </tbody>;
 }
 
@@ -63,7 +63,7 @@ function BalanceSheetView({ report, href }: { report: BalanceSheet; href: (id: n
 function TrialBalanceView({ report, href }: { report: TrialBalance; href: (id: number) => string }) {
   const t = useT();
   return <DataTable label={t("Trial balance")} className="report-table"><thead><tr><th>{t("Account")}</th><th className="numeric">{t("Debit")}</th><th className="numeric">{t("Credit")}</th></tr></thead>
-    <tbody>{report.rows.map((row) => <tr key={row.id}><th scope="row">{row.id ? <Link href={href(row.id)}>{accountLabel(row)}</Link> : row.name}</th>
+    <tbody>{report.rows.map((row) => <tr key={row.id}><th scope="row">{row.id ? <Link href={href(row.id)}>{accountLabel(row)}</Link> : t(row.name)}</th>
       <td className="numeric">{row.debit_cents ? money(row.debit_cents) : ""}</td><td className="numeric">{row.credit_cents ? money(row.credit_cents) : ""}</td></tr>)}</tbody>
     <tfoot><tr className="report-total"><th scope="row">{t("Total")}</th><td className="numeric">{money(report.total_debit_cents)}</td><td className="numeric">{money(report.total_credit_cents)}</td></tr></tfoot>
   </DataTable>;

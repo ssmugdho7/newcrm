@@ -1,5 +1,5 @@
 "use client";
-import { createContext, use, useContext, useMemo } from "react";
+import { createContext, use, useContext, useEffect, useMemo } from "react";
 import { english, translator, type Dictionary, type Locale, type T } from "@/lib/i18n";
 
 const TranslatorContext = createContext<T>(english);
@@ -15,6 +15,11 @@ function SpanishProvider({ children }: { children: React.ReactNode }) {
 
 /** Gives client components the signed-in person's language; outside it everything is English. */
 export function I18nProvider({ locale, children }: { locale: Locale; children: React.ReactNode }) {
+  // The page itself says its language too, for screen readers and the browser's offer to translate.
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    return () => { document.documentElement.lang = "en"; };
+  }, [locale]);
   return locale === "es" ? <SpanishProvider>{children}</SpanishProvider>
     : <TranslatorContext.Provider value={english}>{children}</TranslatorContext.Provider>;
 }

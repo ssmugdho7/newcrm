@@ -22,8 +22,8 @@ export default async function ChartOfAccountsPage({ searchParams }: { searchPara
   const row = (account: LedgerAccount, child = false) => <tr key={account.id} className={account.active ? undefined : "muted-row"}>
     <th scope="row" className={child ? "indent" : undefined}><Link href={`/admin/accounting/accounts/${account.id}`}>{accountLabel(account)}</Link>
       {account.built_in && <small className="pill">{t("Built-in")}</small>}{!account.active && <small className="pill">{t("Inactive")}</small>}
-      {account.detail_type && ![account.name, typeLabel[account.type]].some((label) => label?.toLowerCase() === account.detail_type?.toLowerCase()) && <div><small>{account.detail_type}</small></div>}</th>
-    <td>{typeLabel[account.type] ?? account.type}</td>
+      {account.detail_type && ![account.name, typeLabel[account.type]].some((label) => label?.toLowerCase() === account.detail_type?.toLowerCase()) && <div><small>{t(account.detail_type)}</small></div>}</th>
+    <td>{t(typeLabel[account.type] ?? account.type)}</td>
     <td className="numeric"><Link href={`/admin/accounting/reports?report=general-ledger&account=${account.id}`} aria-label={t("{name} history", { name: account.name })}>{money(account.balance_cents ?? 0)}</Link></td>
   </tr>;
   return <>
@@ -38,8 +38,8 @@ export default async function ChartOfAccountsPage({ searchParams }: { searchPara
       const top = accounts.filter((account) => account.group === group && (account.parent_id === null || !accounts.some((parent) => parent.id === account.parent_id)));
       if (!top.length) return null;
       return <section key={group} className="ledger-group" aria-labelledby={`group-${group}`}>
-        <h2 id={`group-${group}`}>{meta.groups[group]}</h2>
-        <Panel><DataTable label={meta.groups[group]}><thead><tr><th>{t("Account")}</th><th>{t("Type")}</th><th className="numeric">{t("Balance today")}</th></tr></thead>
+        <h2 id={`group-${group}`}>{t(meta.groups[group])}</h2>
+        <Panel><DataTable label={t(meta.groups[group])}><thead><tr><th>{t("Account")}</th><th>{t("Type")}</th><th className="numeric">{t("Balance today")}</th></tr></thead>
           <tbody>{top.flatMap((account) => [row(account), ...children(account).map((child) => row(child, true))])}</tbody></DataTable></Panel>
       </section>;
     })}

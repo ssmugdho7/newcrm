@@ -30,6 +30,6 @@ export default async function Budgets({ searchParams }: { searchParams: Promise<
         <td className="numeric">{money(budget.income_cents ?? 0)}</td><td className="numeric">{money(budget.expense_cents ?? 0)}</td></tr>)}</tbody></DataTable></Panel>
       : <Panel><div className="empty-state"><Target size={28} /><h3>{t("No budgets yet")}</h3><p>{can(user, "accounting.manage") ? t("Create one below. Starting from last year's figures is the quickest way.") : t("Someone who keeps the books can add one.")}</p></div></Panel>}
     {can(user, "accounting.manage") && <Panel className="lead-form"><h2>{t("New budget")}</h2>
-      <NewBudgetForm currentYear={meta.current_year} yearStartMonth={months[settings.data.year_start_month - 1] ?? "January"} /></Panel>}
+      <NewBudgetForm currentYear={meta.current_year} yearStartMonth={t(months[settings.data.year_start_month - 1] ?? "January")} /></Panel>}
   </>;
 }

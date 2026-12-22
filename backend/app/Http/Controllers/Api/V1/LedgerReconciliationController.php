@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
 use App\Models\LedgerLine;
 use App\Models\LedgerReconciliation;
 use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Permissions;
+use App\Support\Phrases;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -222,8 +224,9 @@ class LedgerReconciliationController extends Controller
             'can_undo' => $latest?->is($record) || ! $record->isFinished(),
             'truncated' => $rows->count() > self::LINE_LIMIT,
             'lines' => $rows->take(self::LINE_LIMIT)->map(fn (object $row): array => [
-                'id' => (int) $row->id, 'entry_id' => (int) $row->entry_id, 'date' => substr((string) $row->entry_date, 0, 10), 'number' => $row->number,
-                'memo' => $row->memo, 'description' => $row->description, 'source_type' => $row->source_type,
+                'id' => (int) $row->id, 'entry_id' => (int) $row->entry_id, 'date' => substr((string) $row->entry_date, 0, 10), 'number' => Phrases::book($row->number, in_array($row->source_type, LedgerEntry::MANUAL, true)),
+                'memo' => Phrases::book($row->memo, in_array($row->source_type, LedgerEntry::MANUAL, true)),
+                'description' => Phrases::book($row->description, in_array($row->source_type, LedgerEntry::MANUAL, true)), 'source_type' => $row->source_type,
                 'amount_cents' => $sign * ((int) $row->debit_cents - (int) $row->credit_cents),
                 'cleared' => (int) $row->reconciliation_id === $record->id,
             ])->values()->all(),

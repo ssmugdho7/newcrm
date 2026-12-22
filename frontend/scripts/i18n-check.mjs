@@ -2,6 +2,7 @@
 // src/lib/i18n-es-staff.ts, and fails if any is missing. It finds:
 //   - texts written in t("…"), including both sides of t(one ? "…" : "…"), and in translatedTitle("…");
 //   - labels kept in constants and shown with t(labels[key]), t(option.label) and the like;
+//   - names, hints and descriptions kept in constants that only reach t(…) through props or another file;
 //   - the messages server actions return (src/lib/*-actions.ts), which forms show with t(state.message).
 // Labels that come from the API can't be found this way: they live in src/lib/i18n-es-api.ts and a backend test checks them.
 // Run: npm run i18n:check   (add -- --list for the missing texts alone, or -- --unused for unused Spanish)
@@ -98,9 +99,23 @@ function texts(expression, property, found = new Set(), depth = 0) {
   return found;
 }
 
+// Pages for people who are signed out, or who aren't users (vendors, applicants, website visitors), stay in English.
+const englishOnly = /\/(sign-in-form|sign-in-page|signup-form|application-form|booking-form|vendor-application|vendor-portal|confirm-receipt|public-[\w-]+)\.tsx$|\/src\/app\/(?!admin\/\(workspace\)|portal\/)|\/lib\/(appearance|media-proxy|pdf-proxy)\.ts$/;
+const shownKeys = new Set(["label", "title", "name", "description", "hint", "help", "off", "empty", "heading", "summary", "blurb"]);
+
+/** A name or sentence kept in a constant: { label: "Chime" }, ["brand_name", "Brand name"] or { off: "Not connected" }. */
+function isShownConstant(node) {
+  if (!/^\p{Lu}.*\p{Ll}/u.test(node.text) || /^[A-Z][a-z]+\/[A-Z]|^[A-Z][\w]*(-[A-Z]\w*)+$/.test(node.text)) return false;
+  let holder = node.parent;
+  const inList = ts.isArrayLiteralExpression(holder);
+  if (!inList && !(ts.isPropertyAssignment(holder) && shownKeys.has(holder.name.text))) return false;
+  while (holder && !ts.isFunctionLike(holder) && !ts.isVariableStatement(holder)) holder = holder.parent;
+  return Boolean(holder && ts.isVariableStatement(holder));
+}
+
 for (const file of sources) {
   if (dictionaries.includes(file)) continue;
-  const action = /-actions\.ts$/.test(file.fileName);
+  const action = /actions\.ts$/.test(file.fileName);
   (function visit(node) {
     if (ts.isCallExpression(node) && node.arguments[0]) {
       const callee = node.expression.getText(file);
@@ -108,6 +123,7 @@ for (const file of sources) {
     }
     // Sentences in server actions are messages for the form that called them.
     if (action && isLiteral(node) && (/^\p{Lu}.* .*[.?!]$/u.test(node.text) || (/^\p{Lu}/u.test(node.text) && ts.isPropertyAssignment(node.parent) && node.parent.name.getText(file) === "message"))) add(node.text, node);
+    if (isLiteral(node) && !englishOnly.test(file.fileName) && isShownConstant(node)) add(node.text, node);
     ts.forEachChild(node, visit);
   })(file);
 }

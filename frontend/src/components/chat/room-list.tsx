@@ -43,7 +43,7 @@ export function RoomList({ initial, now }: { initial: ChatRoomSummary[]; now: nu
       return <li key={room.id}><Link href={href} aria-current={path === href ? "page" : undefined} className={room.unread ? "unread" : undefined}>
         <span className="avatar" aria-hidden="true">{room.kind === "group" ? <UsersRound size={16} /> : initials(room.name)}</span>
         <span className="chat-list-text"><strong>{room.name}</strong>
-          <small>{room.last ? <>{(room.kind === "group" || room.last.author === "You") && room.last.author && `${room.last.author.split(" ")[0]}: `}{room.last.text}</> : t("No messages yet")}</small></span>
+          <small>{room.last ? <>{(room.kind === "group" || room.last.author === "You") && room.last.author && `${room.last.author === "You" ? t("You") : room.last.author.split(" ")[0]}: `}{room.last.text}</> : t("No messages yet")}</small></span>
         <span className="chat-list-side">{room.last && <time dateTime={room.last.at}>{timeAgo(room.last.at, clock, t)}</time>}
           {room.unread > 0 && <span className="chat-count"><span className="visually-hidden">{t("Unread:")} </span>{room.unread > 99 ? "99+" : room.unread}</span>}</span>
       </Link></li>;

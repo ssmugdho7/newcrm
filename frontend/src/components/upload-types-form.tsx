@@ -14,7 +14,7 @@ export function UploadTypesForm({ upload }: { upload: UploadTypes }) {
   return <form action={action} className="form-stack upload-types-form">
     {(upload.catalogue ?? []).map(({ group, types }) => <Panel key={group}>
       <fieldset className="upload-type-group">
-        <legend>{group}</legend>
+        <legend>{t(group)}</legend>
         <div className="upload-type-options">
           {types.map((type) => <label key={type} className="checkbox-row">
             <input type="checkbox" name="types" value={type} defaultChecked={allowed.has(type)} /> .{type}

@@ -65,7 +65,7 @@ export function TimeOffList({ items, types, empty, showPerson }: { items: TimeOf
       <strong>{showPerson ? `${item.user.name}: ` : ""}{item.subject}</strong>
       <span className={`pill ${timeOffStatus[item.status].tone}`}>{t(timeOffStatus[item.status].label)}</span>
     </div>
-    <p className="muted">{types[item.leave_type] ?? item.leave_type} · {span(item, t)}</p>
+    <p className="muted">{t(types[item.leave_type] ?? item.leave_type)} · {span(item, t)}</p>
     {item.reason && <p className="delivery-text">{item.reason}</p>}
     {item.recipients.length > 0 && <p className="muted">{t("Also told: {recipients}", { recipients: item.recipients.map(({ name }) => name).join(", ") })}</p>}
     {item.reviewer && <p className="muted">{item.status === "approved" ? item.review_note ? t("Approved by {name}: {review_note}", { name: item.reviewer.name, review_note: item.review_note }) : t("Approved by {name}", { name: item.reviewer.name }) : item.review_note ? t("Declined by {name}: {review_note}", { name: item.reviewer.name, review_note: item.review_note }) : t("Declined by {name}", { name: item.reviewer.name })}</p>}

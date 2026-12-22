@@ -131,7 +131,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>{t("Logos and browser icon")}</h2>
         <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Logos are visible to visitors.")}</p>
         <div className={styles.stack}>
-          {logoSlots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{name}
+          {logoSlots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{t(name)}
             <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
               aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
               aria-describedby={`${id}_hint ${id}_file_error`}
@@ -150,7 +150,7 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>{t("Sign-in images")}</h2>
         <p className={styles.description}>{t("Use JPEG, PNG, or WebP files up to 1.5 MB each. Published images are visible to visitors.")}</p>
         <div className={styles.stack}>
-          {slots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{name}
+          {slots.map(({ id, name, hint }) => <label className="field" key={`${id}-${appearance[`${id}_image`]}`}>{t(name)}
             <input type="file" name={`${id}_file`} accept={appearanceImageTypes.join(",")}
               aria-invalid={Boolean(fileErrors[id] || formState.fields?.[`${id}_file`])}
               aria-describedby={`${id}_hint ${id}_file_error`}
@@ -207,10 +207,10 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
         <h2>{t("Published images")}</h2>
         <ul className={styles.mediaList}>
           {allSlots.map(({ id, name }) => <li key={id}>
-            <span>{appearance[`${id}_image`] ? <Check size={17} /> : <ImagePlus size={17} />} {name}</span>
+            <span>{appearance[`${id}_image`] ? <Check size={17} /> : <ImagePlus size={17} />} {t(name)}</span>
             {appearance[`${id}_image`] ? <DeleteDialog
               label={t("Remove")}
-              title={t("Remove {name}?", { name: name.toLowerCase() })}
+              title={t("Remove {name}?", { name: t(name).toLowerCase() })}
               description={id === "background" || id === "foreground" ? t("The image will be removed from sign-in and the default appearance will return.") : t("The image will be removed and the default will return.")}
               action={removeAppearanceImage.bind(null, id)}
               submitLabel={t("Remove image")}

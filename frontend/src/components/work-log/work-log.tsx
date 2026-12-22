@@ -41,7 +41,7 @@ function Entry({ entry, categories, today, showPerson }: { entry: WorkLogEntry; 
   const [state, action, busy] = useActionState(saveWorkLog.bind(null, entry.id), {});
   const summary = <>
     <strong>{showPerson ? `${entry.user.name}: ` : ""}{entry.title}</strong>
-    <span className="muted">{categories[entry.category] ?? entry.category}{entry.minutes ? ` · ${hours(entry.minutes)}` : ""}</span>
+    <span className="muted">{t(categories[entry.category] ?? entry.category)}{entry.minutes ? ` · ${hours(entry.minutes)}` : ""}</span>
   </>;
   if (!entry.can_change) return <li><div className="work-log-head">{summary}</div>{entry.description && <p className="delivery-text">{entry.description}</p>}</li>;
   return <li><details>

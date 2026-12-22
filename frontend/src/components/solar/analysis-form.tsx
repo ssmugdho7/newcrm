@@ -19,7 +19,7 @@ export function SolarAnalysisForm({ leadId, prefill, equipment, utilities, googl
   const error = (name: string) => state.fields?.[name]?.[0];
   const panels = equipment.filter((item) => item.kind === "panel" && item.active);
   const inverters = equipment.filter((item) => item.kind === "inverter" && item.active);
-  const field = (name: keyof Prefill, label: string, props: Record<string, unknown> = {}) => <label className="field">{label}
+  const field = (name: keyof Prefill, label: string, props: Record<string, unknown> = {}) => <label className="field">{t(label)}
     <input name={name} defaultValue={prefill[name] ?? (name === "state" ? defaultState : "")} aria-invalid={Boolean(error(name))} {...props} />
     {error(name) && <small className="field-error">{t(error(name))}</small>}
   </label>;

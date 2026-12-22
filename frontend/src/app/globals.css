@@ -144,6 +144,8 @@ small { font-size: 12px; }
 table, .metric strong, .tabular { font-variant-numeric: tabular-nums; }
 .skip-link { position: fixed; z-index: 100; top: 8px; left: 8px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--paper); box-shadow: var(--shadow-md); transform: translateY(-160%); transition: transform var(--dur-2) var(--ease); }
 .skip-link:focus { transform: none; }
+/* The root layout doesn't know who is reading: I18nProvider sets the page's language and this picks the words. */
+:root:not([lang="es"]) .skip-link [lang="es"], :root[lang="es"] .skip-link [lang="en"] { display: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--paper); color: var(--muted); font: 600 11px/1 "Inter Variable", system-ui, sans-serif; }
 

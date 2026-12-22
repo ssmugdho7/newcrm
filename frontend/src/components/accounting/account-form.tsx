@@ -28,7 +28,7 @@ export function AccountForm({ account, accounts, types, groups }: Props) {
           {types.filter((option) => option.group === group).map((option) => <option key={option.key} value={option.key}>{t(option.label)}</option>)}</optgroup>)}
       </select>{account?.built_in && <><input type="hidden" name="type" value={type} /><small>{t("Built-in accounts keep their type.")}</small></>}{error("type")}</label>
       <label className="field">{t("Detail type")}<select name="detail_type" value={detail} onChange={(event) => setDetail(event.target.value)}>
-        <option value="">{t("None")}</option>{details.map((option) => <option key={option} value={option}>{option}</option>)}</select>{error("detail_type")}</label>
+        <option value="">{t("None")}</option>{details.map((option) => <option key={option} value={option}>{t(option)}</option>)}</select>{error("detail_type")}</label>
       <label className="field">{t("Sub-account of")}<select name="parent_id" defaultValue={account?.parent_id ?? ""} key={type}>
         <option value="">{t("Nothing: it's a main account")}</option>{parents.map((option) => <option key={option.id} value={option.id}>{accountLabel(option)}</option>)}</select>{error("parent_id")}</label>
     </div>

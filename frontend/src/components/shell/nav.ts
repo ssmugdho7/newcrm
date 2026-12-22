@@ -83,7 +83,7 @@ const parents: (Omit<NavGroup, "links"> & { links: (NavLink & Need)[] })[] = [
 
 const settings: { title: string; links: (SettingLink & Need)[] }[] = [
   { title: "Your account", links: [
-    { href: "/admin/profile", label: "Your profile", icon: CircleUserRound, description: "Your name, password, two-step sign-in and email alerts.", keywords: "account security 2fa code notifications change password" },
+    { href: "/admin/profile", label: "Your profile", icon: CircleUserRound, description: "Your name, language, password, two-step sign-in and email alerts.", keywords: "account security 2fa code notifications change password" },
   ] },
   { title: "Company", links: [
     { href: "/admin/staff", label: "Staff and permissions", icon: UserCog, access: "admin", description: "Invite teammates and choose what each person can open.", keywords: "users team roles access add employee invite login" },

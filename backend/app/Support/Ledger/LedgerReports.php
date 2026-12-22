@@ -3,6 +3,8 @@
 namespace App\Support\Ledger;
 
 use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
+use App\Support\Phrases;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -180,9 +182,11 @@ final class LedgerReports
             $rows = [];
             foreach ($byAccount->get($account->id, collect()) as $line) {
                 $balance += $sign * ((int) $line->debit_cents - (int) $line->credit_cents);
+                $written = in_array($line->source_type, LedgerEntry::MANUAL, true);
+                $memo = Phrases::book($line->memo, $written);
                 $rows[] = [
-                    'entry_id' => (int) $line->entry_id, 'date' => substr((string) $line->entry_date, 0, 10), 'number' => $line->number,
-                    'memo' => $line->description ? trim(($line->memo ?? '').' · '.$line->description, ' ·') : $line->memo,
+                    'entry_id' => (int) $line->entry_id, 'date' => substr((string) $line->entry_date, 0, 10), 'number' => Phrases::book($line->number, $written),
+                    'memo' => $line->description ? trim(($memo ?? '').' · '.Phrases::book($line->description, $written), ' ·') : $memo,
                     'source_type' => $line->source_type, 'source_id' => $line->source_id === null ? null : (int) $line->source_id,
                     'debit_cents' => (int) $line->debit_cents, 'credit_cents' => (int) $line->credit_cents, 'balance_cents' => $balance,
                 ];
