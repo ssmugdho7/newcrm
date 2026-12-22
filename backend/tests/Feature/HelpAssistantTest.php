@@ -139,6 +139,7 @@ class HelpAssistantTest extends TestCase
             'how to invite new employee' => 'Invite a staff member',
             'connect our bank' => 'Bring in bank and card transactions',
             'how to delete a lead' => 'Delete a lead',
+            'how do i call a coworker' => 'Call a teammate',
         ] as $question => $title) {
             $this->assertStringStartsWith($title, HelpGuide::search($question)[0]['guide']->title, $question);
         }

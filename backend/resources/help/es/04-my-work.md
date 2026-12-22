@@ -98,6 +98,15 @@ Also: llamada telefónica marcar teléfono en el navegador contestar buzón de v
 Presione **Llamar** en un prospecto, un cliente o una conversación. Si la barra **Teléfono en el navegador** aparece abajo a la derecha, ábrala, presione **Activar el teléfono del navegador** y permita el micrófono: así puede hacer y recibir llamadas en su computadora mientras la pestaña siga abierta. Sin eso, el CRM primero llama a su propio teléfono (guarde su número en la página del teléfono) y luego al cliente.
 Los clientes siempre ven el número de la empresa. Las llamadas, los mensajes de voz y las grabaciones están en **Llamadas** en la página del teléfono. Después de una llamada, elija un resultado y presione **Guardar llamada**.
 
+## Llamar a un compañero
+Page: /admin/phone
+Needs: phone.use
+Also: colega compañero de trabajo número del personal línea directa extensión teléfono en el navegador
+1. Abra la barra **Teléfono en el navegador**, abajo a la derecha.
+2. Presione un nombre en **Llamar a un compañero**.
+
+Aparecen todos los que tienen una línea directa, menos usted. Su compañero ve el número de la empresa, no su nombre. Si falta alguien, un administrador agrega su línea directa en **Configuración > Configuración del teléfono**.
+
 ## Cambiar quién contesta el teléfono, el saludo y los textos automáticos
 Page: /admin/phone/settings
 Needs: admin
