@@ -49,9 +49,10 @@ export function TodoBoard({ items: initial, labels, doneTotal, view }: { items: 
   const [over, setOver] = useState<TodoStatus | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [message, setMessage] = useState<Message>(null);
-  const [, startTransition] = useTransition();
-  if (initial !== source) {
-    // Fresh data from the server (after adding, renaming or deleting) replaces the local copy.
+  const [saving, startTransition] = useTransition();
+  if (initial !== source && !saving) {
+    // Fresh data from the server (after adding, renaming or deleting) replaces the local copy. While a move is still
+    // being saved it waits, so the answer to a first move doesn't undo a second one made right after it.
     setSource(initial);
     setItems(initial);
   }
