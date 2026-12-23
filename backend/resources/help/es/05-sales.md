@@ -84,22 +84,52 @@ Needs: admin
 Also: square tarjeta de crédito pagar en línea enlace de pago
 Los pagos con tarjeta pasan por Square. Abra **Configuración > Complementos y conexiones**, busque **Pagos con tarjeta (Square)** y presione **Conectar**, o **Probar conexión** si ya está conectado. Los clientes verán un formulario de tarjeta en sus facturas sin pagar, en el portal y en el enlace de la factura.
 
-## Escribir un contrato o una propuesta
-Page: /admin/agreements/new
+## Escribir un contrato y conseguir la firma
+Page: /admin/contracts/new
 Needs: sales.manage
-Also: acuerdo firma electrónica firmar en línea enviar a firmar contrato hacer crear borrador
-1. Abra **Ventas > Contratos** y presione **Nuevo contrato** o **Nueva propuesta**.
-2. Elija el cliente (una propuesta también puede ser para un prospecto).
-3. Escriba el título, el valor y las fechas. **Plantillas** agrega textos listos, e **Insertar campo** agrega datos como el nombre del cliente.
-4. Guarde el borrador, ábralo, deje marcado **Enviar por correo para firmar** y presione **Enviar a firmar**.
+Also: acuerdo firma electrónica firmar en línea enviar a firmar contrato hacer crear borrador llenar plantilla
+1. Abra **Ventas > Contratos** y presione **Nuevo contrato**. La página de un cliente y la de un proyecto también tienen el botón.
+2. En **Información del contrato**, busque el cliente y complete el asunto, el valor, el tipo y las fechas, y luego los campos propios de la empresa en **Más detalles**. Al pegar una dirección completa se llenan la calle, la ciudad, el estado y el código postal de la propiedad.
+3. Abra **Plantillas**, elija una y presione **Reemplazar el texto**, o escriba en **Contenido**. Los nombres y montos de los datos aparecen marcados en el texto de inmediato y cambian con ellos. **Insertar campo** agrega otro.
+4. La nota amarilla encima del texto dice qué sigue vacío. Presione un nombre para ir a completarlo.
+5. Presione **Guardar contrato** y luego **Enviar a firmar**. Elija quién lo recibe, agregue un mensaje si quiere y presione **Enviar**.
 
-El cliente lo lee, escribe su nombre y dibuja su firma. Usted recibe un aviso. **Enlace para firmar** abre la página que él ve.
+El cliente lo lee, escribe su nombre y dibuja su firma, y sus iniciales donde el texto las pide. Usted recibe un aviso. Para dejarlo listo sin un correo, elija **Más > Marcar como enviado** y luego **Más > Copiar enlace**.
+
+## Buscar, ordenar y exportar contratos
+Page: /admin/contracts
+Needs: sales.view
+Also: lista contratos vencidos por vencer filtrar exportar excel csv columnas gráficos valor por tipo
+Los contadores de arriba muestran cuántos contratos están activos, vencidos, por vencer (7 días) o son nuevos. Presione uno para verlos; una barra de los gráficos muestra ese tipo. **Filtros** reduce la lista por estado, firma, tipo, año, fechas y valor, y **Guardar filtro** la conserva para la próxima vez. Presione el nombre de una columna para ordenar. **Exportar** da un archivo de Excel o imprime la lista, y **Columnas** muestra u oculta columnas, también los campos propios de la empresa. Un borde rojo marca un contrato vencido que nadie firmó.
 
 ## Cambiar un contrato después de enviarlo o firmarlo
-Page: /admin/agreements
+Page: /admin/contracts
 Needs: sales.manage
-Also: editar contrato firmado anular borrar firma modificar
-Solo se pueden editar los borradores. Si ya se envió, presione **Anulado** y escriba uno nuevo. Si ya se aceptó, un administrador puede elegir **Borrar firma**, que lo devuelve a borrador para cambiarlo y enviarlo otra vez.
+Also: editar contrato firmado anular borrar firma modificar copiar renovar marcar como firmado papel
+- **Aún sin firmar**: ábralo, cámbielo y presione **Guardar contrato**. El cliente ve el texto nuevo en el mismo enlace.
+- **Firmado**: el tipo, el proyecto, la descripción y los campos propios de la empresa todavía se pueden cambiar. Para cambiar el texto, un administrador elige **Más > Borrar firma**, que lo devuelve a borrador.
+- **Firmado en papel**: **Más > Marcar como firmado**. Adjunte el escaneo en **Archivos adjuntos**.
+- **Nuevo plazo o precio**: abra **Historial de renovaciones** y presione **Renovar contrato**.
+- **El mismo contrato para otra persona**: **Más > Copiar contrato**.
+- **Ya no es válido**: **Más > Retirarlo (anular)**.
+
+## Guardar tareas, notas y archivos en un contrato
+Page: /admin/contracts
+Needs: sales.manage
+Also: contrato adjunto tarea nota recordatorio comentario convertir en proyecto
+Abra el contrato y use sus pestañas: **Archivos adjuntos**, **Comentarios** (el cliente los lee), **Tareas**, **Notas** y **Recordatorios** (solo el personal), y **Correos y vistas**, que muestra cuándo lo abrió el cliente. **Más > Convertir en proyecto** empieza un proyecto con su cliente y sus datos.
+
+## Agregar o renombrar tipos de contrato
+Page: /admin/contracts/types
+Needs: sales.manage
+Also: tipo de contrato clase categoría techo solar
+Abra **Ventas > Contratos** y presione **Tipos de contrato**, o presione **+** junto al tipo mientras escribe un contrato. Al eliminar un tipo, sus contratos se quedan, sin tipo.
+
+## Escribir una propuesta
+Page: /admin/proposals/new
+Needs: sales.manage
+Also: oferta cotización prospecto cliente aceptar propuesta
+Abra **Ventas > Propuestas** y presione **Nueva propuesta**. Funciona como un contrato, con una fecha **Abierta hasta** en lugar de inicio y fin, y puede ir a un prospecto además de a un cliente. Después de esa fecha nadie puede aceptarla.
 
 ## Guardar plantillas con los textos de los contratos
 Page: /admin/agreements/templates

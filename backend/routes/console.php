@@ -18,6 +18,7 @@ ScheduleCatchUp::daily(Schedule::command('crm:recurring-tasks')->withoutOverlapp
 Schedule::command('crm:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:fire-alarms')->everyMinute()->withoutOverlapping();
 ScheduleCatchUp::daily(Schedule::command('crm:invoice-reminders')->withoutOverlapping(), 'invoice-reminders', '09:00', 'America/New_York');
+ScheduleCatchUp::daily(Schedule::command('crm:contract-expiry')->withoutOverlapping(), 'contract-expiry', '08:30', 'America/New_York');
 ScheduleCatchUp::daily(Schedule::command('crm:text-appointment-reminders')->withoutOverlapping(), 'appointment-texts', '10:00', 'America/New_York');
 ScheduleCatchUp::daily(Schedule::command('crm:close-stale-tickets')->withoutOverlapping(), 'close-stale-tickets', '03:00');
 ScheduleCatchUp::daily(Schedule::command('crm:check-integrations')->withoutOverlapping(), 'check-integrations', '08:00', 'America/New_York');

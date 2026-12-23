@@ -4,16 +4,18 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\Agreement;
 use App\Models\CustomField;
 use App\Models\CustomFieldReveal;
 use App\Models\CustomFieldValue;
 use App\Support\CustomFieldRecord;
+use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /** What is filled in on one record. Access follows the record itself (see CustomFieldRecord). */
 class CustomFieldValueController extends Controller
@@ -21,6 +23,13 @@ class CustomFieldValueController extends Controller
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->isStaff(), 403);
+        if ($request->filled('record_type') && ! $request->has('record_id')) {
+            // The empty fields of a contract or proposal that is still being written.
+            $type = $request->validate(['record_type' => ['required', Rule::in(Agreement::KINDS)]])['record_type'];
+            Gate::authorize(Permissions::SALES_MANAGE);
+
+            return $this->respond($type, CustomFieldRecord::unsaved());
+        }
         [$type, $id] = $this->target($request);
 
         return $this->respond($type, CustomFieldRecord::forStaff($request->user(), $type, $id));
@@ -36,33 +45,14 @@ class CustomFieldValueController extends Controller
         abort_unless($record->editable, 403);
 
         DB::transaction(function () use ($request, $type, $record, $input): void {
-            $fields = $this->fields($type)->keyBy('id');
-            $stored = CustomFieldValue::query()->whereIn('custom_field_id', $fields->keys())->where('record_id', $record->id)
-                ->lockForUpdate()->get()->keyBy('custom_field_id');
-            $errors = [];
-            foreach ($input as $key => $given) {
-                $field = $fields->get((int) $key);
-                if ($field === null) {
-                    $errors["values.{$key}"] = 'That field is no longer used. Refresh the page.';
-
-                    continue;
+            CustomFieldRecord::save($request->user(), $type, $record, $input);
+            if (in_array($type, Agreement::KINDS, true)) {
+                // The customer reads the new value at once, where the text of a sent one uses the field.
+                $agreement = Agreement::query()->lockForUpdate()->findOrFail($record->id);
+                if ($agreement->status === 'sent') {
+                    AgreementController::refill($agreement);
+                    $agreement->save();
                 }
-                $current = $stored->get($field->id)?->value;
-                [$text, $error] = $field->clean($given, $current);
-                if ($error === null && $text !== $current && $this->locked($field, $record)) {
-                    $error = "{$field->name} is shown to the customer, and they already have this. It can't change now.";
-                }
-                if ($error !== null) {
-                    $errors["values.{$key}"] = $error;
-                } elseif ($text === null) {
-                    $stored->get($field->id)?->delete();
-                } elseif ($text !== $current) {
-                    CustomFieldValue::updateOrCreate(['custom_field_id' => $field->id, 'record_id' => $record->id],
-                        ['value' => $text, 'updated_by' => $request->user()->id]);
-                }
-            }
-            if ($errors !== []) {
-                throw ValidationException::withMessages($errors);
             }
         }, 3);
 
@@ -106,19 +96,13 @@ class CustomFieldValueController extends Controller
     /** @return Collection<int, CustomField> */
     private function fields(string $type): Collection
     {
-        return CustomField::query()->where('record_type', $type)->where('hidden', false)->orderBy('position')->orderBy('id')->get();
+        return CustomFieldRecord::fields($type);
     }
 
     /** @return Collection<int, string> field id => value */
     private function values(Collection $fields, int $record): Collection
     {
         return CustomFieldValue::query()->whereIn('custom_field_id', $fields->pluck('id'))->where('record_id', $record)->get()->pluck('value', 'custom_field_id');
-    }
-
-    /** A signed contract or a sent invoice keeps showing the customer what it showed when they got it. */
-    private function locked(CustomField $field, CustomFieldRecord $record): bool
-    {
-        return $record->issued && $field->customer_visible;
     }
 
     private function respond(string $type, CustomFieldRecord $record): JsonResponse
@@ -132,7 +116,7 @@ class CustomFieldValueController extends Controller
                 'customer_visible' => $field->customer_visible, 'sensitive' => $field->sensitive,
                 'filled' => $values->has($field->id),
                 'value' => $field->sensitive ? null : $values->get($field->id),
-                'editable' => $record->editable && ! $this->locked($field, $record),
+                'editable' => $record->editable && ! $record->locks($field),
             ])->values(),
             'meta' => ['editable' => $record->editable],
         ]);

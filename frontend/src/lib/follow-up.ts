@@ -23,15 +23,15 @@ export type CrewJob = {
 export type AppointmentStatus = "requested" | "scheduled" | "completed" | "cancelled";
 export const appointmentStatuses: Record<AppointmentStatus, string> = { requested: "Waiting for confirmation", scheduled: "Scheduled", completed: "Completed", cancelled: "Cancelled" };
 
-export type SubjectType = "lead" | "customer" | "project" | "task";
+export type SubjectType = "lead" | "customer" | "project" | "task" | "agreement";
 export type Subject = { type: SubjectType; id: number };
 /** What a note can be on: a record, a team member (for people who manage the team) or the signed-in person's own notes. */
-export type NoteSubject = { type: "customer" | "project" | "staff" | "personal"; id: number };
+export type NoteSubject = { type: "customer" | "project" | "agreement" | "staff" | "personal"; id: number };
 export type Reminder = {
   id: number; note: string; remind_at: string; due: boolean; done: boolean;
   subject: Subject & { name: string; url: string }; for: Ref | null; set_by: string | null; mine: boolean;
 };
-export const subjectLabels: Record<SubjectType, string> = { lead: "Lead", customer: "Customer", project: "Project", task: "Task" };
+export const subjectLabels: Record<SubjectType, string> = { lead: "Lead", customer: "Customer", project: "Project", task: "Task", agreement: "Contract or proposal" };
 
 export type CallLog = {
   id: number; direction: "outbound" | "inbound"; outcome: CallOutcome; phone: string | null; duration_minutes: number | null;

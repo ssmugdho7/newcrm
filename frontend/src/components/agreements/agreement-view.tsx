@@ -2,19 +2,13 @@ import Link from "next/link";
 import { FileSignature } from "lucide-react";
 import { getAppearance } from "@/lib/appearance-server";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
-import { agreementKinds, agreementStatuses, agreementTone, type Agreement } from "@/lib/agreements";
+import { agreementKinds, type Agreement } from "@/lib/agreements";
+import { AgreementStatusPill } from "./status-pill";
 import type { Page } from "@/lib/crm";
 import { formatDay, usd } from "@/lib/sales";
 import { intlLocale, type T } from "@/lib/i18n";
 import { useT } from "#use-t";
 import { formatDate } from "@/lib/crm";
-
-export function AgreementStatusPill({ agreement }: { agreement: Agreement }) {
-  const t = useT();
-  return agreement.expired
-    ? <span className="pill pill-closed">{t("Expired")}</span>
-    : <span className={`pill ${agreementTone[agreement.status]}`}>{t(agreementStatuses[agreement.status])}</span>;
-}
 
 export function AgreementList({ records, base, pageHref, staff = false }: { records: Page<Agreement>; base: string; pageHref?: (page: number) => string; staff?: boolean; }) {
   const t = useT();
@@ -52,17 +46,20 @@ function SigningRecord({ agreement, t }: { agreement: Agreement; t: T }) {
   const when = agreement.accepted_at ? new Intl.DateTimeFormat(intlLocale(t.locale), { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York", timeZoneName: "short" }).format(new Date(agreement.accepted_at)) : null;
   return <Panel className="agreement-signed">
     <div className="agreement-signed-facts">
-      <h2>{when ? t("Signed on {date}", { date: when }) : t("Signed")}</h2>
+      <h2>{agreement.marked_signed_at ? when ? t("Marked as signed on {date}", { date: when }) : t("Marked as signed") : when ? t("Signed on {date}", { date: when }) : t("Signed")}</h2>
+      {agreement.marked_signed_by && <p>{t("Marked by {name}. There is no drawn signature.", { name: agreement.marked_signed_by })}</p>}
       {agreement.signer_name && <p>{t("Signed by")} <strong>{agreement.signer_name}</strong>{agreement.signer_email && <> ({agreement.signer_email})</>}</p>}
       {agreement.signer_ip && <p>{t("From IP address")} <strong>{agreement.signer_ip}</strong></p>}
     </div>
     {/* eslint-disable-next-line @next/next/no-img-element -- a stored data: URL, not an optimisable asset */}
     {agreement.signature && <img className="signature-image" src={agreement.signature} alt={agreement.signer_name ? t("Signature of {name}", { name: agreement.signer_name }) : t("Signature of the signer")} />}
+    {/* eslint-disable-next-line @next/next/no-img-element -- a stored data: URL, not an optimisable asset */}
+    {agreement.initials_image && <img className="signature-image initials-image" src={agreement.initials_image} alt={agreement.signer_name ? t("Initials of {name}", { name: agreement.signer_name }) : t("Initials of the signer")} />}
   </Panel>;
 }
 
 /** The contract logo (or the main logo) above the text, on screen and in print. */
-async function AgreementLogo() {
+export async function AgreementLogo() {
   const { contract_logo_image, logo_image, brand_name } = await getAppearance();
   const logo = contract_logo_image ?? logo_image;
   if (!logo) return null;
@@ -71,7 +68,7 @@ async function AgreementLogo() {
 }
 
 /** The signer's initials are filled in when they sign. Until then the reader sees a blank to initial, not the field's code name. */
-const withInitialBlanks = (content: string | null | undefined) => (content ?? "").replace(/\{(?:customer_initials|contacts?_initials|initials)\}/g, "______");
+const withInitialBlanks = (content: string | null | undefined) => (content ?? "").replace(/\{(?:customer_initials|contacts?_initials|initials|c_initials?)\}/gi, "______");
 
 export function AgreementBody({ agreement }: { agreement: Agreement }) {
   const t = useT();

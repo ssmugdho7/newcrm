@@ -8,6 +8,7 @@ import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { LeadStatusForm } from "@/components/lead-status-form";
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { RecordAgreements } from "@/components/agreements/record-agreements";
 import { can, initials, type Lead, type StaffMember, formatDate } from "@/lib/crm";
 import { LeadAssigneesPanel, LeadDetailsPanel, LeadNotesPanel } from "@/components/lead-panels";
 import { sourceName, statusName, usdWhole, type LeadNote } from "@/lib/leads";
@@ -54,6 +55,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         <LeadDetailsPanel key={JSON.stringify(lead)} lead={lead} catalog={catalog} editable={meta.can_update} />
         {lead.description && <Panel className="work-panel"><h2 className="visually-hidden">{t("Description")}</h2><p className="pre-line">{lead.description}</p></Panel>}
         <LeadNotesPanel leadId={lead.id} notes={notes} editable={meta.can_update} now={now} />
+        <RecordAgreements kind="proposal" of="lead" id={lead.id} viewer={user} />
         <CallLogPanel subject={subject} calls={calls} phone={lead.phone} now={now} />
         <PhonePanel subject={subject} phone={lead.phone} />
       </div>

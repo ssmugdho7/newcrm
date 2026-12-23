@@ -22,7 +22,10 @@ use Throwable;
 final class AgreementMerge
 {
     /** Filled in when the customer signs, not when it is sent. */
-    public const INITIALS = ['customer_initials', 'contacts_initials', 'contact_initials', 'initials'];
+    public const INITIALS = ['customer_initials', 'contacts_initials', 'contact_initials', 'initials', 'c_initials', 'c_initial'];
+
+    /** Upper and lower case don't matter in a field's name, as in the legacy CRM. */
+    private const FIELD = '/\{([a-z0-9_]{1,80})\}/i';
 
     /** @var array<string, string> field => label, for the picker */
     private const BASE = [
@@ -43,6 +46,10 @@ final class AgreementMerge
         'contract_contract_value' => 'Agreement: value',
         'contract_datestart' => 'Contract: start date',
         'contract_dateend' => 'Contract: end date',
+        'contract_type' => 'Contract: type',
+        'contract_description' => 'Contract: description',
+        'contract_link' => 'Agreement: link to read and sign',
+        'project_name' => 'Agreement: project name',
         'proposal_open_till' => 'Proposal: open until',
         'companyname' => 'Our company name',
         'date' => 'Today’s date',
@@ -53,7 +60,21 @@ final class AgreementMerge
     private const ALIASES = [
         'contract_id' => 'contract_number', 'company_name' => 'companyname', 'contracts_customer_email' => 'contact_email',
         'contract_created_at' => 'date', 'contact_phonenumber' => 'client_phonenumber', 'proposal_number' => 'contract_number', 'proposal_subject' => 'contract_subject',
+        'contract_short_url' => 'contract_link', 'proposal_link' => 'contract_link', 'proposal_project' => 'project_name', 'contract_project' => 'project_name',
     ];
+
+    /**
+     * Names the legacy templates use for a contract's own fields, though the field is called something else there.
+     * They only count while there is a field with the name on the right.
+     */
+    private const FIELD_ALIASES = [
+        'contracts_terms' => 'contract_contracts_terms', 'contracts_payment_method' => 'contract_payment_method', 'contracts_remaining' => 'contract_contract_balance',
+        'contracts_after_install_payment' => 'contract_total_due_after_inspection', 'customers_project_address' => 'contract_project_address', 'project_address' => 'contract_project_address',
+        'scope_of_work' => 'contract_scope_of_work',
+    ];
+
+    /** Fields the legacy CRM filled in that have no counterpart here: the logo heads every contract by itself. They stay empty. */
+    private const BLANKS = ['client_country', 'logo_image_with_url', 'terms_and_conditions_url'];
 
     /**
      * Every field staff can insert, with a label: the built-in ones, then the agreement's and the
@@ -65,7 +86,7 @@ final class AgreementMerge
     {
         $fields = [];
         foreach (self::BASE as $key => $label) {
-            if (($kind === 'contract' && $key === 'proposal_open_till') || ($kind === 'proposal' && in_array($key, ['contract_datestart', 'contract_dateend'], true))) {
+            if (($kind === 'contract' && $key === 'proposal_open_till') || ($kind === 'proposal' && in_array($key, ['contract_datestart', 'contract_dateend', 'contract_type'], true))) {
                 continue;
             }
             $fields[] = ['key' => $key, 'label' => $label];
@@ -137,32 +158,131 @@ final class AgreementMerge
     {
         $values = self::values($agreement);
         if ($agreement->content_format === 'html') {
-            $values = array_map(fn (string $value): string => e($value), $values);
+            $values = array_map(fn (string $value): string => str_replace("\n", '<br>', e($value)), $values);
         }
 
-        return (string) preg_replace_callback('/\{([a-z0-9_]{1,80})\}/', function (array $match) use ($values): string {
-            $key = self::ALIASES[$match[1]] ?? $match[1];
+        return (string) preg_replace_callback(self::FIELD, function (array $match) use ($values): string {
+            $key = self::resolve($match[1], $values);
 
-            return array_key_exists($key, $values) ? $values[$key] : $match[0];
+            return $key !== null ? $values[$key] : $match[0];
         }, (string) $agreement->content);
     }
 
-    /** Puts the signer's initials (from the typed name) where the initials fields are. */
-    public static function initials(string $content, string $signer): string
+    /** The field a name in the text stands for, or null when there is none. @param array<string, string> $values */
+    private static function resolve(string $name, array $values): ?string
     {
-        $initials = collect(preg_split('/\s+/u', trim($signer)) ?: [])->filter()->map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
+        $name = strtolower($name);
+        $key = self::ALIASES[$name] ?? $name;
+        if (! array_key_exists($key, $values)) {
+            $key = self::FIELD_ALIASES[$name] ?? (str_starts_with($name, 'contracts_') ? 'contract_'.substr($name, 10) : $key);
+        }
 
-        return (string) preg_replace('/\{(?:'.implode('|', self::INITIALS).')\}/', $initials !== '' ? e($initials) : '—', $content);
+        return array_key_exists($key, $values) ? $key : null;
+    }
+
+    /**
+     * What every name that can stand in the text says right now, for the editor: it shows the values while the
+     * contract is written. The agreement may not be saved yet, so its own fields can come from the form.
+     *
+     * @param  array<int|string, mixed>  $typed  field id => what the form holds
+     * @return array<string, array{label: string, value: string, field: int|null, on: string|null}>
+     */
+    public static function live(Agreement $agreement, array $typed = []): array
+    {
+        $values = self::values($agreement, $typed);
+        $labels = array_column(self::catalog($agreement->kind), 'label', 'key');
+        $custom = [];
+        foreach (['customer', $agreement->kind] as $type) {
+            foreach (self::customFields($type) as $key => $field) {
+                $custom[$key] = ['field' => $field->id, 'on' => $type];
+            }
+        }
+        $live = [];
+        foreach ([...array_keys($values), ...array_keys(self::ALIASES), ...array_keys(self::FIELD_ALIASES)] as $name) {
+            $key = self::resolve($name, $values);
+            if ($key !== null) {
+                $live[$name] = ['label' => $labels[$key] ?? $name, 'value' => $values[$key]] + ($custom[$key] ?? ['field' => null, 'on' => str_starts_with($key, 'client_') || str_starts_with($key, 'contact_') ? 'customer' : null]);
+            }
+        }
+
+        return $live;
+    }
+
+    /** Names in curly brackets that mean nothing here. The customer would read them as they are. @return list<string> */
+    public static function unknown(Agreement $agreement): array
+    {
+        preg_match_all(self::FIELD, $agreement->sourceContent(), $matches);
+        $values = self::values($agreement);
+
+        return array_values(array_unique(array_filter($matches[1], fn (string $name): bool => self::resolve($name, $values) === null && ! in_array(strtolower($name), self::INITIALS, true))));
+    }
+
+    /**
+     * The known fields in an agreement's text, in the order they appear: what each will say, and the custom
+     * field to fill in when that is where its value comes from.
+     *
+     * @return list<array{key: string, label: string, value: string, field: array{id: int, name: string, type: string, options: list<string>}|null, on: string|null}>
+     */
+    public static function used(Agreement $agreement): array
+    {
+        preg_match_all(self::FIELD, $agreement->sourceContent(), $matches);
+        $values = self::values($agreement);
+        $labels = array_column(self::catalog($agreement->kind), 'label', 'key');
+        $custom = [];
+        foreach ([$agreement->kind, 'customer'] as $type) {
+            foreach (self::customFields($type) as $key => $field) {
+                $custom[$key] = ['on' => $type, 'field' => ['id' => $field->id, 'name' => $field->name, 'type' => $field->type, 'options' => $field->options ?? []]];
+            }
+        }
+        $fields = [];
+        foreach (array_unique($matches[1]) as $name) {
+            $key = self::resolve($name, $values);
+            if ($key !== null && ! in_array($key, self::BLANKS, true)) {
+                $fields[$key] = ['key' => $name, 'label' => $labels[$key] ?? $name, 'value' => $values[$key], 'field' => $custom[$key]['field'] ?? null, 'on' => $custom[$key]['on'] ?? null];
+            }
+        }
+
+        return array_values($fields);
+    }
+
+    /** Puts the signer's initials where the initials boxes are: as drawn in a formatted text, otherwise as letters. */
+    public static function initials(string $content, string $signer, ?string $letters = null, ?string $drawn = null): string
+    {
+        $letters = trim((string) $letters) !== '' ? trim((string) $letters) : self::lettersOf($signer);
+        $text = $letters !== '' ? e($letters) : '—';
+        $initials = $drawn !== null ? '<img src="'.e($drawn).'" alt="'.$text.'" style="height: 28px">' : $text;
+
+        return (string) preg_replace_callback(self::initialsPattern(), fn (): string => $initials, $content);
+    }
+
+    /** "Jamie Morgan" gives "JM". */
+    private static function lettersOf(string $signer): string
+    {
+        return collect(preg_split('/\s+/u', trim($signer)) ?: [])->filter()->map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
+    }
+
+    /** Whether the signer has to put initials in the text. */
+    public static function asksInitials(string $content): bool
+    {
+        return preg_match(self::initialsPattern(), $content) === 1;
+    }
+
+    private static function initialsPattern(): string
+    {
+        return '/\{(?:'.implode('|', self::INITIALS).')\}/i';
     }
 
     /** A blank to initial, for copies read or printed before anyone signed. */
     public static function initialBlanks(string $content): string
     {
-        return (string) preg_replace('/\{(?:'.implode('|', self::INITIALS).')\}/', '______', $content);
+        return (string) preg_replace(self::initialsPattern(), '______', $content);
     }
 
-    /** @return array<string, string> */
-    private static function values(Agreement $agreement): array
+    /**
+     * @param  array<int|string, mixed>  $typed  the agreement's own fields as the form holds them, before they are saved
+     * @return array<string, string>
+     */
+    private static function values(Agreement $agreement, array $typed = []): array
     {
         $account = $agreement->customer_account_id ? CustomerAccount::query()->find($agreement->customer_account_id) : null;
         $contact = $account ? User::query()->where('customer_account_id', $account->id)->orderBy('id')->first(['name', 'email', 'contact_phone']) : null;
@@ -187,12 +307,17 @@ final class AgreementMerge
             'client_zip' => $zip,
             'client_full_address' => trim((string) ($account->billing_address ?? implode(', ', array_filter([$street, $city, trim($state.' '.$zip)])))),
             'client_service_address' => trim((string) ($account->service_address ?? '')),
-            'contract_number' => $agreement->number(),
+            'contract_number' => $agreement->exists ? $agreement->number() : '',
             'contract_subject' => (string) $agreement->title,
             'contract_contract_value' => '$'.number_format($agreement->value_cents / 100, 2),
             'contract_datestart' => $day($agreement->starts_on),
             'contract_dateend' => $day($agreement->ends_on),
             'proposal_open_till' => $day($agreement->valid_until),
+            'contract_type' => (string) $agreement->contractType?->name,
+            'contract_description' => trim(str_replace("\r\n", "\n", (string) $agreement->description)),
+            'contract_link' => $agreement->exists ? rtrim((string) config('crm.frontend_url'), '/').$agreement->publicPath() : '',
+            'project_name' => (string) $agreement->project?->name,
+            ...array_fill_keys(self::BLANKS, ''),
             'companyname' => self::companyName(),
             'date' => now('America/New_York')->format('m/d/Y'),
         ];
@@ -205,7 +330,12 @@ final class AgreementMerge
                 } catch (Throwable) {
                     $value = '';
                 }
-                $values[$key] = str_replace("\n", ', ', $value);
+                if ($type === $agreement->kind && array_key_exists($field->id, $typed)) {
+                    $given = $typed[$field->id];
+                    $value = is_array($given) ? implode("\n", array_filter($given, is_string(...))) : (is_scalar($given) ? (string) $given : '');
+                }
+                $value = trim(str_replace("\r\n", "\n", $value));
+                $values[$key] = $field->type === 'textarea' ? $value : str_replace("\n", ', ', $value);
             }
         }
 

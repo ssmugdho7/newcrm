@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarPlus, CornerDownLeft, FilePlus2, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CalendarPlus, CornerDownLeft, FilePenLine, FilePlus2, FileSignature, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
 import { allows, isGroup, type Access, type NavEntry, type SettingSection } from "./nav";
 import { useT } from "@/components/i18n-provider";
 
@@ -28,7 +28,9 @@ export function CommandMenu({ entries, sections, access }: { entries: NavEntry[]
       { id: "new-appointment", label: t("Book an appointment"), group: t("Create"), href: "/admin/calendar/new", icon: CalendarPlus },
       ...(allows(access, "customers.manage") ? [{ id: "new-customer", label: t("New customer"), group: t("Create"), href: "/admin/customers/new", icon: UserPlus }] : []),
       ...(allows(access, "projects.manage") ? [{ id: "new-project", label: t("New project"), group: t("Create"), href: "/admin/projects/new", icon: FolderPlus }] : []),
-      ...(allows(access, "sales.manage") ? [{ id: "new-sale", label: t("New estimate or invoice"), group: t("Create"), href: "/admin/sales/new", icon: FilePlus2 },
+      ...(allows(access, "sales.manage") ? [{ id: "new-contract", label: t("New contract"), group: t("Create"), href: "/admin/contracts/new", icon: FileSignature },
+        { id: "new-proposal", label: t("New proposal"), group: t("Create"), href: "/admin/proposals/new", icon: FilePenLine },
+        { id: "new-sale", label: t("New estimate or invoice"), group: t("Create"), href: "/admin/sales/new", icon: FilePlus2 },
         { id: "new-expense", label: t("Add an expense"), group: t("Create"), href: "/admin/expenses/new", icon: Receipt },
         { id: "overdue", label: t("Overdue invoices"), group: t("Go to"), href: "/admin/sales?view=overdue", icon: AlertTriangle }] : []),
     ];
@@ -36,6 +38,7 @@ export function CommandMenu({ entries, sections, access }: { entries: NavEntry[]
     const matches = [...pages, ...settings, ...create].filter((command) => !lower || `${command.label} ${command.keywords ?? ""}`.toLowerCase().includes(lower));
     const searches: Command[] = term ? [
       { id: "search-leads", label: t("Search leads for “{term}”", { term }), group: t("Search"), href: `/admin/leads?${new URLSearchParams({ q: term })}`, icon: Search },
+      ...(allows(access, "sales.view") ? [{ id: "search-contracts", label: t("Search contracts for “{term}”", { term }), group: t("Search"), href: `/admin/contracts?${new URLSearchParams({ q: term })}`, icon: Search }] : []),
       { id: "search-projects", label: t("Search projects for “{term}”", { term }), group: t("Search"), href: `/admin/projects?${new URLSearchParams({ q: term })}`, icon: Search },
       ...(allows(access, "customers.manage") ? [{ id: "search-customers", label: t("Search customers for “{term}”", { term }), group: t("Search"), href: `/admin/customers?${new URLSearchParams({ q: term })}`, icon: Search }] : []),
     ] : [];

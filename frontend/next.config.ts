@@ -32,7 +32,7 @@ const articlePaths = ["/knowledge-base/:path*", "/portal/help/:path*", "/admin/k
 
 // Formatted contracts and proposals may show images from other https sites (logos in pasted contracts). No embeds.
 const agreementPolicy = contentSecurityPolicy.replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https:");
-const agreementPaths = ["/admin/agreements/:path*", "/portal/agreements/:path*", "/contract/:path*", "/proposal/:path*"];
+const agreementPaths = ["/admin/agreements/:path*", "/admin/contracts/:path*", "/admin/proposals/:path*", "/portal/agreements/:path*", "/contract/:path*", "/proposal/:path*"];
 
 // Public lead forms may be embedded on the company's own websites in an iframe.
 const embeddablePolicy = contentSecurityPolicy.replace("frame-ancestors 'none'", "frame-ancestors *");
@@ -73,13 +73,19 @@ const nextConfig: NextConfig = {
       // The old online store pages.
       { source: "/products/client", destination: "/store", permanent: false },
       { source: "/products/client/:path*", destination: "/store", permanent: false },
+      // Staff bookmarks of the old contract and proposal pages. Records have new numbers here, so theirs open the list.
+      { source: "/admin/contracts/contract", destination: "/admin/contracts/new", permanent: false },
+      { source: "/admin/contracts/contract/:id(\\d+)", destination: "/admin/contracts", permanent: false },
+      { source: "/admin/proposals/proposal", destination: "/admin/proposals/new", permanent: false },
+      { source: "/admin/proposals/proposal/:id(\\d+)", destination: "/admin/proposals", permanent: false },
+      { source: "/admin/proposals/list_proposals/:id(\\d+)", destination: "/admin/proposals", permanent: false },
       // The old customer sign-up page.
       { source: "/authentication/register", destination: "/register", permanent: false },
     ];
   },
   async headers() {
     return [
-      { source: "/((?!forms/|invoice/|portal/documents/|knowledge-base|portal/help|admin/knowledge-base|admin/agreements|portal/agreements|contract/|proposal/).*)", headers: securityHeaders },
+      { source: "/((?!forms/|invoice/|portal/documents/|knowledge-base|portal/help|admin/knowledge-base|admin/agreements|admin/contracts|admin/proposals|portal/agreements|contract/|proposal/).*)", headers: securityHeaders },
       { source: "/admin/:path*", headers: browserPhoneHeaders(contentSecurityPolicy) },
       ...agreementPaths.map((source) => ({
         source,

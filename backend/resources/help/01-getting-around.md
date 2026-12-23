@@ -6,7 +6,7 @@ Also: menu sidebar navigation where is start new here overview home how does thi
 The menu on the left has the pages used all day (Overview, Leads, Customers, Projects, Tasks, Calendar) and groups that open when you press them:
 - **My work**: My jobs, My to-dos, Reminders, My alarms, My notes, Timesheet, Work log, Time off
 - **Communication**: Team chat, Phone and texts, Support, Announcements
-- **Sales**: Estimates and invoices, Contracts, Price list, Solar
+- **Sales**: Estimates and invoices, Contracts, Proposals, Price list, Solar
 - **Purchasing**: Vendors, Purchase orders, Vendor quotes, Vendor bills, Subcontracts, Purchasing items
 - **Finance**: Expenses, Accounting, Reports
 - **Team**: Team and payroll, Active time, Job applicants

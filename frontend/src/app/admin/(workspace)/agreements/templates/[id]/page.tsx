@@ -5,7 +5,7 @@ import { DeleteTemplate, TemplateForm } from "@/components/agreements/template-f
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { can } from "@/lib/crm";
-import { templateId, type AgreementTemplate } from "@/lib/agreements";
+import { agreementBase, templateId, type AgreementTemplate } from "@/lib/agreements";
 
 export const generateMetadata = translatedTitle("Template");
 
@@ -27,7 +27,7 @@ export default async function AgreementTemplatePage({ params, searchParams }: { 
       {data.updated_by && <p>{t("Last changed by {updated_by}", { updated_by: data.updated_by })}</p>}</div>
       {manage && !editing && <span className="heading-actions">
         <Link href={`/admin/agreements/templates/${data.id}?edit=1`} className={buttonClass()}>{t("Edit")}</Link>
-        <Link href={`/admin/agreements/new?kind=${data.kind}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />{t("New {kind}", { kind: data.kind })}</Link>
+        <Link href={`${agreementBase[data.kind]}/new`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />{t("New {kind}", { kind: data.kind })}</Link>
       </span>}</div>
     {done === "saved" && <p className="notice success" role="status">{t("Template saved.")}</p>}
     {editing ? <TemplateForm template={data} kind={data.kind} /> : data.content_format === "html"

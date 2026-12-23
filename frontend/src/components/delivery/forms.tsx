@@ -21,21 +21,25 @@ function Feedback({ state }: { state: DeliveryState }) {
   </div>}</>;
 }
 
-export function ProjectForm({ project, staff, accounts = [] }: { project?: Project; staff: StaffMember[]; accounts?: StaffMember[] }) {
+/** Details a new project or task takes from the contract or proposal it is made from. */
+export type FromAgreement = { id: number; customer: number; title: string; description?: string | null; starts_on?: string | null };
+
+export function ProjectForm({ project, staff, accounts = [], from }: { project?: Project; staff: StaffMember[]; accounts?: StaffMember[]; from?: FromAgreement }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveProject.bind(null, project?.id ?? null), {});
   const id = useId();
   return <form className="form-stack" action={action}>
+    {from && <input type="hidden" name="agreement_id" value={from.id} />}
     {!project && <div className="field">
       <label htmlFor={id}>{t("Customer account")}</label>
-      <select id={id} name="customer_account_id" required defaultValue="">
+      <select id={id} name="customer_account_id" required defaultValue={from?.customer ?? ""}>
         <option value="" disabled>{t("Select an account")}</option>
         {accounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>)}
       </select>
     </div>}
-    <label className="field">{t("Project name")}<input name="name" required maxLength={180} defaultValue={project?.name} /></label>
-    <label className="field">{t("Project summary")}<textarea name="summary" rows={4} required maxLength={5000} defaultValue={project?.summary} /></label>
-    <label className="field">{t("Start date (optional)")}<input type="date" name="starts_on" defaultValue={project?.starts_on ?? ""} /></label>
+    <label className="field">{t("Project name")}<input name="name" required maxLength={180} defaultValue={project?.name ?? from?.title} /></label>
+    <label className="field">{t("Project summary")}<textarea name="summary" rows={4} required maxLength={5000} defaultValue={project?.summary ?? from?.description?.slice(0, 5000) ?? ""} /></label>
+    <label className="field">{t("Start date (optional)")}<input type="date" name="starts_on" defaultValue={project?.starts_on ?? from?.starts_on ?? ""} /></label>
     <label className="field">{t("Scope of work (optional, staff only)")}
       <span className="field-hint">{t("Start a line with “Day 1:” or “Step 2 -” to plan that day. The lines under it are its details.")}</span>
       <textarea name="scope_of_work" rows={6} maxLength={60000} defaultValue={project?.scope_of_work ?? ""} /></label>
@@ -50,11 +54,12 @@ export function ProjectForm({ project, staff, accounts = [] }: { project?: Proje
   </form>;
 }
 
-export function TaskForm({ projectId, task, staff }: { projectId: number | null; task?: Task; staff: StaffMember[] }) {
+export function TaskForm({ projectId, task, staff, agreement }: { projectId: number | null; task?: Task; staff: StaffMember[]; agreement?: number }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveTask.bind(null, projectId, task?.id ?? null), {});
   const statusId = useId();
   return <form className="form-stack" action={action}>
+    {agreement && <input type="hidden" name="agreement_id" value={agreement} />}
     <label className="field">{t("Task name")}<input name="name" required maxLength={180} defaultValue={task?.name} /></label>
     <label className="field">{t("Internal description")}<textarea name="description" rows={3} maxLength={5000} defaultValue={task?.description ?? ""} /></label>
     <div className="field"><label htmlFor={statusId}>{t("Task status")}</label>

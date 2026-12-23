@@ -8,6 +8,7 @@ import { PhonePanel } from "@/components/phone/phone-panel";
 import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { crmApi, getT, requirePermission, requireUser, translatedTitle } from "@/lib/api";
+import { RecordAgreements, RecordDocuments } from "@/components/agreements/record-agreements";
 import { can, portalPermissions, type Page, type StaffMember } from "@/lib/crm";
 import type { CallLog, RecordNote, Reminder } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
@@ -83,6 +84,9 @@ export default async function CustomerPage({ params, searchParams }: {
           {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${base}?page=${meta.current_page + 1}`}>{t("Next")}</Link>}
         </nav></div>}
       </Panel>
+      <RecordAgreements kind="contract" of="customer" id={id} viewer={viewer} />
+      <RecordAgreements kind="proposal" of="customer" id={id} viewer={viewer} />
+      <RecordDocuments customer={id} name={account.name} viewer={viewer} />
       <RecordTags type="customer" id={id} />
       <CustomFields type="customer" id={id} />
       <NotesPanel subject={{ type: "customer", id }} notes={notes} now={now} />

@@ -19,6 +19,7 @@ function failure(error: unknown, fallback: string): RecordFileState {
 
 function refresh(type: RecordFileType, id: number) {
   revalidatePath(`${pages[type]}/${id}`);
+  if (type === "agreement") for (const page of ["contracts", "proposals"]) revalidatePath(`/admin/${page}/${id}`);
   revalidatePath("/portal/files");
   revalidatePath("/admin/trash");
 }

@@ -145,7 +145,8 @@ h1.title { font-size: 15px; margin: 0 0 12px; }
     private static function signingRecord(Agreement $agreement, bool $staff): string
     {
         $when = $agreement->accepted_at?->timezone('America/New_York')->format('M j, Y g:i A T');
-        $html = '<div class="signed"><h2>Signed'.($when ? ' on '.e($when) : '').'</h2>';
+        $marked = $agreement->marked_signed_at !== null && blank($agreement->signature);
+        $html = '<div class="signed"><h2>'.($marked ? 'Marked as signed' : 'Signed').($when ? ' on '.e($when) : '').'</h2>';
         if (filled($agreement->signer_name)) {
             $html .= '<p>Signed by <strong>'.e($agreement->signer_name).'</strong>'.($staff && filled($agreement->signer_email) ? ' ('.e($agreement->signer_email).')' : '').'</p>';
         }
@@ -158,6 +159,11 @@ h1.title { font-size: 15px; margin: 0 0 12px; }
             $html .= '<img class="signature" src="'.e($signature).'" alt="Signature">';
         } elseif ($signature !== '') {
             $html .= '<p class="note">Signed electronically.</p>';
+        }
+
+        $initials = (string) $agreement->initials_image;
+        if (preg_match('#\Adata:image/png;base64,[A-Za-z0-9+/=]+\z#', $initials) && function_exists('imagecreatefrompng')) {
+            $html .= '<img class="signature" style="height: 40px" src="'.e($initials).'" alt="Initials">';
         }
 
         return $html.'</div>';

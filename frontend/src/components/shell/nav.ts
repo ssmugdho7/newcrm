@@ -1,4 +1,4 @@
-import { AlarmClock, BadgeDollarSign, BellRing, BookOpen, BookText, Boxes, Building2, CalendarClock, CalendarDays, Calculator, ChartColumn, CircleUserRound, ClipboardList, FileInput, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, Gauge, GraduationCap, HardHat, Headphones, Images, Landmark, LayoutDashboard, LibraryBig, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessageSquareReply, MessagesSquare, NotebookPen, PackageOpen, Palette, PhoneCall, Plane, Puzzle, Receipt, ReceiptText, Send, Server, Settings, ShoppingCart, StickyNote, Store, Sun, Tag, Tags, Timer, Trash2, Truck, UserCog, UserRoundCheck, UserRoundSearch, UsersRound, type LucideIcon } from "lucide-react";
+import { AlarmClock, BadgeDollarSign, BellRing, BookOpen, BookText, Boxes, Building2, CalendarClock, CalendarDays, Calculator, ChartColumn, CircleUserRound, ClipboardList, FileInput, FilePenLine, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, Gauge, GraduationCap, HardHat, Headphones, Images, Landmark, LayoutDashboard, LibraryBig, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessageSquareReply, MessagesSquare, NotebookPen, PackageOpen, Palette, PhoneCall, Plane, Puzzle, Receipt, ReceiptText, Send, Server, Settings, ShoppingCart, StickyNote, Store, Sun, Tag, Tags, Timer, Trash2, Truck, UserCog, UserRoundCheck, UserRoundSearch, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 import type { T } from "@/lib/i18n";
 
@@ -49,7 +49,8 @@ const parents: (Omit<NavGroup, "links"> & { links: (NavLink & Need)[] })[] = [
   ] },
   { id: "sales", title: "Sales", icon: FileText, links: [
     { href: "/admin/sales", label: "Estimates and invoices", icon: FileText, access: "sales.view" },
-    { href: "/admin/agreements", label: "Contracts", icon: FileSignature, access: "sales.view" },
+    { href: "/admin/contracts", label: "Contracts", icon: FileSignature, access: "sales.view" },
+    { href: "/admin/proposals", label: "Proposals", icon: FilePenLine, access: "sales.view" },
     { href: "/admin/sales/items", label: "Price list", icon: Tag, access: "sales.view" },
     { href: "/admin/solar", label: "Solar", icon: Sun, access: "solar.manage" },
   ] },

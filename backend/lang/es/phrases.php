@@ -13,6 +13,18 @@
  */
 return [
     'errors' => [
+        'Draw your initials in the box.' => 'Dibuje sus iniciales en el recuadro.',
+        'Only a draft or one that is waiting for a signature can be edited.' => 'Solo se puede editar un borrador o uno que espera la firma.',
+        'Write the text before sending it.' => 'Escriba el texto antes de enviarlo.',
+        'It is hidden from the customer. Turn that off before sending it.' => 'Está oculto para el cliente. Desactive esa opción antes de enviarlo.',
+        'The text changed after you opened it. Read it again before you sign.' => 'El texto cambió después de que lo abrió. Léalo de nuevo antes de firmar.',
+        'Choose a project of this customer.' => 'Elija un proyecto de este cliente.',
+        'The files could not be copied.' => 'No se pudieron copiar los archivos.',
+        'Only a draft or a sent one can be marked as signed.' => 'Solo se puede marcar como firmado un borrador o uno ya enviado.',
+        'This was signed by the customer. An administrator can clear the signature.' => 'El cliente firmó esto. Un administrador puede borrar la firma.',
+        'A withdrawn contract can\'t be renewed. Copy it instead.' => 'Un contrato retirado no se puede renovar. Haga una copia.',
+        'Only the latest renewal can be removed.' => 'Solo se puede quitar la última renovación.',
+        'There is already a type with this name.' => 'Ya existe un tipo con este nombre.',
         'Choose from the list for {name}.' => 'Elija de la lista para {name}.',
         'Enter text for {name}.' => 'Escriba un texto para {name}.',
         'Enter a number for {name}.' => 'Escriba un número para {name}.',
@@ -470,6 +482,7 @@ return [
         'A Claude API key starts with sk-ant- (an admin key won\'t work here).' => 'Una clave API de Claude empieza con sk-ant- (aquí no sirve una clave de administrador).',
     ],
     'alerts' => [
+        'Contract {number} ends on {date}' => 'El contrato {number} termina el {date}',
         'Returning lead from {name}' => 'Vuelve un prospecto de {name}',
         'New lead from {name}' => 'Nuevo prospecto de {name}',
         '{name} replied to {record} by email' => '{name} respondió a {record} por correo',

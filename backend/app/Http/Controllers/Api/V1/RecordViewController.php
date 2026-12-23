@@ -65,7 +65,7 @@ class RecordViewController extends Controller
     {
         return in_array($kind, RecordView::SALES, true)
             ? SalesDocument::query()->where('kind', $kind)->whereIn('status', ['published', 'void'])
-            : Agreement::query()->where('kind', $kind)->where('status', '!=', 'draft');
+            : Agreement::query()->where('kind', $kind)->forCustomers();
     }
 
     private function record(SalesDocument|Agreement $record, ?User $user): Response

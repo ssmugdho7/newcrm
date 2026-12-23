@@ -6,10 +6,15 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Api\V1\TaskWorkController;
 use App\Models\Agreement;
 use App\Models\CustomerAccount;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
 use App\Models\Project;
 use App\Models\SalesDocument;
 use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The record a custom field value belongs to. Finding it applies the same rule as the record's own
@@ -22,6 +27,63 @@ final class CustomFieldRecord
      * @param  bool  $issued  the customer already has it, so what they see of it is fixed
      */
     private function __construct(public int $id, public bool $editable, public bool $issued = false) {}
+
+    /** A record that doesn't exist yet, so everything can be filled in. */
+    public static function unsaved(): self
+    {
+        return new self(0, true);
+    }
+
+    /** @return Collection<int, CustomField> */
+    public static function fields(string $type): Collection
+    {
+        return CustomField::query()->where('record_type', $type)->where('hidden', false)->orderBy('position')->orderBy('id')->get();
+    }
+
+    /** A signed contract or a sent invoice keeps showing the customer what it showed when they got it. */
+    public function locks(CustomField $field): bool
+    {
+        return $this->issued && $field->customer_visible;
+    }
+
+    /**
+     * Saves only the fields sent, so two people editing different fields don't undo each other.
+     *
+     * @param  array<int|string, mixed>  $input  field id => value
+     */
+    public static function save(User $user, string $type, self $record, array $input): void
+    {
+        DB::transaction(function () use ($user, $type, $record, $input): void {
+            $fields = self::fields($type)->keyBy('id');
+            $stored = CustomFieldValue::query()->whereIn('custom_field_id', $fields->keys())->where('record_id', $record->id)
+                ->lockForUpdate()->get()->keyBy('custom_field_id');
+            $errors = [];
+            foreach ($input as $key => $given) {
+                $field = $fields->get((int) $key);
+                if ($field === null) {
+                    $errors["values.{$key}"] = 'That field is no longer used. Refresh the page.';
+
+                    continue;
+                }
+                $current = $stored->get($field->id)?->value;
+                [$text, $error] = $field->clean($given, $current);
+                if ($error === null && $text !== $current && $record->locks($field)) {
+                    $error = "{$field->name} is shown to the customer, and they already have this. It can't change now.";
+                }
+                if ($error !== null) {
+                    $errors["values.{$key}"] = $error;
+                } elseif ($text === null) {
+                    $stored->get($field->id)?->delete();
+                } elseif ($text !== $current) {
+                    CustomFieldValue::updateOrCreate(['custom_field_id' => $field->id, 'record_id' => $record->id],
+                        ['value' => $text, 'updated_by' => $user->id]);
+                }
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+        }, 3);
+    }
 
     public static function forStaff(User $user, string $type, int $id): self
     {
@@ -52,7 +114,7 @@ final class CustomFieldRecord
         $right = $sales ?? Agreement::RIGHTS[$type] ?? abort(404);
         abort_unless($user->hasPortalPermission($right), 403);
 
-        return ($sales !== null ? SalesDocument::query()->whereIn('status', ['published', 'void']) : Agreement::query()->where('status', '!=', 'draft'))
+        return ($sales !== null ? SalesDocument::query()->whereIn('status', ['published', 'void']) : Agreement::query()->forCustomers())
             ->where('kind', $type)->where('customer_account_id', $user->customer_account_id)->findOrFail($id)->id;
     }
 
@@ -77,6 +139,7 @@ final class CustomFieldRecord
         Gate::authorize(Permissions::SALES_VIEW);
         $record = $class::query()->where('kind', $type)->findOrFail($id);
 
-        return new self($record->id, Gate::allows(Permissions::SALES_MANAGE), $record->status !== 'draft');
+        // A contract or proposal can be corrected until it is signed, its fields included.
+        return new self($record->id, Gate::allows(Permissions::SALES_MANAGE), $record instanceof Agreement ? ! $record->isEditable() : $record->status !== 'draft');
     }
 }
