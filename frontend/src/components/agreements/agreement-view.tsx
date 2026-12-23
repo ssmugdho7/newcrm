@@ -4,6 +4,7 @@ import { getAppearance } from "@/lib/appearance-server";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { agreementKinds, fileLabels, type Agreement } from "@/lib/agreements";
 import { AgreementStatusPill } from "./status-pill";
+import { PricedLines } from "@/components/sales/priced-lines";
 import type { Page } from "@/lib/crm";
 import { formatDay, usd } from "@/lib/sales";
 import { intlLocale, type T } from "@/lib/i18n";
@@ -87,17 +88,19 @@ export function AgreementBody({ agreement }: { agreement: Agreement }) {
   const facts: [string, string][] = [];
   if (agreement.value_cents) facts.push([agreement.kind === "contract" ? t("Contract value") : t("Total"), usd(agreement.value_cents)]);
   const dates = datesLine(agreement, t);
+  if (agreement.proposal_date) facts.push([t("Date"), day(agreement.proposal_date)]);
   if (dates) facts.push([agreement.kind === "contract" ? t("Term") : t("Valid"), dates]);
   return <>
     {agreement.status === "accepted" && <SigningRecord agreement={agreement} t={t} />}
     <AgreementLogo />
     {facts.length > 0 && <dl className="sales-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-    {agreement.content_format === "html"
+    {!content.trim() ? null : agreement.content_format === "html"
       // Cleaned by the API with an allow-list (SafeHtml::document) before it was stored.
       ? <Panel className="agreement-text agreement-html"><div dangerouslySetInnerHTML={{ __html: content }} /></Panel>
       : <Panel className="agreement-text">
         {content.split(/\n{2,}/).map((block, index) => <p key={index}>{block.split("\n").map((line, at) => <span key={at}>{at > 0 && <br />}{line}</span>)}</p>)}
       </Panel>}
+    {agreement.items_below && agreement.items && <Panel className="sales-sheet"><PricedLines items={agreement.items} totals={{ subtotal_cents: agreement.subtotal_cents ?? 0, discount_cents: agreement.discount_cents ?? 0, adjustment_cents: agreement.adjustment_cents, total_cents: agreement.value_cents, taxes: agreement.taxes ?? [] }} /></Panel>}
     {agreement.status === "declined" && <p className="notice info">{agreement.declined_at ? t("Declined on {date}.", { date: formatDate(agreement.declined_at, t.locale) }) : t("Declined.")}</p>}
     {agreement.status === "void" && <p className="notice info">{agreement.kind === "contract" ? t("This contract was withdrawn.") : t("This proposal was withdrawn.")}</p>}
     {agreement.expired && <p className="notice info">{t("This proposal expired on {date}. Ask us for an updated one.", { date: day(agreement.valid_until) })}</p>}

@@ -16,10 +16,12 @@ use App\Models\User;
 use App\Notifications\AgreementMail;
 use App\Support\AgreementMerge;
 use App\Support\AgreementPdf;
+use App\Support\BusinessDay;
 use App\Support\ContractList;
 use App\Support\ContractTeam;
 use App\Support\CustomerMail;
 use App\Support\CustomFieldRecord;
+use App\Support\LineItems;
 use App\Support\Permissions;
 use App\Support\Phone\AutomaticTexts;
 use App\Support\SignatureImage;
@@ -55,7 +57,7 @@ class AgreementController extends Controller
             // The company's own fields as columns, not the sensitive ones.
             'with_fields' => ['sometimes', 'boolean'],
         ] + ContractList::rules());
-        $query = $this->summaryQuery();
+        $query = self::summaryQuery();
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'contract');
         foreach (['kind', 'status'] as $filter) {
             if (isset($input[$filter])) {
@@ -66,9 +68,19 @@ class AgreementController extends Controller
         ContractList::apply($query, $input);
         ContractList::sort($query, $input);
 
+        return self::page($query, $input, $input['kind'] ?? null);
+    }
+
+    /** One page of a list, with the company's own fields (not the sensitive ones) when the screen asks for them. @param array<string, mixed> $input */
+    public static function page(Builder $query, array $input, ?string $kind): AnonymousResourceCollection
+    {
         $page = $query->paginate((int) ($input['per_page'] ?? 20))->withQueryString();
-        if (($input['with_fields'] ?? false) && isset($input['kind'])) {
-            $fields = CustomFieldRecord::fields($input['kind'])->where('sensitive', false);
+        if ($kind !== null) {
+            $tags = RecordTag::namesFor($kind, $page->getCollection()->pluck('id')->all());
+            $page->getCollection()->each(fn (Agreement $row) => $row->setAttribute('tag_names', $tags[$row->id] ?? []));
+        }
+        if (($input['with_fields'] ?? false) && $kind !== null) {
+            $fields = CustomFieldRecord::fields($kind)->where('sensitive', false);
             $values = CustomFieldValue::query()->whereIn('custom_field_id', $fields->pluck('id'))->whereIn('record_id', $page->getCollection()->pluck('id'))->get()->groupBy('record_id');
             $page->getCollection()->each(fn (Agreement $row) => $row->setAttribute('field_values', (object) ($values->get($row->id)?->pluck('value', 'custom_field_id')->all() ?? [])));
 
@@ -200,7 +212,7 @@ class AgreementController extends Controller
             $record->forceFill($this->values($input, $record->kind, $record) + ['revision' => $record->revision + 1]);
             if ($record->status === 'sent') {
                 // Like the legacy CRM, a sent one can be corrected until it is signed. The link shows the new text at once.
-                if (trim($record->content) === '') {
+                if (trim($record->content) === '' && empty($record->items)) {
                     throw ValidationException::withMessages(['content' => 'Write the text first.']);
                 }
                 $record->source_content = $record->content;
@@ -236,18 +248,14 @@ class AgreementController extends Controller
 
                 return $record;
             }
-            abort_if($send && $record->customer_account_id === null && $record->lead_id === null, 409, 'Choose a customer or lead first.');
             if ($send) {
-                abort_if(trim($record->content) === '', 409, 'Write the text before sending it.');
-                abort_if($record->hidden_from_customer, 409, 'It is hidden from the customer. Turn that off before sending it.');
-                // Merge fields such as {client_company} are filled in now, so the customer reads (and signs) the final text.
-                $record->source_content = $record->content;
-                self::refill($record);
+                self::prepareToSend($record);
             }
             [$status, $stamp] = ['send' => ['sent', 'sent_at'], 'void' => ['void', 'voided_at'], 'decline' => ['declined', 'declined_at']][$input['action']];
             $record->forceFill([
                 'status' => $status,
                 $stamp => now(),
+                'stage' => null,
                 'revision' => $record->revision + 1,
             ])->save();
 
@@ -258,6 +266,16 @@ class AgreementController extends Controller
         }
 
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
+    }
+
+    /** Checks a draft and fills its fields in, so the customer reads (and signs) the final text. The caller saves. */
+    public static function prepareToSend(Agreement $record): void
+    {
+        abort_if($record->customer_account_id === null && $record->lead_id === null, 409, 'Choose a customer or lead first.');
+        abort_if(trim((string) $record->content) === '' && empty($record->items), 409, 'Write the text before sending it.');
+        abort_if($record->hidden_from_customer, 409, 'It is hidden from the customer. Turn that off before sending it.');
+        $record->source_content = $record->content;
+        self::refill($record);
     }
 
     public function send(Request $request, int $agreement): JsonResponse
@@ -309,7 +327,7 @@ class AgreementController extends Controller
     {
         $record->forceFill([
             'status' => $status, 'accepted_at' => null, 'declined_at' => null, 'signer_name' => null, 'signer_email' => null, 'signer_ip' => null,
-            'signature' => null, 'initials_image' => null, 'marked_signed_at' => null, 'marked_signed_by' => null,
+            'signature' => null, 'initials_image' => null, 'marked_signed_at' => null, 'marked_signed_by' => null, 'stage' => null,
         ]);
         CustomerFile::query()->where('agreement_id', $record->id)->update(['signed_with' => false]);
         if ($status === 'draft') {
@@ -345,7 +363,7 @@ class AgreementController extends Controller
 
     public function portalIndex(Request $request): AnonymousResourceCollection
     {
-        return AgreementResource::collection($this->customerScope($this->summaryQuery(), $request->user())->latest('id')->paginate(20));
+        return AgreementResource::collection($this->customerScope(self::summaryQuery(), $request->user())->latest('id')->paginate(20));
     }
 
     public function portalShow(Request $request, int $agreement): AgreementResource
@@ -457,12 +475,17 @@ class AgreementController extends Controller
                 $contact->notify($mail($index === 0 ? $cc : []));
             }
             $count = $recipients->count();
+            // Nobody on the account can receive it, but the proposal itself says where it goes.
+            if ($count === 0 && ! isset($input['contact_ids']) && filled($record->to_email)) {
+                Notification::route('mail', [$record->to_email => $record->to_name ?: $record->customerAccount->name])->notify($mail($cc)->locale(User::languageOfEmail($record->to_email)));
+                $count = 1;
+            }
         } else {
-            $email = $record->lead?->email;
+            $email = $record->to_email ?: $record->lead?->email;
             if (! is_string($email) || $email === '') {
                 return 0;
             }
-            Notification::route('mail', [$email => $record->lead->name])->notify($mail($cc)->locale(User::languageOfEmail($email)));
+            Notification::route('mail', [$email => $record->to_name ?: $record->lead?->name])->notify($mail($cc)->locale(User::languageOfEmail($email)));
             $count = 1;
         }
         AutomaticTexts::agreement($record);
@@ -482,16 +505,16 @@ class AgreementController extends Controller
         return $query->where('customer_account_id', $user->customer_account_id)->whereIn('kind', $kinds)->forCustomers();
     }
 
-    private function summaryQuery(): Builder
+    public static function summaryQuery(): Builder
     {
         return Agreement::query()->select(['id', 'kind', 'number', 'status', 'title', 'value_cents', 'customer_account_id', 'lead_id', 'starts_on', 'ends_on', 'valid_until', 'sent_at', 'accepted_at', 'revision', 'created_at',
-            'contract_type_id', 'project_id', 'hidden_from_customer', 'marked_signed_at', 'restricted'])
+            'contract_type_id', 'project_id', 'hidden_from_customer', 'marked_signed_at', 'restricted', 'proposal_date', 'assigned_to', 'stage', 'to_name'])
             ->with(['customerAccount:id,name', 'lead:id,name', 'contractType:id,name', 'project:id,name', 'assignees:users.id,name']);
     }
 
     private function detailQuery(): Builder
     {
-        return Agreement::query()->with(['customerAccount:id,name', 'lead:id,name,email', 'creator:id,name', 'contractType:id,name', 'project:id,name', 'markedSignedBy:id,name', 'assignees:users.id,name', 'exhibits']);
+        return Agreement::query()->with(['customerAccount:id,name', 'lead:id,name,email', 'creator:id,name', 'contractType:id,name', 'project:id,name', 'markedSignedBy:id,name', 'assignees:users.id,name', 'exhibits', 'assignee:id,name', 'salesDocument:id,kind,number,proposal_id,issue_date']);
     }
 
     public static function lockRevision(int $id, int $revision): Agreement
@@ -523,6 +546,15 @@ class AgreementController extends Controller
             'valid_until' => ['nullable', 'date_format:Y-m-d'],
             'custom_fields' => ['sometimes', 'array', 'max:200'],
             ...ContractTeam::rules($record),
+            // Proposals only.
+            'proposal_date' => ['nullable', 'date_format:Y-m-d'],
+            'assigned_to' => ['nullable', 'integer'],
+            'allow_comments' => ['sometimes', 'boolean'],
+            'to_name' => ['nullable', 'string', 'max:160'],
+            'to_email' => ['nullable', 'email', 'max:254'],
+            'to_phone' => ['nullable', 'string', 'max:40'],
+            'to_address' => ['nullable', 'string', 'max:500'],
+            ...LineItems::rules(required: false),
         ];
     }
 
@@ -559,6 +591,39 @@ class AgreementController extends Controller
             'starts_on' => $contract ? ($input['starts_on'] ?? null) : null,
             'ends_on' => $contract ? ($input['ends_on'] ?? null) : null,
             'valid_until' => $contract ? null : ($input['valid_until'] ?? null),
+            ...($contract ? [] : self::proposalValues($input, $record)),
         ];
+    }
+
+    /** What only a proposal has. A screen that doesn't send something leaves it as it is. @param array<string, mixed> $input */
+    private static function proposalValues(array $input, ?Agreement $record): array
+    {
+        self::checkAssignee($input['assigned_to'] ?? null);
+        if (array_key_exists('valid_until', $input) && isset($input['valid_until'], $input['proposal_date']) && $input['valid_until'] < $input['proposal_date']) {
+            throw ValidationException::withMessages(['valid_until' => 'This date can\'t be before the proposal\'s own date.']);
+        }
+        $values = array_intersect_key($input, array_flip(['proposal_date', 'assigned_to', 'allow_comments', 'to_name', 'to_email', 'to_phone', 'to_address']));
+        if ($record === null) {
+            $values['proposal_date'] ??= BusinessDay::date();
+        }
+        if (! empty($input['items'])) {
+            $lines = LineItems::values($input);
+
+            return ['value_cents' => $lines['total_cents']] + array_diff_key($lines, ['total_cents' => true]) + $values;
+        }
+        if (array_key_exists('items', $input)) {
+            // No items any more: the total is the one typed in the form.
+            return ['items' => null, 'subtotal_cents' => 0, 'discount_cents' => 0, 'discount_percent_bp' => null, 'tax_basis_points' => 0, 'tax_cents' => 0, 'adjustment_cents' => 0] + $values;
+        }
+
+        return (empty($record?->items) ? [] : ['value_cents' => $record->value_cents]) + $values;
+    }
+
+    /** The person a proposal is assigned to works here. */
+    public static function checkAssignee(?int $person): void
+    {
+        if ($person !== null && ! User::query()->whereKey($person)->where('role', '!=', UserRole::Customer)->exists()) {
+            throw ValidationException::withMessages(['assigned_to' => 'Choose someone from the team.']);
+        }
     }
 }

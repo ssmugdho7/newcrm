@@ -496,6 +496,12 @@ class AccessMatrixTest extends TestCase
         'DELETE api/v1/agreements/{agreement}/milestones/{milestone}',
         'GET api/v1/agreements/{agreement}/documents',
         'PUT api/v1/agreements/{agreement}/documents/{document}',
+        'GET api/v1/proposals',
+        'GET api/v1/proposals/summary',
+        'GET api/v1/proposals/board',
+        'GET api/v1/proposals/export',
+        'POST api/v1/proposals/{agreement}/state',
+        'POST api/v1/proposals/{agreement}/convert',
         // Contract templates and merge fields: reading needs sales.view, changes need sales.manage.
         'GET api/v1/agreement-templates',
         'POST api/v1/agreement-templates',

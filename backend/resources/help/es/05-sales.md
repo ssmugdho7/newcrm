@@ -189,7 +189,25 @@ Abra **Ventas > Contratos** y presione **Tipos de contrato**, o presione **+** j
 Page: /admin/proposals/new
 Needs: sales.manage
 Also: oferta cotización prospecto cliente aceptar propuesta
-Abra **Ventas > Propuestas** y presione **Nueva propuesta**. Funciona como un contrato, con una fecha **Abierta hasta** en lugar de inicio y fin, y puede ir a un prospecto además de a un cliente. Después de esa fecha nadie puede aceptarla.
+1. Abra **Ventas > Propuestas** y presione **Nueva propuesta**. Elija un cliente o un prospecto y complete el asunto y las fechas. Después de la fecha **Abierta hasta** nadie puede aceptarla.
+2. En **Líneas**, presione **Agregar línea** o **Agregar de la lista de precios**. El descuento, el impuesto y el total se calculan solos. Marque **Opcional** para un extra, y desmarque **Incluirlo en el total** para ofrecerlo sin cobrarlo.
+3. En **Dirigida a**, escriba otro nombre, correo o dirección solo cuando sea distinto del que ya tiene el cliente.
+4. Escriba el texto en **Contenido**, o empiece desde **Plantillas**. **Insertar campo** tiene la tabla de líneas y totales; sin ella, la tabla va debajo del texto.
+5. Presione **Guardar propuesta** y luego **Enviar a firmar**.
+
+La persona en **Asignado a** recibe los avisos. Desmarque **El cliente puede comentar** para desactivar los comentarios.
+
+## Seguir las propuestas en una lista o un tablero
+Page: /admin/proposals
+Needs: sales.view
+Also: tablero arrastrar estado abierta revisada rechazada aceptada vencida exportar filtrar propuestas
+Los contadores muestran cuántas propuestas hay en cada estado y cuánto suman. Presione **Ver como tablero** para verlas en columnas, y arrastre una tarjeta a otra columna o use **Mover a** en la tarjeta. Esto solo cambia el estado; nadie recibe un correo. Una propuesta que el cliente firmó se queda donde está. **Filtros** reduce la lista por estado, persona, fechas y total, y la lista también tiene **Exportar** y **Columnas**.
+
+## Convertir una propuesta en presupuesto o factura
+Page: /admin/proposals
+Needs: sales.manage
+Also: pasar propuesta a factura pasar propuesta a presupuesto propuesta aceptada cobrar
+Abra la propuesta y elija **Más > Convertir en presupuesto** o **Más > Convertir en factura**. El borrador nuevo tiene las mismas líneas, descuento e impuesto, y la propuesta pasa a aceptada si no lo estaba. Cada propuesta se convierte una sola vez. Si es de un prospecto, primero conviértalo en cliente.
 
 ## Guardar plantillas con los textos de los contratos
 Page: /admin/agreements/templates

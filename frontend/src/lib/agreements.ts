@@ -1,5 +1,5 @@
 import { intlLocale, type Locale } from "./i18n";
-import type { SalesKind } from "./sales";
+import type { SalesItem, SalesKind, TaxRow } from "./sales";
 export type AgreementKind = "contract" | "proposal";
 /** "text": paragraphs of plain text. "html": formatted, cleaned by the API before it is stored. */
 export type ContentFormat = "text" | "html";
@@ -22,7 +22,18 @@ export type Agreement = {
   exhibits?: Exhibit[];
   /** Values of the company's own fields, by field id, when the list shows them as columns. */
   fields?: Record<string, string>;
+  tags?: string[]; created_at?: string;
+  /** Proposals only. With items, value_cents is what they come to. */
+  items?: SalesItem[] | null; subtotal_cents?: number; discount_cents?: number; discount_percent_bp?: number | null; tax_basis_points?: number; tax_cents?: number; taxes?: TaxRow[]; adjustment_cents?: number;
+  /** The text doesn't show the items itself, so they go under it. */
+  items_below?: boolean;
+  proposal_date?: string | null; to?: Recipient; to_name?: string | null; allow_comments?: boolean;
+  /** Where a sent proposal stands. Only staff get it. */
+  stage?: "open" | "revised" | null; assigned_to?: { id: number; name: string } | null;
+  /** The estimate or invoice it became. */
+  document?: { id: number; kind: "estimate" | "invoice"; number: string } | null;
 };
+export type Recipient = { name: string | null; email: string | null; phone: string | null; address: string | null };
 
 /** Where staff open contracts and proposals. */
 export const agreementBase: Record<AgreementKind, string> = { contract: "/admin/contracts", proposal: "/admin/proposals" };
@@ -30,7 +41,7 @@ export const agreementHref = (agreement: { kind: AgreementKind; id: number }) =>
 
 export type NamedRef = { id: number; name: string };
 export type AgreementContact = { id: number; name: string; email: string; usual: boolean };
-export type AgreementOptions = { types: NamedRef[]; projects: NamedRef[]; contacts: AgreementContact[]; staff?: NamedRef[] };
+export type AgreementOptions = { types: NamedRef[]; projects: NamedRef[]; contacts: AgreementContact[]; /** Contracts: who can be assigned. */ staff?: NamedRef[]; /** Proposals: who can be in charge, and the customer's or lead's own details. */ team?: NamedRef[]; recipient?: Recipient | null };
 export type Exhibit = { id: number; name: string; label: FileLabel; size: number; link_url: string | null };
 export type Milestone = { id: number; name: string; due_on: string | null; amount_cents: number | null; notes: string | null; completed_at: string | null; completed_by: string | null };
 export type ContractDocument = { id: number; kind: SalesKind; number: string; title: string; status: "draft" | "published" | "void"; total_cents: number; paid_cents: number; issue_date: string | null; due_date: string | null };

@@ -20,6 +20,7 @@ use App\Support\ContractList;
 use App\Support\ContractTeam;
 use App\Support\CsvFile;
 use App\Support\CustomerMail;
+use App\Support\LineItems;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -99,7 +100,10 @@ class ContractController extends Controller
             'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'hidden_from_customer' => ['sometimes', 'boolean'],
             ...ContractTeam::rules($agreement),
+            'assigned_to' => ['sometimes', 'nullable', 'integer'],
+            'allow_comments' => ['sometimes', 'boolean'],
         ]);
+        AgreementController::checkAssignee($input['assigned_to'] ?? null);
         $record = Agreement::query()->findOrFail($agreement);
         if (array_key_exists('project_id', $input)) {
             self::checkProject($input['project_id'], $record->customer_account_id);
@@ -137,6 +141,11 @@ class ContractController extends Controller
                     'value_cents' => $from->value_cents, 'contract_type_id' => $from->contract_type_id, 'project_id' => $from->project_id, 'description' => $from->description,
                     'starts_on' => $from->starts_on ? $today : null, 'ends_on' => $days === null ? null : $today->addDays($days),
                     'created_by' => $request->user()->id, 'status' => 'draft', 'revision' => 1, 'restricted' => $from->restricted,
+                    // A proposal is dated today and stays open as long as the first one did.
+                    ...($from->kind === 'proposal' ? $from->only([...LineItems::COLUMNS, 'assigned_to', 'allow_comments', 'to_name', 'to_email', 'to_phone', 'to_address']) + [
+                        'proposal_date' => $today,
+                        'valid_until' => $from->valid_until && $from->proposal_date ? $today->addDays(max(0, (int) $from->proposal_date->diffInDays($from->valid_until))) : null,
+                    ] : []),
                 ])->save();
                 $copy->assignees()->sync($from->assignees()->whereNull('users.disabled_at')->pluck('users.id'));
                 foreach ($from->milestones()->orderBy('id')->get() as $step) {
@@ -180,21 +189,9 @@ class ContractController extends Controller
         $record = DB::transaction(function () use ($request, $agreement, $input): Agreement {
             $record = AgreementController::lockRevision($agreement, (int) $input['revision']);
             if ($request->boolean('signed')) {
-                abort_unless($record->isEditable(), 409, 'Only a draft or a sent one can be marked as signed.');
-                if ($record->status === 'draft') {
-                    $record->source_content = $record->content;
-                    $record->content = AgreementMerge::fill($record);
-                }
-                $record->forceFill(['status' => 'accepted', 'accepted_at' => now(), 'marked_signed_at' => now(), 'marked_signed_by' => $request->user()->id]);
-                $record->exhibits()->update(['signed_with' => true]);
+                self::signByHand($record, $request->user());
             } else {
-                abort_unless($record->status === 'accepted' && $record->marked_signed_at !== null, 409, 'This was signed by the customer. An administrator can clear the signature.');
-                CustomerFile::query()->where('agreement_id', $record->id)->update(['signed_with' => false]);
-                $sent = $record->sent_at !== null;
-                $record->forceFill(['status' => $sent ? 'sent' : 'draft', 'accepted_at' => null, 'marked_signed_at' => null, 'marked_signed_by' => null]);
-                if (! $sent) {
-                    $record->forceFill(['content' => $record->sourceContent(), 'source_content' => null]);
-                }
+                self::unsign($record);
             }
             $record->forceFill(['revision' => $record->revision + 1])->save();
 
@@ -202,6 +199,30 @@ class ContractController extends Controller
         }, 3);
 
         return $this->respond($record);
+    }
+
+    /** The caller saves. */
+    public static function signByHand(Agreement $record, User $by): void
+    {
+        abort_unless($record->isEditable(), 409, 'Only a draft or a sent one can be marked as signed.');
+        if ($record->status === 'draft') {
+            $record->source_content = $record->content;
+            $record->content = AgreementMerge::fill($record);
+        }
+        $record->forceFill(['status' => 'accepted', 'accepted_at' => now(), 'marked_signed_at' => now(), 'marked_signed_by' => $by->id, 'stage' => null]);
+        $record->exhibits()->update(['signed_with' => true]);
+    }
+
+    /** Back to where it was before staff marked it as signed. The caller saves. */
+    public static function unsign(Agreement $record): void
+    {
+        abort_unless($record->status === 'accepted' && $record->marked_signed_at !== null, 409, 'This was signed by the customer. An administrator can clear the signature.');
+        CustomerFile::query()->where('agreement_id', $record->id)->update(['signed_with' => false]);
+        $sent = $record->sent_at !== null;
+        $record->forceFill(['status' => $sent ? 'sent' : 'draft', 'accepted_at' => null, 'marked_signed_at' => null, 'marked_signed_by' => null]);
+        if (! $sent) {
+            $record->forceFill(['content' => $record->sourceContent(), 'source_content' => null]);
+        }
     }
 
     public function renewals(int $agreement): JsonResponse
@@ -316,10 +337,23 @@ class ContractController extends Controller
             'ends_on' => ['nullable', 'date_format:Y-m-d'],
             'valid_until' => ['nullable', 'date_format:Y-m-d'],
             'custom_fields' => ['sometimes', 'array', 'max:200'],
+            'proposal_date' => ['nullable', 'date_format:Y-m-d'],
+            'assigned_to' => ['nullable', 'integer', 'min:1'],
+            'to_name' => ['nullable', 'string', 'max:160'],
+            // Half typed is fine here: this only shows what the text would say.
+            'to_email' => ['nullable', 'string', 'max:254'],
+            'to_phone' => ['nullable', 'string', 'max:40'],
+            'to_address' => ['nullable', 'string', 'max:500'],
+            'item_count' => ['nullable', 'integer', 'between:0,100'],
+            'subtotal_cents' => ['nullable', 'integer', 'between:0,1000000000000'],
         ]);
         $record = ! empty($input['id']) ? Agreement::query()->where('kind', $input['kind'])->findOrFail($input['id']) : new Agreement;
         // Only in memory: nothing is saved here.
-        $record->forceFill(['value_cents' => (int) ($input['value_cents'] ?? 0)] + array_diff_key($input, array_flip(['id', 'custom_fields', 'value_cents'])));
+        $record->forceFill(['value_cents' => (int) ($input['value_cents'] ?? 0)] + array_diff_key($input, array_flip(['id', 'custom_fields', 'value_cents', 'item_count', 'subtotal_cents'])));
+        if (isset($input['item_count'])) {
+            // Only how many there are, and what they come to: the table itself is made when it is saved.
+            $record->forceFill(['items' => array_fill(0, (int) $input['item_count'], ['description' => '', 'quantity' => 1, 'unit_cents' => 0]) ?: null, 'subtotal_cents' => (int) ($input['subtotal_cents'] ?? 0)]);
+        }
 
         return response()->json(['data' => (object) AgreementMerge::live($record, $input['custom_fields'] ?? [])]);
     }
@@ -328,7 +362,7 @@ class ContractController extends Controller
     public function options(Request $request): JsonResponse
     {
         Gate::authorize(Permissions::SALES_MANAGE);
-        $input = $request->validate(['customer' => ['nullable', 'integer', 'min:1'], 'kind' => ['nullable', Rule::in(Agreement::KINDS)]]);
+        $input = $request->validate(['customer' => ['nullable', 'integer', 'min:1'], 'lead' => ['nullable', 'integer', 'min:1'], 'kind' => ['nullable', Rule::in(Agreement::KINDS)]]);
         $customer = $input['customer'] ?? null;
         $usual = $customer ? CustomerMail::recipients((int) $customer, Agreement::RIGHTS[$input['kind'] ?? 'contract'])->pluck('id')->all() : [];
 
@@ -340,6 +374,10 @@ class ContractController extends Controller
             // Who the email can go to. "usual" are the ones who get it when nobody is chosen.
             'contacts' => $customer ? User::query()->where('role', UserRole::Customer)->where('customer_account_id', $customer)->whereNotNull('email')->orderBy('id')->limit(100)->get(['id', 'name', 'email'])
                 ->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name, 'email' => $person->email, 'usual' => in_array($person->id, $usual, true)]) : [],
+            ...(($input['kind'] ?? null) === 'proposal' ? [
+                'team' => User::query()->where('role', '!=', UserRole::Customer)->whereNull('disabled_at')->orderBy('name')->get(['id', 'name']),
+                'recipient' => $customer || isset($input['lead']) ? AgreementMerge::recipient((new Agreement)->forceFill(['customer_account_id' => $customer, 'lead_id' => $customer ? null : $input['lead'] ?? null])) : null,
+            ] : []),
         ]]);
     }
 

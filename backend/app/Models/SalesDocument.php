@@ -73,6 +73,12 @@ class SalesDocument extends Model
         return $this->hasOne(self::class, 'source_document_id')->where('kind', 'invoice');
     }
 
+    /** The proposal this estimate or invoice was made from. */
+    public function proposal(): BelongsTo
+    {
+        return $this->belongsTo(Agreement::class, 'proposal_id');
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
@@ -341,18 +347,23 @@ class SalesDocument extends Model
         return ['subtotal_cents' => $subtotal, 'discount_cents' => $discount, 'tax_cents' => $tax, 'adjustment_cents' => $adjustmentCents, 'total_cents' => $taxable + $tax + $adjustmentCents];
     }
 
+    /** @return list<array{name: string, rate_milli: int, cents: int}> */
+    public function taxBreakdown(): array
+    {
+        return self::taxRows($this->items ?? [], $this->discount_cents, $this->tax_basis_points, $this->tax_cents);
+    }
+
     /**
      * Tax rows to show under the subtotal: one per named rate, or the single document rate.
      *
      * @return list<array{name: string, rate_milli: int, cents: int}>
      */
-    public function taxBreakdown(): array
+    public static function taxRows(array $items, int $discountCents, int $taxBasisPoints, int $taxCents): array
     {
-        $items = $this->items ?? [];
         if (self::hasLineTaxes($items)) {
-            $lines = self::taxLines($items, $this->discount_cents);
+            $lines = self::taxLines($items, $discountCents);
             // Imported documents keep the legacy tax total exactly; put any rounding difference on the last row.
-            $gap = $this->tax_cents - array_sum(array_column($lines, 'cents'));
+            $gap = $taxCents - array_sum(array_column($lines, 'cents'));
             if ($gap !== 0 && $lines !== []) {
                 $lines[count($lines) - 1]['cents'] += $gap;
             }
@@ -360,7 +371,7 @@ class SalesDocument extends Model
             return $lines;
         }
 
-        return $this->tax_cents > 0 || $this->tax_basis_points > 0 ? [['name' => 'Tax', 'rate_milli' => $this->tax_basis_points * 10, 'cents' => $this->tax_cents]] : [];
+        return $taxCents > 0 || $taxBasisPoints > 0 ? [['name' => 'Tax', 'rate_milli' => $taxBasisPoints * 10, 'cents' => $taxCents]] : [];
     }
 
     public function advanceRecurrence(CarbonImmutable $from): ?CarbonImmutable

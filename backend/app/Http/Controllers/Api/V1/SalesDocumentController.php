@@ -14,6 +14,7 @@ use App\Models\SalesDocument;
 use App\Models\User;
 use App\Support\BusinessDay;
 use App\Support\CustomerMail;
+use App\Support\LineItems;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use App\Support\SalesList;
@@ -405,6 +406,7 @@ class SalesDocumentController extends Controller
     private function detailQuery(): Builder
     {
         return SalesDocument::with([
+            'proposal:id,kind,number,title',
             'customerAccount:id,name',
             'project:id,name',
             'saleAgent:id,name',
@@ -488,26 +490,9 @@ class SalesDocumentController extends Controller
             'reminders_paused' => ['nullable', 'boolean'],
             'issue_date' => ['nullable', 'date_format:Y-m-d'],
             'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
-            'discount_cents' => ['nullable', 'integer', 'between:0,100000000000'],
-            'discount_percent_bp' => ['nullable', 'integer', 'between:0,10000'],
-            'adjustment_cents' => ['nullable', 'integer', 'between:-100000000000,100000000000'],
-            'tax_basis_points' => ['nullable', 'integer', 'between:0,5000'],
+            ...LineItems::rules(),
             'recurrence' => ['nullable', 'string', Rule::in(array_keys(SalesDocument::RECURRENCES))],
             'recurrence_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
-            'items' => ['required', 'list', 'array', 'min:1', 'max:100'],
-            'items.*' => ['required', 'array:description,details,unit,quantity,unit_cents,taxes,optional,selected'],
-            'items.*.description' => ['required', 'string', 'max:200'],
-            'items.*.details' => ['nullable', 'string', 'max:5000'],
-            'items.*.unit' => ['nullable', 'string', 'max:20'],
-            // An optional line is offered beside the rest; only a selected one counts in the total.
-            'items.*.optional' => ['nullable', 'boolean'],
-            'items.*.selected' => ['nullable', 'boolean'],
-            'items.*.quantity' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,100000'],
-            'items.*.unit_cents' => ['required', 'integer', 'between:0,1000000000'],
-            'items.*.taxes' => ['nullable', 'list', 'array', 'max:3'],
-            'items.*.taxes.*' => ['required', 'array:name,rate_milli'],
-            'items.*.taxes.*.name' => ['required', 'string', 'max:60'],
-            'items.*.taxes.*.rate_milli' => ['required', 'integer', 'between:0,100000'],
             'schedule' => ['nullable', 'list', 'array', 'min:2', 'max:12'],
             'schedule.*' => ['required', 'array:label,percent_bp,amount_cents,due_days'],
             'schedule.*.label' => ['required', 'string', 'max:60'],
@@ -519,43 +504,7 @@ class SalesDocumentController extends Controller
 
     private function draftValues(array $input, string $kind): array
     {
-        $items = [];
-        foreach ($input['items'] as $item) {
-            $quantity = round((float) $item['quantity'], 2);
-            $taxes = [];
-            foreach ($item['taxes'] ?? [] as $tax) {
-                // The same named rate twice on one line would tax it twice.
-                $taxes[trim($tax['name']).'|'.(int) $tax['rate_milli']] = ['name' => trim($tax['name']), 'rate_milli' => (int) $tax['rate_milli']];
-            }
-            $items[] = array_filter([
-                'description' => $item['description'],
-                'details' => filled($item['details'] ?? null) ? $item['details'] : null,
-                'unit' => filled($item['unit'] ?? null) ? $item['unit'] : null,
-                'optional' => ($item['optional'] ?? false) ? true : null,
-                'selected' => ($item['optional'] ?? false) ? (bool) ($item['selected'] ?? true) : null,
-                'quantity' => $quantity == floor($quantity) ? (int) $quantity : $quantity,
-                'unit_cents' => (int) $item['unit_cents'],
-                'taxes' => array_values($taxes) ?: null,
-            ], fn ($value) => $value !== null);
-        }
-        if (SalesDocument::hasLineTaxes($items) && (int) ($input['tax_basis_points'] ?? 0) > 0) {
-            throw ValidationException::withMessages(['tax_basis_points' => 'Use either taxes on lines or one tax rate for the whole document, not both.']);
-        }
-        // A percentage discount is worked out from the subtotal each time the lines change.
-        $percent = (int) ($input['discount_percent_bp'] ?? 0);
-        $discount = $percent > 0
-            ? SalesDocument::percentOf(SalesDocument::totals($items, 0, 0)['subtotal_cents'], $percent)
-            : (int) ($input['discount_cents'] ?? 0);
-        $totals = SalesDocument::totals($items, $discount, (int) ($input['tax_basis_points'] ?? 0), (int) ($input['adjustment_cents'] ?? 0));
-        if ($totals['subtotal_cents'] > 100_000_000_000) {
-            throw ValidationException::withMessages(['items' => 'The total exceeds the document limit.']);
-        }
-        if ($discount > $totals['subtotal_cents']) {
-            throw ValidationException::withMessages(['discount_cents' => 'The discount can’t be more than the subtotal.']);
-        }
-        if ($totals['total_cents'] < 0) {
-            throw ValidationException::withMessages(['adjustment_cents' => 'The adjustment can’t bring the total below zero.']);
-        }
+        $lines = LineItems::values($input);
         $recurrence = $kind === 'invoice' ? ($input['recurrence'] ?? null) : null;
         $schedule = $kind === 'credit_note' || empty($input['schedule']) ? null : array_map(fn (array $step) => array_filter([
             'label' => $step['label'],
@@ -564,7 +513,7 @@ class SalesDocumentController extends Controller
             'due_days' => isset($step['due_days']) ? (int) $step['due_days'] : null,
         ], fn ($value) => $value !== null) + ['due_days' => null], array_values($input['schedule']));
         if ($schedule !== null) {
-            $this->checkSchedule($schedule, $totals['total_cents']);
+            $this->checkSchedule($schedule, $lines['total_cents']);
         }
 
         return [
@@ -573,15 +522,12 @@ class SalesDocumentController extends Controller
             // A screen that doesn't send these leaves them as they are.
             ...array_intersect_key($input, array_flip(['terms', 'admin_note', 'reference', 'billing_address', 'shipping_address', 'project_id', 'sale_agent_id'])),
             ...(isset($input['reminders_paused']) ? ['reminders_paused' => (bool) $input['reminders_paused']] : []),
-            'items' => $items,
             'schedule' => $schedule,
             'issue_date' => $input['issue_date'] ?? null,
             'due_date' => $input['due_date'] ?? null,
-            'tax_basis_points' => (int) ($input['tax_basis_points'] ?? 0),
-            'discount_percent_bp' => $percent > 0 ? $percent : null,
             'recurrence' => $recurrence,
             'recurrence_ends_on' => $recurrence === null ? null : ($input['recurrence_ends_on'] ?? null),
-        ] + $totals;
+        ] + $lines;
     }
 
     /**

@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import { ApiError, crmApi, getT, requireAdmin, requirePermission, requirePortal } from "./api";
 import type { Party } from "./agreement-actions";
 import type { Page } from "./crm";
+import { readLines } from "./line-items";
 import { readMailForm } from "./mail-form";
-import { companyLogoMaxBytes, companyLogoTypes, parseCents, parseSignedCents, paymentMethods, salesBase, salesKinds, type SalesDocument, type SalesOptions } from "./sales";
+import { companyLogoMaxBytes, companyLogoTypes, parseCents, paymentMethods, salesBase, salesKinds, type SalesDocument, type SalesOptions } from "./sales";
 
 export type SalesState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
 
@@ -37,43 +38,14 @@ const text = (data: FormData, name: string) => {
 };
 const day = (data: FormData, name: string) => /^\d{4}-\d{2}-\d{2}$/.test(text(data, name)) ? text(data, name) : null;
 
-/** A line's taxes from the editor's hidden field; anything malformed is dropped and the API validates the rest. */
-function parseLineTaxes(raw: string | undefined): { name: string; rate_milli: number }[] {
-  try {
-    const value: unknown = JSON.parse(raw ?? "[]");
-    if (!Array.isArray(value)) return [];
-    return value.filter((tax): tax is { name: string; rate_milli: number } => typeof tax?.name === "string" && Number.isInteger(tax?.rate_milli)).slice(0, 3)
-      .map((tax) => ({ name: tax.name.slice(0, 60), rate_milli: tax.rate_milli }));
-  } catch { return []; }
-}
-
 export async function saveSalesDocument(id: number | null, _: SalesState, data: FormData): Promise<SalesState> {
   await requirePermission("sales.manage");
   const customer = Number(text(data, "customer"));
   if (!customer) return { message: "Choose the customer.", fields: { customer_account_id: ["Choose who it is for."] } };
-  const column = (name: string) => data.getAll(name).map(String);
-  const prices = column("price"), quantities = column("quantity"), descriptions = column("description"), details = column("details"), units = column("unit"), lineTaxes = column("line_taxes"), choices = column("line_choice");
-  if (!prices.length || [descriptions, quantities, details, units, lineTaxes, choices].some((list) => list.length !== prices.length)) return { message: "Add at least one line item." };
-  const cents = prices.map(parseCents);
-  if (cents.some((value) => value === null)) return { message: "Enter a valid price for each item, like 1250 or 1250.50." };
-  if (quantities.some((value) => !/^\d{1,6}(\.\d{1,2})?$/.test(value.trim()))) return { message: "Enter each quantity as a number with up to two decimals, like 2.5." };
-  const items = cents.map((unit, index) => ({
-    description: descriptions[index].trim(), details: details[index].trim() || null, unit: units[index].trim() || null, quantity: Number(quantities[index]), unit_cents: unit, taxes: parseLineTaxes(lineTaxes[index]),
-    ...(choices[index] ? { optional: true, selected: choices[index] === "selected" } : {}),
-  }));
-  const percentDiscount = text(data, "discount_type") === "percent";
-  const discountText = text(data, "discount");
-  const discount = percentDiscount ? 0 : discountText ? parseCents(discountText) : 0;
-  if (discount === null) return { message: "Enter the discount as an amount, like 250 or 250.00.", fields: { discount_cents: ["Enter an amount, like 250.00."] } };
-  const discountPercent = percentDiscount && discountText ? Number(discountText) : 0;
-  if (percentDiscount && (!/^\d{1,3}(\.\d{1,2})?$/.test(discountText || "0") || discountPercent > 100)) return { message: "Enter the discount as a percentage between 0 and 100, like 10.", fields: { discount_percent_bp: ["Enter a percentage between 0 and 100, like 10."] } };
-  const hasLineTaxes = items.some((item) => item.taxes.length > 0);
-  const taxText = hasLineTaxes ? "" : text(data, "tax_rate");
-  const taxRate = taxText ? Number(taxText) : 0;
-  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 50 || !/^\d{1,2}(\.\d{1,2})?$/.test(taxText || "0")) return { message: "Enter a tax rate between 0 and 50%.", fields: { tax_basis_points: ["Enter a rate between 0 and 50, like 8.25."] } };
+  const lines = readLines(data);
+  if ("message" in lines) return lines;
+  if (!lines.items.length) return { message: "Add at least one line item." };
   const recurrence = ["monthly", "quarterly", "yearly"].includes(text(data, "recurrence")) ? text(data, "recurrence") : null;
-  const adjustment = parseSignedCents(text(data, "adjustment"));
-  if (adjustment === null) return { message: "Enter the adjustment as an amount, like 25 or −25.", fields: { adjustment_cents: ["Enter an amount, like 25.00 or −25.00."] } };
   const scheduleLabels = data.getAll("schedule_label").map(String);
   const scheduleTypes = data.getAll("schedule_type").map(String);
   const scheduleValues = data.getAll("schedule_percent").map(String);
@@ -96,12 +68,11 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
     result = await crmApi(id ? `/sales/documents/${id}` : "/sales/documents", {
       method: id ? "PATCH" : "POST",
       body: {
-        title: text(data, "title"), notes: text(data, "notes") || null, terms: text(data, "terms") || null, admin_note: text(data, "admin_note") || null, items,
+        title: text(data, "title"), notes: text(data, "notes") || null, terms: text(data, "terms") || null, admin_note: text(data, "admin_note") || null, ...lines,
         reference: text(data, "reference") || null, billing_address: text(data, "billing_address") || null, shipping_address: text(data, "shipping_address") || null,
         project_id: Number(text(data, "project")) || null, sale_agent_id: Number(text(data, "sale_agent")) || null, reminders_paused: data.get("reminders_paused") === "on",
         customer_account_id: customer,
         issue_date: day(data, "issue_date"), due_date: day(data, "due_date"),
-        discount_cents: discount, discount_percent_bp: Math.round(discountPercent * 100), adjustment_cents: adjustment, tax_basis_points: Math.round(taxRate * 100),
         recurrence, recurrence_ends_on: recurrence ? day(data, "recurrence_ends_on") : null, schedule,
         ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind"), agreement_id: Number(text(data, "agreement")) || null }),
       },

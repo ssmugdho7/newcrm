@@ -8,11 +8,13 @@ import { ContractTextEditor, type ContractEditorApi } from "./contract-text-edit
 import { AddContractType } from "./contract-types";
 import { PartyPicker } from "./party-picker";
 import { listError, PeoplePicker } from "../people-picker";
+import { LineItemsEditor } from "../sales/line-items-editor";
 import { changes, FieldInput, inputName } from "../custom-fields/panel";
 import { Button, Panel } from "../ui";
 import { agreementOptions, liveFields, saveAgreement, type AgreementState, type Party } from "@/lib/agreement-actions";
 import { agreementBase, type Agreement, type AgreementKind, type AgreementOptions, type LiveFields, type NamedRef } from "@/lib/agreements";
 import type { CustomFieldValue } from "@/lib/custom-fields";
+import type { TaxRate } from "@/lib/sales";
 import { fieldsIn, isInitials } from "@/lib/document-html";
 import { useT } from "@/components/i18n-provider";
 
@@ -24,6 +26,8 @@ type Props = {
   project?: number | null;
   options: AgreementOptions;
   fields: CustomFieldValue[];
+  /** The tax rates a proposal's lines can carry. */
+  taxes?: TaxRate[];
   editable: boolean;
   today: string;
   /** The tabs after Content: attachments, comments and so on. They only exist once it is saved. */
@@ -37,13 +41,13 @@ type Props = {
 };
 
 /** Which box on the form a field of the text comes from. */
-const boxes: Record<string, string> = { contract_subject: "title", proposal_subject: "title", contract_contract_value: "value", contract_datestart: "starts_on", contract_dateend: "ends_on", proposal_open_till: "valid_until", contract_description: "description", contract_type: "type", project_name: "project" };
+const boxes: Record<string, string> = { contract_subject: "title", proposal_subject: "title", contract_contract_value: "value", contract_datestart: "starts_on", contract_dateend: "ends_on", proposal_open_till: "valid_until", contract_description: "description", contract_type: "type", project_name: "project", proposal_total: "value", proposal_date: "proposal_date", proposal_assigned: "assigned_to", proposal_proposal_to: "to_name", proposal_email: "to_email", proposal_phone: "to_phone", proposal_address: "to_address", proposal_city: "to_address", proposal_state: "to_address", proposal_zip: "to_address" };
 
 /**
  * One contract or proposal, laid out like the legacy page: tabs across the top, its details first and the text
  * second. While someone writes, the text shows the real names and amounts from the details.
  */
-export function AgreementForm({ kind, agreement, party: startParty, project: startProject = null, options: startOptions, fields, editable, today, tabs = [], startTab, letterhead, signedText, notice }: Props) {
+export function AgreementForm({ kind, agreement, party: startParty, project: startProject = null, options: startOptions, fields, taxes = [], editable, today, tabs = [], startTab, letterhead, signedText, notice }: Props) {
   const t = useT();
   const router = useRouter();
   const contract = kind === "contract";
@@ -127,7 +131,7 @@ export function AgreementForm({ kind, agreement, party: startParty, project: sta
     setParty(next);
     setProject("");
     touched();
-    const loaded = await agreementOptions(kind, next?.type === "customer" ? next.id : null);
+    const loaded = await agreementOptions(kind, next);
     setOptions((now) => ({ ...loaded, types: loaded.types.length ? loaded.types : now.types, staff: loaded.staff ?? now.staff }));
   };
   const goTo = (name: string) => {
@@ -167,23 +171,28 @@ export function AgreementForm({ kind, agreement, party: startParty, project: sta
           <label className="field"><span>{t("Subject")} <span className="required-mark" aria-hidden="true">*</span></span><input name="title" required maxLength={180} defaultValue={agreement?.title} disabled={!open} placeholder={contract ? t("Roof replacement agreement") : t("Kitchen remodel proposal")} aria-invalid={Boolean(error("title")) || undefined} />
             <small className="field-hint">{t("The customer sees the subject too.")}</small>{problem("title")}</label>
           <div className="form-grid">
-            <label className="field">{contract ? t("Contract value (USD)") : t("Total (USD)")}<span className="money-box"><span aria-hidden="true">$</span><input name="value" inputMode="decimal" maxLength={16} disabled={!open} defaultValue={agreement?.value_cents ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} /></span>{problem("value_cents")}</label>
+            {contract && <label className="field">{t("Contract value (USD)")}<span className="money-box"><span aria-hidden="true">$</span><input name="value" inputMode="decimal" maxLength={16} disabled={!open} defaultValue={agreement?.value_cents ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} /></span>{problem("value_cents")}</label>}
             {contract ? <div className="field"><label htmlFor="contract-type">{t("Contract type")}</label><span className="beside"><select id="contract-type" name="type" value={type} onChange={(event) => setType(event.target.value)}>
               <option value="">{t("Not set")}</option>{options.types.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
               {editable && <AddContractType onAdded={(added: NamedRef) => { setOptions((now) => ({ ...now, types: [...now.types, added] })); setType(String(added.id)); touched(); }} />}</span></div>
-              : <label className="field">{t("Open until")}<input type="date" name="valid_until" disabled={!open} defaultValue={agreement?.valid_until ?? ""} /></label>}
+              : <ProposalDetails agreement={agreement} options={options} open={open} today={today} problem={problem} />}
             {contract && <>
               <label className="field"><span>{t("Start date")} <span className="required-mark" aria-hidden="true">*</span></span><input type="date" name="starts_on" required={open} disabled={!open} defaultValue={agreement ? agreement.starts_on ?? "" : today} /></label>
               <label className="field">{t("End date")}<input type="date" name="ends_on" disabled={!open} defaultValue={agreement?.ends_on ?? ""} aria-invalid={Boolean(error("ends_on")) || undefined} />{problem("ends_on")}</label>
             </>}
           </div>
-          <label className="field">{t("Description")}<textarea name="description" rows={5} maxLength={10000} defaultValue={agreement?.description ?? ""} /><small className="field-hint">{t("Staff only, unless the text uses the description field.")}</small></label>
+          <label className="field">{t("Description")}<textarea name={contract ? "description" : "about"} rows={contract ? 5 : 2} maxLength={10000} defaultValue={agreement?.description ?? ""} /><small className="field-hint">{t("Staff only, unless the text uses the description field.")}</small></label>
           {contract && editable && options.staff && <div className="contract-team"><input type="hidden" name="team" value="1" />
             <PeoplePicker name="assignee_ids" legend={t("Assigned staff")} options={options.staff} current={agreement?.assignees} hint={t("They get a notification, and hear when the customer signs, declines or comments.")} error={listError(state.fields, "assignee_ids")} onChange={touched} />
             <label className="checkbox-row"><input type="checkbox" name="restricted" defaultChecked={agreement?.restricted ?? false} /> {t("Only the assigned staff, whoever wrote it and administrators can open this contract")}</label></div>}
           {fields.length > 0 && <CompanyFields fields={fields} errors={state.fields} onFill={() => { touched(); refreshLive(); }} />}
         </fieldset>
       </Panel>
+      {!contract && open && <Panel className="contract-info sales-editor proposal-lines" hidden={tab !== "info"} key={`lines-${agreement?.revision ?? "new"}`}>
+        <LineItemsEditor document={agreement} taxes={taxes} errors={state.fields} optional onChange={() => { touched(); refreshLive(); }}
+          none={<label className="field proposal-total">{t("Total (USD)")}<span className="money-box"><span aria-hidden="true">$</span><input name="value" inputMode="decimal" maxLength={16} defaultValue={agreement?.value_cents && !agreement.items?.length ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} /></span>
+            <small className="field-hint">{t("With line items, the total adds up by itself.")}</small>{problem("value_cents")}</label>} />
+      </Panel>}
       <div hidden={tab !== "content"} id="panel-content" role="tabpanel" aria-labelledby="tab-content" className="contract-content">
         {letterhead}
         {open ? <Panel className="contract-writing">
@@ -209,6 +218,29 @@ export function AgreementForm({ kind, agreement, party: startParty, project: sta
       <p className="field-hint">{t("Insert a template and its fields are filled in with this customer's details. Add or change templates on the")} <a href={`/admin/agreements/templates?kind=${kind}`} target="_blank" rel="noopener noreferrer">{t("Templates page")}</a>.</p>
       <TemplatePicker kind={kind} onPick={(text, format, replace) => { show("content"); window.setTimeout(() => editor.current?.insertTemplate(text, format, replace), 0); }} /></Panel>}
   </div>;
+}
+
+/** A proposal's dates, who is in charge, and who it is written to when that isn't the customer's (or lead's) own details. */
+function ProposalDetails({ agreement, options, open, today, problem }: { agreement?: Agreement; options: AgreementOptions; open: boolean; today: string; problem: (name: string) => ReactNode }) {
+  const t = useT();
+  const own = options.recipient;
+  const inCharge = agreement?.assigned_to;
+  const team = options.team ?? [];
+  const people = inCharge && !team.some(({ id }) => id === inCharge.id) ? [...team, inCharge] : team;
+  return <>
+    <label className="field">{t("Date")}<input type="date" name="proposal_date" disabled={!open} defaultValue={agreement ? agreement.proposal_date ?? "" : today} /></label>
+    <label className="field">{t("Open until")}<input type="date" name="valid_until" disabled={!open} defaultValue={agreement?.valid_until ?? ""} />{problem("valid_until")}</label>
+    <label className="field">{t("Assigned to")}<select name="assigned_to" key={people.length} defaultValue={inCharge?.id ?? ""}><option value="">{t("Nobody")}</option>{people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>{problem("assigned_to")}</label>
+    <label className="checkbox-row"><input type="checkbox" name="allow_comments" defaultChecked={agreement?.allow_comments ?? true} /> {t("The customer can comment")}</label>
+    <fieldset className="proposal-to" disabled={!open}><legend>{t("Written to")}</legend>
+      <p className="field-hint">{t("Leave a box empty to use the customer's or lead's own details, shown in gray.")}</p>
+      <div className="form-grid">
+        <label className="field">{t("Name")}<input name="to_name" maxLength={160} autoComplete="off" defaultValue={agreement?.to?.name ?? ""} placeholder={own?.name ?? ""} /></label>
+        <label className="field">{t("Email")}<input name="to_email" type="email" maxLength={254} autoComplete="off" defaultValue={agreement?.to?.email ?? ""} placeholder={own?.email ?? ""} />{problem("to_email")}</label>
+        <label className="field">{t("Phone")}<input name="to_phone" type="tel" maxLength={40} autoComplete="off" defaultValue={agreement?.to?.phone ?? ""} placeholder={own?.phone ?? ""} /></label>
+        <label className="field">{t("Address")}<textarea name="to_address" rows={2} maxLength={500} defaultValue={agreement?.to?.address ?? ""} placeholder={own?.address ?? ""} /></label>
+      </div></fieldset>
+  </>;
 }
 
 const part = (fields: CustomFieldValue[], name: RegExp) => fields.find((field) => name.test(field.name) && field.type !== "multiselect" && !field.sensitive);

@@ -11,7 +11,7 @@ const adminPages = [
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
-  "/admin/contracts", "/admin/contracts/new", "/admin/contracts/types", "/admin/proposals", "/admin/proposals/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/team/activity", "/admin/applicants", "/admin/store", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
+  "/admin/contracts", "/admin/contracts/new", "/admin/contracts/types", "/admin/proposals", "/admin/proposals?view=board", "/admin/proposals/new", "/admin/agreements/templates", "/admin/agreements/templates/new", "/admin/support/new", "/admin/lead-forms", "/admin/lead-forms/new", "/admin/leads/import", "/admin/vendors", "/admin/vendors/new", "/admin/purchase-orders", "/admin/purchase-orders/new", "/admin/purchasing-items", "/admin/vendor-bills", "/admin/vendor-bills/new", "/admin/vendor-quotes", "/admin/vendor-quotes/new", "/admin/vendor-contracts", "/admin/vendor-contracts/new", "/admin/vendor-contracts/templates", "/admin/team", "/admin/team/activity", "/admin/applicants", "/admin/store", "/admin/tasks/new", "/admin/sales/settings", "/admin/support/departments",
   "/admin/knowledge-base", "/admin/knowledge-base/new", "/admin/knowledge-base/groups", "/admin/announcements", "/admin/announcements/new", "/admin/support/replies", "/admin/sales/items",
   "/admin/training", "/admin/training/books/new", "/admin/training/articles/new",
   "/admin/chat", "/admin/chat/new", "/admin/media", "/admin/accounting", "/admin/accounting/accounts/new", "/admin/accounting/journal", "/admin/accounting/journal/new", "/admin/accounting/reports", "/admin/accounting/settings", "/admin/accounting/checks", "/admin/accounting/checks/new", "/admin/accounting/reconcile", "/admin/accounting/budgets", "/admin/accounting/bank", "/admin/accounting/bank/import", "/admin/custom-fields", "/admin/email-templates", "/admin/email-templates/invoice.sent",
@@ -28,7 +28,7 @@ test("every administrator page renders", async ({ page }) => {
   for (const path of adminPages) {
     const response = await page.goto(path);
     expect(response?.status(), path).toBeLessThan(400);
-    await expect(page).toHaveURL(new RegExp(`${path.replace(/\//g, "\\/")}$`));
+    await expect(page).toHaveURL(new RegExp(`${path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`));
     await expect(page.locator("h1, h2").first(), path).toBeVisible();
   }
   await crashes.assertHealthy();
@@ -1276,6 +1276,76 @@ test("staff send an estimate, the customer signs it on a phone, and it becomes a
   await page.goto(`/admin/estimates?q=${encodeURIComponent(title)}`);
   await expect(page.getByRole("link", { name: /^Invoiced/ })).toBeVisible();
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("staff write a proposal with line items, move it on the board, and it becomes an invoice once signed", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const title = `E2E gutters ${Date.now()}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/proposals");
+  await page.getByRole("link", { name: "New proposal" }).first().click();
+  await chooseCustomer(page, "Morgan");
+  await page.locator('input[name="title"]').fill(title);
+  await page.locator('input[name="to_name"]').fill("Riley at the front desk");
+  await page.getByRole("button", { name: "Add line", exact: true }).click();
+  await page.locator('input[name="description"]').fill("Seamless gutters");
+  await page.locator('input[name="quantity"]').fill("120");
+  await page.locator('input[name="price"]').fill("10");
+  await page.locator('input[name="discount"]').fill("200");
+  await expect(page.locator(".sales-totals")).toContainText("$1,000.00");
+  await page.getByRole("tab", { name: "Content" }).click();
+  await page.locator(".rich-text-area").click();
+  await page.keyboard.type("For {proposal_proposal_to}:");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("{proposal_items}");
+  await page.getByRole("button", { name: "Save proposal" }).click();
+  await expect(page).toHaveURL(/\/admin\/proposals\/\d+/);
+  const address = page.url().split("?")[0];
+  // The text shows the values themselves once it is saved.
+  await expect(page.locator(".rich-text-area")).toContainText("For Riley at the front desk:");
+  await expect(page.locator(".rich-text-area")).toContainText("1 item, $1,000.00");
+
+  // On the board, "Move to" does what dragging does.
+  await page.goto(`/admin/proposals?view=board&q=${encodeURIComponent(title)}`);
+  const column = (name: string) => page.getByRole("region", { name: new RegExp(`^${name}, `) });
+  await expect(column("Draft").getByRole("link", { name: title })).toBeVisible();
+  await page.getByLabel(`Move ${title} to another status`).selectOption({ label: "Open" });
+  await expect(column("Open").getByRole("link", { name: title })).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 800 });
+  await assertNoHorizontalScroll(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.goto(address);
+  const link = await page.getByRole("link", { name: /View proposal/ }).getAttribute("href");
+  const context = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const visitor = await context.newPage();
+  await visitor.goto(link!);
+  await expect(visitor.locator(".proposal-items")).toContainText("Seamless gutters");
+  await expect(visitor.locator(".proposal-totals")).toContainText("$1,000.00");
+  await assertNoHorizontalScroll(visitor);
+  await visitor.locator('input[name="name"]').fill("Jamie Morgan");
+  await visitor.locator('input[name="email"]').fill("jamie@example.com");
+  const pad = visitor.locator("canvas").first();
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await visitor.mouse.move(box.x + 20, box.y + 40);
+  await visitor.mouse.down();
+  await visitor.mouse.move(box.x + box.width - 20, box.y + 90, { steps: 8 });
+  await visitor.mouse.up();
+  await visitor.locator('input[type="checkbox"]').check();
+  await visitor.getByRole("button", { name: "Sign proposal" }).click();
+  await expect(visitor.getByText("Signed by")).toBeVisible();
+  await context.close();
+
+  await page.reload();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Convert to invoice" }).click();
+  await expect(page.getByText(/^Invoice INV-/i).first()).toBeVisible();
+  await expect(page.locator(".sales-totals")).toContainText("$1,000.00");
+  await page.goto(address);
+  await expect(page.getByRole("link", { name: /^Invoice INV-/ })).toBeVisible();
   await crashes.assertHealthy();
 });
 

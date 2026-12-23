@@ -40,7 +40,7 @@ It follows the legacy page, with the same counters and charts, in the new look.
 - **Filters**: status, signature, type (several, or none), year, start and end dates, value, and saved filters (kept in the browser). **Export** gives a CSV of the filtered list (formulas are neutralised) or prints it. **Delete selected** asks for typed confirmation; signed contracts are kept.
 - "Today" is the New York day (`App\Support\BusinessDay`).
 
-Code: `App\Support\ContractList`, `ContractController`, `frontend/src/components/agreements/agreements-page.tsx`. Routes: `GET /api/v1/contracts/summary`, `GET /api/v1/contracts/export`, `GET /api/v1/contracts/options`.
+Code: `App\Support\ContractList`, `ContractController`, `frontend/src/components/agreements/contracts-page.tsx`. Routes: `GET /api/v1/contracts/summary`, `GET /api/v1/contracts/export`, `GET /api/v1/contracts/options`.
 
 ## Working on a contract
 
@@ -58,6 +58,20 @@ Code: `App\Support\ContractList`, `ContractController`, `frontend/src/components
 - Customer, project and lead pages list their agreements, with a button to start one already filled in.
 
 Routes: `GET|POST /api/v1/agreements/{id}/milestones`, `PATCH|DELETE …/milestones/{milestone}`, `GET /api/v1/agreements/{id}/documents`, `PUT|DELETE …/documents/{document}`, `GET /api/v1/agreements/{id}/preview`, `PATCH /api/v1/records/agreement/{id}/files/{file}` (`label`, `customer_visible`), `GET /api/v1/public/agreements/{kind}/{id}/{hash}/files/{file}` and `GET /api/v1/portal/agreements/{id}/files/{file}` (exhibits only). Reading needs `sales.view`, changing `sales.manage`. Tests: `ContractTeamTest`.
+
+## Proposals
+
+`/admin/proposals` follows the legacy page: counters with amounts per status, the table, and the pipeline board (`?view=board`).
+
+- **Line items** (optional): the same editor, price list, taxes, discount, adjustment and optional lines as estimates (`App\Support\LineItems`). The API adds up the totals; a total sent by the browser is ignored when there are lines. Without lines, the total is typed.
+- **In the text**, `{proposal_items}` becomes the table of items and totals. When the text doesn't use it, the table goes below the text. The signed `version` covers the lines, so nobody accepts prices that changed while they were reading.
+- **Written to**: name, email, phone and address. Empty boxes use the customer's or lead's own details. For a lead, the proposal is emailed to the address typed here; for a customer, only when nobody on the account can receive it.
+- **Assigned to** gets the alerts besides the writer. **The customer can comment** can be turned off; the API then answers 409.
+- **Statuses**: draft, sent, open, revised, declined, accepted. Open and revised are stages of a sent proposal (`agreements.stage`), so the customer can still accept it. Expired is a sent proposal past "open until". Staff move proposals on the board or from **More** without an email (`POST /api/v1/proposals/{id}/state`). One the customer signed can't be moved; an administrator clears its signature first.
+- **Convert** (`POST /api/v1/proposals/{id}/convert`, `to` = `estimate` or `invoice`) makes a draft with the same lines and totals, links the two (`sales_documents.proposal_id`) and marks the proposal accepted. It works once per proposal, never for a declined or withdrawn one, and a lead must be a customer first.
+- **Access**: `sales.view` reads the list, board, counters and export; `sales.manage` changes, moves and converts.
+
+Routes: `GET /api/v1/proposals`, `/summary`, `/board` and `/export`. Code: `App\Support\ProposalList`, `ProposalController`, `frontend/src/components/proposals/`.
 
 ## Contract types
 
@@ -125,3 +139,5 @@ The `agreements` step of `crm:import-legacy` brings over contracts and proposals
 - **Comments:** `tblcontract_comments` and `tblproposal_comments` come across with their date. A staff id of 0 was the customer. A comment by staff who were not imported shows as "Former staff". Comments on contracts or proposals that were skipped are skipped too.
 
 The import did not bring the contract type, project, private description, "marked as signed" or the contract fields nobody had filled in. `crm:complete-legacy-contracts` adds them from the same restored copy (`--dry-run` first). It only fills in what is empty here and leaves everything staff changed alone, so unlike the import it is safe on the live CRM and can be repeated.
+
+`crm:complete-legacy-proposals` does the same for proposals: line items with their taxes, discount and adjustment, date, assigned person, who it was written to, the open or revised stage, and comments that were turned off. The text and total are not changed. It lists the proposals whose lines don't add up to the total that was sent.
