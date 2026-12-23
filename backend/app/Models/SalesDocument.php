@@ -54,6 +54,12 @@ class SalesDocument extends Model
         return $this->belongsTo(CustomerAccount::class);
     }
 
+    /** The contract this invoice or estimate belongs to, if any. Staff only. */
+    public function agreement(): BelongsTo
+    {
+        return $this->belongsTo(Agreement::class);
+    }
+
     public function source(): BelongsTo
     {
         return $this->belongsTo(self::class, 'source_document_id');

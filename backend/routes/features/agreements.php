@@ -3,12 +3,14 @@
 use App\Http\Controllers\Api\V1\AgreementCommentController;
 use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\ContractController;
+use App\Http\Controllers\Api\V1\ContractWorkController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('agreements')->controller(AgreementController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::post('/', 'store')->name('agreements.store');
     Route::get('{agreement}', 'show')->whereNumber('agreement')->name('agreements.show');
+    Route::get('{agreement}/preview', 'preview')->whereNumber('agreement')->name('agreements.preview');
     Route::get('{agreement}/pdf', 'pdf')->whereNumber('agreement')->middleware('throttle:30,1,agreement-pdf');
     Route::patch('{agreement}', 'update')->whereNumber('agreement')->name('agreements.update');
     Route::post('{agreement}/transition', 'transition')->whereNumber('agreement')->name('agreements.transition');
@@ -35,6 +37,16 @@ Route::controller(ContractController::class)->group(function (): void {
     Route::get('agreements/{agreement}/renewals', 'renewals')->whereNumber('agreement');
     Route::post('agreements/{agreement}/renewals', 'renew')->whereNumber('agreement');
     Route::delete('agreements/{agreement}/renewals/{renewal}', 'undoRenewal')->whereNumber(['agreement', 'renewal']);
+});
+
+// The work around a contract: milestones, and the invoices and estimates that belong to it.
+Route::prefix('agreements/{agreement}')->whereNumber(['agreement', 'milestone', 'document'])->controller(ContractWorkController::class)->group(function (): void {
+    Route::get('milestones', 'milestones');
+    Route::post('milestones', 'storeMilestone');
+    Route::patch('milestones/{milestone}', 'updateMilestone');
+    Route::delete('milestones/{milestone}', 'destroyMilestone');
+    Route::get('documents', 'documents');
+    Route::put('documents/{document}', 'linkDocument');
 });
 
 Route::prefix('portal/agreements')->controller(AgreementController::class)->group(function (): void {

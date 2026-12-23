@@ -56,6 +56,9 @@ class SalesDocumentResource extends JsonResource
             'source' => $this->when($staff && $this->relationLoaded('source') && $this->source !== null, fn () => [
                 'id' => $this->source->id, 'number' => $this->source->number(), 'kind' => $this->source->kind,
             ]),
+            'contract' => $this->when($staff && $this->relationLoaded('agreement') && $this->agreement !== null, fn () => [
+                'id' => $this->agreement->id, 'number' => $this->agreement->number(), 'title' => $this->agreement->title,
+            ]),
             'converted_invoice' => $this->when($staff && $this->relationLoaded('convertedInvoice') && $this->convertedInvoice !== null, fn () => [
                 'id' => $this->convertedInvoice->id, 'number' => $this->convertedInvoice->number(),
             ]),

@@ -23,6 +23,7 @@ class ExpenseController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'customer' => ['nullable', 'integer', 'min:1'],
+            'paid_with' => ['nullable', 'integer', 'min:1'],
             'q' => ['nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
@@ -31,12 +32,13 @@ class ExpenseController extends Controller
             ->when($input['from'] ?? null, fn ($q, $from) => $q->where('spent_on', '>=', $from))
             ->when($input['to'] ?? null, fn ($q, $to) => $q->where('spent_on', '<=', $to))
             ->when($input['customer'] ?? null, fn ($q, $customer) => $q->where('customer_account_id', $customer))
+            ->when($input['paid_with'] ?? null, fn ($q, $account) => $q->where('paid_from_account_id', $account))
             ->when(filled($input['q'] ?? null), function ($q) use ($input) {
                 $term = '%'.$input['q'].'%';
                 $q->where(fn ($inner) => $inner->where('title', 'like', $term)->orWhere('vendor', 'like', $term));
             });
         $total = (int) (clone $query)->sum('amount_cents');
-        $page = $query->with(['customerAccount:id,name', 'project:id,name', 'recorder:id,name'])
+        $page = $query->with(['customerAccount:id,name', 'project:id,name', 'recorder:id,name', 'paidFrom:id,name,number,type'])
             ->orderByDesc('spent_on')->orderByDesc('id')->paginate(25)->withQueryString();
 
         return response()->json([
@@ -50,7 +52,7 @@ class ExpenseController extends Controller
     {
         Gate::authorize(Permissions::SALES_VIEW);
 
-        return response()->json(['data' => $this->present(Expense::with(['customerAccount:id,name', 'project:id,name', 'recorder:id,name'])->findOrFail($expense))]);
+        return response()->json(['data' => $this->present(Expense::with(['customerAccount:id,name', 'project:id,name', 'recorder:id,name', 'paidFrom:id,name,number,type'])->findOrFail($expense))]);
     }
 
     public function store(Request $request): JsonResponse
@@ -59,16 +61,16 @@ class ExpenseController extends Controller
         $expense = new Expense;
         $expense->forceFill($this->values($request) + ['recorded_by' => $request->user()->id])->save();
 
-        return response()->json(['data' => $this->present($expense->load(['customerAccount:id,name', 'project:id,name', 'recorder:id,name']))], 201);
+        return response()->json(['data' => $this->present($expense->load(['customerAccount:id,name', 'project:id,name', 'recorder:id,name', 'paidFrom:id,name,number,type']))], 201);
     }
 
     public function update(Request $request, int $expense): JsonResponse
     {
         Gate::authorize(Permissions::SALES_MANAGE);
         $record = Expense::findOrFail($expense);
-        $record->forceFill($this->values($request))->save();
+        $record->forceFill($this->values($request, $record))->save();
 
-        return response()->json(['data' => $this->present($record->load(['customerAccount:id,name', 'project:id,name', 'recorder:id,name']))]);
+        return response()->json(['data' => $this->present($record->load(['customerAccount:id,name', 'project:id,name', 'recorder:id,name', 'paidFrom:id,name,number,type']))]);
     }
 
     public function destroy(Request $request, int $expense): Response
@@ -79,7 +81,7 @@ class ExpenseController extends Controller
         return response()->noContent();
     }
 
-    private function values(Request $request): array
+    private function values(Request $request, ?Expense $current = null): array
     {
         $input = $request->validate([
             'category' => ['required', 'string', Rule::in(Expense::CATEGORIES)],
@@ -91,6 +93,9 @@ class ExpenseController extends Controller
             'notes' => ['nullable', 'string', 'max:3000'],
             'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            // The company card or account it was paid with; one switched off since may stay.
+            'paid_from_account_id' => ['sometimes', 'nullable', 'integer', Rule::exists('ledger_accounts', 'id')->whereIn('type', Expense::PAID_WITH)
+                ->where(fn ($query) => $query->where('active', true)->orWhere('id', $current?->paid_from_account_id))],
         ]);
         $customer = $input['customer_account_id'] ?? null;
         $project = $input['project_id'] ?? null;
@@ -112,6 +117,7 @@ class ExpenseController extends Controller
             'notes' => $input['notes'] ?? null,
             'customer_account_id' => $customer,
             'project_id' => $project,
+            ...(array_key_exists('paid_from_account_id', $input) ? ['paid_from_account_id' => $input['paid_from_account_id']] : []),
         ];
     }
 
@@ -128,6 +134,7 @@ class ExpenseController extends Controller
             'notes' => $expense->notes,
             'customer' => $expense->customerAccount ? ['id' => $expense->customerAccount->id, 'name' => $expense->customerAccount->name] : null,
             'project' => $expense->project ? ['id' => $expense->project->id, 'name' => $expense->project->name] : null,
+            'paid_from' => $expense->paidFrom ? ['id' => $expense->paidFrom->id, 'name' => $expense->paidFrom->name, 'type' => $expense->paidFrom->type] : null,
             'recorded_by' => $expense->recorder?->name,
         ];
     }

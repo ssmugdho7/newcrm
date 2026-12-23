@@ -40,6 +40,7 @@ final class ContractList
             'customer' => ['nullable', 'integer', 'min:1'],
             'lead' => ['nullable', 'integer', 'min:1'],
             'project' => ['nullable', 'integer', 'min:1'],
+            'assigned' => ['nullable', 'integer', 'min:1'],
             'sort' => ['nullable', Rule::in(self::SORTS)],
             'direction' => ['nullable', Rule::in(['asc', 'desc'])],
         ];
@@ -81,6 +82,9 @@ final class ContractList
         }
         if (isset($input['project'])) {
             $query->where('project_id', $input['project']);
+        }
+        if (isset($input['assigned'])) {
+            $query->whereHas('assignees', fn (Builder $people) => $people->whereKey($input['assigned']));
         }
     }
 

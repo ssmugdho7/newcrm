@@ -138,7 +138,8 @@ class CustomerFileController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $input, $id): void {
-            $file = CustomerFile::query()->lockForUpdate()->findOrFail($id);
+            $file = CustomerFile::query()->forStaff($request->user())->lockForUpdate()->findOrFail($id);
+            abort_if($file->signed_with, 409, RecordFileController::SIGNED);
             $contacts = $request->boolean('customer_visible') ? [] : $input['contact_ids'] ?? [];
             $known = $contacts === [] || $file->customer_account_id === null ? 0 : User::query()->where('role', UserRole::Customer)
                 ->where('customer_account_id', $file->customer_account_id)->whereIn('id', $contacts)->count();
@@ -159,10 +160,10 @@ class CustomerFileController extends Controller
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
         DB::transaction(function () use ($user, $id): void {
             $query = CustomerFile::query();
-            if ($user->role === UserRole::Customer) {
-                $query->ownedByContact($user);
-            }
-            $query->lockForUpdate()->findOrFail($id)->moveToTrash($user);
+            $user->role === UserRole::Customer ? $query->ownedByContact($user) : $query->forStaff($user);
+            $file = $query->lockForUpdate()->findOrFail($id);
+            abort_if($file->signed_with, 409, RecordFileController::SIGNED);
+            $file->moveToTrash($user);
         });
 
         return response()->noContent();

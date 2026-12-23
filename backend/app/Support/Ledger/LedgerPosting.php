@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\DB;
  * - A published credit note posts the same lines the other way round.
  * - A payment debits the account for its payment method (cash by default) and credits receivable.
  *   Applying a credit note to an invoice moves nothing between accounts, so it does not post.
- * - An expense debits the account for its category (uncategorised by default) and credits cash.
+ * - An expense debits the account for its category (uncategorised by default) and credits the card or bank account it
+ *   was paid with (cash by default).
  *
  * Each record has at most one entry. Saving the record rewrites it; drafts, void documents and
  * records in Trash have none. Turning a kind off stops new posting; rebuild() applies settings to
@@ -110,7 +111,7 @@ final class LedgerPosting
             'customer_account_id' => $expense->customer_account_id,
         ], [
             [LedgerSettings::expenseFor($expense->category), $amount, null],
-            [LedgerSettings::account('paid_from'), -$amount, null],
+            [$expense->paidFrom()->value('id') ?? LedgerSettings::account('paid_from'), -$amount, null],
         ]);
     }
 

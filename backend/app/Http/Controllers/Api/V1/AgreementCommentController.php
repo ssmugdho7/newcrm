@@ -127,7 +127,7 @@ class AgreementCommentController extends Controller
 
     private function notifyStaff(Agreement $record, AgreementComment $comment): void
     {
-        CrmNotification::send([$record->created_by], null, 'agreement.comment',
+        CrmNotification::send($record->team(), null, 'agreement.comment',
             "{$comment->present()['author']} commented on {$record->kind} {$record->number()}", Str::limit($comment->body, 200), "/admin/agreements/{$record->id}");
     }
 

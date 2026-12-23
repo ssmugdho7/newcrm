@@ -12,6 +12,9 @@ class Expense extends Model
 
     public const CATEGORIES = ['materials', 'labor', 'subcontractor', 'equipment', 'permits', 'vehicle', 'travel', 'office', 'marketing', 'software', 'other'];
 
+    /** Ledger account types an expense can be paid with. */
+    public const PAID_WITH = ['credit_card', 'bank', 'cash'];
+
     protected function casts(): array
     {
         return [
@@ -29,6 +32,11 @@ class Expense extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function paidFrom(): BelongsTo
+    {
+        return $this->belongsTo(LedgerAccount::class, 'paid_from_account_id');
     }
 
     public function recorder(): BelongsTo

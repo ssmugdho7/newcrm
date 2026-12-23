@@ -16,6 +16,7 @@ use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerPosting;
 use App\Support\Ledger\LedgerReports;
 use App\Support\Ledger\LedgerSettings;
+use App\Support\Ledger\TableReports;
 use App\Support\Permissions;
 use App\Support\Phrases;
 use Carbon\CarbonImmutable;
@@ -183,8 +184,26 @@ class AccountingController extends Controller
 
     public function report(Request $request, string $report): JsonResponse
     {
+        return response()->json(['data' => $this->reportData($request, $report) + ['report' => $report]]);
+    }
+
+    /** One of the table reports as a file for Excel or Google Sheets. */
+    public function reportCsv(Request $request, string $report): Response
+    {
+        $data = $this->reportData($request, $report);
+
+        return response(TableReports::csv($data['tables']), 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$report.'-'.($data['as_of'] ?? $data['from'].'-to-'.$data['to']).'.csv"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function reportData(Request $request, string $report): array
+    {
         Gate::authorize(Permissions::ACCOUNTING_VIEW);
-        abort_unless(in_array($report, ['profit-and-loss', 'balance-sheet', 'trial-balance', 'general-ledger'], true), 404);
         $input = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:1990-01-01'],
             'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:2100-12-31'],
@@ -199,14 +218,13 @@ class AccountingController extends Controller
         }
         $basis = $input['basis'] ?? LedgerSettings::current()['basis'];
 
-        $data = match ($report) {
+        return match ($report) {
             'profit-and-loss' => LedgerReports::profitAndLoss($from, $to, $basis),
             'balance-sheet' => LedgerReports::balanceSheet($to, $basis),
             'trial-balance' => LedgerReports::trialBalance($to, $basis),
             'general-ledger' => LedgerReports::generalLedger($from, $to, isset($input['account']) ? (int) $input['account'] : null),
+            default => TableReports::make($report, $from, $to, $basis, isset($input['account']) ? (int) $input['account'] : null),
         };
-
-        return response()->json(['data' => $data + ['report' => $report]]);
     }
 
     // ----- Settings -----------------------------------------------------------------------
