@@ -22,11 +22,11 @@ function Feedback({ state }: { state: DeliveryState }) {
 }
 
 /** The record a new project or task is made from. */
-export type LinkedRecord = { field: "agreement_id" | "sales_document_id"; id: number };
+export type LinkedRecord = { field: "agreement_id" | "sales_document_id" | "customer_account_id"; id: number };
 /** Details a new project takes from the contract, proposal or estimate it is made from. */
 export type ProjectSource = LinkedRecord & { customer: number; title: string; description?: string | null; starts_on?: string | null; scope?: string };
 
-export function ProjectForm({ project, staff, accounts = [], from }: { project?: Project; staff: StaffMember[]; accounts?: StaffMember[]; from?: ProjectSource }) {
+export function ProjectForm({ project, staff, accounts = [], from, customer }: { project?: Project; staff: StaffMember[]; accounts?: StaffMember[]; from?: ProjectSource; /** Chosen when the page was opened from a customer. */ customer?: number }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveProject.bind(null, project?.id ?? null), {});
   const id = useId();
@@ -34,7 +34,7 @@ export function ProjectForm({ project, staff, accounts = [], from }: { project?:
     {from && <input type="hidden" name={from.field} value={from.id} />}
     {!project && <div className="field">
       <label htmlFor={id}>{t("Customer account")}</label>
-      <select id={id} name="customer_account_id" required defaultValue={from?.customer ?? ""}>
+      <select id={id} name="customer_account_id" required defaultValue={from?.customer ?? customer ?? ""}>
         <option value="" disabled>{t("Select an account")}</option>
         {accounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>)}
       </select>

@@ -14,11 +14,13 @@ type Props = {
   customer?: number; contacts: Contact[]; person?: string;
   /** Something to check before it goes out. */
   warning?: string; hint?: string; messageHint: string;
+  /** The PDF is what is being sent, so it isn't a choice. */
+  pdfAlways?: boolean;
   action: (state: SendState, data: FormData) => Promise<SendState>; onClose: () => void; onSent: (message?: string) => void;
 };
 
 /** Who gets it, a copy for others, a personal message and the PDF. */
-export function SendDialog({ title: heading, customer, contacts, person, warning, hint, messageHint, action: send, onClose, onSent }: Props) {
+export function SendDialog({ title: heading, customer, contacts, person, warning, hint, messageHint, pdfAlways, action: send, onClose, onSent }: Props) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -42,7 +44,7 @@ export function SendDialog({ title: heading, customer, contacts, person, warning
       </fieldset> : person && <p>{t("Send to")} <strong>{person}</strong></p>}
       <label className="field">{t("CC (optional)")}<input name="cc" maxLength={500} defaultValue={state.typed?.cc} placeholder={t("name@example.com, other@example.com")} /></label>
       <label className="field">{t("Message (optional)")}<textarea name="message" rows={4} maxLength={5000} defaultValue={state.typed?.message} placeholder={messageHint} /></label>
-      <label className="checkbox-row"><input type="checkbox" name="attach_pdf" defaultChecked={state.typed?.pdf ?? true} /> {t("Attach the PDF")}</label>
+      {pdfAlways ? <p className="field-hint">{t("The PDF goes with the email.")}</p> : <label className="checkbox-row"><input type="checkbox" name="attach_pdf" defaultChecked={state.typed?.pdf ?? true} /> {t("Attach the PDF")}</label>}
       {hint && <p className="field-hint">{hint}</p>}
       {state.message && !state.saved && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div className="form-actions"><Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>{t("Cancel")}</Button>

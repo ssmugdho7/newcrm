@@ -17,22 +17,33 @@ function optional(form: FormData, name: string) {
   return value(form, name).trim() || null;
 }
 
+/** People type "example.com"; the API wants the whole address. */
+function webAddress(raw: string) {
+  const text = raw.trim();
+  return text ? /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}` : null;
+}
+
 function accountBody(form: FormData) {
   return {
     name: value(form, "name").trim(),
     phone: optional(form, "phone"),
     billing_address: optional(form, "billing_address"),
     service_address: optional(form, "service_address"),
+    ...(form.has("website") ? { website: webAddress(value(form, "website")) } : {}),
+    ...(form.has("kind") ? { kind: optional(form, "kind") } : {}),
   };
 }
 
 function contactBody(form: FormData, prefix = "") {
+  const invite = form.get(prefix + "send_invite") === "on";
   return {
+    ...(form.has(prefix + "has_primary") ? { primary: form.get(prefix + "primary") === "on" } : {}),
+    ...(invite ? { send_invite: true } : {}),
     name: value(form, prefix + "name").trim(),
     email: value(form, prefix + "email").trim(),
     phone: optional(form, prefix + "phone"),
     title: optional(form, prefix + "title"),
-    password: value(form, prefix + "password") || null,
+    password: invite ? null : value(form, prefix + "password") || null,
     portal_enabled: form.get(prefix + "portal_enabled") === "on",
     portal_permissions: form.getAll(prefix + "portal_permissions").filter((item): item is string => typeof item === "string"),
     locale: value(form, prefix + "locale") === "es" ? "es" : "en",
@@ -78,7 +89,7 @@ export async function saveContact(accountId: number, contactId: number | null, _
     return errorState(error);
   }
   revalidatePath("/admin/customers");
-  redirect(`/admin/customers/${accountId}?saved=contact`);
+  redirect(`/admin/customers/${accountId}?tab=contacts&saved=contact`);
 }
 
 export async function convertLead(id: number, _: CustomerFormState, form: FormData): Promise<CustomerFormState> {

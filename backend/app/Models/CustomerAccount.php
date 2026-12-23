@@ -16,6 +16,12 @@ class CustomerAccount extends Model
     /** @use HasFactory<CustomerAccountFactory> */
     use HasFactory;
 
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['disabled_at' => 'datetime'];
+    }
+
     public function groups(): BelongsToMany
     {
         return $this->belongsToMany(CustomerGroup::class, 'customer_group_members')->orderBy('name');
@@ -25,6 +31,21 @@ class CustomerAccount extends Model
     public function contacts(): HasMany
     {
         return $this->hasMany(User::class)->where('role', UserRole::Customer)->whereNull('disabled_at')->orderBy('name')->orderBy('id');
+    }
+
+    /** The person to call first: the chosen one, or else the first contact. */
+    public function primaryContact(): ?User
+    {
+        return $this->contacts->firstWhere('id', $this->primary_contact_id) ?? $this->contacts->sortBy('id')->first();
+    }
+
+    /** Contacts of an account that was turned off can't sign in, whatever their own setting. */
+    public function setActive(bool $active): void
+    {
+        $this->forceFill(['disabled_at' => $active ? null : ($this->disabled_at ?? now())])->save();
+        if (! $active) {
+            $this->contacts()->get()->each(fn (User $contact) => $contact->tokens()->delete());
+        }
     }
 
     /** Account managers: the staff responsible for this customer (legacy "customer admins"). */

@@ -26,6 +26,12 @@ final class BusinessDay
         return CarbonImmutable::now(self::ZONE)->toDateString();
     }
 
+    /** The moment a New York day begins, to compare with timestamps. */
+    public static function startOf(string $date): CarbonImmutable
+    {
+        return CarbonImmutable::parse($date, self::ZONE)->startOfDay()->utc();
+    }
+
     /** True once the whole day has gone by. A date is not "past" on the day itself. */
     public static function hasPassed(?CarbonInterface $day): bool
     {

@@ -39,7 +39,7 @@ class EmailTemplateTest extends TestCase
         $this->getJson('/api/v1/email-templates/invoice.sent')->assertForbidden();
 
         Sanctum::actingAs(User::factory()->create(['role' => UserRole::Admin]));
-        $this->getJson('/api/v1/email-templates')->assertOk()->assertJsonCount(11, 'data')->assertJsonPath('data.0.key', 'invoice.sent')->assertJsonPath('data.0.customized', false);
+        $this->getJson('/api/v1/email-templates')->assertOk()->assertJsonCount(13, 'data')->assertJsonPath('data.0.key', 'invoice.sent')->assertJsonPath('data.0.customized', false);
         $this->getJson('/api/v1/email-templates/nothing.here')->assertNotFound();
         $this->getJson('/api/v1/email-templates/invoice.sent')->assertOk()->assertJsonPath('data.subject', 'Invoice {number} from {company}')
             ->assertJsonPath('data.fields.0.name', 'contact_name');

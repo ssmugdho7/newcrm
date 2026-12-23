@@ -2563,3 +2563,69 @@ ul.solar-list details[open] summary { margin-bottom: 12px; }
   .agreement-html .proposal-items td:nth-child(6) { font-weight: 650; }
 }
 .board-search { margin-bottom: 12px; }
+
+/* Customers: the list, the on/off switch and one customer's page */
+.contract-counters strong { white-space: nowrap; }
+.contracts-page > .segmented { overflow-x: auto; scrollbar-width: none; }
+.few-counters.contract-counters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.contract-table .row-off { color: var(--muted); }
+.contract-table .row-off :is(th, td) > :is(a, span) { opacity: .7; }
+.pill.kind-home { background: var(--green-bg); color: var(--green-ink); }
+.pill.kind-business { background: var(--blue-bg); color: var(--blue-ink); }
+.phone-links { display: grid; gap: 1px; justify-items: start; }
+.phone-links a + a { font-size: 12px; }
+input.switch[role="switch"] { appearance: none; box-sizing: border-box; width: 34px; min-width: 34px; height: 20px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--line-strong); position: relative; cursor: pointer; vertical-align: middle; transition: background var(--dur-2) var(--ease); }
+input.switch[role="switch"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform var(--dur-2) var(--ease); }
+input.switch[role="switch"]:checked { background: var(--accent); }
+input.switch[role="switch"]:checked::after { transform: translateX(14px); }
+input.switch[role="switch"]:disabled { opacity: .6; cursor: progress; }
+/* Above the cards under it, so its menu opens over them. */
+.record-header { position: relative; z-index: 6; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+.record-avatar { width: 52px; height: 52px; font-size: 18px; flex: none; }
+.record-name { flex: 1 1 300px; min-width: 0; display: grid; gap: 6px; }
+.record-name h1 { margin: 0; overflow-wrap: anywhere; }
+.record-name p { margin: 0; }
+.record-name .pill-row:empty { display: none; }
+.record-reach { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; }
+.record-reach a { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.record-reach svg { flex: none; color: var(--muted); }
+.record-money { margin: 0 0 18px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.record-money dd { order: 0; margin: 0; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.record-money dt { order: 1; font-size: 13.5px; font-weight: 600; }
+.record-shell { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 20px; align-items: start; }
+.record-nav { position: sticky; top: 76px; display: grid; gap: 10px; }
+.record-nav ul { display: grid; gap: 1px; margin: 0; padding: 0 0 10px; list-style: none; border-bottom: 1px solid var(--line); }
+.record-nav ul:last-child { border-bottom: 0; }
+.record-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 8px; color: var(--muted); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
+.record-nav a:hover { background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.record-nav [aria-current] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
+.record-nav .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 11px; font-weight: 700; }
+.panel > .shelf-more { margin: 0; text-align: left; padding: 12px 18px; font-size: 13px; color: var(--muted); }
+.contact-email { display: inline-block; min-width: 190px; }
+.portal-rights { display: block; margin-top: 3px; font-size: 12px; }
+.map-places { padding: 4px 18px 14px; }
+.map-places span { display: grid; gap: 2px; }
+.map-places small { white-space: pre-line; color: var(--muted); }
+.statement-aging-title { margin: 0 0 8px; font-size: 14px; }
+.statement-aging { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.statement-aging div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.statement-aging dt { font-size: 12px; color: var(--muted); }
+.statement-aging dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.statement-range .notice { flex-basis: 100%; margin: 0; }
+.portal-visit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 20px; background: var(--gold-bg); color: var(--gold-ink); font-size: 13.5px; font-weight: 600; }
+.portal-visit span { flex: 1 1 260px; }
+@media (max-width: 900px) {
+  .record-shell { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .record-nav { position: static; display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+  .record-nav ul { display: flex; flex: none; padding: 0; border: 0; }
+  .record-nav a { min-height: 44px; border-radius: 0; }
+  .record-nav [aria-current] { background: none; box-shadow: inset 0 -2px 0 var(--accent); }
+}
+@media (max-width: 700px) {
+  .contract-counters > :not(.share-counter) { flex-wrap: wrap; gap: 0 8px; }
+  .few-counters.contract-counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .record-money { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .statement-aging { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .map-places li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .map-places span { grid-column: 1 / -1; }
+}

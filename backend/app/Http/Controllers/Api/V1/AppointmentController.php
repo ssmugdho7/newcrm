@@ -32,19 +32,25 @@ class AppointmentController extends Controller
     {
         abort_unless($request->user()->isStaff(), 403);
         $input = $request->validate([
-            'from' => ['required', 'date_format:Y-m-d'],
-            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            // Every appointment of one customer, or everyone's in a range of days.
+            'customer' => ['sometimes', 'integer', 'min:1'],
+            'from' => ['required_without:customer', 'date_format:Y-m-d'],
+            'to' => ['required_with:from', 'date_format:Y-m-d', 'after_or_equal:from'],
             'mine' => ['sometimes', 'boolean'],
         ]);
-        $from = CarbonImmutable::parse($input['from'])->startOfDay();
-        $to = CarbonImmutable::parse($input['to'])->addDay()->startOfDay();
-        abort_if($from->diffInDays($to) > 62, 422, 'Choose a range of up to 62 days.');
         $user = $request->user();
-
-        $query = Appointment::query()->visibleTo($user)
-            ->where('starts_at', '<', $to)->where('ends_at', '>', $from)
-            ->with('attendees:id,name', 'customer:id,name', 'lead:id,name', 'project:id,name')
-            ->orderBy('starts_at')->orderBy('id');
+        $query = Appointment::query()->visibleTo($user)->with('attendees:id,name', 'customer:id,name', 'lead:id,name', 'project:id,name');
+        if (isset($input['from'])) {
+            $from = CarbonImmutable::parse($input['from'])->startOfDay();
+            $to = CarbonImmutable::parse($input['to'])->addDay()->startOfDay();
+            abort_if($from->diffInDays($to) > 62, 422, 'Choose a range of up to 62 days.');
+            $query->where('starts_at', '<', $to)->where('ends_at', '>', $from);
+        }
+        if (isset($input['customer'])) {
+            $query->where('customer_account_id', $input['customer']);
+        }
+        // A customer's list starts with the latest, the calendar with the first.
+        $query->orderBy('starts_at', isset($input['from']) ? 'asc' : 'desc')->orderBy('id');
         if ($request->boolean('mine')) {
             $query->whereHas('attendees', fn ($attendee) => $attendee->whereKey($user->id));
         }

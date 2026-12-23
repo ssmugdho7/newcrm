@@ -10,13 +10,13 @@ import { useT } from "@/components/i18n-provider";
 
 type Options = { customers: { id: number; name: string }[]; projects: { id: number; name: string; customer_account_id: number }[]; accounts: PaidWith[] };
 
-export function ExpenseForm({ expense, options }: { expense?: Expense; options: Options }) {
+export function ExpenseForm({ expense, options, customer }: { expense?: Expense; options: Options; /** Chosen when the page was opened from a customer. */ customer?: number }) {
   const t = useT();
   const [state, action, pending] = useActionState(saveExpense.bind(null, expense?.id ?? null), {});
   const [values, setValues] = useState({
     category: expense?.category ?? "materials", title: expense?.title ?? "", vendor: expense?.vendor ?? "",
     amount: expense ? (expense.amount_cents / 100).toFixed(2) : "", spent_on: expense?.spent_on ?? todayInNewYork(),
-    customer: expense?.customer ? String(expense.customer.id) : "", project: expense?.project ? String(expense.project.id) : "",
+    customer: expense?.customer ? String(expense.customer.id) : customer ? String(customer) : "", project: expense?.project ? String(expense.project.id) : "",
     billable: expense?.billable ?? false, notes: expense?.notes ?? "", paid_with: String(expense?.paid_from?.id ?? ""),
   });
   const set = (name: keyof typeof values) => (event: { target: { value: string } }) => setValues({ ...values, [name]: event.target.value });

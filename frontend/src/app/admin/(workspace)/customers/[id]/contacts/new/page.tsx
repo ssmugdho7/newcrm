@@ -10,8 +10,8 @@ export default async function NewContactPage({ params }: { params: Promise<{ id:
   await requirePermission("customers.manage");
   const account = await fetchAccount(validId((await params).id));
   return <>
-    <Link className="back-link" href={`/admin/customers/${account.id}`}><ArrowLeft size={16} /> {t("Back to customer")}</Link>
+    <Link className="back-link" href={`/admin/customers/${account.id}?tab=contacts`}><ArrowLeft size={16} /> {t("Back to customer")}</Link>
     <div className="page-heading"><div><h1>{t("New contact")}</h1><p>{account.name}</p></div></div>
-    <ContactForm customerId={account.id} />
+    <ContactForm customerId={account.id} primary={!account.primary_contact} />
   </>;
 }

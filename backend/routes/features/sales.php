@@ -55,6 +55,8 @@ Route::get('store/products/{product}/image', [StoreController::class, 'staffImag
 Route::post('portal/store/orders', [StoreController::class, 'order'])->middleware('throttle:10,1');
 
 Route::get('customers/{customer}/statement', [AccountStatementController::class, 'show'])->whereNumber('customer');
+Route::get('customers/{customer}/statement/pdf', [AccountStatementController::class, 'pdf'])->whereNumber('customer');
+Route::post('customers/{customer}/statement/send', [AccountStatementController::class, 'send'])->whereNumber('customer')->middleware('throttle:30,1,statement-send');
 Route::get('portal/statement', [AccountStatementController::class, 'portal']);
 
 Route::prefix('sales/settings')->controller(SalesSettingsController::class)->group(function (): void {

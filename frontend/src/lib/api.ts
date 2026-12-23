@@ -7,6 +7,8 @@ import type { Locale, T } from "./i18n";
 import { translatorFor } from "./i18n-dictionary";
 
 export const sessionCookie = "smart_choice_session";
+/** Holds an administrator's own session while they look at the portal as a contact (lib/session.ts). */
+export const visitCookie = "smart_choice_visit";
 export const sessionSeconds = 8 * 60 * 60;
 
 export class ApiError extends Error {
@@ -96,6 +98,8 @@ export const getT = cache(async (): Promise<T> => translatorFor(await currentLoc
 
 export async function requireUser(area: Area) {
   const user = await currentUser();
+  // The look at the portal is over, by time or by going to a staff page: back to their own session.
+  if ((!user || (area === "staff" && user.portal_visit)) && (await cookies()).has(visitCookie)) redirect("/portal-visit/end");
   if (!user) redirect(area === "staff" ? "/admin/sign-in" : "/sign-in");
   if (area === "staff" && user.role === "customer") redirect("/portal");
   if (area === "customer" && user.role !== "customer") redirect("/admin");

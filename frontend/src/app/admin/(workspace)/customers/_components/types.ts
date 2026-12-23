@@ -1,16 +1,7 @@
 import type { PortalPermission } from "@/lib/crm";
+import type { CustomerRow } from "@/lib/customer-list";
 
-export type Account = {
-  id: number;
-  name: string;
-  phone: string | null;
-  billing_address: string | null;
-  service_address: string | null;
-  source_lead_id: number | null;
-  contacts_count?: number;
-  groups?: { id: number; name: string }[];
-  managers?: { id: number; name: string }[];
-};
+export type Account = CustomerRow;
 
 export type Contact = {
   id: number;
@@ -21,6 +12,8 @@ export type Contact = {
   portal_enabled: boolean;
   portal_permissions: PortalPermission[];
   locale?: "en" | "es";
+  last_login_at?: string | null;
+  primary?: boolean;
 };
 
 export type Conversion = {

@@ -1,31 +1,37 @@
-import { RecordTags } from "@/components/tags/record-tags";
-import { CustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
-import { ArrowLeft, CalendarPlus, FileText, Pencil, Plus, UsersRound } from "lucide-react";
-import { buttonClass, DataTable, Panel } from "@/components/ui";
+import { ArrowLeft, FilePlus2, FileText, Mail, MapPin, Pencil, Phone, Plus } from "lucide-react";
+import { CustomFields } from "@/components/custom-fields/custom-fields";
+import { CustomerAssignments, type CustomerGroup } from "@/components/customers/assignments";
+import { CustomerMenu } from "@/components/customers/customer-menu";
+import { AgreementsTab, AppointmentsTab, ContactsTab, DocumentsTab, ExpensesTab, FilesTab, MapTab, PaymentsTab, ProjectsTab, StatementTab, TasksTab, TicketsTab } from "@/components/customers/customer-tabs";
+import { RecordNav, type RecordTab } from "@/components/customers/record-nav";
 import { CallLogPanel } from "@/components/follow-up/call-log-panel";
-import { PhonePanel } from "@/components/phone/phone-panel";
 import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
-import { crmApi, getT, requirePermission, requireUser, translatedTitle } from "@/lib/api";
-import { RecordAgreements, RecordDocuments } from "@/components/agreements/record-agreements";
-import { can, portalPermissions, type Page, type StaffMember } from "@/lib/crm";
+import { PhonePanel } from "@/components/phone/phone-panel";
+import { RecordTags } from "@/components/tags/record-tags";
+import { buttonClass, Panel } from "@/components/ui";
+import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { can, formatDate, initials, type StaffMember, type User } from "@/lib/crm";
+import { customerKinds, type ContactRow, type CustomerOverview } from "@/lib/customer-list";
 import type { CallLog, RecordNote, Reminder } from "@/lib/follow-up";
+import { usd } from "@/lib/sales";
 import { requestTime } from "@/lib/work";
 import { AccountForm } from "../_components/forms";
-import { CustomerAssignments, type CustomerGroup } from "@/components/customers/assignments";
 import { fetchAccount, pageNumber, validId } from "../_components/server";
-import type { Contact } from "../_components/types";
+import type { Account } from "../_components/types";
 import styles from "../_components/workspace.module.css";
 
 export const generateMetadata = translatedTitle("Customer account");
+const notices: Record<string, string> = { contact: "Contact saved.", conversion: "Lead converted to customer.", account: "Customer saved." };
 
+/** One customer, with the pages of the legacy record at the side. Only the open one is read. */
 export default async function CustomerPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string; edit?: string; page?: string }>;
+  searchParams: Promise<{ saved?: string; edit?: string; page?: string; tab?: string; from?: string; to?: string }>;
 }) {
   const t = await getT();
-  await requirePermission("customers.manage");
+  const viewer = await requirePermission("customers.manage");
   const id = validId((await params).id);
   const query = await searchParams;
   const base = `/admin/customers/${id}`;
@@ -36,65 +42,94 @@ export default async function CustomerPage({ params, searchParams }: {
     <AccountForm account={account} />
   </>;
 
-  const [{ data: contacts, meta }, calls, reminders, notes, staff, viewer, allGroups] = await Promise.all([
-    crmApi<Page<Contact>>(`/customers/${id}/contacts?page=${pageNumber(query.page)}`),
-    crmApi<{ data: CallLog[] }>(`/call-logs?subject_type=customer&subject_id=${id}`).then((r) => r.data),
-    crmApi<{ data: Reminder[] }>(`/reminders?subject_type=customer&subject_id=${id}`).then((r) => r.data),
-    crmApi<{ data: RecordNote[] }>(`/record-notes?subject_type=customer&subject_id=${id}`).then((r) => r.data),
-    crmApi<{ data: StaffMember[] }>("/staff").then((r) => r.data).catch(() => []),
-    requireUser("staff"),
-    crmApi<{ data: CustomerGroup[] }>("/customer-groups").then((r) => r.data),
+  const [{ counts, money, active_projects: projects }, visit] = await Promise.all([
+    crmApi<{ data: CustomerOverview }>(`/customers/${id}/overview`).then((result) => result.data),
+    viewer.role === "admin" && account.active ? crmApi<{ data: ContactRow[] }>(`/contacts?customer=${id}&state=active&per_page=100`).then(({ data }) => (data.find(({ primary }) => primary) ?? data[0])?.id ?? null) : null,
   ]);
-  const now = requestTime();
-  const notice = query.saved === "contact" ? t("Contact saved.") : query.saved === "conversion" ? t("Lead converted to customer.") : query.saved === "account" ? t("Customer saved.") : null;
-
+  const sales = can(viewer, "sales.view"), sell = can(viewer, "sales.manage");
+  const tab = (name: string, label: string): RecordTab => ({ id: name, label, count: counts[name] });
+  const groups: RecordTab[][] = [
+    [tab("profile", t("Profile")), tab("contacts", t("Contacts")), tab("notes", t("Notes")), tab("statement", t("Statement"))].filter(({ id: name }) => sales || name !== "statement"),
+    sales ? [tab("invoices", t("Invoices")), tab("payments", t("Payments")), tab("proposals", t("Proposals")), tab("credit_notes", t("Credit notes")), tab("estimates", t("Estimates")), tab("expenses", t("Expenses")), tab("contracts", t("Contracts"))] : [],
+    [tab("projects", t("Projects")), tab("tasks", t("Tasks")), tab("tickets", t("Support tickets")), ...(can(viewer, "files.manage") ? [tab("files", t("Files"))] : [])],
+    [tab("appointments", t("Appointments")), tab("reminders", t("Reminders")), tab("calls", t("Calls and texts")), tab("map", t("Map"))],
+  ];
+  const open = groups.flat().find(({ id: name }) => name === query.tab)?.id ?? "profile";
+  const person = account.primary_contact, phone = account.phone ?? person?.phone;
+  const shared = { customer: account, viewer, page: pageNumber(query.page) };
+  const notice = query.saved && notices[query.saved];
   return <>
-    <Link className="back-link" href="/admin/customers"><ArrowLeft size={16} /> {t("Back to customers")}</Link>
-    <div className="page-heading">
-      <div><p className="eyebrow">{t("Customer account")}</p><h1>{account.name}</h1></div>
-      <div className="calendar-tools"><Link href={`/admin/calendar/new?customer=${id}`} className={buttonClass()}><CalendarPlus size={16} aria-hidden="true" /> {t("Book appointment")}</Link>
-        {can(viewer, "sales.view") && <Link href={`${base}/statement`} className={buttonClass()}><FileText size={16} aria-hidden="true" /> {t("Statement")}</Link>}
-        <Link href={`${base}?edit=1`} className={buttonClass()}><Pencil size={16} /> {t("Edit customer")}</Link></div>
-    </div>
-    {notice && <p className="notice success" role="status">{notice}</p>}
-    <div className={styles.sections}>
-      <Panel className={styles.detail}><h2>{t("Account details")}</h2>
-        <dl className={styles.definition}>
-          <div><dt>{t("Main phone")}</dt><dd>{account.phone || "—"}</dd></div>
-          <div><dt>{t("Billing address")}</dt><dd>{account.billing_address || "—"}</dd></div>
-          <div><dt>{t("Service address")}</dt><dd>{account.service_address || "—"}</dd></div>
-          {account.source_lead_id && <div><dt>{t("Source lead")}</dt><dd>#{account.source_lead_id}</dd></div>}
-        </dl>
-      </Panel>
-      <CustomerAssignments customer={id} managers={account.managers ?? []} groups={account.groups ?? []} staff={staff} allGroups={allGroups} />
-      <Panel>
-        <div className="panel-heading"><div><h2>{t("Contacts")}</h2><p>{t("People linked to this customer account.")}</p></div>
-          <Link href={`${base}/contacts/new`} className={buttonClass({ variant: "primary" })}><Plus size={16} /> {t("Add contact")}</Link></div>
-        {contacts.length ? <DataTable label={t("Customer contacts")}>
-          <thead><tr><th scope="col">{t("Contact")}</th><th scope="col">{t("Email")}</th><th scope="col">{t("Portal access")}</th><th scope="col">{t("Can see")}</th><th scope="col">{t("Action")}</th></tr></thead>
-          <tbody>{contacts.map(contact => <tr key={contact.id}>
-            <th scope="row">{contact.name}</th><td>{contact.email ?? <span className="muted">{t("No email")} · {t("can't sign in")}</span>}</td>
-            <td><span className={`pill ${contact.portal_enabled ? "pill-won" : "pill-lost"}`}>{contact.portal_enabled ? t("Enabled") : t("Disabled")}</span></td>
-            <td>{contact.portal_permissions.filter((key) => key in portalPermissions).map((key) => t(portalPermissions[key as keyof typeof portalPermissions].label)).join(", ") || t("Files and visits only")}</td>
-            <td><Link className={buttonClass({ size: "compact" })} href={`${base}/contacts/${contact.id}`}>{t("Edit")} <span className="visually-hidden">{contact.name}</span></Link></td>
-          </tr>)}</tbody>
-        </DataTable> : <div className="empty-state"><UsersRound size={23} /><h3>{t("No contacts on this page")}</h3><p>{t("Add a contact or return to a previous page.")}</p></div>}
-        {(meta.last_page > 1 || meta.current_page > 1) && <div className="table-footer"><nav className="pager" aria-label={t("Contact pages")}>
-          {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={`${base}?page=${Math.min(meta.current_page - 1, meta.last_page)}`}>{t("Previous")}</Link>}
-          {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${base}?page=${meta.current_page + 1}`}>{t("Next")}</Link>}
-        </nav></div>}
-      </Panel>
-      <RecordAgreements kind="contract" of="customer" id={id} viewer={viewer} />
-      <RecordAgreements kind="proposal" of="customer" id={id} viewer={viewer} />
-      <RecordDocuments id={id} viewer={viewer} />
-      <RecordTags type="customer" id={id} />
-      <CustomFields type="customer" id={id} />
-      <NotesPanel subject={{ type: "customer", id }} notes={notes} now={now} />
-      <div className="follow-up-pair">
-        <CallLogPanel subject={{ type: "customer", id }} calls={calls} phone={account.phone} now={now} />
-        <PhonePanel subject={{ type: "customer", id }} phone={account.phone} />
-        <RemindersPanel subject={{ type: "customer", id }} reminders={reminders} staff={staff} viewerId={viewer.id} now={now} />
+    <Link className="back-link no-print" href="/admin/customers"><ArrowLeft size={16} /> {t("Back to customers")}</Link>
+    <header className="record-header">
+      <span className="avatar record-avatar" aria-hidden="true">{initials(account.name)}</span>
+      <div className="record-name"><h1>{account.name}</h1>
+        <p className="pill-row">{account.kind && <span className={`pill kind-${account.kind}`}>{t(customerKinds[account.kind])}</span>}{!account.active && <span className="pill pill-closed">{t("Inactive")}</span>}{account.groups?.map((group) => <Link key={group.id} className="pill" href={`/admin/customers?group=${group.id}`}>{group.name}</Link>)}</p>
+        <p className="record-reach">{person && <Link href={`${base}/contacts/${person.id}`}>{person.name}</Link>}{person?.email && <a href={`mailto:${person.email}`}><Mail size={14} aria-hidden="true" />{person.email}</a>}{phone && <a href={`tel:${phone.replace(/[^+\d]/g, "")}`}><Phone size={14} aria-hidden="true" />{phone}</a>}
+          {(account.service_address ?? account.billing_address) && <Link href={`${base}?tab=map`}><MapPin size={14} aria-hidden="true" />{(account.service_address ?? account.billing_address)!.replace(/\s*\n\s*/g, ", ")}</Link>}</p></div>
+      <div className="heading-actions no-print">
+        {sell && <><Link href={`/admin/sales/new?kind=invoice&customer=${id}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />{t("New invoice")}</Link>
+          <Link href={`/admin/sales/new?kind=estimate&customer=${id}`} className={buttonClass()}><FilePlus2 size={16} aria-hidden="true" />{t("New estimate")}</Link></>}
+        {sales && <Link href={`${base}?tab=statement`} className={buttonClass()}><FileText size={16} aria-hidden="true" />{t("Statement")}</Link>}
+        <CustomerMenu customer={{ id, name: account.name, active: account.active }} visit={visit} /></div>
+    </header>
+    {notice && <p className="notice success" role="status">{t(notice)}</p>}
+    {!account.active && <p className="notice warning">{t("This customer is inactive. Every record stays, but the contacts can't sign in to the portal.")}</p>}
+    <dl className="contract-counters record-money">
+      {money && <><div><dd>{usd(money.billed_cents)}</dd><dt className="ink-blue">{t("Billed")}</dt></div><div><dd>{usd(money.paid_cents)}</dd><dt className="ink-green">{t("Paid")}</dt></div><div><dd>{usd(money.balance_cents)}</dd><dt className="ink-red">{t("Balance due")}</dt></div></>}
+      <div><dd>{projects}</dd><dt className="ink-gold">{t("Active projects")}</dt></div>
+    </dl>
+    <div className="record-shell">
+      <RecordNav label={t("Customer pages")} base={base} open={open} groups={groups} />
+      <div className={styles.sections}>
+        {open === "profile" && <Profile account={account} />}
+        {open === "contacts" && <ContactsTab {...shared} />}
+        {open === "invoices" && <DocumentsTab {...shared} kind="invoice" tab="invoices" />}
+        {open === "estimates" && <DocumentsTab {...shared} kind="estimate" tab="estimates" />}
+        {open === "credit_notes" && <DocumentsTab {...shared} kind="credit_note" tab="credit_notes" />}
+        {open === "payments" && <PaymentsTab {...shared} />}
+        {open === "expenses" && <ExpensesTab {...shared} />}
+        {open === "proposals" && <AgreementsTab {...shared} kind="proposal" tab="proposals" />}
+        {open === "contracts" && <AgreementsTab {...shared} kind="contract" tab="contracts" />}
+        {open === "projects" && <ProjectsTab {...shared} />}
+        {open === "tasks" && <TasksTab {...shared} />}
+        {open === "tickets" && <TicketsTab {...shared} />}
+        {open === "files" && <FilesTab {...shared} />}
+        {open === "appointments" && <AppointmentsTab {...shared} />}
+        {open === "statement" && <StatementTab {...shared} asked={query} />}
+        {open === "map" && <MapTab {...shared} />}
+        {["notes", "reminders", "calls"].includes(open) && <FollowUp account={account} viewer={viewer} tab={open} />}
       </div>
     </div>
   </>;
+}
+
+async function Profile({ account }: { account: Account }) {
+  const t = await getT();
+  const [staff, allGroups] = await Promise.all([
+    crmApi<{ data: StaffMember[] }>("/staff").then((r) => r.data).catch(() => []),
+    crmApi<{ data: CustomerGroup[] }>("/customer-groups").then((r) => r.data),
+  ]);
+  return <>
+    <Panel className={styles.detail}><div className="panel-heading"><h2>{t("Account details")}</h2><Link href={`/admin/customers/${account.id}?edit=1`} className={buttonClass({ size: "compact" })}><Pencil size={15} aria-hidden="true" />{t("Edit customer")}</Link></div>
+      <dl className={styles.definition}>
+        <div><dt>{t("Main phone")}</dt><dd>{account.phone || "—"}</dd></div>
+        <div><dt>{t("Website")}</dt><dd>{account.website ? <a href={account.website} target="_blank" rel="noopener noreferrer">{account.website.replace(/^https?:\/\//, "")}</a> : "—"}</dd></div>
+        <div><dt>{t("Billing address")}</dt><dd>{account.billing_address || "—"}</dd></div>
+        <div><dt>{t("Service address")}</dt><dd>{account.service_address || "—"}</dd></div>
+        <div><dt>{t("Date created")}</dt><dd>{account.created_at ? formatDate(account.created_at, t.locale) : "—"}</dd></div>
+        {account.source_lead_id && <div><dt>{t("Source lead")}</dt><dd><Link href={`/admin/leads/${account.source_lead_id}`}>#{account.source_lead_id}</Link></dd></div>}
+      </dl>
+    </Panel>
+    <CustomerAssignments customer={account.id} managers={account.managers ?? []} groups={account.groups ?? []} staff={staff} allGroups={allGroups} />
+    <RecordTags type="customer" id={account.id} />
+    <CustomFields type="customer" id={account.id} />
+  </>;
+}
+
+async function FollowUp({ account, viewer, tab }: { account: Account; viewer: User; tab: string }) {
+  const id = account.id, now = requestTime(), subject = { type: "customer", id } as const, of = `subject_type=customer&subject_id=${id}`;
+  if (tab === "notes") return <NotesPanel subject={subject} notes={(await crmApi<{ data: RecordNote[] }>(`/record-notes?${of}`)).data} now={now} />;
+  if (tab === "calls") return <><CallLogPanel subject={subject} calls={(await crmApi<{ data: CallLog[] }>(`/call-logs?${of}`)).data} phone={account.phone ?? account.primary_contact?.phone ?? null} now={now} /><PhonePanel subject={subject} phone={account.phone ?? account.primary_contact?.phone ?? null} /></>;
+  const [reminders, staff] = await Promise.all([crmApi<{ data: Reminder[] }>(`/reminders?${of}`).then((r) => r.data), crmApi<{ data: StaffMember[] }>("/staff").then((r) => r.data).catch(() => [])]);
+  return <RemindersPanel subject={subject} reminders={reminders} staff={staff} viewerId={viewer.id} now={now} />;
 }

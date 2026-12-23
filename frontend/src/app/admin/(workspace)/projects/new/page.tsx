@@ -8,7 +8,7 @@ import { can, type StaffMember } from "@/lib/crm";
 import { leftOut, type SalesDocument } from "@/lib/sales";
 
 export const generateMetadata = translatedTitle("New project");
-export default async function NewProjectPage({ searchParams }: { searchParams: Promise<{ agreement?: string; document?: string }> }) {
+export default async function NewProjectPage({ searchParams }: { searchParams: Promise<{ agreement?: string; document?: string; customer?: string }> }) {
   const t = await getT();
   const user = await requirePermission("projects.manage");
   const params = await searchParams;
@@ -26,6 +26,6 @@ export default async function NewProjectPage({ searchParams }: { searchParams: P
   ]);
   return <>{back ? <Link href={back.href} className="back-link">{t("Back to {title}", { title: back.title })}</Link> : <Link href="/admin/projects" className="back-link">{t("Back to projects")}</Link>}
     <div className="page-heading"><div><h1>{t("New project")}</h1><p>{t("Choose a customer account and project team.")}</p></div></div>
-    <DeliveryPanel>{accounts.length ? <ProjectForm accounts={accounts} staff={staff} from={from} /> : <p>{t("Create a customer account before starting a project.")}</p>}</DeliveryPanel>
+    <DeliveryPanel>{accounts.length ? <ProjectForm accounts={accounts} staff={staff} from={from} customer={accounts.find(({ id }) => id === Number(params.customer))?.id} /> : <p>{t("Create a customer account before starting a project.")}</p>}</DeliveryPanel>
   </>;
 }
