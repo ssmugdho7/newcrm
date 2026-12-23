@@ -10,6 +10,7 @@ use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -67,6 +68,7 @@ class User extends Authenticatable implements HasLocalePreference
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
+            'last_login_at' => 'datetime',
         ];
     }
 
@@ -84,7 +86,13 @@ class User extends Authenticatable implements HasLocalePreference
     public function isDisabled(): bool
     {
         return $this->disabled_at !== null
-            || ($this->role === UserRole::Customer && $this->portal_access_disabled_at !== null);
+            || ($this->role === UserRole::Customer && ($this->portal_access_disabled_at !== null || $this->customerAccount?->disabled_at !== null));
+    }
+
+    /** The customer a portal contact belongs to. */
+    public function customerAccount(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAccount::class);
     }
 
     /** Administrators hold every grant; other staff hold what an administrator gave them; customers hold none. */

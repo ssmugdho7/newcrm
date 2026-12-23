@@ -41,6 +41,7 @@ class TaskController extends Controller
             'mine' => ['sometimes', 'boolean'],
             // Unfinished tasks whose due date has passed, or falls within the next seven days.
             'due' => ['nullable', Rule::in(['overdue', 'week'])],
+            'customer' => ['nullable', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = $this->forStaff($request->user())->with(self::RELATIONS);
@@ -56,6 +57,9 @@ class TaskController extends Controller
             $match = '%'.$input['q'].'%';
             $query->where(fn (Builder $any) => $any->whereLike('name', $match)
                 ->orWhereHas('project', fn (Builder $project) => $project->whereLike('name', $match)));
+        }
+        if (isset($input['customer'])) {
+            $query->forCustomer((int) $input['customer']);
         }
         if ($request->boolean('mine')) {
             $query->whereHas('assignees', fn (Builder $staff) => $staff->whereKey($request->user()->id));

@@ -80,7 +80,25 @@ class AccountStatement
             'opening_balance_cents' => $opening,
             ...$totals,
             'balance_due_cents' => $balance,
+            'aging' => self::aging($account->id),
             'lines' => $lines,
         ];
+    }
+
+    /**
+     * What is still unpaid today, by how late it is.
+     *
+     * @return array{current: int, days_30: int, days_60: int, older: int}
+     */
+    private static function aging(int $account): array
+    {
+        $today = BusinessDay::today();
+        $aging = ['current' => 0, 'days_30' => 0, 'days_60' => 0, 'older' => 0];
+        foreach (SalesDocument::query()->receivable()->where('customer_account_id', $account)->get(['id', 'due_date', 'total_cents', 'paid_cents']) as $invoice) {
+            $late = $invoice->due_date === null ? 0 : (int) $invoice->due_date->diffInDays($today);
+            $aging[$late <= 0 ? 'current' : ($late <= 30 ? 'days_30' : ($late <= 60 ? 'days_60' : 'older'))] += $invoice->total_cents - $invoice->paid_cents;
+        }
+
+        return $aging;
     }
 }

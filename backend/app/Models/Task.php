@@ -103,6 +103,16 @@ class Task extends Model
      *
      * @param  Builder<Task>  $query
      */
+    /** Tasks linked to the customer directly, or through a project, contract or invoice of theirs. */
+    #[Scope]
+    protected function forCustomer(Builder $query, int $customer): void
+    {
+        $query->where(fn (Builder $any) => $any->where('customer_account_id', $customer)
+            ->orWhereIn('project_id', Project::query()->where('customer_account_id', $customer)->select('id'))
+            ->orWhereIn('agreement_id', Agreement::query()->where('customer_account_id', $customer)->select('id'))
+            ->orWhereIn('sales_document_id', SalesDocument::query()->where('customer_account_id', $customer)->select('id')));
+    }
+
     #[Scope]
     protected function visibleToStaff(Builder $query, User $user): void
     {

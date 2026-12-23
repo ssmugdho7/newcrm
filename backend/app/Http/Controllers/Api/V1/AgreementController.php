@@ -8,8 +8,6 @@ use App\Http\Resources\AgreementResource;
 use App\Models\Agreement;
 use App\Models\AgreementComment;
 use App\Models\CrmNotification;
-use App\Models\CustomField;
-use App\Models\CustomFieldValue;
 use App\Models\RecordTag;
 use App\Models\User;
 use App\Notifications\AgreementMail;
@@ -76,11 +74,10 @@ class AgreementController extends Controller
             $page->getCollection()->each(fn (Agreement $row) => $row->setAttribute('tag_names', $tags[$row->id] ?? []));
         }
         if (($input['with_fields'] ?? false) && $kind !== null) {
-            $fields = CustomFieldRecord::fields($kind)->where('sensitive', false);
-            $values = CustomFieldValue::query()->whereIn('custom_field_id', $fields->pluck('id'))->whereIn('record_id', $page->getCollection()->pluck('id'))->get()->groupBy('record_id');
-            $page->getCollection()->each(fn (Agreement $row) => $row->setAttribute('field_values', (object) ($values->get($row->id)?->pluck('value', 'custom_field_id')->all() ?? [])));
+            // Before the collection below turns the rows into resources.
+            $fields = CustomFieldRecord::columns($kind, $page->getCollection());
 
-            return AgreementResource::collection($page)->additional(['fields' => $fields->map(fn (CustomField $field): array => ['id' => $field->id, 'name' => $field->name, 'type' => $field->type])->values()]);
+            return AgreementResource::collection($page)->additional(['fields' => $fields]);
         }
 
         return AgreementResource::collection($page);

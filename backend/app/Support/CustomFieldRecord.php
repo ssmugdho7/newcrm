@@ -11,6 +11,7 @@ use App\Models\CustomFieldValue;
 use App\Models\Project;
 use App\Models\SalesDocument;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -38,6 +39,22 @@ final class CustomFieldRecord
     public static function fields(string $type): Collection
     {
         return CustomField::query()->where('record_type', $type)->where('hidden', false)->orderBy('position')->orderBy('id')->get();
+    }
+
+    /**
+     * Puts each row's values on it as "field_values" and returns the fields, for lists that can show them as
+     * columns. Private fields stay out.
+     *
+     * @param  Collection<int, covariant Model>  $rows
+     * @return Collection<int, array{id: int, name: string, type: string}>
+     */
+    public static function columns(string $type, Collection $rows): Collection
+    {
+        $fields = self::fields($type)->where('sensitive', false);
+        $values = CustomFieldValue::query()->whereIn('custom_field_id', $fields->pluck('id'))->whereIn('record_id', $rows->pluck('id'))->get()->groupBy('record_id');
+        $rows->each(fn (Model $row) => $row->setAttribute('field_values', (object) ($values->get($row->getKey())?->pluck('value', 'custom_field_id')->all() ?? [])));
+
+        return $fields->map(fn (CustomField $field): array => ['id' => $field->id, 'name' => $field->name, 'type' => $field->type])->values();
     }
 
     /** A signed contract or a sent invoice keeps showing the customer what it showed when they got it. */

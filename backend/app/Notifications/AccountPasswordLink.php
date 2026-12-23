@@ -26,10 +26,10 @@ class AccountPasswordLink extends Notification
         $minutes = (int) config('auth.passwords.users.expire', 60);
         $brand = config('app.name');
 
-        $invite = $this->purpose === 'invite';
+        $invite = $this->purpose !== 'reset';
 
-        return EmailTemplates::message($invite ? 'password.invite' : 'password.reset',
-            ['name' => $notifiable->name, 'company' => $brand, 'minutes' => (string) $minutes],
+        return EmailTemplates::message(['invite' => 'password.invite', 'contact' => 'account.invite'][$this->purpose] ?? 'password.reset',
+            ['name' => $notifiable->name, 'company' => $brand, 'minutes' => (string) $minutes, 'portal_url' => $base.'/sign-in'],
             __($invite ? 'Choose your password' : 'Choose a new password'), $url);
     }
 }

@@ -45,9 +45,13 @@ class SupportTicketController extends Controller
             'department' => ['sometimes', 'integer', 'min:1'],
             'tag' => ['sometimes', 'nullable', 'string', 'max:40'],
             'q' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'customer' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'min:1', 'max:999999'],
         ]);
         $query = SupportTicket::query()->visibleTo($request->user());
+        if (isset($input['customer'])) {
+            $query->where('customer_account_id', $input['customer']);
+        }
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'ticket');
         if (isset($input['department'])) {
             $query->where('support_department_id', $input['department']);

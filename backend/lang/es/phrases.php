@@ -13,6 +13,13 @@
  */
 return [
     'errors' => [
+        'Choose a contact of this customer who has an email address.' => 'Elija un contacto de este cliente que tenga correo electrónico.',
+        'Turn on portal access before sending a password link.' => 'Active el acceso al portal antes de enviar un enlace de contraseña.',
+        'This contact can’t open the portal. Turn on their portal access first.' => 'Este contacto no puede abrir el portal. Primero active su acceso al portal.',
+        'The file needs a "Name" or "Company" column.' => 'El archivo necesita una columna «Name» o «Company».',
+        'This customer has projects, documents or other records, so it can’t be deleted. Make it inactive instead.' => 'Este cliente tiene proyectos, documentos u otros registros, así que no se puede eliminar. Márquelo como inactivo.',
+        'You are only looking at the portal. Go back to the CRM to make changes.' => 'Solo está viendo el portal. Vuelva al CRM para hacer cambios.',
+        'A customer with this name already exists.' => 'Ya existe un cliente con este nombre.',
         'Draw your initials in the box.' => 'Dibuje sus iniciales en el recuadro.',
         'Only a draft or one that is waiting for a signature can be edited.' => 'Solo se puede editar un borrador o uno que espera la firma.',
         'Write the text before sending it.' => 'Escriba el texto antes de enviarlo.',
@@ -170,6 +177,7 @@ return [
         'A lead with this email already exists.' => 'Ya existe un prospecto con este correo.',
         'Value must be an amount like 12500 or 12,500.50.' => 'Value debe ser un monto como 12500 o 12,500.50.',
         'Import up to {count} leads at a time.' => 'Importe hasta {count} prospectos a la vez.',
+        'Import up to {count} customers at a time.' => 'Importe hasta {count} clientes a la vez.',
         'Import up to {count} items at a time.' => 'Importe hasta {count} artículos a la vez.',
         'Enter a 10-digit phone number.' => 'Escriba un número de teléfono de 10 dígitos.',
         'Enter a 10-digit phone number, or leave it blank.' => 'Escriba un número de teléfono de 10 dígitos o déjelo vacío.',

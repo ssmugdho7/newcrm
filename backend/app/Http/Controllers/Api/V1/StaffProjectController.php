@@ -25,10 +25,13 @@ class StaffProjectController extends Controller
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->isStaff(), 403);
-        $input = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'tag' => ['nullable', 'string', 'max:40'], 'page' => ['sometimes', 'integer', 'min:1']]);
+        $input = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'tag' => ['nullable', 'string', 'max:40'], 'customer' => ['nullable', 'integer', 'min:1'], 'page' => ['sometimes', 'integer', 'min:1']]);
         $query = Project::query()->forStaff($request->user())->with('customerAccount:id,name')->withCount('tasks');
         if (($input['q'] ?? '') !== '') {
             $query->whereLike('name', '%'.$input['q'].'%');
+        }
+        if (isset($input['customer'])) {
+            $query->where('customer_account_id', $input['customer']);
         }
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'project');
 

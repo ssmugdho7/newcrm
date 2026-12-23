@@ -12,6 +12,9 @@ use App\Models\Lead;
 use App\Models\RecordActivity;
 use App\Models\RecordTag;
 use App\Models\User;
+use App\Notifications\AccountPasswordLink;
+use App\Support\CustomerList;
+use App\Support\CustomFieldRecord;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
 use Closure;
@@ -23,6 +26,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -34,29 +38,44 @@ class CustomerManagementController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         Gate::authorize('pick-customers');
-        $input = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'page' => ['sometimes', 'integer', 'min:1'],
-            'group' => ['sometimes', 'nullable', 'integer'], 'manager' => ['sometimes', 'nullable', 'integer'], 'tag' => ['sometimes', 'nullable', 'string', 'max:40']]);
-        $accounts = CustomerAccount::query()->with(self::LABELS)->addSelect([
-            'contacts_count' => User::query()->selectRaw('count(*)')
-                ->whereColumn('users.customer_account_id', 'customer_accounts.id')->where('role', UserRole::Customer),
+        $input = $request->validate(CustomerList::rules() + [
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', Rule::in([10, 20, 25, 50, 100, 500])],
+            // What the Customers page shows besides what a picker needs.
+            'details' => ['sometimes', 'boolean'],
         ]);
+        $details = (bool) ($input['details'] ?? false);
+        abort_if($details && ! $request->user()->hasPermission(Permissions::CUSTOMERS_MANAGE), 403);
+        $accounts = self::filtered($request->user(), $input);
+        $accounts->with($details ? [...self::LABELS, 'contacts'] : self::LABELS)->withCount('contacts');
+        CustomerList::sort($accounts, $input);
+        $page = $accounts->paginate((int) ($input['per_page'] ?? 20))->withQueryString();
+        if (! $details) {
+            return CustomerAccountResource::collection($page);
+        }
+        $tags = RecordTag::namesFor('customer', $page->getCollection()->pluck('id')->all());
+        $page->getCollection()->each(fn (CustomerAccount $row) => $row->setAttribute('tag_names', $tags[$row->id] ?? []));
+        // Before the collection below turns the rows into resources.
+        $fields = CustomFieldRecord::columns('customer', $page->getCollection());
 
-        if (($input['q'] ?? '') !== '') {
-            $match = '%'.$input['q'].'%';
-            // People often remember the person rather than the company, so contacts count too.
-            $accounts->where(fn (Builder $query) => $query->whereLike('name', $match)->orWhereLike('phone', $match)
-                ->orWhereHas('contacts', fn (Builder $contact) => $contact->where(fn (Builder $any) => $any
-                    ->whereLike('name', $match)->orWhereLike('email', $match)->orWhereLike('contact_phone', $match))));
-        }
-        if (filled($input['group'] ?? null)) {
-            $accounts->whereHas('groups', fn (Builder $query) => $query->whereKey($input['group']));
-        }
-        if (filled($input['manager'] ?? null)) {
-            $accounts->whereHas('managers', fn (Builder $query) => $query->whereKey($input['manager']));
-        }
-        RecordTag::filter($accounts, $request->user(), $input['tag'] ?? null, 'customer');
+        return CustomerAccountResource::collection($page)->additional(['fields' => $fields]);
+    }
 
-        return CustomerAccountResource::collection($accounts->orderBy('name')->orderBy('id')->paginate(20)->withQueryString());
+    /**
+     * The customers the filters leave, with what they were billed and owe for people who may see sales.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public static function filtered(User $viewer, array $input): Builder
+    {
+        $accounts = CustomerAccount::query()->select('customer_accounts.*');
+        CustomerList::apply($accounts, $input, $viewer);
+        RecordTag::filter($accounts, $viewer, $input['tag'] ?? null, 'customer');
+        if ($viewer->hasPermission(Permissions::SALES_VIEW)) {
+            CustomerList::withMoney($accounts);
+        }
+
+        return $accounts;
     }
 
     public function store(Request $request): JsonResponse
@@ -71,7 +90,7 @@ class CustomerManagementController extends Controller
     public function show(int $customer): CustomerAccountResource
     {
         Gate::authorize('pick-customers');
-        $customer = CustomerAccount::with(self::LABELS)->findOrFail($customer);
+        $customer = CustomerAccount::with([...self::LABELS, 'contacts'])->findOrFail($customer);
 
         return new CustomerAccountResource($customer);
     }
@@ -134,7 +153,7 @@ class CustomerManagementController extends Controller
         Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $customer = CustomerAccount::findOrFail($customer);
         $this->normalizeEmail($request, 'email');
-        $data = $request->validate($this->contactRules());
+        $data = $request->validate($this->contactRules($request));
         $contact = $this->withUniqueEmail('email', fn () => $this->saveContact($customer, new User, $data));
 
         return (new CustomerContactResource($contact))->response()->setStatusCode(201);
@@ -147,7 +166,7 @@ class CustomerManagementController extends Controller
         $this->normalizeEmail($request, 'email');
         $updated = $this->withUniqueEmail('email', fn () => DB::transaction(function () use ($request, $customer, $contact): User {
             $record = $this->accountContacts($customer)->lockForUpdate()->findOrFail($contact);
-            $input = $request->validate($this->contactRules($record));
+            $input = $request->validate($this->contactRules($request, $record));
             $shouldRevoke = (bool) $input['portal_enabled'] !== ($record->portal_access_disabled_at === null)
                 || $record->email !== $input['email']
                 || isset($input['password']);
@@ -195,8 +214,8 @@ class CustomerManagementController extends Controller
             }
 
             $input = $request->validate($this->accountRules() + [
-                'contact' => ['nullable', 'array:name,email,phone,title,password,portal_enabled,portal_permissions,locale'],
-            ] + $this->contactRules(prefix: 'contact.', conditional: true));
+                'contact' => ['nullable', 'array:name,email,phone,title,password,portal_enabled,portal_permissions,locale,send_invite'],
+            ] + $this->contactRules($request, prefix: 'contact.', conditional: true));
 
             $customer = new CustomerAccount;
             $customer->forceFill(Arr::except($input, 'contact') + ['source_lead_id' => $record->id])->save();
@@ -214,7 +233,7 @@ class CustomerManagementController extends Controller
 
     private function accountContacts(CustomerAccount $customer): Builder
     {
-        return User::query()->where('customer_account_id', $customer->id)->where('role', UserRole::Customer);
+        return User::query()->where('customer_account_id', $customer->id)->where('role', UserRole::Customer)->whereNull('disabled_at');
     }
 
     private function accountRules(): array
@@ -224,10 +243,12 @@ class CustomerManagementController extends Controller
             'phone' => ['nullable', 'string', 'max:50'],
             'billing_address' => ['nullable', 'string', 'max:1000'],
             'service_address' => ['nullable', 'string', 'max:1000'],
+            'website' => ['sometimes', 'nullable', 'string', 'max:255', 'url:http,https'],
+            'kind' => ['sometimes', 'nullable', Rule::in(CustomerList::KINDS)],
         ];
     }
 
-    private function contactRules(?User $contact = null, string $prefix = '', bool $conditional = false): array
+    private function contactRules(Request $request, ?User $contact = null, string $prefix = '', bool $conditional = false): array
     {
         $unique = Rule::unique('users', 'email');
         if ($contact !== null) {
@@ -246,8 +267,13 @@ class CustomerManagementController extends Controller
             $prefix.'portal_permissions.*' => ['string', 'distinct', Rule::in(PortalPermissions::keys())],
             // The portal language; left out keeps the current one (English for a new contact).
             $prefix.'locale' => ['sometimes', 'string', Rule::in(User::LOCALES)],
+            // The one to call first, shown on the list.
+            $prefix.'primary' => ['sometimes', 'boolean'],
+            // Emails a link to choose a password, instead of a password typed here.
+            $prefix.'send_invite' => ['sometimes', 'boolean'],
             $prefix.'password' => [
-                'bail', $contact === null ? $required : 'nullable', 'string', 'min:12', 'max:72',
+                'bail', Rule::requiredIf($contact === null && (! $conditional || filled($request->input('contact')))
+                    && $request->boolean($prefix.'portal_enabled') && ! $request->boolean($prefix.'send_invite')), 'nullable', 'string', 'min:12', 'max:72',
                 function (string $attribute, string $value, Closure $fail): void {
                     if (strlen($value) > 72) {
                         $fail('Use a password that is no more than 72 bytes.');
@@ -294,13 +320,29 @@ class CustomerManagementController extends Controller
         if (isset($data['password'])) {
             $contact->password = $data['password'];
         }
+        if (! $contact->exists && ! isset($data['password'])) {
+            // Nobody knows this one. The contact chooses their own from the link.
+            $contact->password = Str::password(40);
+        }
         if (isset($data['password']) || $contact->isDirty('email')) {
             $contact->email_verified_at = null;
             $contact->remember_token = null;
         }
         $contact->save();
+        if (isset($data['primary']) && ($data['primary'] || $customer->primary_contact_id === $contact->id)) {
+            $customer->forceFill(['primary_contact_id' => $data['primary'] ? $contact->id : null])->save();
+        }
+        if (($data['send_invite'] ?? false) && $data['portal_enabled']) {
+            DB::afterCommit(fn () => self::invite($contact));
+        }
 
         return $contact;
+    }
+
+    /** Emails the contact a link to choose their portal password. */
+    public static function invite(User $contact): void
+    {
+        $contact->notify(new AccountPasswordLink(Password::broker()->createToken($contact), 'contact'));
     }
 
     private function withUniqueEmail(string $field, callable $save): mixed

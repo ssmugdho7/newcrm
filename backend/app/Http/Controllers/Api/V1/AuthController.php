@@ -102,6 +102,7 @@ class AuthController extends Controller
     private static function issueSession(User $user, bool $remember): JsonResponse
     {
         $minutes = $remember ? config('crm.remember_minutes') : config('crm.session_minutes');
+        $user->forceFill(['last_login_at' => now()])->saveQuietly();
         $token = $user->createToken('crm-web', ['*'], now()->addMinutes($minutes));
 
         return response()->json([

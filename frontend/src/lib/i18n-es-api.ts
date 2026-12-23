@@ -542,4 +542,12 @@ export const esApi: Record<string, string> = {
   "Exchange Gain or Loss": "Ganancia o pérdida cambiaria",
   "Other Expense": "Otros gastos",
   "Penalties and settlements": "Multas y acuerdos",
+  "Account statement": "Estado de cuenta",
+  "When staff email a customer's account statement. The PDF is attached. This email has no button.": "Cuando el personal envía por correo el estado de cuenta de un cliente. Lleva el PDF adjunto. Este correo no tiene botón.",
+  "The customer's name": "El nombre del cliente",
+  "First day of the period": "Primer día del período",
+  "Last day of the period": "Último día del período",
+  "Balance due at the end of the period": "Saldo pendiente al final del período",
+  "Invitation to the customer portal": "Invitación al portal de clientes",
+  "Sent to a contact when staff give them portal access and let them choose their own password.": "Se envía a un contacto cuando el personal le da acceso al portal y le deja elegir su contraseña.",
 };
