@@ -6,6 +6,7 @@ use App\Models\Agreement;
 use App\Models\AppearanceSetting;
 use App\Models\CompanyProfile;
 use App\Models\ContentImage;
+use App\Models\CustomerFile;
 use App\Services\Appearance\AppearanceService;
 use DOMDocument;
 use DOMElement;
@@ -90,7 +91,8 @@ class AgreementPdf
             $party = '<strong>'.e($to['name']).'</strong>'.implode('', array_map(fn (string $line): string => $line === '' ? '' : '<br>'.nl2br(e($line)), [$to['address'], $to['phone'], $to['email']]));
         }
 
-        $content = AgreementMerge::initialBlanks((string) $agreement->content);
+        // A draft shows what the customer will read, so its fields are filled in here too.
+        $content = AgreementMerge::initialBlanks($agreement->status === 'draft' ? AgreementMerge::fill($agreement) : (string) $agreement->content);
         $body = ($agreement->content_format ?? 'text') === 'html'
             ? '<div class="body html">'.self::printableHtml($content).'</div>'
             : '<div class="body">'.implode('', array_map(fn (string $block): string => '<p>'.nl2br(e($block)).'</p>', preg_split('/\n{2,}/', str_replace("\r\n", "\n", $content)) ?: [])).'</div>';
@@ -159,8 +161,19 @@ h1.title { font-size: 15px; margin: 0 0 12px; }
 <td><table class="facts">'.$factRows.'</table></td></tr></table>
 '.($layout->signingRecordFirst() ? $signed : '').'
 <h1 class="title">'.e($agreement->title).'</h1>
-'.$body.$closing.($layout->signingRecordFirst() ? '' : $signed).'
+'.$body.self::exhibits($agreement).$closing.($layout->signingRecordFirst() ? '' : $signed).'
 </body></html>';
+    }
+
+    /** The names of the attachments that go with the text. The files themselves are on the page where the customer signs. */
+    private static function exhibits(Agreement $agreement): string
+    {
+        $files = $agreement->exhibits;
+        if ($files->isEmpty()) {
+            return '';
+        }
+
+        return '<div class="exhibits"><strong>Attachments</strong><ul>'.$files->map(fn (CustomerFile $file): string => '<li>'.e(ucfirst($file->label)).': '.e($file->name).'</li>')->implode('').'</ul></div>';
     }
 
     /** Who signed and when (Eastern time), the signature, and for staff the email and IP address. */
@@ -213,11 +226,11 @@ h1.title { font-size: 15px; margin: 0 0 12px; }
 
     /**
      * Embeds images the CRM keeps (/content-images/…) as data URIs and keeps inline PNG, JPEG and GIF
-     * images. Other images become their alt text, since the PDF can't fetch them.
+     * images. Other images become their alt text, since the PDF can't fetch them, and videos a link.
      */
     private static function printableHtml(string $html): string
     {
-        if (trim($html) === '' || ! str_contains($html, '<img')) {
+        if (trim($html) === '' || ! preg_match('/<(img|iframe)\b/i', $html)) {
             return $html;
         }
         $document = new DOMDocument('1.0', 'UTF-8');
@@ -228,6 +241,16 @@ h1.title { font-size: 15px; margin: 0 0 12px; }
         $root = $document->getElementById('pdf-root');
         if (! $root instanceof DOMElement) {
             return '';
+        }
+        foreach (iterator_to_array($root->getElementsByTagName('iframe')) as $video) {
+            $src = $video->getAttribute('src');
+            // The page a player shows, which opens in any browser.
+            $address = preg_match('#^https://(?:www\.)?youtube(?:-nocookie)?\.com/embed/([\w-]{6,20})#', $src, $match) ? 'https://www.youtube.com/watch?v='.$match[1]
+                : (preg_match('#^https://player\.vimeo\.com/video/(\d+)#', $src, $match) ? 'https://vimeo.com/'.$match[1] : $src);
+            $link = $document->createElement('a');
+            $link->setAttribute('href', $address);
+            $link->appendChild($document->createTextNode('Video: '.$address));
+            $video->parentNode?->replaceChild($link, $video);
         }
         $gd = function_exists('imagecreatefrompng');
         foreach (iterator_to_array($root->getElementsByTagName('img')) as $image) {

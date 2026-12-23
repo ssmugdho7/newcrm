@@ -28,7 +28,7 @@ test("every administrator page renders", async ({ page }) => {
   for (const path of adminPages) {
     const response = await page.goto(path);
     expect(response?.status(), path).toBeLessThan(400);
-    await expect(page).toHaveURL(new RegExp(`${path.replace(/\//g, "\\/")}$`));
+    await expect(page).toHaveURL(new RegExp(`${path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`));
     await expect(page.locator("h1, h2").first(), path).toBeVisible();
   }
   await crashes.assertHealthy();
@@ -933,6 +933,7 @@ test("staff write a contract from a template with fields, and an administrator c
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/agreements/templates/new?kind=contract");
   await page.locator('input[name="name"]').fill("E2E fence template");
+  await page.getByRole("radio", { name: "Plain text" }).check({ force: true });
   await page.locator('textarea[name="content"]').fill("This agreement is with ");
   await page.getByRole("button", { name: "Insert field" }).click();
   await page.getByRole("searchbox", { name: "Search fields" }).fill("company or account");
@@ -1056,6 +1057,149 @@ test("staff paste a formatted contract and the customer signs it with its layout
   await expect(visitor.locator(".agreement-html table")).toContainText("Morgan");
   expect(await visitor.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();
   await assertNoHorizontalScroll(visitor);
+  await crashes.assertHealthy();
+});
+
+test("staff plan a contract with a video, milestones, an exhibit and a team, and preview it before sending", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await startContract(page, "E2E staged contract");
+  await page.locator('input[name="value"]').fill("9000");
+  await page.getByRole("tab", { name: "Content" }).click();
+  const editor = page.getByRole("textbox", { name: "Contract text", exact: true });
+  await editor.click();
+  await editor.pressSequentially("Scope: a new roof.");
+  page.once("dialog", (dialog) => dialog.accept("https://youtu.be/dQw4w9WgXcQ"));
+  await page.getByRole("button", { name: "Insert video" }).click();
+  await expect(editor.locator('iframe[src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "Save contract" }).click();
+  await expect(page).toHaveURL(/\/admin\/contracts\/\d+/);
+  const address = page.url().split("?")[0];
+
+  await page.getByRole("tab", { name: /^Milestones/ }).click();
+  await page.getByRole("button", { name: "New milestone" }).click();
+  await page.locator('input[name="name"]:visible').fill("Deposit");
+  await page.locator('input[name="amount"]:visible').fill("3000");
+  await page.getByRole("button", { name: "Add milestone" }).click();
+  await page.getByRole("checkbox", { name: "Deposit" }).check();
+  await expect(page.getByText("1 of 1 done")).toBeVisible();
+
+  await page.getByRole("tab", { name: /^Attachments/ }).click();
+  await page.locator('input[type="file"][name="file"]').setInputFiles({ name: "exhibit-a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF") });
+  await page.locator('select[name="label"]').selectOption({ label: "Exhibit" });
+  await page.locator('input[name="customer_visible"]').check();
+  await page.getByRole("button", { name: /Upload|Add file/ }).click();
+  await expect(page.locator(".vendor-file-list").getByRole("link", { name: "exhibit-a.pdf" })).toBeVisible();
+
+  // The draft as the customer will get it, with a form that can't sign.
+  await page.getByRole("link", { name: "Preview as customer" }).click();
+  await expect(page.getByText("This is what the customer will see. It hasn't been sent.")).toBeVisible();
+  await expect(page.locator(".agreement-html")).toContainText("Scope: a new roof.");
+  await expect(page.locator(".agreement-exhibits")).toContainText("exhibit-a.pdf");
+  await expect(page.locator("[inert]").getByText("Sign contract")).toHaveCount(1);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await assertNoHorizontalScroll(page);
+  await page.goto(`${address}?tab=milestones`);
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("link", { name: /Create invoice/ }).click();
+  await expect(page.getByText(/For contract .*: E2E staged contract/)).toBeVisible();
+  await expect(page.locator('input[name="description"]').first()).toHaveValue("Deposit");
+  await expect(page.locator(".sales-totals")).toContainText("$3,000.00");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+/);
+  await page.goto(`${address}?tab=invoices`);
+  await expect(page.locator(".contract-invoices")).toContainText("Deposit");
+  await assertNoHorizontalScroll(page);
+
+  // Someone who isn't on the team can't open it.
+  await page.goto(address);
+  await page.getByLabel(/Only the assigned staff, whoever wrote it/).check();
+  await page.getByRole("button", { name: "Save contract" }).click();
+  await expect(page.getByText("Only assigned staff")).toBeVisible();
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, "staff", accounts.staff);
+  await expect(other).toHaveURL(/\/admin$/);
+  await other.goto("/admin/contracts");
+  await expect(other.getByText("E2E staged contract")).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("a template goes in while Edit HTML is open, and is edited and deleted from the picker", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/agreements/templates/new?kind=contract");
+  await page.locator('input[name="name"]').fill("E2E picker template");
+  await page.getByRole("radio", { name: "Plain text" }).check({ force: true });
+  await page.locator('textarea[name="content"]').fill("Text from the picker template.");
+  await page.getByRole("button", { name: "Add template" }).click();
+  await expect(page.getByText("Template saved.")).toBeVisible();
+
+  await startContract(page, "E2E picker contract");
+  await page.getByRole("tab", { name: "Content" }).click();
+  await page.getByRole("button", { name: "Edit HTML" }).click();
+  await page.getByRole("textbox", { name: "Contract text HTML" }).fill("<p>Old text</p>");
+  await page.getByRole("tab", { name: "Templates" }).click();
+  await page.getByRole("searchbox", { name: "Search templates" }).fill("E2E picker");
+  await page.getByRole("button", { name: /E2E picker template/ }).click();
+  await expect(page.getByRole("link", { name: "Edit template" })).toHaveAttribute("href", /\/admin\/agreements\/templates\/\d+$/);
+  await page.getByRole("button", { name: "Replace the text" }).click();
+  const source = page.getByRole("textbox", { name: "Contract text HTML" });
+  await expect(source).toHaveValue(/Text from the picker template\./);
+  await expect(source).not.toHaveValue(/Old text/);
+
+  const field = `E2E crew size ${Date.now()}`;
+  await page.getByRole("button", { name: "Insert field" }).click();
+  await page.getByRole("button", { name: "New field" }).click();
+  await page.locator(".new-merge-field").getByLabel("Field name").fill(field);
+  await page.getByRole("button", { name: "Add and insert" }).click();
+  await expect(source).toHaveValue(/\{[a-z0-9_]*crew_size[a-z0-9_]*\}/);
+
+  await page.getByRole("tab", { name: "Templates" }).click();
+  await page.getByRole("searchbox", { name: "Search templates" }).fill("E2E picker");
+  if (await page.getByRole("button", { name: "Delete template" }).count() === 0) await page.getByRole("button", { name: /E2E picker template/ }).click();
+  await page.getByRole("button", { name: "Delete template" }).click();
+  const dialog = page.getByRole("dialog", { name: /Delete/ });
+  await dialog.locator('input[name="confirmation"]').fill("DELETE");
+  await dialog.getByRole("button", { name: "Delete template" }).click();
+  await expect(page.getByRole("button", { name: /E2E picker template/ })).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("a company card paid an expense, and the credit card report shows it", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const card = `E2E card ${Date.now()}`;
+  await page.goto("/admin/accounting/accounts/new");
+  await page.locator('input[name="name"]').fill(card);
+  await page.locator('select[name="type"]').selectOption("credit_card");
+  await page.getByRole("button", { name: "Add account" }).click();
+  await expect(page.getByRole("status")).toHaveText("Account added.");
+  await page.goto("/admin/expenses/new");
+  await page.locator('input[name="title"]').fill("E2E shingles");
+  await page.locator('input[name="amount"]').fill("412.35");
+  await page.locator('input[name="vendor"]').fill("E2E Supply House");
+  await page.locator('select[name="paid_with"]').selectOption({ label: card });
+  await page.getByRole("button", { name: "Add expense" }).click();
+  await expect(page).toHaveURL(/\/admin\/expenses(\?|\/\d+|$)/);
+  await page.goto("/admin/accounting/reports");
+  await page.getByRole("navigation", { name: "More reports" }).getByRole("link", { name: "Credit cards" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(card) }).first()).toContainText("$412.35");
+  await expect(page.getByText("E2E Supply House").first()).toBeVisible();
+  const file = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export" }).click();
+  expect((await file).suggestedFilename()).toMatch(/\.csv$/);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await assertNoHorizontalScroll(page);
+  for (const name of ["Expenses by vendor", "Money in and out", "Profit and loss by month", "Who owes us", "Whom we owe", "Sales by customer", "Sales tax"]) {
+    await page.getByRole("navigation", { name: "More reports" }).getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    await expect(page.locator(".notice.error")).toHaveCount(0);
+    await assertNoHorizontalScroll(page);
+  }
   await crashes.assertHealthy();
 });
 

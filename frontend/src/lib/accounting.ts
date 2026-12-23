@@ -28,10 +28,27 @@ export type BalanceSheet = { report: "balance-sheet"; as_of: string; basis: Basi
 export type TrialBalance = { report: "trial-balance"; as_of: string; basis: Basis; rows: (ReportRow & { debit_cents: number; credit_cents: number })[]; total_debit_cents: number; total_credit_cents: number };
 export type LedgerReportLine = { entry_id: number; date: string; number: string | null; memo: string | null; source_type: EntrySource; source_id: number | null; debit_cents: number; credit_cents: number; balance_cents: number };
 export type GeneralLedger = { report: "general-ledger"; from: string; to: string; account_id: number | null; truncated: boolean; accounts: (ReportRow & { opening_cents: number; closing_cents: number; debit_cents: number; credit_cents: number; lines: LedgerReportLine[] })[] };
-export type AccountingReport = ProfitAndLoss | BalanceSheet | TrialBalance | GeneralLedger;
+/** A report that is one or more plain tables (App\\Support\\Ledger\\TableReports). "word" and headings are this app's own words, to translate. */
+export type ReportTable = {
+  title: string; own: boolean; columns: { key: string; label: string; type: "text" | "word" | "day" | "money" | "count" }[];
+  rows: ReportTableRow[]; total: ReportTableRow | null;
+};
+export type ReportTableRow = { [key: string]: string | number | null | undefined | ReportLink; link?: ReportLink };
+export type ReportLink = { kind: "account" | "entry" | "customer" | "vendor" | "sales"; id: number | null };
+export type TableReport = { report: TableReportName; tables: ReportTable[]; truncated?: boolean; basis?: Basis } & ({ from: string; to: string } | { as_of: string });
+export type AccountingReport = ProfitAndLoss | BalanceSheet | TrialBalance | GeneralLedger | TableReport;
 
 export const reportNames = { "profit-and-loss": "Profit and loss", "balance-sheet": "Balance sheet", "trial-balance": "Trial balance", "general-ledger": "General ledger" } as const;
-export type ReportName = keyof typeof reportNames;
+export const tableReportNames = {
+  "credit-cards": "Credit cards", "expenses-by-vendor": "Expenses by vendor", "money-in-and-out": "Money in and out", "monthly-profit-and-loss": "Profit and loss by month",
+  "receivables-ageing": "Who owes us", "payables-ageing": "Whom we owe", "sales-by-customer": "Sales by customer", "sales-tax": "Sales tax",
+} as const;
+export type TableReportName = keyof typeof tableReportNames;
+export type ReportName = keyof typeof reportNames | TableReportName;
+export const isTableReport = (name: string): name is TableReportName => name in tableReportNames;
+/** Reports about one day instead of a period. */
+export const dayReports: ReportName[] = ["balance-sheet", "trial-balance", "receivables-ageing", "payables-ageing"];
+export const basisReports: ReportName[] = ["profit-and-loss", "balance-sheet", "trial-balance", "monthly-profit-and-loss"];
 export const sourceLabels: Record<EntrySource, string> = { journal: "Journal entry", transfer: "Transfer", invoice: "Invoice", credit_note: "Credit note", payment: "Payment", expense: "Expense", check: "Check", bank: "Bank transaction" };
 export const basisLabels: Record<Basis, string> = { accrual: "Accrual (when billed)", cash: "Cash (when paid)" };
 export const roleLabels: Record<PostingRole, { label: string; hint: string; groups: AccountGroup[] }> = {

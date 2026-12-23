@@ -172,16 +172,20 @@ class AgreementTemplateTest extends TestCase
         $this->as($this->staff([Permissions::SALES_MANAGE]));
 
         $html = '<h1 style="text-align:center">Agreement</h1><table border="1" style="width:100%"><tr><td style="color:#333;background:url(x)">{client_company}</td></tr></table>'
-            .'<img src="https://example.test/logo.png" onerror="alert(1)" width="120"><script>alert(1)</script><iframe src="https://www.youtube.com/embed/x"></iframe>';
+            .'<img src="https://example.test/logo.png" onerror="alert(1)" width="120"><script>alert(1)</script><iframe src="https://www.youtube.com/embed/x"></iframe><iframe src="https://evil.example/x"></iframe>';
         $data = $this->postJson('/api/v1/agreements', ['kind' => 'contract', 'title' => 'Roof', 'content' => $html, 'content_format' => 'html', 'customer_account_id' => $account->id])
             ->assertCreated()->assertJsonPath('data.content_format', 'html')->json('data');
         $this->assertStringContainsString('<h2>Agreement</h2>', $data['content']);
         $this->assertStringContainsString('<table border="1" style="width: 100%">', $data['content']);
         $this->assertStringContainsString('<td style="color: #333">{client_company}</td>', $data['content']);
         $this->assertStringContainsString('<img src="https://example.test/logo.png" width="120"', $data['content']);
-        foreach (['script', 'onerror', 'iframe', 'url('] as $bad) {
+        // A YouTube or Vimeo player stays (see ContractTeamTest). Scripts, handlers and other sites' frames don't.
+        foreach (['<script', 'alert(', 'onerror', 'evil.example', 'url('] as $bad) {
             $this->assertStringNotContainsString($bad, $data['content']);
         }
+
+        $this->assertSame(1, substr_count($data['content'], '<iframe src="https://www.youtube.com/embed/x"'));
+        $this->assertSame(1, substr_count($data['content'], '<iframe'));
 
         $sent = $this->postJson("/api/v1/agreements/{$data['id']}/transition", ['revision' => 1, 'action' => 'send'])->assertOk()->json('data.content');
         $this->assertStringContainsString('<td style="color: #333">Bad &lt;b&gt;Co&lt;/b&gt; &amp; Sons</td>', $sent);

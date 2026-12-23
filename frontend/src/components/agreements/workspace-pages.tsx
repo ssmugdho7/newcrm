@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Lock, Mail } from "lucide-react";
+import { Eye, FileText, Lock, Mail, Pencil, UserRound } from "lucide-react";
 import { AgreementActions } from "./agreement-actions-bar";
 import { AgreementComments } from "./agreement-comments";
 import { AgreementForm, type AgreementTab } from "./agreement-form";
-import { AgreementBody, AgreementLogo } from "./agreement-view";
+import { AgreementBody, AgreementExhibits, AgreementLogo } from "./agreement-view";
+import { ContractInvoices, Milestones } from "./contract-work";
 import { Renewals } from "./renewals";
+import { SignForm } from "./sign-form";
 import { AgreementStatusPill } from "./status-pill";
 import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
@@ -13,9 +15,9 @@ import { RecordFiles } from "@/components/record-files";
 import { openTasks, RecordTasks, type RecordTask } from "@/components/record-tasks";
 import { RecordTags } from "@/components/tags/record-tags";
 import { CustomerViews } from "@/components/views/customer-views";
-import { Panel } from "@/components/ui";
-import { addAgreementComment, type Party } from "@/lib/agreement-actions";
-import { agreementBase, type Agreement, type AgreementComment, type AgreementKind, type AgreementOptions, type AgreementRenewal, type NamedRef } from "@/lib/agreements";
+import { buttonClass, Panel } from "@/components/ui";
+import { addAgreementComment, previewAnswer, type Party } from "@/lib/agreement-actions";
+import { agreementBase, agreementKinds, type Agreement, type AgreementComment, type AgreementKind, type AgreementOptions, type AgreementRenewal, type ContractDocuments, type Milestone, type NamedRef } from "@/lib/agreements";
 import { ApiError, crmApi, getT, requirePermission } from "@/lib/api";
 import { can, formatDate, type StaffMember } from "@/lib/crm";
 import type { CustomFieldValue } from "@/lib/custom-fields";
@@ -50,6 +52,26 @@ export async function NewAgreementPage({ kind, searchParams }: { kind: Agreement
     <AgreementForm kind={kind} party={party} project={isId(project) && options.projects.some(({ id }) => id === Number(project)) ? Number(project) : null} options={options} fields={fields} taxes={taxes} editable today={todayInNewYork()} letterhead={<AgreementLogo />} />
   </>;
 }
+/** The text, attachments and signing form exactly as the customer gets them, before anything is sent. Nothing here signs or saves. */
+export async function AgreementPreviewPage({ kind, params }: { kind: AgreementKind; params: Promise<{ id: string }> }) {
+  const t = await getT();
+  await requirePermission("sales.view");
+  const { id } = await params;
+  if (!isId(id)) notFound();
+  const { data } = await crmApi<{ data: Agreement }>(`/agreements/${id}/preview`).catch(orMissing);
+  if (data.kind !== kind) redirect(`${agreementBase[data.kind]}/${data.id}/preview`);
+  const contract = kind === "contract", back = `${agreementBase[kind]}/${data.id}`;
+  return <div className="agreement-preview">
+    <Link href={back} className="back-link no-print">{contract ? t("Back to the contract") : t("Back to the proposal")}</Link>
+    <div className="notice info no-print preview-notice"><Eye size={18} aria-hidden="true" /><p>{data.status === "draft" ? t("This is what the customer will see. It hasn't been sent.") : t("This is what the customer sees.")}</p>
+      <span className="heading-actions"><Link className={buttonClass({ size: "compact" })} href={`${back}?tab=content`}><Pencil size={14} aria-hidden="true" />{t("Edit")}</Link><a className={buttonClass({ size: "compact" })} href={`/agreement-pdf/staff/${data.id}?view=1`} target="_blank" rel="noopener noreferrer"><FileText size={14} aria-hidden="true" />{t("View PDF")}</a></span></div>
+    <div className="page-heading sales-heading"><div><p className="eyebrow">{t(agreementKinds[kind])} {data.number}</p><h1>{data.title}</h1>{(data.customer ?? data.lead) && <p>{t("For {name}", { name: (data.customer ?? data.lead)!.name })}</p>}</div></div>
+    {data.content?.trim() ? <AgreementBody agreement={data} /> : <p className="notice warning">{t("There is no text yet.")}</p>}
+    <AgreementExhibits agreement={data} base={`/record-file/agreement/${data.id}`} />
+    {(data.status === "draft" || data.status === "sent") && <div className="no-print" inert><SignForm kind={kind} askInitials={data.asks_initials} askEmail action={previewAnswer} /></div>}
+  </div>;
+}
+
 /** The tax rates for a proposal's lines. */
 const taxRates = async (kind: AgreementKind) => kind === "proposal" ? (await crmApi<{ data: SalesSettings }>("/sales/settings")).data.taxes : [];
 const pick = ({ id, name }: NamedRef) => ({ id, name });
@@ -66,7 +88,7 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
   if (data.kind !== kind) redirect(`${agreementBase[data.kind]}/${data.id}`);
   const contract = kind === "contract";
   const about = `subject_type=agreement&subject_id=${data.id}`;
-  const [options, fields, comments, files, renewals, tasks, notes, reminders, staff, used, taxes] = await Promise.all([
+  const [options, fields, comments, files, renewals, tasks, notes, reminders, staff, used, milestones, documents, taxes] = await Promise.all([
     editable ? crmApi<{ data: AgreementOptions }>(`/contracts/options?${new URLSearchParams({ kind, ...(data.customer ? { customer: String(data.customer.id) } : data.lead ? { lead: String(data.lead.id) } : {}) })}`).then((result) => result.data)
       : { ...noOptions, types: data.type ? [data.type] : [], projects: data.project ? [data.project] : [] },
     crmApi<{ data: CustomFieldValue[] }>(`/custom-field-values?record_type=${kind}&record_id=${data.id}`).then((result) => result.data),
@@ -78,12 +100,16 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
     crmApi<{ data: Reminder[] }>(`/reminders?${about}`).then((result) => result.data),
     crmApi<{ data: StaffMember[] }>("/staff").then((result) => result.data).catch(() => []),
     editable && data.editable ? crmApi<{ data: { label: string; value: string }[]; meta: { unknown: string[]; outdated: boolean } }>(`/agreements/${data.id}/fields`) : null,
+    contract ? crmApi<{ data: Milestone[] }>(`/agreements/${data.id}/milestones`).then((result) => result.data) : [],
+    contract ? crmApi<ContractDocuments>(`/agreements/${data.id}/documents`) : null,
     editable && data.editable ? taxRates(kind) : [],
   ]);
   const now = requestTime();
   const party: Party | null = data.customer ? { type: "customer", ...data.customer } : data.lead ? { type: "lead", ...data.lead } : null;
   const signed = data.status === "accepted";
   const tabs: AgreementTab[] = [
+    ...(contract ? [{ id: "milestones", label: t("Milestones"), count: milestones.filter(({ completed_at }) => !completed_at).length, content: <Milestones agreement={data} milestones={milestones} editable={editable} today={todayInNewYork()} /> }] : []),
+    ...(documents ? [{ id: "invoices", label: t("Invoices"), count: documents.data.length, content: <ContractInvoices agreement={data} documents={documents} editable={editable} /> }] : []),
     { id: "attachments", label: t("Attachments"), count: files, content: <RecordFiles type="agreement" id={data.id} shareable={Boolean(data.customer)} editable={editable} /> },
     { id: "comments", label: t("Comments"), count: comments.length, content: <AgreementComments comments={comments} audience="staff" action={editable ? addAgreementComment.bind(null, data.id) : undefined} removableFrom={editable ? data.id : undefined} /> },
     ...(contract ? [{ id: "renewals", label: t("Renewal history"), count: renewals.length, content: <Renewals key={data.revision} agreement={data} renewals={renewals} editable={editable} today={todayInNewYork()} /> }] : []),
@@ -103,6 +129,8 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
         <p className="contract-meta"><AgreementStatusPill agreement={data} />{data.hidden_from_customer && <span className="pill pill-closed">{t("Hidden from the customer")}</span>}
           {data.customer ? <Link href={`/admin/customers/${data.customer.id}`}>{data.customer.name}</Link> : data.lead && <span><Link href={`/admin/leads/${data.lead.id}`}>{data.lead.name}</Link> {t("(lead)")}</span>}
           {data.project && <Link href={`/admin/projects/${data.project.id}`}>{data.project.name}</Link>}
+          {data.restricted && <span className="pill pill-closed"><Lock size={12} aria-hidden="true" /> {t("Only assigned staff")}</span>}
+          {data.assignees && data.assignees.length > 0 && <span><UserRound size={14} aria-hidden="true" /> <span className="visually-hidden">{t("Assigned to")} </span>{data.assignees.map(({ name }) => name).join(", ")}</span>}
           {data.document && <Link href={`/admin/sales/${data.document.id}`}>{data.document.kind === "estimate" ? t("Estimate {number}", { number: data.document.number }) : t("Invoice {number}", { number: data.document.number })}</Link>}</p></div>
       <AgreementActions agreement={data} contacts={options.contacts} editable={editable} admin={user.role === "admin"} canMakeProject={can(user, "projects.manage")} gaps={[...(used?.data ?? []).filter(({ value }) => !value).map(({ label }) => t(label)), ...(used?.meta.unknown ?? []).map((name) => `{${name}}`)]} />
     </div>

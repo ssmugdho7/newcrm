@@ -74,7 +74,7 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
         customer_account_id: customer,
         issue_date: day(data, "issue_date"), due_date: day(data, "due_date"),
         recurrence, recurrence_ends_on: recurrence ? day(data, "recurrence_ends_on") : null, schedule,
-        ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind") }),
+        ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind"), agreement_id: Number(text(data, "agreement")) || null }),
       },
     });
   } catch (error) { return salesError(error); }

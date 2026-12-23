@@ -8,6 +8,7 @@ use App\Http\Resources\AgreementResource;
 use App\Models\Agreement;
 use App\Models\AgreementComment;
 use App\Models\CrmNotification;
+use App\Models\CustomerFile;
 use App\Models\RecordTag;
 use App\Models\User;
 use App\Notifications\AgreementMail;
@@ -15,6 +16,7 @@ use App\Support\AgreementMerge;
 use App\Support\AgreementPdf;
 use App\Support\BusinessDay;
 use App\Support\ContractList;
+use App\Support\ContractTeam;
 use App\Support\CustomerMail;
 use App\Support\CustomFieldRecord;
 use App\Support\LineItems;
@@ -29,8 +31,10 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Contracts and proposals. Staff with sales.manage write them; a contact with the contracts or
@@ -110,6 +114,44 @@ class AgreementController extends Controller
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
     }
 
+    /** What the customer will read, before it is sent: the text with its fields filled in, and the files that go with it. */
+    public function preview(int $agreement): AgreementResource
+    {
+        Gate::authorize(Permissions::SALES_VIEW);
+        $record = $this->detailQuery()->findOrFail($agreement);
+        if ($record->status === 'draft') {
+            // Only in memory: nothing is saved here.
+            self::refill($record);
+        }
+
+        return new AgreementResource($record);
+    }
+
+    /** An attachment on the page behind the emailed link. */
+    public function publicFile(string $kind, int $agreement, string $hash, int $file): StreamedResponse
+    {
+        return $this->exhibit($this->publicRecord($kind, $agreement, $hash), $file);
+    }
+
+    /** The same attachment for the signed-in customer. The right to see contracts is enough: it is part of one. */
+    public function portalFile(Request $request, int $agreement, int $file): StreamedResponse
+    {
+        return $this->exhibit($this->customerScope(Agreement::query(), $request->user())->findOrFail($agreement), $file);
+    }
+
+    private function exhibit(Agreement $record, int $file): StreamedResponse
+    {
+        $item = $record->exhibits()->whereNull('link_url')->findOrFail($file);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($item->storagePath()), 404);
+
+        return $disk->download($item->storagePath(), $item->name, [
+            'Content-Type' => 'application/octet-stream',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     /** Staff download any contract or proposal as a PDF, drafts included (stamped DRAFT). */
     public function pdf(int $agreement): Response
     {
@@ -147,6 +189,7 @@ class AgreementController extends Controller
             $agreement->forceFill($this->values($input, $input['kind']) + [
                 'kind' => $input['kind'], 'created_by' => $request->user()->id, 'status' => 'draft', 'revision' => 1,
             ])->save();
+            ContractTeam::save($request->user(), $agreement, $input);
             $this->saveCustomFields($request->user(), $agreement, $input);
 
             return $agreement;
@@ -158,7 +201,7 @@ class AgreementController extends Controller
     public function update(Request $request, int $agreement): AgreementResource
     {
         Gate::authorize(Permissions::SALES_MANAGE);
-        $input = $request->validate($this->rules() + ['revision' => ['required', 'integer', 'min:1']]);
+        $input = $request->validate($this->rules($agreement) + ['revision' => ['required', 'integer', 'min:1']]);
         DB::transaction(function () use ($request, $agreement, $input): void {
             $record = self::lockRevision($agreement, (int) $input['revision']);
             abort_unless($record->isEditable(), 409, 'Only a draft or one that is waiting for a signature can be edited.');
@@ -173,6 +216,7 @@ class AgreementController extends Controller
                 self::refill($record);
             }
             $record->save();
+            ContractTeam::save($request->user(), $record, $input);
         }, 3);
 
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
@@ -282,6 +326,7 @@ class AgreementController extends Controller
             'status' => $status, 'accepted_at' => null, 'declined_at' => null, 'signer_name' => null, 'signer_email' => null, 'signer_ip' => null,
             'signature' => null, 'initials_image' => null, 'marked_signed_at' => null, 'marked_signed_by' => null, 'stage' => null,
         ]);
+        CustomerFile::query()->where('agreement_id', $record->id)->update(['signed_with' => false]);
         if ($status === 'draft') {
             $record->forceFill(['sent_at' => null, 'content' => $record->sourceContent(), 'source_content' => null]);
         } else {
@@ -385,11 +430,14 @@ class AgreementController extends Controller
                 'signer_email' => $knownEmail ?? ($input['email'] ?? null), 'signer_ip' => $request->ip(), 'signature' => $input['signature'],
                 'revision' => $locked->revision + 1,
             ] : ['status' => 'declined', 'declined_at' => now(), 'signer_email' => $knownEmail ?? ($input['email'] ?? null), 'signer_ip' => $request->ip(), 'revision' => $locked->revision + 1])->save();
+            if ($accept) {
+                $locked->exhibits()->update(['signed_with' => true]);
+            }
 
             return $locked;
         }, 3);
 
-        CrmNotification::send(array_filter([$updated->created_by, $updated->assigned_to]), null, 'agreement',
+        CrmNotification::send($updated->team(), null, 'agreement',
             ucfirst($updated->kind).' '.$updated->number().($accept ? ' was accepted' : ' was declined'),
             $accept ? 'Signed by '.$updated->signer_name.'.' : null, '/admin/agreements/'.$updated->id);
 
@@ -457,13 +505,13 @@ class AgreementController extends Controller
     public static function summaryQuery(): Builder
     {
         return Agreement::query()->select(['id', 'kind', 'number', 'status', 'title', 'value_cents', 'customer_account_id', 'lead_id', 'starts_on', 'ends_on', 'valid_until', 'sent_at', 'accepted_at', 'revision', 'created_at',
-            'contract_type_id', 'project_id', 'hidden_from_customer', 'marked_signed_at', 'proposal_date', 'assigned_to', 'stage', 'to_name'])
-            ->with(['customerAccount:id,name', 'lead:id,name', 'contractType:id,name', 'project:id,name']);
+            'contract_type_id', 'project_id', 'hidden_from_customer', 'marked_signed_at', 'restricted', 'proposal_date', 'assigned_to', 'stage', 'to_name'])
+            ->with(['customerAccount:id,name', 'lead:id,name', 'contractType:id,name', 'project:id,name', 'assignees:users.id,name']);
     }
 
     private function detailQuery(): Builder
     {
-        return Agreement::query()->with(['customerAccount:id,name', 'lead:id,name,email', 'creator:id,name', 'contractType:id,name', 'project:id,name', 'markedSignedBy:id,name', 'assignee:id,name', 'salesDocument:id,kind,number,proposal_id,issue_date']);
+        return Agreement::query()->with(['customerAccount:id,name', 'lead:id,name,email', 'creator:id,name', 'contractType:id,name', 'project:id,name', 'markedSignedBy:id,name', 'assignees:users.id,name', 'exhibits', 'assignee:id,name', 'salesDocument:id,kind,number,proposal_id,issue_date']);
     }
 
     public static function lockRevision(int $id, int $revision): Agreement
@@ -474,7 +522,7 @@ class AgreementController extends Controller
         return $record;
     }
 
-    private function rules(): array
+    private function rules(?int $record = null): array
     {
         // Like the legacy form, a draft can be saved before its text is written.
         $content = AgreementMerge::rules();
@@ -494,6 +542,7 @@ class AgreementController extends Controller
             'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
             'valid_until' => ['nullable', 'date_format:Y-m-d'],
             'custom_fields' => ['sometimes', 'array', 'max:200'],
+            ...ContractTeam::rules($record),
             // Proposals only.
             'proposal_date' => ['nullable', 'date_format:Y-m-d'],
             'assigned_to' => ['nullable', 'integer'],
@@ -524,7 +573,7 @@ class AgreementController extends Controller
 
         ContractController::checkProject($input['project_id'] ?? null, $input['customer_account_id'] ?? null);
         $format = $input['content_format'] ?? 'text';
-        $blank = trim((string) preg_replace('/<(?!img)[^>]*>|&nbsp;|\xc2\xa0/i', '', (string) ($input['content'] ?? ''))) === '';
+        $blank = trim((string) preg_replace('/<(?!img|iframe)[^>]*>|&nbsp;|\xc2\xa0/i', '', (string) ($input['content'] ?? ''))) === '';
 
         return [
             'title' => $input['title'],

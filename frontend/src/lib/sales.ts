@@ -66,7 +66,7 @@ export type SalesDocument = {
   published_at: string | null;
   reference: string | null; terms?: string | null; billing_address?: string | null; shipping_address?: string | null;
   /** Staff only. */
-  admin_note?: string | null; reminders_paused?: boolean; last_emailed_at?: string | null; project?: Named | null; sale_agent?: Named | null;
+  admin_note?: string | null; reminders_paused?: boolean; last_emailed_at?: string | null; project?: Named | null; contract?: { id: number; number: string; title: string }; sale_agent?: Named | null;
   /** An estimate: what the customer answered, and whether they still can. */
   answer?: "accepted" | "declined" | null; expired?: boolean; can_answer?: boolean;
   signed?: { name: string | null; at: string | null; signature: string | null; email?: string | null; ip?: string | null };

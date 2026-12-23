@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { FileSignature } from "lucide-react";
+import { Download, ExternalLink, FileSignature, Paperclip } from "lucide-react";
 import { getAppearance } from "@/lib/appearance-server";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
-import { agreementKinds, type Agreement } from "@/lib/agreements";
+import { agreementKinds, fileLabels, type Agreement } from "@/lib/agreements";
 import { AgreementStatusPill } from "./status-pill";
 import { PricedLines } from "@/components/sales/priced-lines";
 import type { Page } from "@/lib/crm";
@@ -66,6 +66,16 @@ export async function AgreementLogo() {
   if (!logo) return null;
   // eslint-disable-next-line @next/next/no-img-element -- small uploaded logo served from this site
   return <div className="agreement-logo"><img src={logo} alt={brand_name} /></div>;
+}
+
+/** The attachments that go with the text, such as an exhibit or a warranty. `base` is where this reader downloads them from. */
+export function AgreementExhibits({ agreement, base }: { agreement: Agreement; base: string }) {
+  const t = useT();
+  if (!agreement.exhibits?.length) return null;
+  return <Panel className="vendor-files agreement-exhibits"><h2><Paperclip size={17} aria-hidden="true" /> {t("Attachments")}</h2>
+    <ul className="vendor-file-list">{agreement.exhibits.map((file) => <li key={file.id}><span className="pill">{t(fileLabels[file.label])}</span>
+      {file.link_url ? <a className="vendor-file-name" href={file.link_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} aria-hidden="true" />{file.name}</a>
+        : <a className="vendor-file-name" href={`${base}/${file.id}`}><Download size={15} aria-hidden="true" />{file.name}</a>}</li>)}</ul></Panel>;
 }
 
 /** The signer's initials are filled in when they sign. Until then the reader sees a blank to initial, not the field's code name. */

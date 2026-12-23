@@ -23,7 +23,7 @@ export async function saveExpense(expenseId: number | null, _: ExpenseState, dat
   const body = {
     category, title: text(data, "title"), vendor: text(data, "vendor") || null, amount_cents: amount, spent_on: text(data, "spent_on"),
     billable: data.get("billable") === "on", notes: text(data, "notes") || null,
-    customer_account_id: id(data, "customer"), project_id: id(data, "project"),
+    customer_account_id: id(data, "customer"), project_id: id(data, "project"), paid_from_account_id: id(data, "paid_with"),
   };
   try {
     await crmApi(expenseId ? `/expenses/${expenseId}` : "/expenses", { method: expenseId ? "PATCH" : "POST", body });

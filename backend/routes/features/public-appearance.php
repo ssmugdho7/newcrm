@@ -74,6 +74,10 @@ Route::get('public/agreements/{kind}/{agreement}/{hash}', [AgreementController::
 Route::get('public/agreements/{kind}/{agreement}/{hash}/pdf', [AgreementController::class, 'publicPdf'])
     ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:20,1,public-agreement-pdf', 'cache.headers:private;no_store']);
+// The attachments shown with the text, such as an exhibit.
+Route::get('public/agreements/{kind}/{agreement}/{hash}/files/{file}', [AgreementController::class, 'publicFile'])
+    ->whereIn('kind', ['contract', 'proposal'])->whereNumber(['agreement', 'file'])->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:30,1,public-agreement-files', 'cache.headers:private;no_store']);
 Route::post('public/agreements/{kind}/{agreement}/{hash}/answer', [AgreementController::class, 'publicAnswer'])
     ->whereIn('kind', ['contract', 'proposal'])->whereNumber('agreement')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:10,1', 'cache.headers:private;no_store'])->name('public.agreements.answer');

@@ -42,7 +42,7 @@ export function AgreementActions({ agreement, contacts, editable, admin, canMake
   const item = (label: string, action: () => void, danger = false) => <button type="button" className={danger ? "menu-item danger-text" : "menu-item"} disabled={busy} onClick={action}>{t(label)}</button>;
   return <div className="contract-actions no-print">
     {link ? <a className={buttonClass()} href={link} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} aria-hidden="true" />{contract ? t("View contract") : t("View proposal")}<span className="visually-hidden"> {t("(opens the page the customer sees without signing in)")}</span></a>
-      : <a className={buttonClass()} href={`${pdf}?view=1`} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} aria-hidden="true" />{contract ? t("View contract") : t("View proposal")}</a>}
+      : <Link className={buttonClass()} href={`${agreementBase[kind]}/${id}/preview`}><ExternalLink size={16} aria-hidden="true" />{t("Preview as customer")}</Link>}
     <Menu label="PDF" icon={<FileText size={16} aria-hidden="true" />}>
       <a className="menu-item" href={`${pdf}?view=1`}>{t("View PDF")}</a>
       <a className="menu-item" href={`${pdf}?view=1`} target="_blank" rel="noopener noreferrer">{t("View PDF in a new tab")}</a>

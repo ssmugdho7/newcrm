@@ -561,4 +561,9 @@ export const es: Record<string, string> = {
   "Over 60 days late": "Más de 60 días de atraso",
   "You see the portal as {name} does. You can look around, but nothing can be changed or signed.": "Ve el portal como lo ve {name}. Puede mirar todo, pero no se puede cambiar ni firmar nada.",
   "Back to the CRM": "Volver al CRM",
+  "Exhibit": "Anexo",
+  "Warranty": "Garantía",
+  "Photos": "Fotos",
+  "Permit": "Permiso",
+  "Other document": "Otro documento",
 };

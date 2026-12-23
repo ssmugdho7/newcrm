@@ -1745,6 +1745,7 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 /* Wide pasted tables scroll inside the panel instead of the page; images shrink to fit a phone. */
 .agreement-html { overflow-x: auto; overflow-wrap: anywhere; line-height: 1.55; }
 .agreement-html img { max-width: 100%; height: auto; }
+.agreement-html iframe { display: block; width: 100%; max-width: 640px; height: auto; aspect-ratio: 16 / 9; margin: 0 0 .8em; border: 0; border-radius: var(--radius-sm); }
 .agreement-html table { border-collapse: collapse; max-width: 100%; margin: 0 0 1em; }
 .agreement-html td, .agreement-html th { min-width: 0; padding: 4px 6px; border-top: 0; vertical-align: top; font-size: inherit; letter-spacing: normal; text-transform: none; white-space: normal; }
 .agreement-html table[border] td, .agreement-html table[border] th { border: 1px solid var(--line-strong); }
@@ -1921,6 +1922,7 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .report-table .report-subtotal th, .report-table .report-subtotal td { font-weight: 600; border-top: 1px solid var(--line-strong); }
 .report-table .report-total th, .report-table .report-total td { font-weight: 700; border-top: 2px solid var(--ink); }
 .ledger-account + .ledger-account { margin-top: 24px; }
+.list-filters + .ledger-account { padding-top: 18px; }
 .journal-lines { border: 0; padding: 0; margin: 0; min-width: 0; }
 .journal-lines legend { font-weight: 600; margin-bottom: 4px; }
 .journal-lines ol { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 12px; }
@@ -2472,6 +2474,33 @@ ul.solar-list details[open] summary { margin-bottom: 12px; }
 .renewal-list dd, .contract-activity dd { margin: 0; font-weight: 600; }
 .contract-tasks li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .contract-tasks a { font-weight: 600; }
+.template-manage { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.new-merge-field { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.contract-team { display: grid; gap: 10px; }
+.file-options { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.file-options select { min-height: 34px; width: auto; max-width: 100%; }
+.agreement-exhibits { margin-top: 18px; }
+.agreement-preview { max-width: 1080px; margin-inline: auto; }
+.preview-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.preview-notice p { flex: 1 1 220px; margin: 0; }
+.milestone-progress { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+.milestone-progress progress { flex: 1; height: 8px; accent-color: var(--accent); }
+.milestone-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.milestone-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.milestone-list li > form { flex: 1 1 100%; }
+.milestone-name { display: flex; flex: 1 1 220px; align-items: center; gap: 9px; min-height: 32px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+.milestone-list .done .milestone-name span { color: var(--muted); text-decoration: line-through; }
+.milestone-amount { font-variant-numeric: tabular-nums; }
+.milestone-notes { flex: 1 1 100%; margin: 0; color: var(--muted); white-space: pre-line; }
+.milestone-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.contract-billing { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.contract-billing > div { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.contract-billing dt { color: var(--muted); font-size: 12px; }
+.contract-billing dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.link-document { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 14px; }
+.link-document .field { flex: 1 1 260px; min-width: 0; }
+.link-document select { width: 100%; }
+.report-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
 .initials-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 14px; align-items: start; }
 .signature-pad.small canvas { max-width: 260px; height: 100px; }
 .pad-tools { display: inline-flex; gap: 4px; }

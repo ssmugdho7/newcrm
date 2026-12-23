@@ -70,7 +70,8 @@ Needs: sales.manage
 Also: cost receipt spending job cost billable
 1. Open **Finance > Expenses** and press **Add expense**.
 2. Type what it was for, the amount, category, date and vendor. Link the project so job profit stays right.
-3. Save, then add the receipt under **Receipts and files**.
+3. If a company card paid it, choose the card under **Paid with**.
+4. Save, then add the receipt under **Receipts and files**.
 
 ## See income, spending and who owes money
 Page: /admin/reports
@@ -83,6 +84,16 @@ Page: /admin/accounting
 Needs: accounting.view
 Also: accounting bookkeeping chart of accounts journal ledger balance sheet profit and loss trial balance
 **Finance > Accounting** has tabs for the chart of accounts, bank feeds, journal, checks, reconcile, budgets, reports and settings. Published invoices, payments and expenses post by themselves. To change one of those entries, change the invoice, payment or expense. With "Keep the accounting books" you can press **Add account**, **Journal entry** or **Transfer**.
+
+## See what was spent on the company credit card
+Page: /admin/accounting/reports
+Needs: accounting.view
+Also: credit card report company card charges expenses vendor owed statement
+1. Add each card once: **Finance > Accounting**, **Add account**, type **Credit card**.
+2. On each expense, choose the card under **Paid with**. Charges that come in through **Bank feeds** count too.
+3. Open **Finance > Accounting > Reports** and press **Credit cards**. It shows what was owed, each charge, the payments and what is owed now, by category and vendor. **Export** gives a file for Excel.
+
+The same page has expenses by vendor, money in and out, profit and loss by month, who owes us, whom we owe, sales by customer and sales tax.
 
 ## Bring in bank and card transactions
 Page: /admin/accounting/bank

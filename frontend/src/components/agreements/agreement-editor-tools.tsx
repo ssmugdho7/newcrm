@@ -3,9 +3,12 @@
 import { useEffect, useId, useRef, useState, useTransition, type RefObject } from "react";
 import type { ContractEditorApi } from "./contract-text-editor";
 import { createPortal, flushSync } from "react-dom";
-import { Braces, FileText, Save, Search, X } from "lucide-react";
-import { Button } from "@/components/ui";
-import { loadTemplate, mergeFields, saveAsTemplate, searchTemplates, type TemplateState } from "@/lib/agreement-template-actions";
+import { Braces, FileText, Pencil, Plus, Save, Search, Trash2, X } from "lucide-react";
+import { DeletePrompt } from "@/components/delete-dialog";
+import { Button, buttonClass } from "@/components/ui";
+import { loadTemplate, mergeFields, removeTemplate, saveAsTemplate, searchTemplates, type TemplateState } from "@/lib/agreement-template-actions";
+import { saveFieldDefinition } from "@/lib/custom-field-actions";
+import { fieldTypeLabels, type CustomFieldType } from "@/lib/custom-fields";
 import type { AgreementKind, AgreementTemplate, ContentFormat, MergeField } from "@/lib/agreements";
 import { useT } from "@/components/i18n-provider";
 
@@ -71,6 +74,8 @@ export function TemplatePicker({ kind, onPick, focus = false }: { kind: Agreemen
   const [templates, setTemplates] = useState<AgreementTemplate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ id: number; content: string; format: ContentFormat } | null>(null);
+  const [canManage, setCanManage] = useState(false);
+  const [asking, setAsking] = useState<AgreementTemplate | null>(null);
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -79,6 +84,7 @@ export function TemplatePicker({ kind, onPick, focus = false }: { kind: Agreemen
       if ("error" in result) { setError(result.error); return; }
       setError(null);
       setTemplates(result.data);
+      setCanManage(result.canManage);
     }), query ? 250 : 0);
     return () => window.clearTimeout(timer);
   }, [kind, query]);
@@ -111,11 +117,16 @@ export function TemplatePicker({ kind, onPick, focus = false }: { kind: Agreemen
           <div className="form-actions template-insert">
             <Button type="button" size="compact" onClick={() => onPick(preview.content, preview.format, false)}>{t("Insert at cursor")}</Button>
             <Button type="button" size="compact" variant="primary" onClick={() => onPick(preview.content, preview.format, true)}>{t("Replace the text")}</Button>
+            {canManage && <span className="template-manage"><a className={buttonClass({ size: "compact", variant: "ghost" })} href={`/admin/agreements/templates/${template.id}`} target="_blank" rel="noopener noreferrer"><Pencil size={14} aria-hidden="true" />{t("Edit template")}</a>
+              <Button type="button" size="compact" variant="ghost" className="danger-text" onClick={() => setAsking(template)}><Trash2 size={14} aria-hidden="true" />{t("Delete template")}</Button></span>}
           </div>
         </>}
       </li>)}
     </ul>
     {templates?.length === 0 && <p className="muted">{t("No template matches. Save one from a contract, or add one under Templates.")}</p>}
+    {/* What is typed in the prompt isn't part of the contract around it. */}
+    {asking && <span onChange={(event) => event.stopPropagation()}>{createPortal(<DeletePrompt title={t("Delete “{name}”?", { name: asking.name })} description={t("Contracts already written from it keep their text. This can't be undone.")} submitLabel={t("Delete template")}
+      action={async (state, data) => { const result = await removeTemplate(asking.id, state, data); if (result.saved) { setPreview(null); setTemplates((now) => now?.filter(({ id }) => id !== asking.id) ?? null); } return result; }} onClose={() => setAsking(null)} />, document.body)}</span>}
   </>;
 }
 
@@ -126,13 +137,15 @@ function FieldDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClose: 
   const [query, setQuery] = useState("");
   const [fields, setFields] = useState<MergeField[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [canAdd, setCanAdd] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     let live = true;
     mergeFields(kind).then((result) => {
       if (!live) return;
       if ("error" in result) setError(result.error);
-      else setFields(result.data);
+      else { setFields(result.data); setCanAdd(result.can_add); }
     });
     return () => { live = false; };
   }, [kind]);
@@ -153,5 +166,38 @@ function FieldDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClose: 
         </button></div></li>)}
     </ul>
     {fields !== null && shown.length === 0 && <p className="muted">{t("No field matches.")}</p>}
+    {canAdd && (adding ? <NewField kind={kind} name={query} onAdded={onPick} onCancel={() => setAdding(false)} />
+      : <div className="form-actions template-insert"><Button type="button" size="compact" onClick={() => setAdding(true)}><Plus size={15} aria-hidden="true" />{t("New field")}</Button>
+        <a className={buttonClass({ size: "compact", variant: "ghost" })} href="/admin/custom-fields" target="_blank" rel="noopener noreferrer">{t("Change or delete fields")}</a></div>)}
   </dialog>;
+}
+
+/** Adds one of the company's own fields and puts it in the text. Its value is asked under "More details" on each contract. */
+function NewField({ kind, name, onAdded, onCancel }: { kind: AgreementKind; name: string; onAdded: (key: string) => void; onCancel: () => void }) {
+  const t = useT();
+  const [type, setType] = useState<CustomFieldType>("text");
+  const [message, setMessage] = useState<string>();
+  const [busy, start] = useTransition();
+  const save = (form: HTMLFormElement) => {
+    const data = new FormData(form);
+    data.set("record_type", kind);
+    start(async () => {
+      const result = await saveFieldDefinition(null, {}, data);
+      if (!result.saved) { setMessage(result.message); return; }
+      const list = await mergeFields(kind);
+      const wanted = `${kind === "contract" ? "Contract" : "Proposal"} field: ${String(data.get("name")).trim()}`;
+      const added = "data" in list ? list.data.find(({ label }) => label === wanted) : undefined;
+      if (added) onAdded(added.key); else setMessage("The field was added. Close this and open it again to insert it.");
+    });
+  };
+  return <form className="form-stack new-merge-field" onChange={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); save(event.currentTarget); }}>
+    <div className="form-grid">
+      <label className="field">{t("Field name")}<input name="name" required maxLength={100} defaultValue={name} autoFocus placeholder={t("Down payment")} /></label>
+      <label className="field">{t("Type")}<select name="type" value={type} onChange={(event) => setType(event.target.value as CustomFieldType)}>{(Object.keys(fieldTypeLabels) as CustomFieldType[]).map((key) => <option key={key} value={key}>{t(fieldTypeLabels[key])}</option>)}</select></label>
+    </div>
+    {(type === "select" || type === "multiselect") && <label className="field">{t("Choices, one on each line")}<textarea name="options" rows={3} required /></label>}
+    <p className="field-hint">{kind === "contract" ? t("You fill it in under Contract information on each contract.") : t("You fill it in under Proposal information on each proposal.")}</p>
+    {message && <p className="field-error" role="alert">{t(message)}</p>}
+    <div className="form-actions template-insert"><Button type="button" size="compact" onClick={onCancel}>{t("Cancel")}</Button><Button size="compact" variant="primary" disabled={busy}>{busy ? t("Saving…") : t("Add and insert")}</Button></div>
+  </form>;
 }

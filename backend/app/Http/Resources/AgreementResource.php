@@ -11,7 +11,7 @@ class AgreementResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $detail = $request->routeIs('agreements.show', 'agreements.update', 'agreements.store', 'agreements.transition', 'agreements.clear-signature', 'portal.agreements.*', 'public.agreements.*');
+        $detail = $request->routeIs('agreements.show', 'agreements.update', 'agreements.store', 'agreements.transition', 'agreements.clear-signature', 'agreements.preview', 'portal.agreements.*', 'public.agreements.*');
         $public = $request->routeIs('public.agreements.*');
         $staff = ! $public && $request->user()?->role !== UserRole::Customer;
 
@@ -39,6 +39,12 @@ class AgreementResource extends JsonResource
             'project' => $this->when($staff && $this->relationLoaded('project'), fn () => $this->project ? ['id' => $this->project->id, 'name' => $this->project->name] : null),
             'description' => $this->when($staff && $detail, fn () => $this->description),
             'hidden_from_customer' => $this->when($staff, fn () => (bool) $this->hidden_from_customer),
+            'restricted' => $this->when($staff, fn () => (bool) $this->restricted),
+            'assignees' => $this->when($staff && $this->relationLoaded('assignees'), fn () => $this->assignees->map(fn ($person): array => ['id' => $person->id, 'name' => $person->name])->values()),
+            // What the customer reads with the text: attachments shared with them that say what they are.
+            'exhibits' => $this->when($detail && $this->relationLoaded('exhibits'), fn () => $this->exhibits->map(fn ($file): array => [
+                'id' => $file->id, 'name' => $file->name, 'label' => $file->label, 'size' => $file->size, 'link_url' => $file->link_url,
+            ])->values()),
             'marked_signed_at' => $this->when($staff, fn () => $this->marked_signed_at?->toISOString()),
             'marked_signed_by' => $this->when($staff && $detail && $this->relationLoaded('markedSignedBy'), fn () => $this->markedSignedBy?->name),
             // Proposals: the lines, what they come to, and whether they go under the text or the text shows them itself.

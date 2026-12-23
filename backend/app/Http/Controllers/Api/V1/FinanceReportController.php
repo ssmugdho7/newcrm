@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerAccount;
 use App\Models\Expense;
+use App\Models\LedgerAccount;
 use App\Models\Project;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
@@ -102,6 +103,9 @@ class FinanceReportController extends Controller
         return response()->json(['data' => [
             'customers' => CustomerAccount::query()->orderBy('name')->limit(500)->get(['id', 'name']),
             'projects' => Project::query()->orderBy('name')->limit(500)->get(['id', 'name', 'customer_account_id']),
+            // Company cards first, then bank and cash accounts. Names only: balances need the accounting permission.
+            'accounts' => LedgerAccount::query()->whereIn('type', Expense::PAID_WITH)->where('active', true)->orderBy('name')->get(['id', 'name', 'type'])
+                ->sortBy(fn (LedgerAccount $account): int => (int) array_search($account->type, Expense::PAID_WITH, true))->values(),
         ]]);
     }
 }

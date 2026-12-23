@@ -70,7 +70,8 @@ Needs: sales.manage
 Also: costo recibo gastar costo del trabajo facturable gasto
 1. Abra **Finanzas > Gastos** y presione **Agregar gasto**.
 2. Escriba para qué fue, el monto, la categoría, la fecha y el proveedor. Vincule el proyecto para que la ganancia del trabajo sea correcta.
-3. Guarde y luego agregue el recibo en **Recibos y archivos**.
+3. Si se pagó con una tarjeta de la empresa, elíjala en **Pagado con**.
+4. Guarde y luego agregue el recibo en **Recibos y archivos**.
 
 ## Ver ingresos, gastos y quién debe dinero
 Page: /admin/reports
@@ -83,6 +84,16 @@ Page: /admin/accounting
 Needs: accounting.view
 Also: contabilidad contable catálogo de cuentas libro diario mayor balance general resultados balanza de comprobación
 **Finanzas > Contabilidad** tiene pestañas para el catálogo de cuentas, los movimientos bancarios, el libro diario, los cheques, la conciliación, los planes de presupuesto, los reportes y la configuración. Las facturas publicadas, los pagos y los gastos se asientan solos. Para cambiar uno de esos asientos, cambie la factura, el pago o el gasto. Con "Llevar la contabilidad" puede presionar **Agregar cuenta**, **Asiento contable** o **Transferencia**.
+
+## Ver lo gastado con la tarjeta de crédito de la empresa
+Page: /admin/accounting/reports
+Needs: accounting.view
+Also: informe tarjeta de crédito empresa cargos gastos proveedor deuda estado de cuenta
+1. Agregue cada tarjeta una vez: **Finanzas > Contabilidad**, **Agregar cuenta**, tipo **Tarjeta de crédito**.
+2. En cada gasto, elija la tarjeta en **Pagado con**. Los cargos que llegan por **Movimientos bancarios** también cuentan.
+3. Abra **Finanzas > Contabilidad > Informes** y presione **Tarjetas de crédito**. Muestra lo que se debía, cada cargo, los pagos y lo que se debe ahora, por categoría y proveedor. **Exportar** da un archivo para Excel.
+
+La misma página tiene gastos por proveedor, entradas y salidas de dinero, resultados por mes, quién nos debe, a quién le debemos, ventas por cliente e impuesto sobre ventas.
 
 ## Traer movimientos del banco y de las tarjetas
 Page: /admin/accounting/bank

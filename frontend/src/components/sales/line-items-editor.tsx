@@ -20,6 +20,8 @@ type Props = {
   document?: PricedLines; taxes: TaxRate[]; errors?: Record<string, string[]>;
   /** A proposal can do without lines; a document always has one. */
   optional?: boolean;
+  /** What a new document starts with, such as the milestone being billed. */
+  first?: { description: string; cents: number };
   /** Under the discount and tax, such as the payment schedule, which needs the total. */
   children?: (total: number) => ReactNode;
   /** Shown instead of the totals while there are no lines. */
@@ -29,7 +31,7 @@ type Props = {
 };
 
 /** The priced lines of an estimate, invoice, credit note or proposal, with the discount, tax, adjustment and totals. */
-export function LineItemsEditor({ document, taxes, errors, optional = false, none, children, onChange }: Props) {
+export function LineItemsEditor({ document, taxes, errors, optional = false, first, none, children, onChange }: Props) {
   const t = useT();
   // A discount is a fixed amount or a percentage of the subtotal (worked out again when lines change).
   const [discountType, setDiscountType] = useState<"amount" | "percent">(document?.discount_percent_bp ? "percent" : "amount");
@@ -38,7 +40,7 @@ export function LineItemsEditor({ document, taxes, errors, optional = false, non
   const [lineNote, setLineNote] = useState<{ id: number; saved?: boolean; message?: string } | null>(null);
   const [saving, startSaving] = useTransition();
   const [taxRate, setTaxRate] = useState(document?.tax_basis_points ? String(document.tax_basis_points / 100) : "");
-  const [items, setLines] = useState<Line[]>(() => (document?.items ?? (optional ? [] : [{ description: "", quantity: 1, unit_cents: 0 }]))
+  const [items, setLines] = useState<Line[]>(() => (document?.items ?? (optional ? [] : [{ description: first?.description ?? "", quantity: 1, unit_cents: first?.cents ?? 0 }]))
     .map((item, id) => ({ id, description: item.description, details: item.details ?? "", unit: item.unit ?? "", quantity: formatQuantity(item.quantity), price: document?.items || item.unit_cents ? (item.unit_cents / 100).toFixed(2) : "", taxes: item.taxes ?? [], choice: item.optional ? item.selected ? "selected" : "left_out" : "" })));
   const setItems = (next: Line[] | ((current: Line[]) => Line[])) => { setLines(next); onChange?.(); };
   // Taxes staff can pick: the active list, plus any already on this document's lines.

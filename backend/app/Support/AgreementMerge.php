@@ -140,7 +140,7 @@ final class AgreementMerge
     {
         if ($format === 'html') {
             $clean = SafeHtml::document($content);
-            if (trim(SafeHtml::text($clean)) === '' && ! str_contains($clean, '<img')) {
+            if (trim(SafeHtml::text($clean)) === '' && ! str_contains($clean, '<img') && ! str_contains($clean, '<iframe')) {
                 throw ValidationException::withMessages(['content' => 'Write the text first.']);
             }
             if (strlen($clean) > self::HTML_MAX) {

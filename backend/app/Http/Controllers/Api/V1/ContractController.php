@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Support\AgreementMerge;
 use App\Support\BusinessDay;
 use App\Support\ContractList;
+use App\Support\ContractTeam;
 use App\Support\CsvFile;
 use App\Support\CustomerMail;
 use App\Support\LineItems;
@@ -24,6 +25,7 @@ use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -73,16 +75,16 @@ class ContractController extends Controller
     {
         Gate::authorize(Permissions::SALES_VIEW);
         $input = $request->validate(ContractList::rules() + ['q' => ['nullable', 'string', 'max:100'], 'tag' => ['nullable', 'string', 'max:40']]);
-        $query = Agreement::query()->where('kind', 'contract')->with(['customerAccount:id,name', 'lead:id,name', 'contractType:id,name', 'project:id,name']);
+        $query = Agreement::query()->where('kind', 'contract')->with(['customerAccount:id,name', 'lead:id,name', 'contractType:id,name', 'project:id,name', 'assignees:users.id,name']);
         AgreementController::search($query, $input['q'] ?? null);
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'contract');
         ContractList::apply($query, $input);
         ContractList::sort($query, $input);
-        $lines = [['#', 'Subject', 'Customer', 'Contract type', 'Contract value', 'Start date', 'End date', 'Project', 'Status', 'Signed by', 'Signed on']];
+        $lines = [['#', 'Subject', 'Customer', 'Contract type', 'Contract value', 'Start date', 'End date', 'Project', 'Status', 'Signed by', 'Signed on', 'Assigned to']];
         foreach ($query->limit(self::EXPORT_LIMIT)->get() as $row) {
             $lines[] = [$row->number(), $row->title, $row->customerAccount?->name ?? $row->lead?->name, $row->contractType?->name,
                 number_format($row->value_cents / 100, 2, '.', ''), $row->starts_on?->toDateString(), $row->ends_on?->toDateString(), $row->project?->name,
-                $row->status === 'sent' ? 'awaiting signature' : $row->status, $row->signer_name, $row->accepted_at?->setTimezone('America/New_York')->toDateString()];
+                $row->status === 'sent' ? 'awaiting signature' : $row->status, $row->signer_name, $row->accepted_at?->setTimezone('America/New_York')->toDateString(), $row->assignees->pluck('name')->implode(', ')];
         }
 
         return CsvFile::download('contracts', $lines);
@@ -97,6 +99,7 @@ class ContractController extends Controller
             'project_id' => ['sometimes', 'nullable', 'integer'],
             'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'hidden_from_customer' => ['sometimes', 'boolean'],
+            ...ContractTeam::rules($agreement),
             'assigned_to' => ['sometimes', 'nullable', 'integer'],
             'allow_comments' => ['sometimes', 'boolean'],
         ]);
@@ -105,7 +108,10 @@ class ContractController extends Controller
         if (array_key_exists('project_id', $input)) {
             self::checkProject($input['project_id'], $record->customer_account_id);
         }
-        $record->forceFill($input)->save();
+        DB::transaction(function () use ($request, $record, $input): void {
+            $record->forceFill(Arr::except($input, ContractTeam::FIELDS))->save();
+            ContractTeam::save($request->user(), $record, $input);
+        });
 
         return $this->respond($record);
     }
@@ -134,13 +140,18 @@ class ContractController extends Controller
                     'title' => Str::limit($from->title, 173, '').' (copy)', 'content' => $from->sourceContent(), 'content_format' => $from->content_format,
                     'value_cents' => $from->value_cents, 'contract_type_id' => $from->contract_type_id, 'project_id' => $from->project_id, 'description' => $from->description,
                     'starts_on' => $from->starts_on ? $today : null, 'ends_on' => $days === null ? null : $today->addDays($days),
-                    'created_by' => $request->user()->id, 'status' => 'draft', 'revision' => 1,
+                    'created_by' => $request->user()->id, 'status' => 'draft', 'revision' => 1, 'restricted' => $from->restricted,
                     // A proposal is dated today and stays open as long as the first one did.
                     ...($from->kind === 'proposal' ? $from->only([...LineItems::COLUMNS, 'assigned_to', 'allow_comments', 'to_name', 'to_email', 'to_phone', 'to_address']) + [
                         'proposal_date' => $today,
                         'valid_until' => $from->valid_until && $from->proposal_date ? $today->addDays(max(0, (int) $from->proposal_date->diffInDays($from->valid_until))) : null,
                     ] : []),
                 ])->save();
+                $copy->assignees()->sync($from->assignees()->whereNull('users.disabled_at')->pluck('users.id'));
+                foreach ($from->milestones()->orderBy('id')->get() as $step) {
+                    // The steps come along, not when they were due or done.
+                    $copy->milestones()->create(['name' => $step->name, 'amount_cents' => $step->amount_cents, 'notes' => $step->notes, 'created_by' => $request->user()->id]);
+                }
                 $fields = CustomField::query()->where('record_type', $from->kind)->pluck('id');
                 foreach (CustomFieldValue::query()->whereIn('custom_field_id', $fields)->where('record_id', $from->id)->get() as $value) {
                     CustomFieldValue::create(['custom_field_id' => $value->custom_field_id, 'record_id' => $copy->id, 'value' => $value->value, 'updated_by' => $request->user()->id]);
@@ -148,7 +159,7 @@ class ContractController extends Controller
                 RecordTag::replace($from->kind, $copy->id, RecordTag::of($from->kind, $from->id));
                 foreach (CustomerFile::query()->where('agreement_id', $from->id)->get() as $file) {
                     $new = $file->replicate(['deleted_by']);
-                    $new->forceFill(['blob_id' => (string) Str::uuid(), 'agreement_id' => $copy->id, 'uploaded_by' => $request->user()->id, 'customer_visible' => false]);
+                    $new->forceFill(['blob_id' => (string) Str::uuid(), 'agreement_id' => $copy->id, 'uploaded_by' => $request->user()->id, 'customer_visible' => false, 'signed_with' => false]);
                     if ($file->link_url === null) {
                         if (! Storage::disk('local')->exists($file->storagePath())) {
                             continue;
@@ -199,12 +210,14 @@ class ContractController extends Controller
             $record->content = AgreementMerge::fill($record);
         }
         $record->forceFill(['status' => 'accepted', 'accepted_at' => now(), 'marked_signed_at' => now(), 'marked_signed_by' => $by->id, 'stage' => null]);
+        $record->exhibits()->update(['signed_with' => true]);
     }
 
     /** Back to where it was before staff marked it as signed. The caller saves. */
     public static function unsign(Agreement $record): void
     {
         abort_unless($record->status === 'accepted' && $record->marked_signed_at !== null, 409, 'This was signed by the customer. An administrator can clear the signature.');
+        CustomerFile::query()->where('agreement_id', $record->id)->update(['signed_with' => false]);
         $sent = $record->sent_at !== null;
         $record->forceFill(['status' => $sent ? 'sent' : 'draft', 'accepted_at' => null, 'marked_signed_at' => null, 'marked_signed_by' => null]);
         if (! $sent) {
@@ -355,6 +368,8 @@ class ContractController extends Controller
 
         return response()->json(['data' => [
             'types' => ContractType::query()->orderBy('name')->get(['id', 'name']),
+            // Who can be put on a contract: people whose permissions let them open one.
+            'staff' => ContractTeam::staff(),
             'projects' => $customer ? Project::query()->where('customer_account_id', $customer)->latest('id')->limit(200)->get(['id', 'name']) : [],
             // Who the email can go to. "usual" are the ones who get it when nobody is chosen.
             'contacts' => $customer ? User::query()->where('role', UserRole::Customer)->where('customer_account_id', $customer)->whereNotNull('email')->orderBy('id')->limit(100)->get(['id', 'name', 'email'])

@@ -7,7 +7,7 @@ import { FilterPanel } from "@/components/filter-panel";
 import { TagFilter } from "@/components/tags/tag-filter";
 import { Button, buttonClass, Panel } from "@/components/ui";
 import { crmApi, getT, requirePermission } from "@/lib/api";
-import { agreementBase, type Agreement, type ContractSummary, type FieldColumn } from "@/lib/agreements";
+import { agreementBase, type Agreement, type AgreementOptions, type ContractSummary, type FieldColumn } from "@/lib/agreements";
 import { contractQuery, contractStates, filterParams, filtersOn, listSorts, readFilters, signatureStates, type ListFilters } from "@/lib/contract-list";
 import { can, type Page } from "@/lib/crm";
 import { prefsCookie, readPage, readPer, readPrefs } from "@/lib/list-view";
@@ -27,10 +27,11 @@ export async function ContractsPage({ params }: { params: Params }) {
   const per = readPer(params, prefs), page = readPage(params);
   const query = contractQuery(filters);
   Object.entries({ kind: "contract", page: String(page), per_page: String(per), with_fields: "1" }).forEach(([name, value]) => query.set(name, value));
-  const [records, summary, types] = await Promise.all([
+  const [records, summary, types, staff] = await Promise.all([
     crmApi<Page<Agreement> & { fields?: FieldColumn[] }>(`/agreements?${query}`),
     crmApi<{ data: ContractSummary }>("/contracts/summary").then((result) => result.data),
     crmApi<{ data: { id: number; name: string }[] }>("/contract-types").then((result) => result.data),
+    crmApi<{ data: AgreementOptions }>("/contracts/options?kind=contract").then((result) => result.data.staff ?? []).catch(() => [{ id: user.id, name: user.name }]),
   ]);
   const canManage = can(user, "sales.manage");
   const counters: { state: "active" | "expired" | "expiring" | "recent"; tone: string }[] = [{ state: "active", tone: "blue" }, { state: "expired", tone: "red" }, { state: "expiring", tone: "gold" }, { state: "recent", tone: "green" }];
@@ -60,6 +61,7 @@ export async function ContractsPage({ params }: { params: Params }) {
             <span className="field-pair"><label className="field">{t("Starts from")}<input type="date" name="starts_from" defaultValue={asked.starts_from} /></label><label className="field">{t("to")}<input type="date" name="starts_to" defaultValue={asked.starts_to} /></label></span>
             <span className="field-pair"><label className="field">{t("Ends from")}<input type="date" name="ends_from" defaultValue={asked.ends_from} /></label><label className="field">{t("to")}<input type="date" name="ends_to" defaultValue={asked.ends_to} /></label></span>
             <span className="field-pair"><label className="field">{t("Value from ($)")}<input name="value_min" inputMode="decimal" maxLength={14} defaultValue={asked.value_min} /></label><label className="field">{t("to")}<input name="value_max" inputMode="decimal" maxLength={14} defaultValue={asked.value_max} /></label></span>
+            {staff.length > 0 && <label className="field">{t("Assigned to")}<select name="assigned" defaultValue={asked.assigned}><option value="">{t("Anyone")}</option>{staff.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>}
             <TagFilter list="agreements" value={asked.tag} />
           </div>
           {types.length > 0 && <fieldset className="staff-picker"><legend>{t("Contract type")}</legend><div className="staff-options">{[...types, { id: 0, name: t("No type") }].map((type) => <label key={type.id} className="staff-option"><input type="checkbox" name="type" value={type.id} defaultChecked={asked.types.includes(type.id)} /> {type.name}</label>)}</div></fieldset>}

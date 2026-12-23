@@ -32,7 +32,7 @@ final class SafeHtml
     /**
      * Extra tags and attributes for formatted contracts and proposals ("document" mode), so pasted
      * contracts keep their layout: spans and divs, alignment, table widths and a safe set of inline
-     * styles. Embeds are not allowed in documents.
+     * styles. A YouTube or Vimeo video stays a player on screen; the PDF shows its address.
      */
     private const DOCUMENT_TAGS = ['span' => [], 'div' => [], 'colgroup' => [], 'col' => ['span', 'width'], 'tfoot' => [], 'caption' => []];
 
@@ -148,11 +148,6 @@ final class SafeHtml
                 $tag = $node->tagName;
             }
             $allowed = self::TAGS[$tag] ?? ($layout ? (self::DOCUMENT_TAGS[$tag] ?? null) : null);
-            if ($layout && $tag === 'iframe') {
-                $parent->removeChild($node);
-
-                continue;
-            }
             if ($allowed === null) {
                 self::cleanChildren($node, $layout);
                 self::unwrap($node);
