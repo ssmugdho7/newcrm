@@ -122,7 +122,10 @@ class CompleteLegacySalesTest extends TestCase
         $this->assertSame(['Shingles', 'sq', 4500, 'County'], [$signed->items[0]['description'], $signed->items[0]['unit'], $signed->items[0]['unit_cents'], $signed->items[0]['taxes'][0]['name']]);
         $this->assertStringStartsWith("Architectural shingles & felt\nTear off included.", $signed->items[0]['details']);
         $this->assertGreaterThan(300, strlen($signed->items[0]['details']));
-        $this->assertSame(['description' => 'Gutter guards (1.3333 × 300.00)', 'quantity' => 1, 'unit_cents' => 39999, 'optional' => true, 'selected' => false], $signed->items[1]);
+        // MySQL keeps JSON keys in an order of its own, so only the values are compared.
+        $line = $signed->items[1];
+        ksort($line);
+        $this->assertSame(['description' => 'Gutter guards (1.3333 × 300.00)', 'optional' => true, 'quantity' => 1, 'selected' => false, 'unit_cents' => 39999], $line);
         $this->assertSame([90000, 1], [$signed->total_cents, $signed->revision]);
         $this->assertEquals($updated, $signed->updated_at);
 
