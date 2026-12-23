@@ -88,7 +88,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       {chart && <div className="gantt-panel"><Gantt label={t("Timeline of all projects")} today={today} empty={t("No project here has a start date or a deadline yet.")}
         groups={[{ id: "all", name: "", bars: chart.data.map((row) => ({ id: String(row.id), name: row.name, href: `${base}/${row.id}`, from: row.starts_on, to: row.ends_on, tone: row.phase, color: row.color, percent: row.progress, note: [row.customer, t(row.status)].filter(Boolean).join(" · ") })) }]} />
         {chart.meta.total > chart.data.length && <p className="muted">{t("The first {count} of {total} projects. Filter to see others.", { count: chart.data.length, total: chart.meta.total })}</p>}</div>}
-      {records && <ProjectsTable rows={records.data} fields={records.fields} statuses={summary.statuses} meta={records} per={per} filters={filters} prefs={prefs} today={today} money={money} manage={manage}
+      {records && <ProjectsTable rows={records.data} fields={records.fields} statuses={summary.statuses} meta={records} per={per} filters={filters} prefs={prefs} today={today} money={money} manage={manage} customers={can(viewer, "customers.manage")}
         search={<form action={base} className="search-inline" role="search">
           {[...projectParams({ ...asked, q: "" }).entries()].map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
           <label className="search-field"><Search size={16} aria-hidden="true" /><span className="visually-hidden">{t("Search projects")}</span><input name="q" type="search" defaultValue={asked.q} maxLength={100} placeholder={t("Search projects…")} /></label>

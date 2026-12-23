@@ -102,7 +102,7 @@ export async function TimesheetsTab({ project }: Shared) {
     <Panel><div className="panel-heading"><h2>{t("Timesheets")}</h2></div>
       {time.entries.length ? <DataTable label={t("Timesheets")} className="rows-on-phone">
         <thead><tr><th scope="col">{t("Staff")}</th><th scope="col">{t("Task")}</th><th scope="col">{t("Start")}</th><th scope="col">{t("End")}</th><th scope="col">{t("Note")}</th><th scope="col" className="numeric">{t("Time")}</th></tr></thead>
-        <tbody>{time.entries.map((entry) => <tr key={entry.id}><th scope="row">{entry.user ?? t("Former staff")}</th><td data-label={t("Task")}>{entry.task ? <Link href={`/admin/tasks/${entry.task.id}`}>{entry.task.name}</Link> : dash}</td><td data-label={t("Start")}>{at(entry.started_at)}</td>
+        <tbody>{time.entries.map((entry) => <tr key={entry.id}><th scope="row">{entry.user ?? t("Former staff")}</th><td data-label={t("Task")}>{entry.task ? <Link className="wide-cell" href={`/admin/tasks/${entry.task.id}`}>{entry.task.name}</Link> : dash}</td><td data-label={t("Start")}>{at(entry.started_at)}</td>
           <td data-label={t("End")}>{entry.ended_at ? at(entry.ended_at) : <span className="pill pill-in_progress">{t("Running")}</span>}</td><td data-label={t("Note")}>{entry.note ?? dash}</td><td data-label={t("Time")} className="numeric">{formatMinutes(entry.minutes)}</td></tr>)}</tbody></DataTable>
         : <div className="empty-state"><p>{t("No time logged yet. Start a timer from any task.")}</p></div>}</Panel></>;
 }

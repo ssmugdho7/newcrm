@@ -17,20 +17,20 @@ import { formatDay, usd } from "@/lib/sales";
 
 type Props = {
   rows: ProjectRow[]; fields: ProjectFields; statuses: ProjectStatusOption[]; meta: ListMeta; per: number; filters: ProjectFilters; prefs: ListPrefs;
-  today: string; money: boolean; manage: boolean; search: ReactNode; empty: ReactNode;
+  today: string; money: boolean; manage: boolean; /** Can open the customer's own page. */ customers: boolean; search: ReactNode; empty: ReactNode;
 };
 const base = "/admin/projects";
 const dash = <span className="muted">—</span>;
 
 /** The legacy columns, in the legacy order. */
-export function ProjectsTable({ rows, fields, statuses, meta, per, filters, prefs, today, money, manage, search, empty }: Props) {
+export function ProjectsTable({ rows, fields, statuses, meta, per, filters, prefs, today, money, manage, customers, search, empty }: Props) {
   const t = useT();
   const [asking, setAsking] = useState<{ rows: ProjectRow[]; clear?: () => void } | null>(null);
   const [notice, setNotice] = useState("");
   const date = (value: string | null) => value ? <span className="nowrap">{formatDay(value, undefined, t.locale)}</span> : dash;
   const late = (row: ProjectRow) => row.deadline_on !== null && row.deadline_on < today && row.status !== "completed" && row.status !== "cancelled";
   const columns: ListColumn<ProjectRow>[] = [
-    { id: "customer", label: t("Customer"), sort: "customer", cell: (row) => <Link href={`${base}?customer=${row.customer_account.id}`}>{row.customer_account.name}</Link> },
+    { id: "customer", label: t("Customer"), sort: "customer", cell: (row) => <Link href={customers ? `/admin/customers/${row.customer_account.id}` : `${base}?customer=${row.customer_account.id}`}>{row.customer_account.name}</Link> },
     { id: "tags", label: t("Tags"), cell: (row) => row.tag_names.length ? <span className="pill-row">{row.tag_names.map((tag) => <Link key={tag} className="pill" href={`${base}?tag=${encodeURIComponent(tag)}`}>{tag}</Link>)}</span> : dash },
     { id: "starts_on", label: t("Start date"), sort: "starts_on", cell: (row) => date(row.starts_on) },
     { id: "deadline_on", label: t("Deadline"), sort: "deadline_on", cell: (row) => late(row) ? <span className="late-date">{date(row.deadline_on)}<span className="pill pill-lost">{t("Late")}</span></span> : date(row.deadline_on) },

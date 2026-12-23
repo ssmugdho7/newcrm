@@ -2718,3 +2718,4 @@ input.switch[role="switch"]:disabled { opacity: .6; cursor: progress; }
   .status-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .status-chips a { flex: none; min-height: 44px; }
 }
+.wide-cell { display: inline-block; min-width: 140px; }
