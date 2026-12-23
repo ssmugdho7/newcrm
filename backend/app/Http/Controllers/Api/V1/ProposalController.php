@@ -82,7 +82,7 @@ class ProposalController extends Controller
         $columns = [];
         foreach (ProposalList::BOARD as $state) {
             $query = $this->filtered($request->user(), ['state' => $state] + $input);
-            $row = (clone $query)->toBase()->selectRaw('count(*) as total, coalesce(sum(value_cents), 0) as amount')->first();
+            $row = (clone $query)->toBase()->select(DB::raw('count(*) as total, coalesce(sum(value_cents), 0) as amount'))->first();
             ProposalList::sort($query, $input);
             $columns[] = ['state' => $state, 'count' => (int) $row->total, 'total_cents' => (int) $row->amount, 'proposals' => AgreementResource::collection($query->limit(self::BOARD_LIMIT)->get())];
         }
