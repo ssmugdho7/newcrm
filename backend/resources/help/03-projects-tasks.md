@@ -77,24 +77,38 @@ Also: assign task due date repeat recurring checklist priority milestone rate bi
 3. To repeat it, fill in **Every** and the unit. A fresh copy is made each cycle.
 4. Save. The people assigned get a notice.
 
-## Add a to-do that isn't on a project
+## Add a task that isn't on a project
 Page: /admin/tasks/new
-Also: standalone task personal assign someone new to-do
-1. Open **Tasks** and press **New to-do**.
-2. Type what needs doing, the due date and who does it. You can link it to a customer or a lead.
-3. Save.
+Also: standalone task to-do personal assign someone new about customer lead invoice estimate ticket related attach file
+1. Open **Tasks** and press **New task**.
+2. Under **Related to (optional)** choose what it is about, such as a customer, lead, invoice or contract, and search for it by name. Choosing a project opens that project's form.
+3. Type what needs doing, the priority, the due date and who does it. Tick the saved checklist items it needs and add files.
+4. Save. Tick **Public: every staff member can see it** if it isn't only for the people on it.
 
 For a private list that nobody else sees, use **My work > My to-dos**.
 
-## Find a task
+## Find your way around the Tasks page
 Page: /admin/tasks
-Also: search task overdue due this week my tasks filter
-Open **Tasks**. Type part of the task or project name, choose a status or a due date (Overdue, Due in the next 7 days), or tick **Only my tasks**, then press **Apply filter**.
+Also: search find task overdue due today this week my tasks filter board kanban columns export excel bulk change several copy
+The cards on top count the tasks in each status, and how many of those are yours. Press one to see them. The buttons under them show what isn't completed, today's tasks, overdue ones and more.
+- **Status** and **Priority** in each row save as soon as you choose another one.
+- **Show as a board** draws a column per status. Drag a card, or use **Move to**.
+- **Filters** finds tasks by person, tag, date or what they are about. **Columns** and **Export** work as on the other lists.
+- Tick several tasks and press **Change selected** to change their status, priority, due date, people or tags at once.
 
-## Update a task: status, checklist, comments
+## See everyone's tasks of a month
+Page: /admin/tasks/overview
+Also: tasks overview report staff month finished on time late logged hours
+Open **Tasks** and press **Tasks overview**. Each person gets a table of the tasks that started, were due or were finished in the month, whether they were on time, and the time logged. Choose another month, person or status at the top.
+
+## Update a task: status, checklist, comments, files
 Page: /admin/tasks
-Also: finish complete task comment follow discussion
-Open **Tasks** and open the task. Choose the status and press **Update status**, tick or add checklist items, or write under **Discussion**. **Follow** tells you about comments and status changes on a task that isn't yours.
+Also: finish complete reopen task comment follow discussion copy duplicate print checklist template assign item file
+Open **Tasks** and open the task. Press **Mark complete**, or choose another status or priority at the top; it saves by itself.
+- **Checklist**: tick or add items, and choose who does each one. The bookmark next to an item keeps it for other tasks, and **Saved items** adds a kept one.
+- **Files** holds photos and papers, and **Discussion** the comments.
+- **Follow** tells you about comments and status changes on a task that isn't yours.
+- **More** has **Copy task**, with its people, checklist and tags if you want them, printing and deleting.
 
 ## Track your time
 Page: /admin/time

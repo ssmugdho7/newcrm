@@ -79,6 +79,8 @@ class LeadWorkspaceTest extends TestCase
 
         $this->assertSame(['Bought Deck', 'Fresh Kitchen', 'Old Barn'], $this->names($this->admin, 'state=current'));
         $this->assertSame(['Spam'], $this->names($this->admin, 'state=junk'));
+        // A status shows what its counter counts, so junk stays out of it.
+        $this->assertEqualsCanonicalizing(['Fresh Kitchen', 'Old Barn'], $this->names($this->admin, 'status=new'));
         $this->assertSame(['Old Barn'], $this->names($this->admin, 'state=cold'));
         $this->assertSame(['Old Barn'], $this->names($this->admin, 'tag=VIP'));
         $this->assertSame(['Fresh Kitchen'], $this->names($this->admin, 'place=naples'));

@@ -30,9 +30,24 @@ Left out: project discussions as a separate tab (four in the legacy data, import
 
 Run `php artisan test --filter=ProjectWorkspaceTest` in `backend/`.
 
+## The Tasks page and a task's page
+
+Laid out like the legacy ones.
+
+- **List**: a card per status with everyone's count and yours, then the legacy columns: #, task and what it is about, status, start, due, assigned, tags, priority; checklist, milestone, creator and finished date can be added. Status and priority save from the row. Statuses are not started, in progress, awaiting feedback, testing and completed.
+- Filters, shortcuts, export (`GET /tasks/export`), counters (`GET /tasks/summary`) and bulk changes (`POST /tasks/bulk`) use `App\Support\TaskList`. **Board** shows a column per status. A bulk change skips the tasks the person may not change and says how many.
+- **Related to**: a task can be about a customer, lead, project, estimate, invoice, contract, proposal, ticket or expense. Linking needs access to that record. The task shows the record's name to everyone on it, and a link only to who may open it.
+- **Public** tasks are visible to all staff, as in the legacy CRM; only their creator, assignees and project managers change them.
+- **Checklist** items can be given to a person (`assigned_to`) and kept for other tasks (`GET|POST /checklist-templates`, `DELETE /checklist-templates/{id}` by its creator or a project manager).
+- **Files** on a task are staff-only and open to everyone who can see the task.
+- **Copy task** (`POST /tasks/{task}/copy`) takes the people, followers, checklist (unticked) and tags that are ticked.
+- **Tasks overview** (`GET /tasks/overview`) lists each person's tasks of a month, finished on time or late, with the time logged.
+
+`php artisan test --filter=TaskWorkspaceTest` covers these and who may do them.
+
 ## Standalone to-dos
 
-A task doesn't need a project. Any staff member can add a to-do from **Tasks → New to-do** (`/admin/tasks/new`), optionally linked to a customer account or a lead, and assign it to active staff. The creator, its assignees and staff with **Manage projects** can see it. The creator and project managers can edit or trash it; assignees can update its status. A standalone to-do is never shown in the customer portal. Its checklist, discussion and timer work as on a project task; time logged on it has no project. The task list's "Only tasks without a project" filter shows just these. Legacy tasks that weren't on a project import as standalone to-dos (see [importing the legacy CRM](legacy-import.md)).
+A task doesn't need a project. Any staff member can add a to-do from **Tasks → New task** (`/admin/tasks/new`), optionally about another record (see below), and assign it to active staff. The creator, its assignees and staff with **Manage projects** can see it. The creator and project managers can edit or trash it; assignees can update its status. A standalone to-do is never shown in the customer portal. Its checklist, discussion and timer work as on a project task; time logged on it has no project. The "Related to" filter finds the tasks about each kind of record. Legacy tasks that weren't on a project import as standalone to-dos (see [importing the legacy CRM](legacy-import.md)).
 
 Routes: `POST /api/v1/tasks` (any staff; `projects.manage` when `project_id` is set), `PUT|DELETE /api/v1/tasks/{task}` (project managers, or the creator of a standalone to-do).
 

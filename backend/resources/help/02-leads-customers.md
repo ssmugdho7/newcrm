@@ -9,13 +9,25 @@ Also: new inquiry prospect create lead
 
 Tick **Public lead** if every staff member should see it. The people you assign get a notice.
 
+## Find your way around the Leads page
+Page: /admin/leads
+Also: list counters filter columns export excel csv bulk change several leads junk spam lost board kanban pipeline
+The buttons on top count the leads: **Current leads** (everything but lost and junk), **My leads**, and each status. Press one to see only those. The **Status** in each row saves as soon as you choose another one.
+- **Show as a board** draws a column per status. Drag a card to another column, or use **Move to**.
+- **Filters** finds leads by source, person, tag, place, value or date. **Columns** and **Export** work as on the other lists.
+- Tick several leads and press **Change selected** to give them a status, source, people or tags, make them public or private, or mark them as junk.
+
+Junk leads stay out of the list and the counters. Searching by name still finds them.
+
 ## Follow up on a lead: status, notes, calls and reminders
 Page: /admin/leads
-Also: update lead pipeline board stage change status drag kanban edit lead log call
-1. Open **Leads** and open the lead.
-2. Change the **Status**, press **Edit details**, write a note under **Notes**, use **Log a call** under **Calls**, or add a follow-up under **Reminders**.
+Also: update lead change status edit lead log call contacted last contact files tasks proposals junk lost print activity
+1. Open **Leads** and open the lead. The list at the side (a row you can swipe on a phone) has its profile, proposals, tasks, files, reminders, notes, appointments, calls and activity.
+2. Choose another **Status** at the top; it saves by itself. **Edit details** changes the rest.
+3. Write under **Notes**. Tick **I got in touch with this lead** to set the last contact too. You can edit or delete your own notes.
+4. Log a call under **Calls and texts**, add a follow-up under **Reminders**, or write what happened under **Activity**.
 
-On the Leads page, **Board** shows the leads as columns. Drag a card to another column, or use **Move to**, to change its status.
+**More** has **Mark as lost**, **Mark as junk**, printing and deleting.
 
 ## Assign a lead to someone, or to several people
 Page: /admin/leads
@@ -29,10 +41,10 @@ Everyone assigned can open and update the lead.
 ## Turn a lead into a customer
 Page: /admin/leads
 Needs: customers.manage
-Also: convert won
+Also: convert won copy notes fields
 1. Open the lead and press **Convert to customer**.
-2. Check the account details. You can add a contact at the same time.
-3. Save. The lead is marked as won and linked to the new customer.
+2. Check the account details. You can add a contact at the same time, copy the lead's notes, and choose where the lead's own fields go.
+3. Save. The lead is marked as won and linked to the new customer. Its files and tasks move along.
 
 ## Import leads from a spreadsheet
 Page: /admin/leads/import

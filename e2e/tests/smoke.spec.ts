@@ -6,8 +6,8 @@ import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signI
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
-  "/admin", "/admin/settings", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects?view=timeline", "/admin/projects/new", "/admin/project-statuses",
-  "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/customers/contacts", "/admin/customers/import", "/admin/estimates", "/admin/invoices", "/admin/payments", "/admin/credit-notes",
+  "/admin", "/admin/settings", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads?view=board", "/admin/leads/new", "/admin/projects", "/admin/projects?view=timeline", "/admin/projects/new", "/admin/project-statuses",
+  "/admin/tasks", "/admin/tasks?view=board", "/admin/tasks/overview", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/customers/contacts", "/admin/customers/import", "/admin/estimates", "/admin/invoices", "/admin/payments", "/admin/credit-notes",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
@@ -137,6 +137,7 @@ test("staff can create a lead and see it in the list", async ({ page }) => {
   await page.getByRole("link", { name }).first().click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(page.getByText("E2E Roofing").first()).toBeVisible();
+  await page.getByRole("navigation", { name: "Lead pages" }).getByRole("link", { name: "Notes" }).click();
   await page.locator('textarea[name="body"]').fill("Asked for a site visit next week");
   await page.getByRole("button", { name: "Add note" }).click();
   await expect(page.locator(".lead-notes")).toContainText("Asked for a site visit next week");
@@ -1451,8 +1452,8 @@ test("a staff member adds a to-do without a project and finds it in their task l
   await signIn(page, "staff", accounts.staff);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/tasks");
-  await page.getByRole("link", { name: "New to-do" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "New to-do" })).toBeVisible();
+  await page.getByRole("link", { name: "New task" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "New task" })).toBeVisible();
   await expect(page.locator('input[name="client_visible"]')).toHaveCount(0);
   await page.locator('input[name="name"]').fill(name);
   await page.getByRole("button", { name: "Create task" }).click();
@@ -1472,6 +1473,136 @@ test("a staff member adds a to-do without a project and finds it in their task l
   await expect(page.getByText("Next copy on")).toBeVisible();
   await page.goto("/admin/tasks?standalone=1");
   await expect(page.getByRole("link", { name }).first()).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("leads work like the old page: board, quick status, notes, activity, bulk change, junk and conversion with notes", async ({ page }) => {
+  test.slow();
+  const crashes = watchForCrashes(page);
+  const stamp = Date.now(), first = `E2E porch ${stamp}`, second = `E2E patio ${stamp}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  for (const name of [first, second]) {
+    await page.goto("/admin/leads/new");
+    await page.locator('input[name="name"]').fill(name);
+    if (name === first) await page.locator('input[name="contacted_today"]').check();
+    await page.getByRole("button", { name: "Create lead" }).click();
+    await expect(page).toHaveURL(/created=1/);
+  }
+
+  // The list: the status saves by itself, and several leads change at once.
+  await page.goto(`/admin/leads?q=${stamp}`);
+  await page.getByLabel(`Status for ${first}`).selectOption("contacted");
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeAttached();
+  await page.getByLabel("Select all").check();
+  await page.getByRole("button", { name: "Change selected" }).click();
+  const change = page.getByRole("dialog");
+  await expect(change.getByRole("heading", { name: "Change 2 leads" })).toBeVisible();
+  await change.locator('input[name="tags"]').fill(`e2e-${stamp}`);
+  await change.getByRole("button", { name: "Save changes" }).click();
+  await expect(change).toHaveCount(0);
+  await expect(page.getByRole("link", { name: `e2e-${stamp}` })).toHaveCount(2);
+
+  // The board: another column through the list on the card.
+  await page.goto(`/admin/leads?view=board&q=${stamp}`);
+  await page.getByLabel(`Move ${second} to another status`).selectOption("qualified");
+  await expect(page.getByRole("region", { name: /^Qualified, 1/ }).getByRole("link", { name: second })).toBeVisible();
+
+  // One lead: a note, the history, and out of the way as junk and back.
+  await page.getByRole("link", { name: first }).click();
+  await expect(page.getByRole("heading", { level: 1, name: first })).toBeVisible();
+  const sections = page.getByRole("navigation", { name: "Lead pages" });
+  await sections.getByRole("link", { name: "Notes" }).click();
+  await page.locator('textarea[name="body"]').fill("Wants screens on three sides");
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(page.locator(".lead-notes")).toContainText("Wants screens on three sides");
+  await sections.getByRole("link", { name: "Activity" }).click();
+  await page.getByLabel("What happened").fill("Drove by the house");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.locator("section#history")).toContainText("Drove by the house");
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Mark as junk" }).click();
+  await expect(page.getByRole("main").getByText("Junk", { exact: true })).toBeVisible();
+  await page.goto(`/admin/leads?tag=e2e-${stamp}`);
+  await expect(page.getByRole("link", { name: second, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: first })).toHaveCount(0);
+  await page.goto(`/admin/leads?state=junk&q=${stamp}`);
+  await page.getByRole("link", { name: first }).first().click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Not junk" }).click();
+  await expect(page.getByRole("main").getByText("Junk", { exact: true })).toHaveCount(0);
+
+  // Converting brings the note along.
+  await page.getByRole("link", { name: "Convert to customer" }).click();
+  await page.locator('input[name="copy_notes"]').check();
+  await page.getByRole("button", { name: "Convert lead" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: first })).toBeVisible();
+  await page.goto(`${page.url().split("?")[0]}?tab=notes`);
+  await expect(page.getByRole("main")).toContainText("Wants screens on three sides");
+  await crashes.assertHealthy();
+});
+
+test("tasks work like the old page: related record, saved checklist, files, board, bulk change, copy and overview", async ({ page }) => {
+  test.slow();
+  const crashes = watchForCrashes(page);
+  const stamp = Date.now(), name = `E2E measure gutters ${stamp}`, item = `Take photos ${stamp}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/tasks/new");
+  await page.getByLabel("What it is about").selectOption("lead");
+  await page.getByLabel("Search by name or number").fill("Bayview");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Bayview Addition" }).click();
+  await page.locator('input[name="name"]').fill(name);
+  await page.locator('input[name="files"]').setInputFiles({ name: "roof.txt", mimeType: "text/plain", buffer: Buffer.from("north side") });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.getByText("Task created.")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Bayview Addition" }).first()).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("roof.txt");
+
+  // A checklist item gets a person and is kept for other tasks.
+  await page.getByLabel("New checklist item").fill(item);
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await page.getByLabel(`Who does “${item}”`).selectOption({ label: "Casey Nguyen" });
+  await page.getByRole("button", { name: `Keep “${item}” for other tasks` }).click();
+  await expect(page.getByRole("button", { name: `Keep “${item}” for other tasks` })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel(`Who does “${item}”`).locator("option:checked")).toHaveText("Casey Nguyen");
+  await page.getByRole("button", { name: "Saved items" }).click();
+  await page.getByRole("button", { name: item, exact: true }).click();
+  await expect(page.locator(".checklist li").filter({ hasText: item })).toHaveCount(2);
+
+  // Copy it, change both at once, move one on the board.
+  await page.getByRole("button", { name: "More" }).first().click();
+  await page.getByRole("button", { name: "Copy task" }).click();
+  const copy = page.getByRole("dialog");
+  await copy.locator('input[name="name"]').fill(`${name} again`);
+  await copy.getByRole("button", { name: "Copy task" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: `${name} again` })).toBeVisible();
+  await expect(page.locator(".checklist li").filter({ hasText: item })).toHaveCount(2);
+  await page.goto(`/admin/tasks?q=${stamp}`);
+  await page.getByLabel("Select all").check();
+  await page.getByRole("button", { name: "Change selected" }).click();
+  await page.getByRole("dialog").locator('select[name="priority"]').selectOption("high");
+  await page.getByRole("dialog").getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel(`Priority of ${name}`, { exact: true })).toHaveValue("high");
+  await page.goto(`/admin/tasks?view=board&q=${stamp}`);
+  await page.getByLabel(`Move ${name} to another status`).selectOption("testing");
+  await expect(page.getByRole("region", { name: /^Testing, 1/ }).getByRole("link", { name })).toBeVisible();
+
+  // Editing keeps what it is about; completing it shows in the overview.
+  await page.getByRole("region", { name: /^Testing, 1/ }).getByRole("link", { name }).click();
+  await page.getByText("Edit task", { exact: true }).click();
+  await page.locator('input[name="due_on"]').fill("2030-01-15");
+  await page.getByRole("button", { name: "Update task" }).click();
+  await expect(page.getByText("Jan 15, 2030").first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Bayview Addition" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Mark complete" }).click();
+  await expect(page.getByRole("button", { name: "Reopen task" })).toBeVisible();
+  await page.goto("/admin/tasks/overview?month=2030-01");
+  await expect(page.getByRole("main").getByRole("link", { name, exact: true })).toBeVisible();
   await crashes.assertHealthy();
 });
 
@@ -2607,10 +2738,10 @@ test("a lead's history shows who added it and each status change, on a phone", a
   await page.goto(`/admin/leads?q=${encodeURIComponent(name)}`);
   await page.getByRole("link", { name }).first().click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await page.getByRole("link", { name: "Activity", exact: true }).click();
   const history = page.locator("section#history");
   await expect(history.getByText("Created the lead")).toBeVisible();
   await page.locator('select[name="status"]').selectOption("contacted");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(history.getByText("Changed the status from New to Contacted")).toBeVisible();
   await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
@@ -3909,9 +4040,9 @@ test("lists people check on a phone show their amounts and dates without sideway
   await page.goto("/admin/tasks");
   await firstRowFits("Tasks");
   await page.locator('input[name="q"]').fill("Cabinet installation");
-  await page.getByRole("button", { name: "Apply filter" }).click();
+  await page.locator('input[name="q"]').press("Enter");
   await expect(page).toHaveURL(/q=Cabinet/);
-  await expect(page.getByRole("link", { name: "Cabinet installation" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cabinet installation", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Confirm vendor quote" })).toHaveCount(0);
   await assertNoHorizontalScroll(page);
 
