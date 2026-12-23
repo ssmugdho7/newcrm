@@ -21,7 +21,7 @@ class DocumentNumberSequence extends Model
 
     public $incrementing = false;
 
-    protected $fillable = ['kind', 'prefix', 'next_number', 'padding', 'format'];
+    protected $fillable = ['kind', 'prefix', 'next_number', 'padding', 'format', 'default_notes', 'default_terms'];
 
     protected function casts(): array
     {

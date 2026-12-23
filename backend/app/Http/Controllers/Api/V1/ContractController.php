@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Support\AgreementMerge;
 use App\Support\BusinessDay;
 use App\Support\ContractList;
+use App\Support\CsvFile;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
@@ -82,27 +83,8 @@ class ContractController extends Controller
                 number_format($row->value_cents / 100, 2, '.', ''), $row->starts_on?->toDateString(), $row->ends_on?->toDateString(), $row->project?->name,
                 $row->status === 'sent' ? 'awaiting signature' : $row->status, $row->signer_name, $row->accepted_at?->setTimezone('America/New_York')->toDateString()];
         }
-        $file = fopen('php://temp', 'r+');
-        fwrite($file, "\xEF\xBB\xBF");
-        foreach ($lines as $line) {
-            fputcsv($file, array_map(self::cell(...), $line), escape: '');
-        }
-        rewind($file);
 
-        return response((string) stream_get_contents($file), 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="contracts-'.now('America/New_York')->toDateString().'.csv"',
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
-    }
-
-    /** A cell a spreadsheet can't run as a formula. */
-    private static function cell(?string $value): string
-    {
-        $value = (string) $value;
-
-        return preg_match('/^[=+\-@\t\r]/', $value) === 1 && ! is_numeric($value) ? "'".$value : $value;
+        return CsvFile::download('contracts', $lines);
     }
 
     /** The private side of a contract, which can change whatever its status: nothing here is in the text the customer reads. */

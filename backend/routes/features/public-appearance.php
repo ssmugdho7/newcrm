@@ -36,6 +36,10 @@ Route::get('public/documents/{kind}/{document}/{hash}/pdf', [SalesDocumentContro
     ->whereIn('kind', ['invoice', 'estimate'])->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')
     ->middleware(['throttle:20,1', 'cache.headers:private;no_store'])->name('public.documents.pdf');
 
+Route::post('public/documents/estimate/{document}/{hash}/answer', [SalesDocumentController::class, 'publicAnswer'])
+    ->whereNumber('document')->where('hash', '[A-Za-z0-9]{8,64}')
+    ->middleware(['throttle:10,1,public-estimate-answer', 'cache.headers:private;no_store'])->name('public.documents.answer');
+
 // The page behind a customer link reports that it was opened.
 Route::post('public/record-views/{kind}/{record}/{hash}', [RecordViewController::class, 'publicStore'])
     ->whereIn('kind', ['invoice', 'estimate', 'contract', 'proposal'])->whereNumber('record')->where('hash', '[A-Za-z0-9]{8,64}')
