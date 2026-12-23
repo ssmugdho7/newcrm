@@ -2,8 +2,17 @@
 
 use App\Http\Controllers\Api\V1\SupportDepartmentController;
 use App\Http\Controllers\Api\V1\SupportPredefinedReplyController;
+use App\Http\Controllers\Api\V1\SupportServiceController;
 use App\Http\Controllers\Api\V1\SupportTicketController;
+use App\Http\Controllers\Api\V1\SupportWorkspaceController;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('support/tickets')->controller(SupportWorkspaceController::class)->group(function (): void {
+    Route::get('summary', 'summary');
+    Route::get('export', 'export');
+    Route::post('bulk', 'bulk')->middleware('throttle:30,1,support-bulk');
+    Route::post('merge', 'merge')->middleware('throttle:30,1,support-merge');
+});
 
 Route::prefix('support/tickets')->controller(SupportTicketController::class)->group(function (): void {
     Route::get('/', 'index');
@@ -22,6 +31,13 @@ Route::prefix('support/departments')->controller(SupportDepartmentController::cl
     Route::patch('{department}', 'update')->whereNumber('department');
     Route::delete('{department}', 'destroy')->whereNumber('department');
     Route::post('{department}/mail-check', 'checkMail')->whereNumber('department')->middleware('throttle:6,1,support-mail-check');
+});
+
+Route::prefix('support/services')->controller(SupportServiceController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::patch('{service}', 'update')->whereNumber('service');
+    Route::delete('{service}', 'destroy')->whereNumber('service');
 });
 
 Route::prefix('support/predefined-replies')->controller(SupportPredefinedReplyController::class)->group(function (): void {

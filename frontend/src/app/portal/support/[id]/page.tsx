@@ -5,5 +5,5 @@ import { translatedTitle } from "@/lib/api";
 export const generateMetadata = translatedTitle("Support ticket");
 
 export default async function SupportTicket({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<TicketQuery> }) {
-  return <TicketDetail area="customer" param={(await params).id} query={await searchParams} />;
+  return <TicketDetail param={(await params).id} query={await searchParams} />;
 }

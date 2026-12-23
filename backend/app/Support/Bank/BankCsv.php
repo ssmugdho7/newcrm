@@ -163,7 +163,8 @@ final class BankCsv
         };
     }
 
-    private static function date(string $value): ?string
+    /** "3/14/2026", "3-14-26" or "2026-03-14" as 2026-03-14. */
+    public static function date(string $value): ?string
     {
         if (preg_match('#\A(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})\z#', $value, $part)) {
             [$month, $day, $year] = [(int) $part[1], (int) $part[2], (int) $part[3]];
@@ -178,7 +179,7 @@ final class BankCsv
     }
 
     /** "$1,234.50", "-12.00", "(12.00)" and "12.00-" as signed cents. */
-    private static function cents(string $value): ?int
+    public static function cents(string $value): ?int
     {
         $value = str_replace(['$', ',', ' ', "\u{2212}"], ['', '', '', '-'], $value);
         $negative = str_starts_with($value, '-') || str_ends_with($value, '-') || (str_starts_with($value, '(') && str_ends_with($value, ')'));

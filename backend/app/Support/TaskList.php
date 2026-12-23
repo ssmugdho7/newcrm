@@ -43,6 +43,7 @@ final class TaskList
             'customer' => ['nullable', 'integer', 'min:1'],
             'lead' => ['nullable', 'integer', 'min:1'],
             'ticket' => ['nullable', 'integer', 'min:1'],
+            'expense' => ['nullable', 'integer', 'min:1'],
             'milestone' => ['nullable', 'integer', 'min:1'],
             'start_from' => $day, 'start_to' => $day, 'due_from' => $day, 'due_to' => $day,
             'sort' => ['nullable', Rule::in(self::SORTS)],
@@ -56,7 +57,7 @@ final class TaskList
      */
     public static function apply(Builder $query, array $input, User $viewer): void
     {
-        foreach (['project_id' => 'project_id', 'status' => 'status', 'priority' => 'priority', 'milestone' => 'project_milestone_id', 'lead' => 'lead_id', 'ticket' => 'support_ticket_id'] as $name => $column) {
+        foreach (['project_id' => 'project_id', 'status' => 'status', 'priority' => 'priority', 'milestone' => 'project_milestone_id', 'lead' => 'lead_id', 'ticket' => 'support_ticket_id', 'expense' => 'expense_id'] as $name => $column) {
             if (filled($input[$name] ?? null)) {
                 $query->where("tasks.{$column}", $input[$name]);
             }

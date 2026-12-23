@@ -42,9 +42,7 @@ class CreateRecurringTasks extends Command
                     $on = $task->repeatAfter($on);
                 }
                 $copy = $task->createRepeat($on);
-                $count = $task->repeat_count + 1;
-                $finished = $task->repeat_cycles !== null && $count >= $task->repeat_cycles;
-                $task->forceFill(['repeat_count' => $count, 'next_repeat_on' => $finished ? null : $task->repeatAfter($on)->toDateString()])->save();
+                $task->repeated($on);
                 ProjectActivity::record($copy->project_id, null, 'task.created', "repeated task {$copy->name}", $copy->id);
                 CrmNotification::send($copy->assignees()->pluck('users.id'), null, 'task.assigned', "{$copy->name} is due again", 'Repeating task, due '.$on->format('M j, Y'), "/admin/tasks/{$copy->id}");
 

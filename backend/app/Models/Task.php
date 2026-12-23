@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\HasCrmTrash;
 use App\Support\Permissions;
+use App\Support\Repeats;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Task extends Model
 {
     use HasCrmTrash;
+    use Repeats;
 
     public const STATUSES = ['not_started', 'in_progress', 'review', 'testing', 'completed'];
 
@@ -41,24 +43,6 @@ class Task extends Model
     }
 
     public const REPEAT_UNITS = ['day', 'week', 'month', 'year'];
-
-    public function repeats(): bool
-    {
-        return $this->repeat_every !== null && $this->repeat_unit !== null;
-    }
-
-    /** The date one cycle after $from; months and years never overflow (31 Jan + 1 month = 28/29 Feb). */
-    public function repeatAfter(CarbonImmutable $from): CarbonImmutable
-    {
-        $every = max(1, (int) $this->repeat_every);
-
-        return match ($this->repeat_unit) {
-            'day' => $from->addDays($every),
-            'week' => $from->addWeeks($every),
-            'year' => $from->addYearsNoOverflow($every),
-            default => $from->addMonthsNoOverflow($every),
-        };
-    }
 
     /**
      * Creates this cycle's copy: same details, people and checklist (unticked), due on $on,

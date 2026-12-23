@@ -1,34 +1,33 @@
 import Link from "next/link";
-import { Button, Panel } from "@/components/ui";
-import { NewTicketForm } from "@/components/support/forms";
+import { ArrowLeft } from "lucide-react";
+import { NewStaffTicketForm } from "@/components/support/forms";
+import { Panel } from "@/components/ui";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
-import type { StaffMember } from "@/lib/crm";
-import type { DepartmentOption, SupportContact } from "@/lib/support";
+import { can, type StaffMember } from "@/lib/crm";
+import type { Project } from "@/lib/delivery";
+import type { TagUse } from "@/lib/record-tags";
+import type { DepartmentOption, SupportContact, SupportService } from "@/lib/support";
 
 export const generateMetadata = translatedTitle("New support ticket");
 
-export default async function NewStaffTicket({ searchParams }: { searchParams: Promise<{ q?: string | string[]; contact?: string | string[] }> }) {
+/** ?contact=, ?customer= and ?project= fill in who it is for when the page was opened from their page. */
+export default async function NewStaffTicket({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const t = await getT();
-  await requirePermission("support.manage");
-  const query = await searchParams;
-  const q = typeof query.q === "string" ? query.q.slice(0, 100) : "";
-  const contact = typeof query.contact === "string" && /^\d{1,15}$/.test(query.contact) ? Number(query.contact) : undefined;
-  const [contacts, staff, departments] = await Promise.all([
-    crmApi<{ data: SupportContact[] }>(`/support/tickets/contacts?${new URLSearchParams({ q })}`),
-    crmApi<{ data: StaffMember[] }>("/staff"),
-    crmApi<{ data: DepartmentOption[] }>("/support/departments"),
+  const user = await requirePermission("support.manage");
+  const params = await searchParams;
+  const given = (name: string) => typeof params[name] === "string" && /^\d{1,15}$/.test(params[name]) ? params[name] : undefined;
+  const project = given("project") ? await crmApi<{ data: Project }>(`/projects/${given("project")}`).then((result) => result.data).catch(() => null) : null;
+  const contact = given("contact"), customer = given("customer") ?? project?.customer_account.id;
+  const [contacts, staff, departments, services, tags] = await Promise.all([
+    contact || customer ? crmApi<{ data: SupportContact[] }>(`/support/tickets/contacts?${new URLSearchParams(contact ? { contact } : { customer: String(customer) })}`).then((result) => result.data) : [],
+    crmApi<{ data: StaffMember[] }>("/staff").then((result) => result.data),
+    crmApi<{ data: DepartmentOption[] }>("/support/departments").then((result) => result.data),
+    crmApi<{ data: SupportService[] }>("/support/services").then((result) => result.data),
+    crmApi<{ data: TagUse[] }>("/record-tags?record_type=ticket").then((result) => result.data.map(({ tag }) => tag)).catch(() => []),
   ]);
   return <>
-    <Link href="/admin/support" className="back-link">{t("Back to support tickets")}</Link>
+    <Link href="/admin/support" className="back-link"><ArrowLeft size={16} /> {t("Back to support tickets")}</Link>
     <div className="page-heading"><div><h1>{t("New support ticket")}</h1><p>{t("Log a request for a customer contact, for example after a phone call. They get an email and can reply in the portal.")}</p></div></div>
-    <Panel className="lead-form">
-      <form action="/admin/support/new" className="filter-bar" role="search">
-        <label className="visually-hidden" htmlFor="contact-search">{t("Find a contact")}</label>
-        <input id="contact-search" name="q" type="search" placeholder={t("Find a contact by name or email")} defaultValue={q} maxLength={100} />
-        <Button>{t("Search")}</Button>
-      </form>
-      {contacts.data.length ? <NewTicketForm area="staff" contacts={contacts.data} staff={staff.data} contactId={contact} departments={departments.data} />
-        : <p className="notice">{t("No active customer contacts match. Try another search.")}</p>}
-    </Panel>
+    <Panel className="lead-form"><NewStaffTicketForm contact={contacts.length === 1 ? contacts[0] : undefined} known={contacts} project={project?.id} staff={staff} departments={departments} services={services} tags={tags} signature={user.name} articles={can(user, "knowledge_base.view")} /></Panel>
   </>;
 }

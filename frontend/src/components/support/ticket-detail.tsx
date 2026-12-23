@@ -1,27 +1,15 @@
-import { RecordTags } from "@/components/tags/record-tags";
 import Link from "next/link";
-import { Paperclip } from "lucide-react";
 import { notFound } from "next/navigation";
-import { Panel, buttonClass } from "@/components/ui";
-import { DeleteDialog } from "@/components/delete-dialog";
+import { Panel } from "@/components/ui";
 import { ApiError, crmApi, getT, requireUser } from "@/lib/api";
-import type { T } from "@/lib/i18n";
-import { can, formatDate, type Area, type StaffMember } from "@/lib/crm";
-import { fileSize, ticketId, ticketPage, ticketPriorities, ticketStatuses, type Attachment, type DepartmentOption, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";
-import { trashTicket } from "@/lib/support-actions";
-import { ManageTicketForm, ReplyForm } from "./forms";
+import { ticketId, ticketPage, ticketPriorities, ticketStatuses, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";
+import { Conversation } from "./conversation";
+import { ReplyForm } from "./forms";
 import styles from "./support.module.css";
 
-function Attachments({ ticket, files, t }: { ticket: number; files?: Attachment[]; t: T }) {
-  if (!files?.length) return null;
-  return <ul className={styles.attachments} aria-label={t("Attachments")}>
-    {files.map((file) => <li key={file.id}><Paperclip size={14} aria-hidden="true" />
-      <a href={`/support-attachment/${ticket}/${file.id}`} download>{file.name}</a> <span>{fileSize(file.size)}</span></li>)}
-  </ul>;
-}
-
-export async function TicketDetail({ area, param, query }: { area: Area; param: string; query: TicketQuery }) {
-  const user = await requireUser(area);
+/** A customer's own ticket in the portal. Staff have a page of their own. */
+export async function TicketDetail({ param, query }: { param: string; query: TicketQuery }) {
+  await requireUser("customer");
   const t = await getT();
   const id = ticketId(param);
   if (id === null) notFound();
@@ -29,42 +17,19 @@ export async function TicketDetail({ area, param, query }: { area: Area; param: 
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
-  const staff = can(user, "support.manage") ? (await crmApi<{ data: StaffMember[] }>("/staff")).data : undefined;
-  const departments = staff ? (await crmApi<{ data: DepartmentOption[] }>("/support/departments")).data : undefined;
-  const root = area === "staff" ? "/admin/support" : "/portal/support";
-  const laterPage = meta.current_page > 1 ? Math.min(meta.current_page - 1, meta.last_page) : undefined;
+  const root = "/portal/support";
   return <div className={styles.stack}>
     <div><Link href={root} className="back-link">{t("Back to support tickets")}</Link>
       <div className="page-heading"><div><p className="eyebrow">{t("Ticket #{id}", { id: ticket.id })}</p><h1 className={styles.ticketTitle}>{ticket.subject}</h1></div></div>
-      <div className={styles.conditions}><span className="pill">{t(ticketStatuses[ticket.status])}</span>
+      <div className={styles.conditions}><span className={`pill pill-${ticket.status}`}>{t(ticketStatuses[ticket.status])}</span>
         <span className={`pill priority-${ticket.priority}`}>{t("{priority} priority", { priority: t(ticketPriorities[ticket.priority] ?? ticket.priority) })}</span>
         {ticket.department && <span>{ticket.department.name}</span>}
         {ticket.contact && <span>{t("Opened by {name}", { name: ticket.contact })}</span>}
-        {area === "staff" && <span>{ticket.assigned_name ? t("Assigned to {assigned_name}", { assigned_name: ticket.assigned_name }) : t("Unassigned")}</span>}
       </div>
     </div>
-    <Panel className={styles.block}>
-      <h2>{t("Conversation")}</h2>
-      <ol className={styles.messages}>
-        {replies.map((reply) => <li className={`${styles.message} ${reply.from_staff ? styles.staff : ""}`} key={reply.id}>
-          <div className={styles.messageHeading}><strong>{reply.author}</strong><time dateTime={reply.created_at}>{formatDate(reply.created_at, t.locale)}</time></div>
-          <p>{t(reply.message)}</p>
-          <Attachments ticket={ticket.id} files={reply.attachments} t={t} />
-        </li>)}
-      </ol>
-      {ticket.attachments?.length ? <div className={styles.earlier}><h3>{t("Files from the original ticket")}</h3><Attachments ticket={ticket.id} files={ticket.attachments} t={t} /></div> : null}
-      {(laterPage || meta.current_page < meta.last_page) && <nav aria-label={t("Conversation pages")} className="pager portal-pager">
-        {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${meta.current_page + 1}`}>{t("Older messages")}</Link>}
-        {laterPage && <Link className={buttonClass({ size: "compact" })} href={`${root}/${id}?page=${laterPage}`}>{t("Newer messages")}</Link>}
-      </nav>}
-    </Panel>
-    {ticket.status !== "closed" && <Panel className={styles.block}><h2>{t("Add a reply")}</h2><ReplyForm area={area} id={ticket.id} context={area === "staff" ? { contact: ticket.contact, subject: ticket.subject, ticketId: ticket.id, signature: user.name } : undefined} /></Panel>}
-    {ticket.status === "closed" && <p className="notice">{t("This ticket is closed.")} {area === "staff" ? t("Change its status to reopen the conversation.") : t("Open a new request if you still need help.")}</p>}
-    {area === "staff" && <RecordTags type="ticket" id={ticket.id} />}
-    {area === "staff" && <Panel className={styles.block}>
-      <h2>{t("Manage ticket")}</h2>
-      <ManageTicketForm key={`${ticket.status}-${ticket.priority}-${ticket.department?.id}`} ticket={ticket} staff={staff} departments={departments} />
-    </Panel>}
-    {can(user, "support.manage") && <div><DeleteDialog label={t("Delete ticket")} title={t("Delete this ticket?")} description={t("The ticket and its conversation will move to Trash and can be restored by an administrator.")} action={trashTicket.bind(null, ticket.id)} quiet /></div>}
+    {ticket.merged_into && <p className="notice">{t("The team joined this request with another one.")} <Link href={`${root}/${ticket.merged_into.id}`}>#{ticket.merged_into.id} {ticket.merged_into.subject}</Link></p>}
+    <Conversation ticket={ticket.id} replies={replies} meta={meta} files={ticket.attachments} base={`${root}/${id}`} />
+    {ticket.status !== "closed" && <Panel className={styles.block}><h2>{t("Add a reply")}</h2><ReplyForm area="customer" id={ticket.id} /></Panel>}
+    {ticket.status === "closed" && !ticket.merged_into && <p className="notice">{t("This ticket is closed.")} {t("Open a new request if you still need help.")}</p>}
   </div>;
 }

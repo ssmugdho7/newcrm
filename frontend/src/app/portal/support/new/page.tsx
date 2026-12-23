@@ -13,6 +13,6 @@ export default async function NewTicket() {
   return <>
     <Link href="/portal/support" className="back-link">{t("Back to support tickets")}</Link>
     <div className="page-heading"><div><h1>{t("New support ticket")}</h1><p>{t("Tell us what you need help with.")}</p></div></div>
-    <Panel className="lead-form"><NewTicketForm area="customer" departments={departments} /></Panel>
+    <Panel className="lead-form"><NewTicketForm departments={departments} /></Panel>
   </>;
 }

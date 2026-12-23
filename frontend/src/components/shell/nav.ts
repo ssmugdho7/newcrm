@@ -108,6 +108,7 @@ const settings: { title: string; links: (SettingLink & Need)[] }[] = [
     { href: "/admin/agreements/templates", label: "Contract templates", icon: FileSignature, access: "sales.manage", description: "Wording to start contracts and proposals from.", keywords: "proposal agreement text" },
     { href: "/admin/vendor-contracts/templates", label: "Subcontract templates", icon: HardHat, access: "purchasing.manage", description: "Wording to start vendor contracts from.", keywords: "vendor subcontractor text" },
     { href: "/admin/accounting/settings", label: "Accounting settings", icon: Landmark, access: "accounting.manage", description: "How invoices, payments and expenses land in the books.", keywords: "accounts ledger bookkeeping" },
+    { href: "/admin/expense-categories", label: "Expense categories", icon: Receipt, access: "admin", description: "What costs are sorted into, and their order.", keywords: "costs spending type list" },
     { href: "/admin/solar/settings", label: "Solar settings", icon: Sun, access: "solar.manage", description: "Prices and savings numbers, equipment, utilities and the public calculator.", keywords: "roof panels utility calculator" },
   ] },
   { title: "Phone and support", links: [

@@ -44,7 +44,18 @@ Production needs the Laravel scheduler running: a cron entry calling `php artisa
 
 ## Expenses
 
-Staff record expenses with a category, amount, date, vendor and notes, and can link one to a customer and project and mark it billable. Picking a project fills in its customer; a project from a different customer is rejected. The list filters by category, date range and text, and shows the total for the filter. Deleted expenses go to Trash and can be restored by an administrator.
+Staff record expenses with a category, amount, date, vendor and notes, and can link one to a customer and project and mark it billable. Picking a project fills in its customer; a project from a different customer is rejected. Deleted expenses go to Trash and can be restored by an administrator.
+
+- **The page** (`/admin/expenses`) follows the legacy one: the year's totals (all, billable, non billable, not invoiced, billed), then the table with its columns, filters, sorting, CSV export, bulk changes and row links. The total under the list follows the filters.
+- **An expense's page** has its receipts and files, custom fields, the copies it made, tasks and reminders. **Convert to invoice** starts a draft invoice for a billable expense that has a customer and marks the expense as billed. While that invoice exists, the expense can't move to another customer or stop being billable.
+- **Tax** is kept inside the total (`amount_cents`), with up to two named rates in `taxes`. **Payment method** and **Reference #** are the legacy fields; **Paid with** is the card or bank account in the books.
+- **Repeating**: `php artisan crm:recurring-expenses` runs daily and adds the copies that are due, with a draft invoice for the customer if that was ticked.
+- **Categories** (`/admin/expense-categories`, administrators): rename, add, order and remove. The key of a category never changes, so old expenses, reports and posting rules follow a new name. One that is in use can't be removed.
+- **Import** (`/admin/expenses/import`): a CSV of up to 2,000 rows with Date, Amount and Name, and optionally category, vendor, customer, project, reference and more. **Check file** lists every row that would be skipped and why, without saving.
+- Left out: the legacy bulk PDF export of expenses. The browser's **Print or save as PDF** prints the list or one expense.
+- **Old records**: `php artisan crm:complete-legacy-records` (against a restored copy, dry run first) brings the own category, reference, payment method and tax that the import had left in the notes.
+
+Access: reading needs `sales.view`, everything else `sales.manage`, categories an administrator. Run `php artisan test --filter=ExpenseWorkspaceTest` in `backend/`.
 
 ## Finance reports
 
@@ -72,7 +83,10 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 | POST | `/api/v1/sales/documents/{id}/stop-recurring` | needs `revision` |
 | POST | `/api/v1/sales/documents/{id}/payments` | record a payment |
 | DELETE | `/api/v1/sales/payments/{id}` | remove a payment |
-| GET, POST, PATCH, DELETE | `/api/v1/expenses[/{id}]` | list filters: `category`, `from`, `to`, `customer`, `q` |
+| GET, POST, PATCH, DELETE | `/api/v1/expenses[/{id}]` | list filters: `category`, `state`, `year`, `from`, `to`, `method`, `paid_with`, `amount_from`, `amount_to`, `customer`, `project`, `parent`, `q`, with `sort`, `direction` and `per_page` |
+| GET | `/api/v1/expenses/summary`, `/api/v1/expenses/export` | the totals of `?year=`; the list as CSV |
+| POST | `/api/v1/expenses/bulk`, `/api/v1/expenses/import`, `/api/v1/expenses/{id}/invoice` | change or delete many, import rows, start a draft invoice |
+| GET, POST, PATCH, DELETE | `/api/v1/expense-categories[/{id}]` | administrators change them |
 | GET | `/api/v1/finance/summary?year=` | report data |
 | GET | `/api/v1/finance/options` | customers and projects for the expense form |
 

@@ -20,6 +20,7 @@ use App\Models\RecordNote;
 use App\Models\RecordTag;
 use App\Models\Reminder;
 use App\Models\SalesDocument;
+use App\Models\SupportTicket;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
 use App\Models\TimeEntry;
@@ -296,6 +297,7 @@ class ProjectWorkspaceController extends Controller
             'permits' => $record->permits()->count(),
             'changes' => $of(ProjectChangeOrder::query()->where('status', '!=', 'void')),
             'appointments' => $of(Appointment::query()->visibleTo($user)),
+            'tickets' => $of(SupportTicket::query()->visibleTo($user)),
             'notes' => RecordNote::query()->readableBy($user)->where('subject_type', 'project')->where('subject_id', $id)->count(),
             'reminders' => Reminder::query()->where('subject_type', 'project')->where('subject_id', $id)->whereNull('done_at')
                 ->where(fn (Builder $mine) => $mine->where('user_id', $user->id)->orWhere('created_by', $user->id))->count(),

@@ -12,7 +12,7 @@ class CustomField extends Model
     public const RECORDS = [
         'lead' => 'Leads', 'customer' => 'Customers', 'contact' => 'Contacts', 'project' => 'Projects', 'task' => 'Tasks',
         'estimate' => 'Estimates', 'invoice' => 'Invoices', 'credit_note' => 'Credit notes',
-        'contract' => 'Contracts', 'proposal' => 'Proposals', 'staff' => 'Staff',
+        'contract' => 'Contracts', 'proposal' => 'Proposals', 'expense' => 'Expenses', 'ticket' => 'Support tickets', 'staff' => 'Staff',
     ];
 
     /** Record types with a portal page of their own, so a field on them may be shown to customers. */

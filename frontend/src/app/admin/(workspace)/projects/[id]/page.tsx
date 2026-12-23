@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, FolderOpen, Pencil, Pin, ReceiptText } from "lucide-react";
-import { AgreementsTab, AppointmentsTab, DocumentsTab, ExpensesTab } from "@/components/customers/customer-tabs";
+import { AgreementsTab, AppointmentsTab, DocumentsTab, ExpensesTab, TicketsTab } from "@/components/customers/customer-tabs";
 import { RecordNav, type RecordTab } from "@/components/customers/record-nav";
 import { ProjectChangeOrders } from "@/components/delivery/change-orders";
 import { ProjectMilestones } from "@/components/delivery/milestones";
@@ -45,7 +45,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     [tab("overview", t("Overview")), tab("tasks", t("Tasks")), tab("time", t("Timesheets")), tab("milestones", t("Milestones")), tab("timeline", t("Timeline"))],
     [tab("permits", t("Permits")), tab("changes", t("Change orders")), tab("files", t("Files and photos")), ...(can(viewer, "purchasing.view") ? [tab("vendors", t("Subcontractors"))] : [])],
     sales ? [tab("proposals", t("Proposals")), tab("estimates", t("Estimates")), tab("invoices", t("Invoices")), tab("expenses", t("Expenses")), tab("credit_notes", t("Credit notes")), tab("contracts", t("Contracts"))] : [],
-    [tab("appointments", t("Appointments")), tab("reminders", t("Reminders")), tab("notes", t("Notes")), tab("activity", t("Activity"))],
+    [tab("tickets", t("Support tickets")), tab("appointments", t("Appointments")), tab("reminders", t("Reminders")), tab("notes", t("Notes")), tab("activity", t("Activity"))],
   ];
   const open = groups.flat().find(({ id: name }) => name === query.tab)?.id ?? "overview";
   const shared = { project, viewer }, linked = { customer: project.customer_account, project, viewer, page: pageNumber(query.page) };
@@ -87,6 +87,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         {open === "expenses" && <ExpensesTab {...linked} />}
         {open === "proposals" && <AgreementsTab {...linked} kind="proposal" tab="proposals" />}
         {open === "contracts" && <AgreementsTab {...linked} kind="contract" tab="contracts" />}
+        {open === "tickets" && <TicketsTab {...linked} />}
         {open === "appointments" && <AppointmentsTab {...linked} />}
         {open === "reminders" && <ProjectRemindersTab {...shared} />}
         {open === "notes" && <ProjectNotesTab {...shared} />}

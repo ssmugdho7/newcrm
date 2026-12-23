@@ -332,7 +332,7 @@ tbody tr:hover { background: var(--table-row-hover); }
 .pill.priority-high { color: var(--gold-ink); background: var(--gold-bg); }
 .pill.priority-urgent { color: var(--red-ink); background: var(--red-bg); }
 .pill-testing { color: var(--blue-ink); background: var(--blue-bg); }
-.pill-closed, .pill-void, .pill-not_started, .pill-planned { color: var(--muted); background: var(--surface-3); }
+.pill-closed, .pill-on_hold, .pill-void, .pill-not_started, .pill-planned { color: var(--muted); background: var(--surface-3); }
 
 /* ---------- Filters, pagination, empty states ---------- */
 .status-form { display: flex; align-items: start; gap: 4px; flex-wrap: wrap; }
@@ -983,9 +983,6 @@ th.numeric { text-align: right; }
 .compact-field select, .compact-field input { min-height: 36px; padding-block: 5px; }
 .expense-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 18px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .expense-total strong { color: var(--ink); font-family: "Manrope Variable", system-ui, sans-serif; font-size: 20px; font-variant-numeric: tabular-nums; }
-.pill[class*="cat-"] { color: var(--muted); background: var(--surface-3); }
-.pill.cat-materials { color: var(--blue-ink); background: var(--blue-bg); }
-.pill.cat-subcontractor, .pill.cat-labor { color: var(--violet-ink); background: var(--violet-bg); }
 .empty-inline { padding: 0 20px 20px; color: var(--muted); }
 
 /* Reports */
@@ -2767,3 +2764,17 @@ input.switch[role="switch"]:disabled { opacity: .6; cursor: progress; }
   .checklist li > small { margin-left: 34px; margin-right: auto; }
   .checklist .checklist-person { margin-left: 34px; margin-right: auto; max-width: 60%; }
 }
+
+/* Expenses and support tickets */
+.expense-counters strong { font-size: 18px; }
+.year-picker { display: flex; align-items: flex-end; gap: 8px; }
+.year-picker .compact-field { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.cell-wide { display: block; min-width: 130px; }
+.receipt-links { display: grid; gap: 2px; max-width: 170px; }
+.receipt-links a { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.receipt-links a svg { flex: none; }
+.receipt-links a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expense-marks { display: flex; margin-top: 4px; }
+.expense-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
+.contract-list .expense-total { border-top: 1px solid var(--line); }
+@media (max-width: 1000px) { .expense-layout { grid-template-columns: minmax(0, 1fr); } }

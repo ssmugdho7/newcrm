@@ -5,17 +5,22 @@ import { redirect } from "next/navigation";
 import { can } from "./crm";
 import { ApiError, crmApi, getT, requireAdmin, requirePermission, requireUser } from "./api";
 import type { Area } from "./crm";
-import { attachmentLimits, ticketPriorities, type Ticket, type TicketActionState } from "./support";
+import { attachmentLimits, ticketPriorities, ticketStatuses, type SupportContact, type Ticket, type TicketActionState } from "./support";
 
 function failure(error: unknown): TicketActionState {
   if (error instanceof ApiError) {
     if (error.status === 422) return { message: Object.values(error.fields)[0]?.[0] ?? "Check the ticket fields.", fields: error.fields };
+    if (error.status === 409) return { message: error.reason || "Your change could not be saved. Try again." };
     if (error.status === 404) return { message: "This ticket is no longer available to you." };
     if (error.status === 403) return { message: "You do not have permission to make this change." };
     if (error.status === 429) return { message: "Too many requests. Wait a minute and try again." };
   }
   return { message: "Your change could not be saved. Try again." };
 }
+
+const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
+const id = (data: FormData, name: string) => /^\d{1,15}$/.test(text(data, name)) ? Number(text(data, name)) : null;
+const list = (data: FormData, name: string, max: number) => text(data, name).split(/[,;\n]/).map((part) => part.trim()).filter(Boolean).slice(0, max);
 
 /** Builds the multipart body for a message and its attachments, or returns an error to show. */
 async function messageBody(data: FormData): Promise<FormData | TicketActionState> {
@@ -46,18 +51,25 @@ export async function createTicket(area: Area, _: TicketActionState, data: FormD
   const department = data.get("support_department_id");
   if (typeof department === "string" && /^\d{1,15}$/.test(department)) body.set("support_department_id", department);
   if (area === "staff") {
-    body.set("contact_id", String(data.get("contact_id") ?? ""));
-    for (const id of data.getAll("assignee_ids")) body.append("assignee_ids[]", id);
+    if (data.has("guest_email")) {
+      body.set("guest_name", text(data, "guest_name"));
+      body.set("guest_email", text(data, "guest_email"));
+    } else if (id(data, "contact_id")) body.set("contact_id", text(data, "contact_id"));
+    else return { message: "Choose who the ticket is for.", fields: { contact_id: ["Choose who the ticket is for."] } };
+    for (const name of ["support_service_id", "project_id"]) if (id(data, name)) body.set(name, text(data, name));
+    list(data, "cc", 10).forEach((email) => body.append("cc[]", email));
+    list(data, "tags", 20).forEach((tag) => body.append("tags[]", tag));
+    for (const person of data.getAll("assignee_ids")) body.append("assignee_ids[]", person);
   }
-  let id: number;
+  let ticket: number;
   try {
     const response = await crmApi<{ data: Ticket }>("/support/tickets", { method: "POST", body });
-    id = response.data.id;
+    ticket = response.data.id;
   } catch (error) {
     return failure(error);
   }
-  refresh(id);
-  redirect(`${area === "staff" ? "/admin/support" : "/portal/support"}/${id}`);
+  refresh(ticket);
+  redirect(`${area === "staff" ? "/admin/support" : "/portal/support"}/${ticket}`);
 }
 
 export async function sendTicketReply(area: Area, id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
@@ -65,6 +77,8 @@ export async function sendTicketReply(area: Area, id: number, _: TicketActionSta
   if (!Number.isSafeInteger(id) || id <= 0) return { message: "Invalid ticket." };
   const body = await messageBody(data);
   if (!(body instanceof FormData)) return body;
+  const status = data.get("status");
+  if (area === "staff" && typeof status === "string" && Object.hasOwn(ticketStatuses, status)) body.set("status", status);
   try {
     await crmApi(`/support/tickets/${id}/replies`, { method: "POST", body });
   } catch (error) {
@@ -74,19 +88,119 @@ export async function sendTicketReply(area: Area, id: number, _: TicketActionSta
   return { saved: true };
 }
 
-export async function updateTicket(id: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
-  const user = await requireUser("staff");
+async function change(id: number, body: Record<string, unknown>): Promise<TicketActionState> {
+  await requireUser("staff");
   if (!Number.isSafeInteger(id) || id <= 0) return { message: "Invalid ticket." };
-  const body: Record<string, FormDataEntryValue | number[] | null> = { status: data.get("status") };
-  if (data.has("priority")) body.priority = data.get("priority");
-  if (can(user, "support.manage")) body.assignee_ids = data.getAll("assignee_ids").map(Number);
-  if (can(user, "support.manage") && data.has("support_department_id")) body.support_department_id = data.get("support_department_id") || null;
   try {
     await crmApi(`/support/tickets/${id}`, { method: "PATCH", body });
   } catch (error) {
     return failure(error);
   }
   refresh(id);
+  return { saved: true };
+}
+
+export const setTicketStatus = async (id: number, status: string) => change(id, { status });
+export const setTicketPriority = async (id: number, priority: string) => change(id, { priority });
+
+/** The ticket's settings. The department and the people only change for whoever manages support. */
+export async function updateTicket(ticket: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  const user = await requireUser("staff");
+  if (!text(data, "subject")) return { message: "Enter a subject.", fields: { subject: ["Enter a subject."] } };
+  return change(ticket, {
+    subject: text(data, "subject"), support_service_id: id(data, "support_service_id"), cc: list(data, "cc", 10), ...(data.has("project_id") ? { project_id: id(data, "project_id") } : {}),
+    ...(can(user, "support.manage") ? { assignee_ids: data.getAll("assignee_ids").map(Number), support_department_id: id(data, "support_department_id") } : {}),
+  });
+}
+
+async function inBulk(body: Record<string, unknown>): Promise<TicketActionState> {
+  try {
+    const { data } = await crmApi<{ data: { changed: number; kept: number } }>("/support/tickets/bulk", { method: "POST", body });
+    revalidatePath("/admin/support", "layout");
+    if (!data.changed) return { message: "None of these tickets could be changed. You can change the ones assigned to you or your department." };
+  } catch (error) {
+    return failure(error);
+  }
+  return { saved: true };
+}
+
+/** The legacy "Bulk actions": what is left empty stays as it is. */
+export async function changeTickets(ids: number[], _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  await requireUser("staff");
+  const people = data.getAll("assignee_ids").map(Number).filter(Boolean), tags = list(data, "tags", 20);
+  const body = {
+    ...(text(data, "status") ? { status: text(data, "status") } : {}), ...(text(data, "priority") ? { priority: text(data, "priority") } : {}),
+    ...(id(data, "support_department_id") ? { support_department_id: id(data, "support_department_id") } : {}), ...(id(data, "support_service_id") ? { support_service_id: id(data, "support_service_id") } : {}),
+    ...(tags.length ? { tags } : {}), ...(people.length ? { assignee_ids: people } : {}),
+  };
+  if (!Object.keys(body).length) return { message: "Choose what to change." };
+  return inBulk({ ids: ids.slice(0, 500), ...body });
+}
+
+export async function deleteTickets(ids: number[], _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  await requirePermission("support.manage");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly as shown." };
+  const result = await inBulk({ ids: ids.slice(0, 500), delete: true, confirmation: "DELETE" });
+  if (result.saved) revalidatePath("/admin/trash");
+  return result;
+}
+
+/** Everything in these tickets moves into one of them; the others close. */
+export async function mergeTickets(ids: number[], _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  await requireUser("staff");
+  const into = id(data, "into");
+  if (!into) return { message: "Choose the main ticket." };
+  try {
+    await crmApi("/support/tickets/merge", { method: "POST", body: { ids, into, ...(text(data, "status") ? { status: text(data, "status") } : {}) } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/support", "layout");
+  revalidatePath("/portal/support", "layout");
+  return { saved: true };
+}
+
+/** Contacts by name, email or company, for the new-ticket form. */
+export async function findContacts(query: string): Promise<SupportContact[] | null> {
+  await requirePermission("support.manage");
+  try {
+    return (await crmApi<{ data: SupportContact[] }>(`/support/tickets/contacts?${new URLSearchParams({ q: query.trim().slice(0, 100) })}`)).data.slice(0, 12);
+  } catch { return null; }
+}
+
+/** The customer's projects this person can open, to tie a ticket to. */
+export async function ticketProjects(customer: number): Promise<{ id: number; name: string }[]> {
+  await requireUser("staff");
+  try {
+    const { data } = await crmApi<{ data: { id: number; name: string }[] }>(`/projects?${new URLSearchParams({ customer: String(customer), per_page: "100" })}`);
+    return data.map(({ id, name }) => ({ id, name }));
+  } catch { return []; }
+}
+
+/** What tickets can be about. Administrators only; the API checks too. */
+export async function saveSupportService(service: number | null, _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  await requireAdmin();
+  const name = text(data, "name");
+  if (!name) return { message: "Enter a name.", fields: { name: ["Enter a name."] } };
+  try {
+    await crmApi(service ? `/support/services/${service}` : "/support/services", { method: service ? "PATCH" : "POST", body: { name } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/support", "layout");
+  return { saved: true };
+}
+
+export async function removeSupportService(service: number, _: TicketActionState, data: FormData): Promise<TicketActionState> {
+  await requireAdmin();
+  const confirmation = data.get("confirmation");
+  if (confirmation !== "DELETE") return { message: "Type DELETE exactly as shown." };
+  try {
+    await crmApi(`/support/services/${service}`, { method: "DELETE", body: { confirmation } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/support", "layout");
   return { saved: true };
 }
 
@@ -102,7 +216,7 @@ export async function trashTicket(id: number, _: TicketActionState, data: FormDa
   }
   refresh(id);
   revalidatePath("/admin/trash");
-  redirect("/admin/support");
+  redirect("/admin/support?saved=deleted");
 }
 
 /** Add (id null) or change a support department. Administrators only; the API checks too. */

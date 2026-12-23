@@ -24,7 +24,7 @@ Abra **Proyectos**. Las tarjetas de arriba cuentan los trabajos activos, vencido
 ## Ver todo sobre un proyecto
 Page: /admin/projects
 Also: página del proyecto pestañas dinero facturado pagado gastos margen horas avance facturas presupuestos contratos de una obra
-Abra un proyecto. Arriba se ve el valor del contrato y lo facturado, pagado y gastado. La lista al costado (una fila que se desliza en el teléfono) tiene sus tareas, hojas de horas, permisos, órdenes de cambio, archivos, facturas, presupuestos, contratos, gastos, notas y lo demás. **Resumen** muestra el avance, los días que quedan, las horas y el dinero en detalle. El dinero solo se muestra si su cuenta puede ver las ventas.
+Abra un proyecto. Arriba se ve el valor del contrato y lo facturado, pagado y gastado. La lista al costado (una fila que se desliza en el teléfono) tiene sus tareas, hojas de horas, permisos, órdenes de cambio, archivos, facturas, presupuestos, contratos, gastos, solicitudes de soporte, notas y lo demás. **Resumen** muestra el avance, los días que quedan, las horas y el dinero en detalle. El dinero solo se muestra si su cuenta puede ver las ventas.
 
 ## Editar un proyecto o cambiar su equipo o estado
 Page: /admin/projects
