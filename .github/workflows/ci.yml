@@ -124,7 +124,8 @@ jobs:
     name: Browser checks (staff + customer)
     needs: [backend, frontend]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The suite grew to about 20 minutes on GitHub's machines.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2

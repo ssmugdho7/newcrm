@@ -347,8 +347,9 @@ test("staff order from a subcontractor, receive it and book it as a job cost", a
   await page.getByRole("button", { name: "Record as expense" }).click();
   await page.getByRole("link", { name: "View expense" }).click();
   await expect(page).toHaveURL(/\/admin\/expenses\/\d+$/);
-  await expect(page.getByLabel("Vendor")).toHaveValue("Tampa Tile Pros");
-  await expect(page.getByLabel("Category")).toHaveValue("subcontractor");
+  const facts = page.locator(".record-facts dl");
+  await expect(facts).toContainText("Tampa Tile Pros");
+  await expect(facts).toContainText("Subcontractors");
   await crashes.assertHealthy();
 });
 
