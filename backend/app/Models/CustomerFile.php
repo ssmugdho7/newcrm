@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use App\Support\HasCrmTrash;
 use App\Support\Permissions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -21,6 +22,9 @@ class CustomerFile extends Model
     /** Record types a file can be attached to, with their link column. */
     public const RECORD_COLUMNS = ['agreement' => 'agreement_id', 'sales-document' => 'sales_document_id', 'expense' => 'expense_id'];
 
+    /** What an attachment of a contract or proposal is. With a label, and shared, the customer sees it on the page where they sign. */
+    public const LABELS = ['exhibit', 'warranty', 'photos', 'insurance', 'permit', 'other'];
+
     /** Documents, phone photos (including HEIC) and office files. */
     public const TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'txt', 'csv', 'doc', 'docx', 'xls', 'xlsx'];
 
@@ -28,13 +32,15 @@ class CustomerFile extends Model
 
     protected function casts(): array
     {
-        return ['customer_visible' => 'boolean', 'customer_upload' => 'boolean'];
+        return ['customer_visible' => 'boolean', 'customer_upload' => 'boolean', 'signed_with' => 'boolean'];
     }
 
     #[Scope]
     protected function visibleTo(Builder $query, User $user): void
     {
         if ($user->hasPermission(Permissions::FILES_MANAGE)) {
+            $this->forStaff($query, $user);
+
             return;
         }
 
@@ -42,6 +48,17 @@ class CustomerFile extends Model
             ->where(fn (Builder $scope) => $scope->where('customer_visible', true)
                 ->orWhere(fn (Builder $owner) => $owner->where('customer_upload', true)->where('uploaded_by', $user->id))
                 ->orWhereHas('contacts', fn (Builder $contact) => $contact->whereKey($user->id)));
+    }
+
+    /** Without the attachments of contracts this person may not open. */
+    #[Scope]
+    protected function forStaff(Builder $query, User $user): void
+    {
+        if ($user->role !== UserRole::Staff) {
+            return;
+        }
+        // Whether they may open the contract, not whether it is in Trash.
+        $query->where(fn (Builder $any) => $any->whereNull('agreement_id')->orWhereHas('agreement', fn (Builder $contract) => $contract->withTrashed()));
     }
 
     #[Scope]
@@ -66,6 +83,11 @@ class CustomerFile extends Model
 
         return str_starts_with(strtolower($url), 'https://') && filter_var($url, FILTER_VALIDATE_URL) && strlen($url) <= 2048
             && preg_match('/^((www|dl)\.)?dropbox\.com$|^(drive|docs)\.google\.com$/', $host) === 1 && parse_url($url, PHP_URL_USER) === null ? $url : null;
+    }
+
+    public function agreement(): BelongsTo
+    {
+        return $this->belongsTo(Agreement::class);
     }
 
     public function account(): BelongsTo

@@ -13,6 +13,13 @@
  */
 return [
     'errors' => [
+        'A contract can have at most 100 milestones.' => 'Un contrato puede tener hasta 100 etapas.',
+        'It already belongs to another contract.' => 'Ya pertenece a otro contrato.',
+        'Choose a contract of this customer.' => 'Elija un contrato de este cliente.',
+        'Choose people whose permissions let them see contracts.' => 'Elija personas con permiso para ver contratos.',
+        'Add yourself too, or you would lose this contract.' => 'Agréguese también, o perdería este contrato.',
+        'Choose at most 12 months for this report.' => 'Elija hasta 12 meses para este informe.',
+        'The customer signed with this attachment, so it stays as it was.' => 'El cliente firmó con este archivo adjunto, así que se queda como estaba.',
         'Draw your initials in the box.' => 'Dibuje sus iniciales en el recuadro.',
         'Only a draft or one that is waiting for a signature can be edited.' => 'Solo se puede editar un borrador o uno que espera la firma.',
         'Write the text before sending it.' => 'Escriba el texto antes de enviarlo.',
@@ -502,6 +509,8 @@ return [
         'A Claude API key starts with sk-ant- (an admin key won\'t work here).' => 'Una clave API de Claude empieza con sk-ant- (aquí no sirve una clave de administrador).',
     ],
     'alerts' => [
+        'You were assigned to contract {number}' => 'Se le asignó el contrato {number}',
+        'Milestone due: {name}' => 'Etapa por vencer: {name}',
         'Estimate {number} was accepted' => 'El presupuesto {number} fue aceptado',
         'Estimate {number} was declined' => 'El presupuesto {number} fue rechazado',
         'Contract {number} ends on {date}' => 'El contrato {number} termina el {date}',

@@ -13,6 +13,7 @@ const valid = (type: string, id: number): type is RecordFileType => type in page
 function failure(error: unknown, fallback: string): RecordFileState {
   if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? fallback };
   if (error instanceof ApiError && error.status === 403) return { message: "You don't have access to sales and finance files." };
+  if (error instanceof ApiError && error.status === 409) return { message: error.reason || fallback };
   if (error instanceof ApiError && error.status === 429) return { message: "Too many uploads in a row. Wait a minute and try again." };
   return { message: fallback };
 }
@@ -33,11 +34,23 @@ export async function uploadRecordFile(type: RecordFileType, id: number, _: Reco
   const body = new FormData();
   body.set("file", file);
   if (data.get("customer_visible") === "on") body.set("customer_visible", "1");
+  if (type === "agreement" && data.get("label")) body.set("label", String(data.get("label")));
   try {
     await crmApi(`/records/${type}/${id}/files`, { method: "POST", body });
   } catch (error) { return failure(error, "The file could not be uploaded. Try again."); }
   refresh(type, id);
   return { saved: true, message: "File added." };
+}
+
+/** Shares an attachment of a contract or proposal with the customer or stops, and says what it is. */
+export async function changeRecordFile(id: number, file: number, change: { label?: string | null; customer_visible?: boolean }): Promise<RecordFileState> {
+  await requirePermission("sales.manage");
+  if (!valid("agreement", id) || !Number.isSafeInteger(file)) return { message: "That file can't be changed." };
+  try {
+    await crmApi(`/records/agreement/${id}/files/${file}`, { method: "PATCH", body: { ...("label" in change ? { label: change.label } : {}), ...("customer_visible" in change ? { customer_visible: change.customer_visible } : {}) } });
+  } catch (error) { return failure(error, "The file could not be changed. Try again."); }
+  refresh("agreement", id);
+  return { saved: true };
 }
 
 /** Move an attachment to Trash after DELETE is typed. */

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SalesDocumentResource;
+use App\Models\Agreement;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\RecordActivity;
@@ -53,12 +54,18 @@ class SalesDocumentController extends Controller
         $input = $request->validate($this->draftRules() + [
             'customer_account_id' => ['required', 'integer', 'exists:customer_accounts,id'],
             'kind' => ['required', 'string', Rule::in(SalesDocument::KINDS)],
+            'agreement_id' => ['nullable', 'integer', 'min:1'],
         ]);
+        $contract = $input['agreement_id'] ?? null;
+        if ($contract !== null && ! Agreement::query()->whereKey($contract)->where('kind', 'contract')->where('customer_account_id', $input['customer_account_id'])->exists()) {
+            throw ValidationException::withMessages(['agreement_id' => 'Choose a contract of this customer.']);
+        }
         $this->checkLinks($input, (int) $input['customer_account_id']);
         $document = new SalesDocument;
         $document->forceFill($this->draftValues($input, $input['kind']) + [
             'customer_account_id' => $input['customer_account_id'],
             'created_by' => $request->user()->id,
+            'agreement_id' => $contract,
             'kind' => $input['kind'],
             'status' => 'draft',
             'revision' => 1,
@@ -407,6 +414,7 @@ class SalesDocumentController extends Controller
             'convertedInvoice:id,kind,number,source_document_id',
             'payments.recorder:id,name',
             'applications.document:id,kind,number',
+            'agreement:id,kind,number,title',
         ]);
     }
 

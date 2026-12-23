@@ -22,5 +22,6 @@ Route::prefix('records/{type}/{id}/files')->controller(RecordFileController::cla
         Route::get('/', 'index');
         Route::post('/', 'store')->middleware('throttle:12,1,record-files-upload');
         Route::get('{file}', 'download')->whereNumber('file');
+        Route::patch('{file}', 'update')->whereNumber('file');
         Route::delete('{file}', 'destroy')->whereNumber('file');
     });

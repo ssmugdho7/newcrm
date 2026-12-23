@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Plus, Receipt, Search } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
-import { expenseCategories, type Expense, type ExpenseCategory } from "@/lib/finance";
+import { expenseCategories, type Expense, type ExpenseCategory, type PaidWith } from "@/lib/finance";
 import { formatDay, usd } from "@/lib/sales";
 
 export const generateMetadata = translatedTitle("Expenses");
@@ -18,9 +18,13 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
   const isDay = (value?: string) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
   const from = isDay(raw.from), to = isDay(raw.to);
   const q = (raw.q ?? "").trim().slice(0, 100);
+  const paid_with = raw.paid_with && /^\d{1,15}$/.test(raw.paid_with) ? raw.paid_with : "";
   const page = raw.page && /^\d{1,6}$/.test(raw.page) ? raw.page : "1";
-  const filters = Object.fromEntries(Object.entries({ category, from, to, q }).filter(([, value]) => value));
-  const { data, meta } = await crmApi<Listing>(`/expenses?${new URLSearchParams({ ...filters, page })}`);
+  const filters = Object.fromEntries(Object.entries({ category, from, to, q, paid_with }).filter(([, value]) => value));
+  const [{ data, meta }, accounts] = await Promise.all([
+    crmApi<Listing>(`/expenses?${new URLSearchParams({ ...filters, page })}`),
+    crmApi<{ data: { accounts: PaidWith[] } }>("/finance/options").then((result) => result.data.accounts).catch(() => []),
+  ]);
   const pageHref = (next: number) => `/admin/expenses?${new URLSearchParams({ ...filters, page: String(next) })}`;
   const filtered = Object.keys(filters).length > 0;
   return <>
@@ -31,6 +35,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
       <form className="filter-bar expense-filters" action="/admin/expenses">
         <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">{t("Search expenses")}</span><input name="q" defaultValue={q} placeholder={t("Search title or vendor…")} maxLength={100} /></label>
         <label className="compact-field">{t("Category")}<select name="category" defaultValue={category}><option value="">{t("All")}</option>{Object.entries(expenseCategories).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
+        {accounts.length > 0 && <label className="compact-field">{t("Paid with")}<select name="paid_with" defaultValue={paid_with}><option value="">{t("All")}</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>}
         <label className="compact-field">{t("From")}<input type="date" name="from" defaultValue={from} /></label>
         <label className="compact-field">{t("To")}<input type="date" name="to" defaultValue={to} /></label>
         <button className="button secondary">{t("Apply")}</button>
@@ -39,7 +44,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
       <div className="expense-total"><span>{meta.total} {meta.total === 1 ? t("expense") : t("expenses")}{filtered ? ` ${t("match")}` : ""}</span><strong>{usd(meta.total_cents)}</strong></div>
       {data.length ? <DataTable label={t("Expenses")}><thead><tr><th>{t("Expense")}</th><th>{t("Category")}</th><th>{t("Job")}</th><th>{t("Date")}</th><th className="numeric">{t("Amount")}</th></tr></thead>
         <tbody>{data.map((expense) => <tr key={expense.id}>
-          <th scope="row"><Link href={`/admin/expenses/${expense.id}`}>{expense.title}</Link>{expense.vendor && <div><small>{expense.vendor}</small></div>}</th>
+          <th scope="row"><Link href={`/admin/expenses/${expense.id}`}>{expense.title}</Link>{(expense.vendor || expense.paid_from) && <div><small>{[expense.vendor, expense.paid_from?.name].filter(Boolean).join(" · ")}</small></div>}</th>
           <td><span className={`pill cat-${expense.category}`}>{t(expenseCategories[expense.category])}</span></td>
           <td>{expense.project?.name ?? expense.customer?.name ?? <span className="muted">{t("General")}</span>}{expense.billable && <div><small>{t("Billable")}</small></div>}</td>
           <td>{formatDay(expense.spent_on, undefined, t.locale)}</td>

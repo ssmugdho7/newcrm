@@ -35,6 +35,7 @@ export function ContractsTable({ rows, fields, meta, per, filters, prefs, today,
     { id: "project", label: t("Project"), cell: (row) => row.project ? <Link href={`/admin/projects/${row.project.id}`}>{row.project.name}</Link> : dash },
     { id: "signature", label: t("Signature"), cell: (row) => row.status === "accepted" ? <span className="pill pill-won">{row.marked_signed_at ? t("Marked as signed") : t("Signed")}</span> : <span className="pill">{t("Not signed")}</span> },
     { id: "status", label: t("Status"), cell: (row) => <AgreementStatusPill agreement={row} /> },
+    { id: "assignees", label: t("Assigned to"), extra: true, cell: (row) => row.assignees?.length ? row.assignees.map(({ name }) => name).join(", ") : dash },
     // The company's own fields can be added to the legacy columns.
     ...fields.map((field): ListColumn<Agreement> => ({ id: `field_${field.id}`, label: field.name, extra: true, cell: (row) => { const value = row.fields?.[field.id]; return value ? field.type === "date" ? day(value) : value.replaceAll("\n", ", ").slice(0, 160) : dash; } })),
   ];
@@ -44,7 +45,7 @@ export function ContractsTable({ rows, fields, meta, per, filters, prefs, today,
     <ListTable list="contract" label={t("Contracts")} base={base} params={filterParams(filters).toString()} sort={filters.sort} dir={filters.dir} prefs={prefs} per={per} meta={meta} rows={rows} columns={columns}
       lead={{ label: "#", sort: "number", cell: (row) => row.number }}
       name={{ label: t("Subject"), sort: "title", cell: (row) => <><Link href={`${base}/${row.id}`}>{row.title}</Link>{row.hidden_from_customer && <> <span className="pill pill-closed">{t("Hidden")}</span></>}{late(row) && <span className="visually-hidden"> {t("(past its end date and not signed)")}</span>}
-        <span className="row-links no-print"><a href={row.public_path ?? `/agreement-pdf/staff/${row.id}?view=1`} target="_blank" rel="noopener noreferrer">{t("View")}<span className="visually-hidden"> {row.title}</span></a>
+        <span className="row-links no-print"><a href={row.public_path ?? `${base}/${row.id}/preview`} target="_blank" rel="noopener noreferrer">{t("View")}<span className="visually-hidden"> {row.title}</span></a>
           {canManage && <><Link href={`${base}/${row.id}`}>{t("Edit")}<span className="visually-hidden"> {row.title}</span></Link>{row.status !== "accepted" && <button type="button" className="danger-text" onClick={() => setAsking({ rows: [row] })}>{t("Delete")}<span className="visually-hidden"> {row.title}</span></button>}</>}</span></> }}
       rowClass={(row) => late(row) ? "row-late" : undefined} rowTitle={(row) => row.title}
       bulk={canManage ? (chosen, clear) => <Button type="button" variant="danger" size="compact" onClick={() => setAsking({ rows: chosen, clear })}><Trash2 size={15} aria-hidden="true" />{t("Delete selected")}</Button> : undefined}

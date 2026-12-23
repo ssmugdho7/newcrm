@@ -30,8 +30,8 @@ const articlePolicy = contentSecurityPolicy
   .replace("object-src 'none'", "frame-src https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'");
 const articlePaths = ["/knowledge-base/:path*", "/portal/help/:path*", "/admin/knowledge-base/:path*"];
 
-// Formatted contracts and proposals may show images from other https sites (logos in pasted contracts). No embeds.
-const agreementPolicy = contentSecurityPolicy.replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https:");
+// Formatted contracts and proposals may show images from other https sites (logos in pasted contracts). Videos may be YouTube or Vimeo, as in articles.
+const agreementPolicy = articlePolicy;
 const agreementPaths = ["/admin/agreements/:path*", "/admin/contracts/:path*", "/admin/proposals/:path*", "/portal/agreements/:path*", "/contract/:path*", "/proposal/:path*"];
 
 // Public lead forms may be embedded on the company's own websites in an iframe.
