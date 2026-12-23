@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\RecordTag;
-use App\Models\SupportTicket;
 use App\Models\User;
 use App\Support\CustomFieldRecord;
 use App\Support\Permissions;
@@ -63,9 +62,6 @@ class RecordTagController extends Controller
         $user = $request->user();
         $type = $input['record_type'];
         $id = (int) $input['record_id'];
-        if ($type === 'ticket') {
-            return [$type, SupportTicket::query()->visibleTo($user)->findOrFail($id)->id, true];
-        }
         $record = CustomFieldRecord::forStaff($user, $type, $id);
 
         return [$type, $record->id, $record->editable];

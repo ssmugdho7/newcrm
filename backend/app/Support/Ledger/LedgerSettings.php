@@ -3,7 +3,7 @@
 namespace App\Support\Ledger;
 
 use App\Models\CrmSetting;
-use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\LedgerAccount;
 use App\Models\SalesPayment;
 use Carbon\CarbonImmutable;
@@ -64,7 +64,7 @@ final class LedgerSettings
             'auto' => collect(self::AUTO)->mapWithKeys(fn (string $kind): array => [$kind => (bool) ($raw['auto'][$kind] ?? true)])->all(),
             'accounts' => collect(array_keys(self::ROLES))->mapWithKeys(fn (string $role): array => [$role => $id($raw['accounts'][$role] ?? null)])->all(),
             'payment_methods' => collect($methods)->mapWithKeys(fn (string $method): array => [$method => $id($raw['payment_methods'][$method] ?? null)])->all(),
-            'expense_categories' => collect(Expense::CATEGORIES)->mapWithKeys(fn (string $category): array => [$category => $id($raw['expense_categories'][$category] ?? null)])->all(),
+            'expense_categories' => collect(array_keys(ExpenseCategory::names()))->mapWithKeys(fn (string $category): array => [$category => $id($raw['expense_categories'][$category] ?? null)])->all(),
         ];
     }
 

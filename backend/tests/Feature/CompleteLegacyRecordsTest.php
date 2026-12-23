@@ -9,9 +9,11 @@ use App\Models\CustomerFile;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
+use App\Models\SupportTicket;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
 use App\Models\User;
@@ -262,5 +264,46 @@ class CompleteLegacyRecordsTest extends TestCase
             $brought = CustomerFile::query()->where('lead_id', $lead->id)->sole();
             $this->assertSame(['plan.pdf', 'plan', '2026-07-04 12:00:00'], [$brought->name, Storage::disk('local')->get($brought->storagePath()), $brought->created_at->toDateTimeString()]);
         }
+    }
+
+    public function test_expenses_and_tickets_get_their_category_reference_tax_service_and_project_once(): void
+    {
+        $schema = Schema::connection('legacy');
+        foreach (['tblexpenses' => ['id', 'category', 'reference_no', 'paymentmode', 'tax', 'tax2'], 'tblexpenses_categories' => ['id', 'name'], 'tblpayment_modes' => ['id', 'name'], 'tbltaxes' => ['id', 'name', 'taxrate'],
+            'tbltickets' => ['ticketid', 'service', 'project_id', 'cc', 'merged_ticket_id'], 'tblservices' => ['serviceid', 'name']] as $table => $columns) {
+            $schema->create($table, function (Blueprint $blueprint) use ($columns): void {
+                foreach ($columns as $column) {
+                    $blueprint->string($column)->nullable();
+                }
+            });
+        }
+        $legacy = DB::connection('legacy');
+        $legacy->table('tblexpenses_categories')->insert(['id' => 4, 'name' => 'Bank Fees']);
+        $legacy->table('tblpayment_modes')->insert(['id' => 2, 'name' => 'Chase Credit Card']);
+        $legacy->table('tbltaxes')->insert(['id' => 1, 'name' => 'Sales tax', 'taxrate' => '7.00']);
+        $legacy->table('tblservices')->insert(['serviceid' => 6, 'name' => 'Warranty']);
+        $legacy->table('tblexpenses')->insert([['id' => 1, 'category' => 4, 'reference_no' => 'TX-1', 'paymentmode' => '2', 'tax' => 1, 'tax2' => 0], ['id' => 2, 'category' => 4, 'reference_no' => null, 'paymentmode' => '', 'tax' => 0, 'tax2' => 0]]);
+        $legacy->table('tbltickets')->insert([['ticketid' => 9, 'service' => 6, 'project_id' => 3, 'cc' => 'Ann@example.com, nothing', 'merged_ticket_id' => null]]);
+        $contact = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => CustomerAccount::factory()->create()->id]);
+        $project = Project::factory()->create(['customer_account_id' => $contact->customer_account_id]);
+        $make = fn (string $title, ?string $notes): Expense => tap((new Expense)->forceFill(['title' => $title, 'notes' => $notes, 'amount_cents' => 10_700, 'spent_on' => '2026-07-01', 'category' => 'other', 'recorded_by' => $contact->id]))->save();
+        $fee = $make('Wire', "For the deposit\nReference: TX-1\nLegacy category: Bank Fees");
+        // Somebody already tidied this one up here.
+        $kept = $make('Other wire', 'Fine as it is');
+        $ticket = SupportTicket::create(['subject' => 'Leak', 'status' => 'closed', 'customer_account_id' => $contact->customer_account_id, 'contact_id' => $contact->id]);
+        $this->remember('expenses', 1, 'expenses', $fee->id);
+        $this->remember('expenses', 2, 'expenses', $kept->id);
+        $this->remember('tickets', 9, 'support_tickets', $ticket->id);
+        $this->remember('projects', 3, 'projects', $project->id);
+
+        foreach ([1, 2] as $run) {
+            $this->artisan('crm:complete-legacy-records')->assertSuccessful();
+            $fee->refresh();
+            $this->assertSame(['bank_fees', 'TX-1', 'card', 700, 10_700, 'For the deposit'], [$fee->category, $fee->reference, $fee->payment_method, $fee->tax_cents, $fee->amount_cents, $fee->notes]);
+            $this->assertSame(['other', 'Fine as it is'], [$kept->refresh()->category, $kept->notes]);
+            $ticket->refresh();
+            $this->assertSame(['Warranty', $project->id, ['ann@example.com']], [$ticket->service->name, $ticket->project_id, $ticket->cc]);
+        }
+        $this->assertSame(1, ExpenseCategory::query()->where('name', 'Bank Fees')->count());
     }
 }

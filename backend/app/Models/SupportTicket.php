@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['subject', 'status', 'priority', 'support_department_id', 'customer_account_id', 'contact_id'])]
+#[Fillable(['subject', 'status', 'priority', 'support_department_id', 'customer_account_id', 'contact_id', 'guest_name', 'guest_email', 'cc', 'project_id', 'support_service_id'])]
 class SupportTicket extends Model
 {
     use HasAssignees;
@@ -25,7 +25,7 @@ class SupportTicket extends Model
 
     protected function casts(): array
     {
-        return ['status' => SupportTicketStatus::class];
+        return ['status' => SupportTicketStatus::class, 'cc' => 'array'];
     }
 
     #[Scope]
@@ -50,6 +50,33 @@ class SupportTicket extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(User::class, 'contact_id');
+    }
+
+    public function customerAccount(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAccount::class);
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(SupportService::class, 'support_service_id');
+    }
+
+    /** The ticket this one was added to. */
+    public function mergedInto(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'merged_into_id');
+    }
+
+    /** Who asked: a contact of a customer, or somebody without an account. */
+    public function personName(): ?string
+    {
+        return $this->contact?->name ?? $this->guest_name;
     }
 
     public function department(): BelongsTo

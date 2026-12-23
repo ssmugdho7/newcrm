@@ -67,11 +67,27 @@ Open **Settings > Subcontract templates** and use **Add a template**. Fields suc
 ## Record an expense
 Page: /admin/expenses/new
 Needs: sales.manage
-Also: cost receipt spending job cost billable
-1. Open **Finance > Expenses** and press **Add expense**.
-2. Type what it was for, the amount, category, date and vendor. Link the project so job profit stays right.
+Also: cost receipt spending job cost billable tax repeat rent subscription monthly
+1. Open **Finance > Expenses** and press **New expense**.
+2. Add the receipt, type what it was for, the amount, category, date and vendor. Link the project so job profit stays right, and tick **Billable to the customer** if they pay for it.
 3. If a company card paid it, choose the card under **Paid with**.
-4. Save, then add the receipt under **Receipts and files**.
+4. For a cost that comes back, such as rent, fill in **Repeat (optional)**. A copy is added by itself each time.
+
+## Find your way around the Expenses page
+Page: /admin/expenses
+Needs: sales.view
+Also: search find expense totals year billable not invoiced billed charge customer convert invoice export excel bulk change import spreadsheet csv copy
+The cards on top add up the year: everything, billable, non billable, not invoiced and billed. Press one to see those expenses. **Totals for** switches the year.
+- Open an expense and press **Convert to invoice** to charge the customer for it. That starts a draft invoice.
+- **Filters** finds expenses by category, payment method, card, date or amount. **Columns** and **Export** work as on the other lists.
+- Tick several expenses and press **Change selected** to change their category, payment method or card at once.
+- **Import** adds many from a spreadsheet saved as CSV. Press **Check file** first: it shows what is wrong without saving anything.
+
+## Change the expense categories
+Page: /admin/expense-categories
+Needs: admin
+Also: rename category add cost type order materials labor
+Open **Settings > Expense categories**. Change a name and press **Save**, or add a new one at the end. The arrows set the order in which they are offered. A category that expenses use can be renamed but not removed.
 
 ## See income, spending and who owes money
 Page: /admin/reports

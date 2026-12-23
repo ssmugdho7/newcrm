@@ -24,7 +24,7 @@ Open **Projects**. The cards on top count the active, overdue and permitted jobs
 ## See everything about a project
 Page: /admin/projects
 Also: project page tabs money invoiced paid expenses margin hours left progress invoices estimates contracts of a job
-Open a project. The top shows its contract value and what was invoiced, paid and spent. The list at the side (a row you can swipe on a phone) has its tasks, timesheets, permits, change orders, files, invoices, estimates, contracts, expenses, notes and the rest. **Overview** shows the progress, the days left, the hours and the money in detail. Money shows only if your account may see sales.
+Open a project. The top shows its contract value and what was invoiced, paid and spent. The list at the side (a row you can swipe on a phone) has its tasks, timesheets, permits, change orders, files, invoices, estimates, contracts, expenses, support tickets, notes and the rest. **Overview** shows the progress, the days left, the hours and the money in detail. Money shows only if your account may see sales.
 
 ## Edit a project or change its team or status
 Page: /admin/projects

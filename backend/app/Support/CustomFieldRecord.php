@@ -8,9 +8,11 @@ use App\Models\Agreement;
 use App\Models\CustomerAccount;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
+use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\SalesDocument;
+use App\Models\SupportTicket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -118,6 +120,8 @@ final class CustomFieldRecord
             'task' => self::task($user, $id),
             'estimate', 'invoice', 'credit_note' => self::sales(SalesDocument::class, $type, $id),
             'contract', 'proposal' => self::sales(Agreement::class, $type, $id),
+            'expense' => self::gated(Permissions::SALES_VIEW, Permissions::SALES_MANAGE, fn () => Expense::findOrFail($id)->id),
+            'ticket' => self::ticket($user, $id),
             default => abort(404),
         };
     }
@@ -158,6 +162,14 @@ final class CustomFieldRecord
         $task = TaskWorkController::visibleTasks($user)->findOrFail($id);
 
         return new self($task->id, $user->hasPermission(Permissions::PROJECTS_MANAGE) || ($task->project_id === null && $task->created_by === $user->id));
+    }
+
+    /** Whoever works on the ticket fills them in. */
+    private static function ticket(User $user, int $id): self
+    {
+        $ticket = SupportTicket::query()->visibleTo($user)->findOrFail($id);
+
+        return new self($ticket->id, $user->can('manage', $ticket));
     }
 
     /** @param class-string<SalesDocument|Agreement> $class */

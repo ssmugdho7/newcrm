@@ -119,12 +119,21 @@ Cada texto automático (como los recordatorios de citas) está apagado hasta que
 
 ## Responder una solicitud de soporte
 Page: /admin/support
-Also: petición del cliente responder cerrar reabrir prioridad ticket ayuda respuesta guardada
+Also: petición del cliente responder cerrar reabrir prioridad ticket ayuda respuesta guardada enlace artículo copia cc nota recordatorio tarea servicio proyecto asignar
 1. Abra **Comunicación > Soporte** y abra la solicitud.
-2. Escriba la respuesta, o use **Insertar respuesta guardada**, y envíela. El cliente recibe un correo.
-3. Cambie el estado, la prioridad o a quién está asignada en **Administrar solicitud**. Puede elegir a varias personas. Cada una puede atender la solicitud y recibe un aviso de las respuestas.
+2. Escriba la respuesta. **Insertar respuesta guardada** y **Insertar enlace a un artículo** le ahorran escribir. En **Después marcar la solicitud como** elija cómo queda y presione **Enviar respuesta**. El cliente recibe un correo, y también las direcciones de **Copia a (CC)**.
+3. El estado y la prioridad debajo del título se guardan en cuanto elige otro.
+4. **Configuración** tiene el asunto, el departamento, el servicio, el proyecto, las copias y a quién está asignada. Puede elegir a varias personas. Cada una puede atender la solicitud y recibe un aviso de las respuestas.
 
-Usted ve las solicitudes que tiene asignadas y las de sus departamentos. Una solicitud cerrada se debe reabrir antes de poder responder.
+Las otras pestañas tienen notas que solo ve el personal, recordatorios, tareas y las otras solicitudes de la persona. Usted ve las solicitudes que tiene asignadas y las de sus departamentos. Una solicitud cerrada se debe reabrir antes de poder responder.
+
+## Buscar solicitudes, cambiar varias o combinarlas
+Page: /admin/support
+Also: buscar filtrar solicitud ticket estado contadores sin asignar mis solicitudes cambiar varias exportar excel combinar unir duplicada misma persona
+Las tarjetas de arriba cuentan las solicitudes de cada estado. Presione una para verlas. Los botones de abajo muestran las que no están cerradas, las suyas, las que no tienen a nadie asignado y las combinadas.
+- **Filtros** encuentra solicitudes por prioridad, departamento, servicio, persona, etiqueta o fecha. **Columnas** y **Exportar** funcionan como en las otras listas.
+- Marque varias solicitudes y presione **Cambiar los seleccionados** para cambiar su estado, prioridad, departamento, servicio, etiquetas o personas a la vez.
+- Para unir solicitudes que la misma persona abrió sobre lo mismo, márquelas y elija **Más > Combinar las seleccionadas**. Todo pasa a la solicitud principal y las demás se cierran. Esto no se puede deshacer.
 
 ## Abrir una solicitud para un cliente
 Page: /admin/support/new
@@ -132,12 +141,15 @@ Needs: support.manage
 Also: solicitud nueva ticket llamada petición registrar
 Abra **Comunicación > Soporte**, presione **Nueva solicitud**, busque el contacto y complete la solicitud. El cliente recibe un correo y puede responder en el portal.
 
+Para alguien que no está en el CRM, presione **Alguien sin contacto** y escriba su nombre y correo. Esa persona lee y responde la solicitud por correo.
+
 ## Configurar los departamentos de soporte y el correo a solicitudes
 Page: /admin/support/departments
 Needs: admin
-Also: departamento buzón imap miembros tickets por correo
+Also: departamento buzón imap miembros tickets por correo servicios de qué trata una solicitud
 1. Abra **Configuración > Departamentos de soporte** y agregue un departamento con sus miembros.
 2. Para convertir correos en solicitudes, abra **Correo a solicitud** en el departamento, complete el servidor de correo, el usuario y la contraseña, y marque **Revisar este buzón cada cinco minutos**. **Revisar el correo ahora** lo prueba.
+3. En **Servicios**, en la misma página, indique de qué pueden tratar las solicitudes, como garantía o facturación. Solo lo ve el personal.
 
 ## Agregar o cambiar respuestas guardadas
 Page: /admin/support/replies

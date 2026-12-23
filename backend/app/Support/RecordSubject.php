@@ -5,9 +5,11 @@ namespace App\Support;
 use App\Http\Controllers\Api\V1\TaskWorkController;
 use App\Models\Agreement;
 use App\Models\CustomerAccount;
+use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\Project;
 use App\Models\SalesDocument;
+use App\Models\SupportTicket;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +22,7 @@ use Illuminate\Support\Facades\Gate;
  */
 final class RecordSubject
 {
-    public const TYPES = ['lead', 'customer', 'project', 'task', 'agreement', 'sales_document'];
+    public const TYPES = ['lead', 'customer', 'project', 'task', 'agreement', 'sales_document', 'expense', 'ticket'];
 
     public function __construct(public string $type, public Model $record) {}
 
@@ -34,6 +36,8 @@ final class RecordSubject
             'task' => TaskWorkController::visibleTasks($user)->findOrFail($id),
             'agreement' => Gate::forUser($user)->allows(Permissions::SALES_VIEW) ? Agreement::query()->findOrFail($id) : abort(404),
             'sales_document' => Gate::forUser($user)->allows(Permissions::SALES_VIEW) ? SalesDocument::query()->findOrFail($id) : abort(404),
+            'expense' => Gate::forUser($user)->allows(Permissions::SALES_VIEW) ? Expense::query()->findOrFail($id) : abort(404),
+            'ticket' => SupportTicket::query()->visibleTo($user)->findOrFail($id),
             default => abort(404),
         };
 
@@ -52,12 +56,16 @@ final class RecordSubject
 
     public static function urlFor(string $type, int $id): string
     {
-        return '/admin/'.['lead' => 'leads', 'customer' => 'customers', 'project' => 'projects', 'task' => 'tasks', 'agreement' => 'agreements', 'sales_document' => 'sales'][$type]."/{$id}";
+        return '/admin/'.['lead' => 'leads', 'customer' => 'customers', 'project' => 'projects', 'task' => 'tasks', 'agreement' => 'agreements', 'sales_document' => 'sales', 'expense' => 'expenses', 'ticket' => 'support'][$type]."/{$id}";
     }
 
     private static function nameColumn(string $type): string
     {
-        return in_array($type, ['agreement', 'sales_document'], true) ? 'title' : 'name';
+        return match ($type) {
+            'agreement', 'sales_document', 'expense' => 'title',
+            'ticket' => 'subject',
+            default => 'name',
+        };
     }
 
     /**
@@ -68,7 +76,7 @@ final class RecordSubject
      */
     public static function labels(Collection $rows): array
     {
-        $models = ['lead' => Lead::class, 'customer' => CustomerAccount::class, 'project' => Project::class, 'task' => Task::class, 'agreement' => Agreement::class, 'sales_document' => SalesDocument::class];
+        $models = ['lead' => Lead::class, 'customer' => CustomerAccount::class, 'project' => Project::class, 'task' => Task::class, 'agreement' => Agreement::class, 'sales_document' => SalesDocument::class, 'expense' => Expense::class, 'ticket' => SupportTicket::class];
         $labels = [];
         foreach ($rows->groupBy('subject_type') as $type => $group) {
             $class = $models[$type] ?? null;

@@ -106,6 +106,10 @@ class SupportMailIntake
         if ($sender?->isStaff()) {
             return ['ignored', null];
         }
+        $number = self::ticketNumber($subject);
+        if ($sender === null && $number !== null && ($guest = SupportTicket::query()->whereNull('contact_id')->where('guest_email', $from)->find($number)) !== null) {
+            return $this->answer($guest, null, (string) $guest->guest_name, $message);
+        }
         if ($sender === null || $sender->role !== UserRole::Customer || $sender->customer_account_id === null) {
             $this->tellDepartment($department, "Email from {$from} wasn't turned into a ticket", 'No customer contact uses that address. Subject: '.Str::limit($subject ?: '(no subject)', 120));
 
@@ -117,29 +121,14 @@ class SupportMailIntake
             return ['not_allowed', null];
         }
 
-        $number = preg_match('/\[#(\d{1,18})\]/', $subject, $match) || preg_match('/\[Ticket ID:\s*(\d{1,18})\]/i', $subject, $match) ? (int) $match[1] : null;
         // Same rule as the portal: a contact can only answer tickets they can see.
         $ticket = $number === null ? null : SupportTicket::query()->visibleTo($sender)->find($number);
-        [$files, $skipped] = $this->files($message);
-        $note = $skipped === [] ? '' : "\n\n(Not attached: ".implode(', ', $skipped).'. Only '.SupportAttachment::MAX_FILES.' files of the usual types, up to '.(CustomerFile::MAX_KB / 1024).' MB each, are kept.)';
+        if ($ticket !== null) {
+            return $this->answer($ticket, $sender, $sender->name, $message);
+        }
+        [$files, $note] = $this->files($message);
 
         try {
-            if ($ticket !== null) {
-                $text = $this->body($message, true).$note;
-                DB::transaction(function () use ($ticket, $sender, $text, $files): void {
-                    $locked = SupportTicket::query()->lockForUpdate()->findOrFail($ticket->id);
-                    $reply = $locked->replies()->create(['author_id' => $sender->id, 'from_staff' => false, 'message' => $text]);
-                    $locked->status = SupportTicketStatus::Open;
-                    $locked->save();
-                    $locked->touch();
-                    $this->attach($locked, $reply->id, $sender, $files);
-                });
-                $staff = $ticket->activeAssigneeIds() ?: $this->watchers($ticket->support_department_id);
-                CrmNotification::send($staff, $sender, 'ticket.reply', "{$sender->name} replied to {$ticket->subject} by email", Str::limit($text, 200), "/admin/support/{$ticket->id}");
-
-                return ['reply', $ticket->id];
-            }
-
             $text = $this->body($message, false).$note;
             $created = DB::transaction(function () use ($department, $sender, $subject, $text, $files): SupportTicket {
                 $created = new SupportTicket([
@@ -166,6 +155,42 @@ class SupportMailIntake
 
             throw $error;
         }
+    }
+
+    /** The number in "[#214]", "[n.º 214]" or the legacy "[Ticket ID: 214]". */
+    private static function ticketNumber(string $subject): ?int
+    {
+        return preg_match('/\[(?:#|n\.º\s*|Ticket ID:\s*)(\d{1,18})\]/iu', $subject, $match) ? (int) $match[1] : null;
+    }
+
+    /**
+     * Adds an email to a ticket: to the main one, when this one was merged.
+     *
+     * @return array{0: string, 1: int}
+     */
+    private function answer(SupportTicket $ticket, ?User $sender, string $name, MessageInterface $message): array
+    {
+        $ticket = $ticket->mergedInto ?? $ticket;
+        [$files, $note] = $this->files($message);
+        $text = $this->body($message, true).$note;
+        try {
+            DB::transaction(function () use ($ticket, $sender, $text, $files): void {
+                $locked = SupportTicket::query()->lockForUpdate()->findOrFail($ticket->id);
+                $reply = $locked->replies()->create(['author_id' => $sender?->id, 'from_staff' => false, 'message' => $text]);
+                $locked->status = SupportTicketStatus::Open;
+                $locked->save();
+                $locked->touch();
+                $this->attach($locked, $reply->id, $sender, $files);
+            });
+        } catch (Throwable $error) {
+            Storage::disk('local')->delete(array_map(fn (array $file): string => 'support-attachments/'.$file['blob_id'], $files));
+
+            throw $error;
+        }
+        $staff = $ticket->activeAssigneeIds() ?: $this->watchers($ticket->support_department_id);
+        CrmNotification::send($staff, $sender, 'ticket.reply', "{$name} replied to {$ticket->subject} by email", Str::limit($text, 200), "/admin/support/{$ticket->id}");
+
+        return ['reply', $ticket->id];
     }
 
     /** Auto-replies, bounces, mailing lists and our own outgoing mail. */
@@ -211,7 +236,7 @@ class SupportMailIntake
      * Saves up to five attachments of the usual support types and sizes; the rest are named in the
      * reply so nothing goes missing silently.
      *
-     * @return array{0: list<array{name: string, blob_id: string, size: int}>, 1: list<string>}
+     * @return array{0: list<array{name: string, blob_id: string, size: int}>, 1: string}
      */
     private function files(MessageInterface $message): array
     {
@@ -236,14 +261,16 @@ class SupportMailIntake
             }
         }
 
-        return [$stored, array_slice($skipped, 0, 10)];
+        $skipped = array_slice($skipped, 0, 10);
+
+        return [$stored, $skipped === [] ? '' : "\n\n(Not attached: ".implode(', ', $skipped).'. Only '.SupportAttachment::MAX_FILES.' files of the usual types, up to '.(CustomerFile::MAX_KB / 1024).' MB each, are kept.)'];
     }
 
     /** @param list<array{name: string, blob_id: string, size: int}> $files */
-    private function attach(SupportTicket $ticket, int $replyId, User $sender, array $files): void
+    private function attach(SupportTicket $ticket, int $replyId, ?User $sender, array $files): void
     {
         foreach ($files as $file) {
-            SupportAttachment::create($file + ['support_ticket_id' => $ticket->id, 'support_reply_id' => $replyId, 'uploaded_by' => $sender->id]);
+            SupportAttachment::create($file + ['support_ticket_id' => $ticket->id, 'support_reply_id' => $replyId, 'uploaded_by' => $sender?->id]);
         }
     }
 

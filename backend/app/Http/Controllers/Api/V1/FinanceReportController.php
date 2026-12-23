@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerAccount;
 use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\LedgerAccount;
 use App\Models\Project;
 use App\Models\SalesDocument;
 use App\Models\SalesPayment;
+use App\Models\TaxRate;
 use App\Support\BusinessDay;
 use App\Support\Permissions;
 use Carbon\CarbonImmutable;
@@ -49,6 +51,7 @@ class FinanceReportController extends Controller
             $categories[$expense->category] = ($categories[$expense->category] ?? 0) + $expense->amount_cents;
         }
         arsort($categories);
+        $names = ExpenseCategory::names();
 
         $aging = ['current' => 0, 'days_1_30' => 0, 'days_31_60' => 0, 'days_61_90' => 0, 'days_over_90' => 0];
         $owing = [];
@@ -89,7 +92,7 @@ class FinanceReportController extends Controller
                 'overdue_count' => $overdueCount,
             ],
             'months' => collect($months)->map(fn (array $values, int $month): array => ['month' => $month] + $values)->values(),
-            'expense_categories' => collect($categories)->map(fn (int $cents, string $category): array => ['category' => $category, 'amount_cents' => $cents])->values(),
+            'expense_categories' => collect($categories)->map(fn (int $cents, string $category): array => ['category' => $category, 'name' => $names[$category] ?? $category, 'amount_cents' => $cents])->values(),
             'aging' => $aging,
             'top_balances' => array_slice($owing, 0, 6),
         ]]);
@@ -103,6 +106,8 @@ class FinanceReportController extends Controller
         return response()->json(['data' => [
             'customers' => CustomerAccount::query()->orderBy('name')->limit(500)->get(['id', 'name']),
             'projects' => Project::query()->orderBy('name')->limit(500)->get(['id', 'name', 'customer_account_id']),
+            'categories' => ExpenseCategory::query()->orderBy('position')->orderBy('id')->get(['key', 'name']),
+            'taxes' => TaxRate::query()->whereNull('archived_at')->orderBy('name')->get()->map(fn (TaxRate $tax): array => $tax->present()),
             // Company cards first, then bank and cash accounts. Names only: balances need the accounting permission.
             'accounts' => LedgerAccount::query()->whereIn('type', Expense::PAID_WITH)->where('active', true)->orderBy('name')->get(['id', 'name', 'type'])
                 ->sortBy(fn (LedgerAccount $account): int => (int) array_search($account->type, Expense::PAID_WITH, true))->values(),

@@ -17,7 +17,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Notes on customers, projects, contracts and proposals, for staff who can see that record, and on team members, for
+ * Notes on customers, projects, contracts, proposals and support tickets, for staff who can see that record, and on team members, for
  * those who manage the team. The author may keep one private. Personal notes are always private to
  * their owner.
  */

@@ -19,7 +19,7 @@ import { can, formatDate, portalPermissions, type Page, type User } from "@/lib/
 import type { ContactRow, CustomerRow } from "@/lib/customer-list";
 import type { CustomerFile } from "@/lib/customer-files";
 import type { DeliveryPage, Project, Task } from "@/lib/delivery";
-import { expenseCategories, type Expense } from "@/lib/finance";
+import type { Expense } from "@/lib/finance";
 import { appointmentStatuses, timeRange, longDay, dayKey, type Appointment } from "@/lib/follow-up";
 import { formatDay, paymentMethodLabels, salesBase, salesPlural, todayInNewYork, usd, type SalesDocument, type SalesKind } from "@/lib/sales";
 import type { PaymentRow } from "@/lib/sales-list";
@@ -121,7 +121,7 @@ export async function ExpensesTab({ customer, project, viewer, page }: Billed) {
   return <Shelf title={t("Expenses")} actions={can(viewer, "sales.manage") && <Add href={`/admin/expenses/new?${search(filled(of))}`}>{t("Add expense")}</Add>} more={meta.total > 0 && t("Total: {amount}", { amount: usd(meta.total_cents) })}>
     {data.length ? <DataTable label={t("Expenses")} className="rows-on-phone">
       <thead><tr><th scope="col">{t("Expense")}</th><th scope="col">{t("Category")}</th>{!project && <th scope="col">{t("Project")}</th>}<th scope="col">{t("Date")}</th><th scope="col" className="numeric">{t("Amount")}</th></tr></thead>
-      <tbody>{data.map((row) => <tr key={row.id}><th scope="row"><Link href={`/admin/expenses/${row.id}`}>{row.title}</Link>{row.vendor && <small className="muted"> {row.vendor}</small>}</th><td data-label={t("Category")}>{t(expenseCategories[row.category])}</td>
+      <tbody>{data.map((row) => <tr key={row.id}><th scope="row"><Link href={`/admin/expenses/${row.id}`}>{row.title}</Link>{row.vendor && <small className="muted"> {row.vendor}</small>}</th><td data-label={t("Category")}>{t(row.category_name)}</td>
         {!project && <td data-label={t("Project")}>{row.project?.name ?? dash}</td>}<td data-label={t("Date")}>{formatDay(row.spent_on, undefined, t.locale)}</td><td data-label={t("Amount")} className="numeric">{usd(row.amount_cents)}</td></tr>)}</tbody></DataTable> : <Empty>{project ? t("No expenses on this project yet.") : t("No expenses for this customer yet.")}</Empty>}
     <Pages meta={meta} {...of} tab="expenses" />
   </Shelf>;
@@ -156,15 +156,16 @@ export async function FilesTab({ customer, page }: Shared) {
     <Shelf title={t("Files")}><FileTable rows={files.data} admin /><Pages meta={files.meta} customer={customer} tab="files" /></Shelf></>;
 }
 
-export async function TicketsTab({ customer, viewer, page }: Shared) {
+export async function TicketsTab({ customer, project, viewer, page }: Billed) {
   const t = await getT();
-  const { data, meta } = await crmApi<Page<Ticket>>(`/support/tickets?customer=${customer.id}&page=${page}`);
-  return <Shelf title={t("Support tickets")} actions={can(viewer, "support.manage") && <Add href={`/admin/support/new?q=${encodeURIComponent(customer.name.slice(0, 100))}`}>{t("New ticket")}</Add>}>
+  const { data, meta } = await crmApi<Page<Ticket>>(`/support/tickets?${search({ ...only({ customer, project }), page })}`);
+  return <Shelf title={t("Support tickets")} actions={can(viewer, "support.manage") && <Add href={`/admin/support/new?${search(only({ customer, project }))}`}>{t("New ticket")}</Add>}
+    more={meta.total > 0 && <Link href={`/admin/support?${search(only({ customer, project }))}`}>{t("Open in the full list, with filters and export")}</Link>}>
     {data.length ? <DataTable label={t("Support tickets")} className="rows-on-phone">
       <thead><tr><th scope="col">{t("Ticket")}</th><th scope="col">{t("Contact")}</th><th scope="col">{t("Department")}</th><th scope="col">{t("Status")}</th><th scope="col">{t("Priority")}</th><th scope="col">{t("Updated")}</th></tr></thead>
       <tbody>{data.map((row) => <tr key={row.id}><th scope="row"><Link href={`/admin/support/${row.id}`}>#{row.id} {row.subject}</Link></th><td data-label={t("Contact")}>{row.contact ?? dash}</td><td data-label={t("Department")}>{row.department?.name ?? dash}</td>
-        <td><span className="pill">{t(ticketStatuses[row.status])}</span></td><td><span className={`pill priority-${row.priority}`}>{t(ticketPriorities[row.priority] ?? row.priority)}</span></td><td data-label={t("Updated")}>{formatDate(row.updated_at, t.locale)}</td></tr>)}</tbody></DataTable> : <Empty>{t("No support tickets from this customer.")}</Empty>}
-    <Pages meta={meta} customer={customer} tab="tickets" />
+        <td><span className={`pill pill-${row.status}`}>{t(ticketStatuses[row.status])}</span></td><td><span className={`pill priority-${row.priority}`}>{t(ticketPriorities[row.priority] ?? row.priority)}</span></td><td data-label={t("Updated")}>{formatDate(row.updated_at, t.locale)}</td></tr>)}</tbody></DataTable> : <Empty>{project ? t("No support tickets about this project.") : t("No support tickets from this customer.")}</Empty>}
+    <Pages meta={meta} {...(project ? { customer, project } : { customer })} tab="tickets" />
   </Shelf>;
 }
 

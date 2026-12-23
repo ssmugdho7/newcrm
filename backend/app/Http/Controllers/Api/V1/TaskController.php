@@ -87,7 +87,7 @@ class TaskController extends Controller
             $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
             $this->validateMilestone($project, $input['project_milestone_id'] ?? null);
             $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'checklist', ...self::LINKS, ...self::REPEAT_FIELDS]));
-            self::applyRepeat($task, $input);
+            $task->setRepeat($input, isset($input['due_on']) ? CarbonImmutable::parse($input['due_on']) : BusinessDay::today(), true);
             $task->forceFill([
                 'project_id' => $project?->id,
                 'created_by' => $request->user()->id,
@@ -131,7 +131,8 @@ class TaskController extends Controller
             $before = $record->status;
             $values = Arr::except($input, ['assignee_ids', 'follower_ids', ...self::LINKS, ...self::REPEAT_FIELDS]);
             if (array_key_exists('repeat_every', $input)) {
-                self::applyRepeat($record, $input + ['due_on' => $values['due_on'] ?? null]);
+                $due = $input['due_on'] ?? $values['due_on'] ?? null;
+                $record->setRepeat($input, $due !== null ? CarbonImmutable::parse($due) : BusinessDay::today(), $due !== $record->due_on?->toDateString());
             }
             if ($project === null) {
                 $values['client_visible'] = false;
@@ -238,31 +239,6 @@ class TaskController extends Controller
     }
 
     private const REPEAT_FIELDS = ['repeat_every', 'repeat_unit', 'repeat_cycles'];
-
-    /**
-     * Sets or clears the schedule. The first copy is due one cycle after the task's due date
-     * (or after today when it has none). Changing the rule restarts the count.
-     *
-     * @param  array<string, mixed>  $input
-     */
-    private static function applyRepeat(Task $task, array $input): void
-    {
-        $every = $input['repeat_every'] ?? null;
-        if ($every === null) {
-            $task->forceFill(['repeat_every' => null, 'repeat_unit' => null, 'repeat_cycles' => null, 'next_repeat_on' => null]);
-
-            return;
-        }
-        $changed = (int) $task->repeat_every !== (int) $every || $task->repeat_unit !== $input['repeat_unit']
-            || ($input['due_on'] ?? null) !== $task->due_on?->toDateString() || $task->next_repeat_on === null;
-        $task->forceFill(['repeat_every' => (int) $every, 'repeat_unit' => $input['repeat_unit'], 'repeat_cycles' => $input['repeat_cycles'] ?? null]);
-        if ($changed) {
-            $from = isset($input['due_on']) ? CarbonImmutable::parse($input['due_on']) : BusinessDay::today();
-            $task->forceFill(['repeat_count' => 0, 'next_repeat_on' => $task->repeatAfter($from)->toDateString()]);
-        } elseif ($task->repeat_cycles !== null && $task->repeat_count >= $task->repeat_cycles) {
-            $task->forceFill(['next_repeat_on' => null]);
-        }
-    }
 
     /** What a task can be about besides its project. */
     private const LINKS = ['customer_account_id', 'lead_id', 'agreement_id', 'sales_document_id', 'support_ticket_id', 'expense_id'];

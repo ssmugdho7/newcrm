@@ -17,3 +17,6 @@
 .earlier { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .earlier h3 { font-size: 14px; }
 .replyTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.who { display: flex; flex-wrap: wrap; gap: 8px; }
+.sendRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.sendRow label { min-width: 200px; }

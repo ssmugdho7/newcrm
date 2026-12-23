@@ -14,6 +14,7 @@ Schedule::call(fn () => Cache::forever(IntegrationController::HEARTBEAT, now()->
 // 15 minutes), so daily and every-few-minutes jobs catch up on the next run instead of needing an exact minute.
 ScheduleCatchUp::daily(Schedule::command('sanctum:prune-expired --hours=24'), 'sanctum-prune', '00:00');
 ScheduleCatchUp::daily(Schedule::command('crm:recurring-invoices')->withoutOverlapping(), 'recurring-invoices', '06:00');
+ScheduleCatchUp::daily(Schedule::command('crm:recurring-expenses')->withoutOverlapping(), 'recurring-expenses', '05:45');
 ScheduleCatchUp::daily(Schedule::command('crm:recurring-tasks')->withoutOverlapping(), 'recurring-tasks', '05:30');
 Schedule::command('crm:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:fire-alarms')->everyMinute()->withoutOverlapping();

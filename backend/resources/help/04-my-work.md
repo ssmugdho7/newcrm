@@ -119,12 +119,21 @@ Automatic texts (such as appointment reminders) are each off until you turn them
 
 ## Answer a support ticket
 Page: /admin/support
-Also: customer request reply close reopen priority ticket help desk saved reply
+Also: customer request reply close reopen priority ticket help desk saved reply article link cc copy note reminder task service project assign
 1. Open **Communication > Support** and open the ticket.
-2. Write the reply, or use **Insert saved reply**, then send it. The customer gets an email.
-3. Change the status, the priority or who it is assigned to under **Manage ticket**. You can choose several people. Each of them can work the ticket and hears about replies.
+2. Write the reply. **Insert saved reply** and **Insert article link** save typing. Under **Then mark the ticket as** choose what it becomes, and press **Send reply**. The customer gets an email, and so does everyone under **Copy to (CC)**.
+3. The status and the priority under the title save as soon as you choose another one.
+4. **Settings** has the subject, department, service, project, copies and who it is assigned to. You can choose several people. Each of them can work the ticket and hears about replies.
 
-You see tickets assigned to you and those in your departments. A closed ticket must be reopened before you can reply.
+The other tabs hold notes only staff see, reminders, tasks and the person's other tickets. You see tickets assigned to you and those in your departments. A closed ticket must be reopened before you can reply.
+
+## Find tickets, change many or merge them
+Page: /admin/support
+Also: search filter ticket status counters unassigned my tickets bulk change several export excel merge duplicate same person combine
+The cards on top count the tickets in each status. Press one to see them. The buttons under them show what isn't closed, your tickets, unassigned ones and merged ones.
+- **Filters** finds tickets by priority, department, service, person, tag or date. **Columns** and **Export** work as on the other lists.
+- Tick several tickets and press **Change selected** to change their status, priority, department, service, tags or people at once.
+- To join tickets the same person opened about one thing, tick them and choose **More > Merge selected**. Everything moves to the main ticket and the others close. This can't be undone.
 
 ## Open a ticket for a customer
 Page: /admin/support/new
@@ -132,12 +141,15 @@ Needs: support.manage
 Also: new ticket phone request log
 Open **Communication > Support**, press **New ticket**, find the contact, and fill in the request. The customer gets an email and can answer in the portal.
 
+For somebody who isn't in the CRM, press **Someone without a contact** and type their name and email. They read and answer the ticket by email.
+
 ## Set up support departments and email to ticket
 Page: /admin/support/departments
 Needs: admin
-Also: department mailbox imap members tickets by email
+Also: department mailbox imap members tickets by email services what a ticket is about
 1. Open **Settings > Support departments** and add a department with its members.
 2. To turn emails into tickets, open the department's **Email to ticket**, fill in the mail server, user name and password, and tick **Check this mailbox every five minutes**. **Check mail now** tests it.
+3. Under **Services** on the same page, list what tickets can be about, such as warranty or billing. Only staff see it.
 
 ## Add or change saved replies
 Page: /admin/support/replies

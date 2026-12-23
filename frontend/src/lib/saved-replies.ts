@@ -4,7 +4,7 @@ export type SavedReplyPage = { data: SavedReply[]; meta: { current_page: number;
 export type SavedReplyState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };
 
 /** What the reply is about, used to fill the legacy merge fields when a reply is inserted. */
-export type ReplyContext = { contact?: string | null; subject: string; ticketId: number; signature: string };
+export type ReplyContext = { contact?: string | null; subject: string; ticketId?: number; company?: string | null; signature: string };
 
 /**
  * Fills the merge fields legacy replies use ({contact_firstname} appears in about 230 of them).
@@ -13,8 +13,8 @@ export type ReplyContext = { contact?: string | null; subject: string; ticketId:
 export function fillMergeFields(text: string, context: ReplyContext) {
   const [first = "", ...rest] = (context.contact ?? "").trim().split(/\s+/);
   const values: Record<string, string> = {
-    contact_firstname: first, contact_lastname: rest.join(" "), client_company: "",
-    ticket_subject: context.subject, ticket_id: String(context.ticketId), email_signature: context.signature, staff_firstname: context.signature.split(/\s+/)[0] ?? "",
+    contact_firstname: first, contact_lastname: rest.join(" "), client_company: context.company ?? "",
+    ticket_subject: context.subject, ticket_id: String(context.ticketId ?? ""), email_signature: context.signature, staff_firstname: context.signature.split(/\s+/)[0] ?? "",
   };
   return text.replace(/\{([a-z_]+)\}/g, (match, field: string) => field in values && values[field] !== "" ? values[field] : match);
 }

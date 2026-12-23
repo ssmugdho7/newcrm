@@ -571,4 +571,6 @@ export const es: Record<string, string> = {
   "Progress": "Avance",
   "Where it stands": "Cómo va",
   "Expected to finish": "Fin previsto",
+  "On hold": "En espera",
+  "The team joined this request with another one.": "El equipo unió esta solicitud con otra.",
 };

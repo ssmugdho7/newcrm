@@ -8,6 +8,7 @@ use App\Models\ProjectMilestone;
 use App\Models\ProjectStatus;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Legacy\CompletesExpensesAndTickets;
 use App\Support\Legacy\CompletesLeadsAndTasks;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -20,7 +21,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Brings over what the import left behind on customers, projects, leads and tasks, because this CRM had no place for it then. It only fills in
+ * Brings over what the import left behind on customers, projects, leads, tasks, expenses and support tickets, because this CRM had no place for it then. It only fills in
  * what is empty here, so it is safe on the live CRM and a repeat changes nothing.
  */
 #[Signature('crm:complete-legacy-records
@@ -28,9 +29,10 @@ use Throwable;
     {--prefix=tbl : Legacy table prefix}
     {--uploads= : Path to a copy of the legacy "uploads" folder, for files of leads and to-dos}
     {--dry-run : Show what would change and save nothing}')]
-#[Description('Fill in details of customers, contacts, projects, leads and tasks imported from the legacy CRM, where they are empty')]
+#[Description('Fill in details of customers, contacts, projects, leads, tasks, expenses and tickets imported from the legacy CRM, where they are empty')]
 class CompleteLegacyRecords extends Command
 {
+    use CompletesExpensesAndTickets;
     use CompletesLeadsAndTasks;
 
     private const TIMEZONE = 'America/New_York';
@@ -66,6 +68,8 @@ class CompleteLegacyRecords extends Command
             $this->taskLinks();
             $this->checklists();
             $this->workFiles();
+            $this->expenses();
+            $this->tickets();
             $this->option('dry-run') ? DB::rollBack() : DB::commit();
         } catch (Throwable $error) {
             DB::rollBack();

@@ -4,7 +4,7 @@ import { CountUp } from "@/components/count-up";
 import { CashChart } from "@/components/finance/cash-chart";
 import { Panel } from "@/components/ui";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
-import { expenseCategories, type FinanceSummary } from "@/lib/finance";
+import type { FinanceSummary } from "@/lib/finance";
 import { usd } from "@/lib/sales";
 
 export const generateMetadata = translatedTitle("Finance reports");
@@ -54,9 +54,9 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
           <span className="hbar-value">{usd(data.aging[key])}</span></li>)}</ul>
       </Panel>
       <Panel className="report-card">
-        <header className="panel-heading"><div><h2>{t("Where the money went")}</h2><p>{t("Expenses by category in {year}.", { year })}</p></div><Link href={`/admin/expenses?from=${year}-01-01&to=${year}-12-31`} className="button ghost compact">{t("View all")}</Link></header>
+        <header className="panel-heading"><div><h2>{t("Where the money went")}</h2><p>{t("Expenses by category in {year}.", { year })}</p></div><Link href={`/admin/expenses?year=${year}`} className="button ghost compact">{t("View all")}</Link></header>
         {data.expense_categories.length ? <ul className="hbars">{data.expense_categories.map((c) => <li key={c.category}>
-          <Link className="hbar-label" href={`/admin/expenses?category=${c.category}&from=${year}-01-01&to=${year}-12-31`}>{t(expenseCategories[c.category] ?? c.category)}</Link>
+          <Link className="hbar-label" href={`/admin/expenses?category=${c.category}&year=${year}`}>{t(c.name)}</Link>
           <span className="hbar-track"><span className="hbar-fill spend" style={{ width: `${(c.amount_cents / categoryMax) * 100}%` }} /></span>
           <span className="hbar-value">{usd(c.amount_cents)}</span></li>)}</ul>
           : <p className="empty-inline">{t("No expenses recorded in {year}.", { year })} <Link href="/admin/expenses/new">{t("Add one")}</Link></p>}

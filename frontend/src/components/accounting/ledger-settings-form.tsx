@@ -4,13 +4,13 @@ import { RefreshCw } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { rebuildLedger, saveLedgerSettings } from "@/lib/accounting-actions";
 import { accountLabel, basisLabels, months, roleLabels, type AccountGroup, type LedgerSettings, type PostingRole } from "@/lib/accounting";
-import { expenseCategories } from "@/lib/finance";
+import type { ExpenseCategory } from "@/lib/finance";
 import { paymentMethods } from "@/lib/sales";
 import { useT } from "@/components/i18n-provider";
 
 const autoLabels = { invoice: "Invoices, when published", credit_note: "Credit notes, when published", payment: "Customer payments", expense: "Expenses" } as const;
 
-export function LedgerSettingsForm({ settings, canManage }: { settings: LedgerSettings; canManage: boolean }) {
+export function LedgerSettingsForm({ settings, categories, canManage }: { settings: LedgerSettings; categories: ExpenseCategory[]; canManage: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState(saveLedgerSettings, {});
   const options = (groups: AccountGroup[], selected: number | null) => settings.accounts_list
@@ -42,7 +42,7 @@ export function LedgerSettingsForm({ settings, canManage }: { settings: LedgerSe
       </details>
       <details className="form-details" open>
         <summary>{t("By expense category")}</summary>
-        <div className="form-grid">{Object.keys(settings.expense_categories).map((category) => <label key={category} className="field">{t(expenseCategories[category as keyof typeof expenseCategories] ?? category)}
+        <div className="form-grid">{Object.keys(settings.expense_categories).map((category) => <label key={category} className="field">{t(categories.find(({ key }) => key === category)?.name ?? category)}
           <input type="hidden" name="category_keys" value={category} />
           <select name={`expense_categories[${category}]`} defaultValue={settings.expense_categories[category] ?? ""}><option value="">{t("Same as “Expense account”")}</option>{options(["expense"], settings.expense_categories[category])}</select>{error(`expense_categories.${category}`)}</label>)}</div>
       </details>

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, requirePermission } from "./api";
-import type { KbActionState, KbArticle, KbGroup } from "./knowledge-base";
+import type { KbActionState, KbArticle, KbGroup, KbList } from "./knowledge-base";
 
 const text = (data: FormData, name: string) => {
   const value = data.get(name);
@@ -28,6 +28,15 @@ function refresh() {
   revalidatePath("/admin/knowledge-base", "layout");
   revalidatePath("/knowledge-base", "layout");
   revalidatePath("/portal/help", "layout");
+}
+
+/** Published articles by words in them, to send a customer the link. */
+export async function searchArticles(query: string) {
+  await requirePermission("knowledge_base.view");
+  try {
+    const { data, meta } = await crmApi<KbList>(`/knowledge-base?${new URLSearchParams({ visibility: "public", q: query.trim().slice(0, 100) })}`);
+    return { data: data.map(({ id, subject, excerpt, slug, updated_at }) => ({ id, name: subject, message: excerpt, slug, updated_at })), meta, can_manage: false };
+  } catch { return { error: "The articles could not be loaded. Try again." }; }
 }
 
 /** Creates (id null) or updates an article. The API cleans the HTML and checks the grant. */

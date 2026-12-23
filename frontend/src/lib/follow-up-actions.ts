@@ -17,7 +17,7 @@ function failure(error: unknown, notFound = "This record is no longer available 
 }
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
-const subjectPath = (subject: Subject) => `/admin/${{ lead: "leads", customer: "customers", project: "projects", task: "tasks", agreement: "agreements", sales_document: "sales" }[subject.type]}/${subject.id}`;
+const subjectPath = (subject: Subject) => `/admin/${{ lead: "leads", customer: "customers", project: "projects", task: "tasks", agreement: "agreements", sales_document: "sales", expense: "expenses", ticket: "support" }[subject.type]}/${subject.id}`;
 const notePath = ({ type, id }: NoteSubject) => type === "personal" ? "/admin/notes" : type === "staff" ? `/admin/team/${id}` : subjectPath({ type, id });
 
 function refreshSubject(subject: Subject) {

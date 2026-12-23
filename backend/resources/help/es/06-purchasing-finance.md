@@ -67,11 +67,27 @@ Abra **Configuración > Plantillas de subcontratos** y use **Agregar una plantil
 ## Registrar un gasto
 Page: /admin/expenses/new
 Needs: sales.manage
-Also: costo recibo gastar costo del trabajo facturable gasto
-1. Abra **Finanzas > Gastos** y presione **Agregar gasto**.
-2. Escriba para qué fue, el monto, la categoría, la fecha y el proveedor. Vincule el proyecto para que la ganancia del trabajo sea correcta.
+Also: costo recibo gastar costo del trabajo facturable gasto impuesto repetir renta suscripción mensual
+1. Abra **Finanzas > Gastos** y presione **Nuevo gasto**.
+2. Agregue el recibo y escriba para qué fue, el monto, la categoría, la fecha y el proveedor. Vincule el proyecto para que la ganancia del trabajo sea correcta y marque **Se cobra al cliente** si lo paga el cliente.
 3. Si se pagó con una tarjeta de la empresa, elíjala en **Pagado con**.
-4. Guarde y luego agregue el recibo en **Recibos y archivos**.
+4. Para un gasto que se repite, como la renta, complete **Repetir (opcional)**. Cada vez se agrega una copia automáticamente.
+
+## Conocer la página de Gastos
+Page: /admin/expenses
+Needs: sales.view
+Also: buscar encontrar gasto totales año facturable sin facturar facturado cobrar al cliente convertir factura exportar excel cambiar varios importar hoja de cálculo csv copiar
+Las tarjetas de arriba suman el año: todo, facturable, no facturable, sin facturar y facturado. Presione una para ver esos gastos. **Totales de** cambia el año.
+- Abra un gasto y presione **Convertir en factura** para cobrárselo al cliente. Así empieza un borrador de factura.
+- **Filtros** encuentra gastos por categoría, forma de pago, tarjeta, fecha o monto. **Columnas** y **Exportar** funcionan como en las otras listas.
+- Marque varios gastos y presione **Cambiar los seleccionados** para cambiar su categoría, forma de pago o tarjeta a la vez.
+- **Importar** agrega muchos desde una hoja de cálculo guardada como CSV. Presione primero **Revisar archivo**: muestra lo que está mal sin guardar nada.
+
+## Cambiar las categorías de gastos
+Page: /admin/expense-categories
+Needs: admin
+Also: renombrar categoría agregar tipo de costo orden materiales mano de obra
+Abra **Configuración > Categorías de gastos**. Cambie un nombre y presione **Guardar**, o agregue una nueva al final. Las flechas fijan el orden en que se ofrecen. Una categoría que ya tiene gastos se puede renombrar, pero no quitar.
 
 ## Ver ingresos, gastos y quién debe dinero
 Page: /admin/reports

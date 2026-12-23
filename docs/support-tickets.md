@@ -2,9 +2,24 @@
 
 Customers open requests and reply from the portal. A ticket belongs to both an account and the contact who opened it. Other contacts in the same account do not see the ticket. Staff replies show the sender as **Support team** in the portal.
 
-Administrators and staff with the support grant see all tickets and can assign a ticket to one or more people. Other staff see and manage the tickets assigned to them and the tickets in their [departments](#departments). Tickets open when a customer submits a request or replies. A staff response moves the ticket to **Awaiting customer**. Staff can close and reopen a conversation. A closed ticket cannot receive replies until reopened.
+Administrators and staff with the support grant see all tickets and can assign a ticket to one or more people. Other staff see and manage the tickets assigned to them and the tickets in their [departments](#departments). Tickets open when a customer submits a request or replies. A staff response moves the ticket to **Answered** (`awaiting_customer`) unless the person answering chooses another status. The statuses are the legacy ones: Open, In progress, Answered, On hold and Closed. Staff can close and reopen a conversation. A closed ticket cannot receive replies until reopened.
 
 Administrators can enter `DELETE` to move a ticket to Trash. Restoring it also restores the existing conversation and assignment. The support API scopes records before reading or changing them, and serializes replies, status and assignment changes against the ticket row.
+
+## The page and a ticket's page
+
+`/admin/support` follows the legacy page: a counter per status, shortcuts (not closed, mine, unassigned, merged), filters, and a table with subject, tags, department, service, contact, status, priority, last reply and created. It sorts, exports to CSV and changes many tickets at once. A ticket the person may not change stays as it is and is counted.
+
+A ticket's page has the legacy tabs: answer, notes (staff only, `record_notes`), reminders, the same person's other tickets, tasks and settings (subject, department, service, project, copies, people). Staff read the newest message on top. Custom fields and tags are at the side.
+
+- **Merging** moves the messages, files, notes, reminders and tasks of tickets into a main one and closes the rest, which then point to it. Only tickets from the same contact (or the same guest email) can be merged, because that person reads everything in the main ticket. Email answers to a merged ticket land on the main one. It can't be undone.
+- **Copy to (CC)**: up to 10 addresses that get every staff answer by email. They can't open the ticket in the portal.
+- **Someone without a contact**: staff can open a ticket for a name and an email address. That person gets the answers by email, files included, and answers by email.
+- **Services** (Support tickets > Departments and services, administrators) say what a ticket is about. Customers don't see them.
+- **Project**: a ticket can be tied to a project of its customer and shows on that project's page. The person must be able to open the project.
+- Left out: editing or deleting a message that was sent. Customers have it in their mail already.
+
+Routes, all for staff: `GET /api/v1/support/tickets/summary` and `/export`, `POST /api/v1/support/tickets/bulk` (typed `DELETE` to delete; deleting, department and people need `support.manage`) and `/merge` (`ids`, `into`), `GET /api/v1/support/services`, and `POST`, `PATCH`, `DELETE /api/v1/support/services/{id}` for administrators. Old tickets get their service, project, copies and merges from `php artisan crm:complete-legacy-records`. Run `php artisan test --filter=SupportWorkspaceTest` in `backend/`.
 
 ## Priority
 
@@ -16,13 +31,13 @@ New tickets and replies can carry up to 5 files, 10 MB together, of the same typ
 
 ## Tickets opened by staff
 
-Support managers (`support.manage`) can open a ticket for an active customer contact from **Support tickets > New ticket**, for example after a phone call. They choose the contact and can assign the ticket to several people. The ticket starts as **Awaiting customer**, records who opened it, and emails the contact when they have support access in the portal and email notices on. Everyone assigned gets an in-app notification. Assigning more people later notifies only the new ones.
+Support managers (`support.manage`) can open a ticket for an active customer contact from **Support tickets > New ticket**, for example after a phone call. They choose the contact and can assign the ticket to several people. The ticket starts as **Answered**, records who opened it, and emails the contact when they have support access in the portal and email notices on. Everyone assigned gets an in-app notification. Assigning more people later notifies only the new ones.
 
 The people are in `support_ticket_assignees`. The API takes `assignee_ids` (and still a single `assigned_to`) and answers with `assignees`. `support_tickets.assigned_to` keeps the first of them, so older code and the rollback of a release still work.
 
 ## Departments
 
-**Support tickets > Departments** (`/admin/support/departments`) lists the departments, such as Roofing or Billing. Administrators add, rename and delete them, choose their members and can hide a department from customers. Staff can see the list.
+**Support tickets > Departments and services** (`/admin/support/departments`) lists the departments, such as Roofing or Billing. Administrators add, rename and delete them, choose their members and can hide a department from customers. Staff can see the list.
 
 - Customers pick a department (optional) when they open a ticket; hidden departments aren't offered to them. Support managers can pick any department when they open a ticket, and move a ticket to another department.
 - Members of a department see its tickets, reply, and change status and priority, without the support grant. Moving a ticket out of a department takes their access away unless it's assigned to them.

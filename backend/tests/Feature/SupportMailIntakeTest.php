@@ -86,6 +86,25 @@ class SupportMailIntakeTest extends TestCase
         $this->assertSame(3, DB::table('support_mail_messages')->count());
     }
 
+    public function test_people_without_an_account_and_answers_to_spanish_and_merged_tickets_find_their_ticket(): void
+    {
+        [, , $department, $contact] = $this->setUpPeople();
+        $intake = app(SupportMailIntake::class);
+        $guest = SupportTicket::query()->create(['subject' => 'Decks', 'status' => SupportTicketStatus::AwaitingCustomer, 'guest_name' => 'Pat Doe', 'guest_email' => 'pat@doe.test']);
+        $this->assertSame('reply', $intake->process($department, $this->email('pat@doe.test', "Re: Decks [#{$guest->id}]", 'Yes please')));
+        $this->assertSame(['Yes please', null, false], array_values($guest->replies()->sole()->only(['message', 'author_id', 'from_staff'])));
+        $this->assertSame(SupportTicketStatus::Open, $guest->refresh()->status);
+        // Only the address the ticket was opened with.
+        $this->assertSame('unknown_sender', $intake->process($department, $this->email('other@doe.test', "Re: Decks [#{$guest->id}]", 'Me too')));
+
+        $main = SupportTicket::query()->create(['subject' => 'Leak', 'status' => SupportTicketStatus::Open, 'customer_account_id' => $contact->customer_account_id, 'contact_id' => $contact->id]);
+        $merged = SupportTicket::query()->create(['subject' => 'Leak too', 'status' => SupportTicketStatus::Closed, 'customer_account_id' => $contact->customer_account_id, 'contact_id' => $contact->id]);
+        $merged->forceFill(['merged_into_id' => $main->id])->save();
+        $this->assertSame('reply', $intake->process($department, $this->email('pat@customer.test', "Re: Leak too [n.º {$merged->id}]", 'Sigue goteando')));
+        $this->assertSame('Sigue goteando', $main->replies()->sole()->message);
+        $this->assertSame(SupportTicketStatus::Closed, $merged->refresh()->status);
+    }
+
     public function test_a_number_for_someone_elses_ticket_opens_a_new_ticket_instead(): void
     {
         [, , $department, $contact] = $this->setUpPeople();
