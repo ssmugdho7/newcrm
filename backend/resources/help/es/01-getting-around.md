@@ -6,7 +6,7 @@ Also: menú barra lateral navegación dónde está empezar nuevo aquí resumen i
 El menú de la izquierda tiene las páginas de todos los días (Resumen, Prospectos, Clientes, Proyectos, Tareas, Calendario) y grupos que se abren al presionarlos:
 - **Mi trabajo**: Mis trabajos, Mis pendientes, Recordatorios, Mis alarmas, Mis notas, Hoja de horas, Registro de trabajo, Tiempo libre
 - **Comunicación**: Chat del equipo, Teléfono y mensajes, Soporte, Anuncios
-- **Ventas**: Presupuestos y facturas, Contratos, Propuestas, Lista de precios, Solar
+- **Ventas**: Propuestas, Presupuestos, Facturas, Pagos, Notas de crédito, Contratos, Lista de precios, Solar
 - **Compras**: Proveedores, Órdenes de compra, Cotizaciones de proveedores, Facturas de proveedores, Subcontratos, Artículos de compra
 - **Finanzas**: Gastos, Contabilidad, Informes
 - **Equipo**: Equipo y nómina, Tiempo activo, Solicitantes de empleo

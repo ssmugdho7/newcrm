@@ -196,6 +196,13 @@ class SalesWorkspaceController extends Controller
         return $this->respond($record->id);
     }
 
+    public function tasks(Request $request, int $document): JsonResponse
+    {
+        Gate::authorize(Permissions::SALES_VIEW);
+
+        return ContractController::tasksOf($request->user(), 'sales_document_id', SalesDocument::query()->findOrFail($document)->id);
+    }
+
     /** Every payment recorded, newest first. */
     public function payments(Request $request): JsonResponse
     {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CheckSquare, Lock, Mail, Plus } from "lucide-react";
+import { Lock, Mail } from "lucide-react";
 import { AgreementActions } from "./agreement-actions-bar";
 import { AgreementComments } from "./agreement-comments";
 import { AgreementForm, type AgreementTab } from "./agreement-form";
@@ -10,17 +10,17 @@ import { AgreementStatusPill } from "./status-pill";
 import { NotesPanel } from "@/components/follow-up/notes-panel";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { RecordFiles } from "@/components/record-files";
+import { openTasks, RecordTasks, type RecordTask } from "@/components/record-tasks";
 import { RecordTags } from "@/components/tags/record-tags";
 import { CustomerViews } from "@/components/views/customer-views";
-import { buttonClass, Panel } from "@/components/ui";
+import { Panel } from "@/components/ui";
 import { addAgreementComment, type Party } from "@/lib/agreement-actions";
 import { agreementBase, type Agreement, type AgreementComment, type AgreementKind, type AgreementOptions, type AgreementRenewal, type NamedRef } from "@/lib/agreements";
 import { ApiError, crmApi, getT, requirePermission } from "@/lib/api";
 import { can, formatDate, type StaffMember } from "@/lib/crm";
 import type { CustomFieldValue } from "@/lib/custom-fields";
-import { taskStatuses, type TaskStatus } from "@/lib/delivery";
 import type { RecordNote, Reminder } from "@/lib/follow-up";
-import { formatDay, todayInNewYork } from "@/lib/sales";
+import { todayInNewYork } from "@/lib/sales";
 import { requestTime } from "@/lib/work";
 
 const noOptions: AgreementOptions = { types: [], projects: [], contacts: [] };
@@ -29,7 +29,6 @@ const orMissing = (error: unknown): never => {
   if (error instanceof ApiError && (error.status === 404 || error.status === 403)) notFound();
   throw error;
 };
-type ContractTask = { id: number; name: string; status: TaskStatus; due_on: string | null; assignees: NamedRef[] };
 
 /** An empty form, straight away. ?customer=, ?lead= and ?project= fill in where it was opened from. */
 export async function NewAgreementPage({ kind, searchParams }: { kind: AgreementKind; searchParams: Promise<{ customer?: string; lead?: string; project?: string }> }) {
@@ -71,7 +70,7 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
     crmApi<{ data: AgreementComment[] }>(`/agreements/${data.id}/comments`).then((result) => result.data),
     crmApi<{ data: unknown[] }>(`/records/agreement/${data.id}/files`).then((result) => result.data.length),
     contract ? crmApi<{ data: AgreementRenewal[] }>(`/agreements/${data.id}/renewals`).then((result) => result.data) : [],
-    crmApi<{ data: ContractTask[] }>(`/agreements/${data.id}/tasks`).then((result) => result.data),
+    crmApi<{ data: RecordTask[] }>(`/agreements/${data.id}/tasks`).then((result) => result.data),
     crmApi<{ data: RecordNote[] }>(`/record-notes?${about}`).then((result) => result.data),
     crmApi<{ data: Reminder[] }>(`/reminders?${about}`).then((result) => result.data),
     crmApi<{ data: StaffMember[] }>("/staff").then((result) => result.data).catch(() => []),
@@ -84,10 +83,7 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
     { id: "attachments", label: t("Attachments"), count: files, content: <RecordFiles type="agreement" id={data.id} shareable={Boolean(data.customer)} editable={editable} /> },
     { id: "comments", label: t("Comments"), count: comments.length, content: <AgreementComments comments={comments} audience="staff" action={editable ? addAgreementComment.bind(null, data.id) : undefined} removableFrom={editable ? data.id : undefined} /> },
     ...(contract ? [{ id: "renewals", label: t("Renewal history"), count: renewals.length, content: <Renewals key={data.revision} agreement={data} renewals={renewals} editable={editable} today={todayInNewYork()} /> }] : []),
-    { id: "tasks", label: t("Tasks"), count: tasks.filter(({ status }) => status !== "completed").length, content: <Panel className="work-panel">
-      <header className="work-heading"><CheckSquare size={17} aria-hidden="true" /><h2>{t("Tasks")}</h2><Link href={`/admin/tasks/new?agreement=${data.id}`} className={buttonClass({ variant: "primary", size: "compact", className: "heading-action" })}><Plus size={15} aria-hidden="true" />{t("New task")}</Link></header>
-      {tasks.length ? <ul className="contract-tasks">{tasks.map((task) => <li key={task.id}><Link href={`/admin/tasks/${task.id}`}>{task.name}</Link><span className={task.status === "completed" ? "pill pill-won" : "pill"}>{t(taskStatuses[task.status])}</span>
-        <small className="muted">{[task.due_on && t("Due {date}", { date: formatDay(task.due_on, undefined, t.locale) }), task.assignees.map(({ name }) => name).join(", ")].filter(Boolean).join(" · ")}</small></li>)}</ul> : <p className="work-empty">{t("No tasks yet.")}</p>}</Panel> },
+    { id: "tasks", label: t("Tasks"), count: openTasks(tasks), content: <RecordTasks tasks={tasks} newHref={`/admin/tasks/new?agreement=${data.id}`} /> },
     { id: "notes", label: t("Notes"), count: notes.length, content: <NotesPanel subject={{ type: "agreement", id: data.id }} notes={notes} now={now} /> },
     { id: "reminders", label: t("Reminders"), count: reminders.filter(({ done }) => !done).length, content: <RemindersPanel subject={{ type: "agreement", id: data.id }} reminders={reminders} staff={staff} viewerId={user.id} now={now} /> },
     { id: "activity", label: t("Emails and views"), content: <Panel className="work-panel contract-activity"><header className="work-heading"><Mail size={17} aria-hidden="true" /><h2>{t("Emails and views")}</h2></header>

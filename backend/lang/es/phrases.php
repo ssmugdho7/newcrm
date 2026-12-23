@@ -329,6 +329,7 @@ return [
         'This was already answered or withdrawn.' => 'Esto ya fue respondido o retirado.',
         'Your portal access does not include contracts or proposals.' => 'Su acceso al portal no incluye contratos ni propuestas.',
         'This agreement has changed. Refresh before trying again.' => 'Este acuerdo cambió. Actualice antes de intentar de nuevo.',
+        'Choose the customer this estimate is for.' => 'Elija el cliente de este presupuesto.',
         'Choose the customer this contract is with.' => 'Elija el cliente de este contrato.',
         'Type DELETE exactly to delete this template.' => 'Escriba DELETE exactamente para eliminar esta plantilla.',
         'Choose a JPEG, PNG, GIF or WebP image.' => 'Elija una imagen JPEG, PNG, GIF o WebP.',

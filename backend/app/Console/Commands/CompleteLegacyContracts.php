@@ -154,7 +154,7 @@ class CompleteLegacyContracts extends Command
     /** The private description, with the map link staff kept beside it. */
     private function description(object $row): string
     {
-        $lines = [trim(SafeHtml::lines(nl2br((string) ($row->description ?? ''))))];
+        $lines = [trim(SafeHtml::typed($row->description ?? null))];
         foreach (get_object_vars($row) as $column => $value) {
             if (str_contains($column, 'map') && is_string($value) && preg_match('#^https?://\S+$#', trim($value)) === 1) {
                 $lines[] = 'Map: '.trim($value);

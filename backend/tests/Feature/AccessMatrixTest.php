@@ -577,6 +577,7 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/sales/documents/{document}/copy',
         'POST api/v1/sales/documents/{document}/answer',
         'PATCH api/v1/sales/documents/{document}/details',
+        'GET api/v1/sales/documents/{document}/tasks',
         'GET api/v1/sales/payments',
         'GET api/v1/sales/payments/export',
         'GET api/v1/sales/payments/{payment}/pdf',

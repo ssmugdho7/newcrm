@@ -244,6 +244,31 @@ class SalesWorkspaceTest extends TestCase
         $this->assertSame('Net 15', SalesDocument::findOrFail($id)->terms);
     }
 
+    public function test_tasks_notes_reminders_and_projects_hang_on_a_document(): void
+    {
+        $this->seller->forceFill(['permissions' => [Permissions::SALES_MANAGE, Permissions::PROJECTS_MANAGE]])->save();
+        $estimate = $this->make();
+        $about = ['subject_type' => 'sales_document', 'subject_id' => $estimate->id];
+        $this->postJson('/api/v1/record-notes', $about + ['body' => 'Asked for a discount'])->assertCreated();
+        $this->getJson('/api/v1/record-notes?'.http_build_query($about))->assertJsonPath('data.0.body', 'Asked for a discount');
+        $this->postJson('/api/v1/reminders', $about + ['note' => 'Call back', 'remind_at' => now()->addDay()->toISOString()])->assertCreated();
+        $this->getJson('/api/v1/reminders?'.http_build_query($about))->assertJsonPath('data.0.subject.name', 'Roof')->assertJsonPath('data.0.subject.url', "/admin/sales/{$estimate->id}");
+        $task = ['name' => 'Measure the roof', 'status' => 'not_started', 'client_visible' => false, 'sales_document_id' => $estimate->id];
+        $this->postJson('/api/v1/tasks', $task)->assertCreated();
+        $this->getJson("/api/v1/sales/documents/{$estimate->id}/tasks")->assertJsonPath('data.0.name', 'Measure the roof');
+
+        $project = ['name' => 'Roof', 'summary' => 'New roof', 'status' => 'planning', 'client_visible' => false, 'sales_document_id' => $estimate->id];
+        $this->postJson('/api/v1/projects', $project + ['customer_account_id' => CustomerAccount::factory()->create()->id])->assertUnprocessable();
+        $id = $this->postJson('/api/v1/projects', $project + ['customer_account_id' => $this->account->id])->assertCreated()->json('data.id');
+        $this->assertSame($id, $estimate->fresh()->project_id);
+
+        // Without the sales permission, neither the document nor what hangs on it shows.
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Staff, 'permissions' => []]));
+        $this->postJson('/api/v1/tasks', $task)->assertNotFound();
+        $this->getJson("/api/v1/sales/documents/{$estimate->id}/tasks")->assertForbidden();
+        $this->getJson('/api/v1/record-notes?'.http_build_query($about))->assertNotFound();
+    }
+
     public function test_staff_who_only_see_sales_can_read_but_not_change(): void
     {
         $estimate = $this->make();

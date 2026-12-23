@@ -20,6 +20,9 @@ function text(form: FormData, key: string) {
   return typeof value === "string" ? value : "";
 }
 
+/** The contract, proposal, estimate or invoice a new project or task is made from. */
+const linkedRecord = (form: FormData) => Object.fromEntries(["agreement_id", "sales_document_id"].flatMap((name) => Number(form.get(name)) ? [[name, Number(form.get(name))]] : []));
+
 function refresh() {
   for (const path of ["/admin/projects", "/admin/tasks", "/admin/trash", "/portal"]) revalidatePath(path, "layout");
 }
@@ -31,7 +34,7 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
     response = await crmApi(id ? `/projects/${id}` : "/projects", {
       method: id ? "PUT" : "POST",
       body: {
-        ...(id ? {} : { customer_account_id: Number(form.get("customer_account_id")), ...(Number(form.get("agreement_id")) ? { agreement_id: Number(form.get("agreement_id")) } : {}) }),
+        ...(id ? {} : { customer_account_id: Number(form.get("customer_account_id")), ...linkedRecord(form) }),
         name: text(form, "name"),
         summary: text(form, "summary"),
         status: text(form, "status"),
@@ -69,7 +72,7 @@ export async function saveTask(projectId: number | null, id: number | null, _: D
     response = await crmApi(id ? `/tasks/${id}` : "/tasks", {
       method: id ? "PUT" : "POST",
       body: {
-        ...(id ? {} : { project_id: projectId, ...(Number(form.get("agreement_id")) ? { agreement_id: Number(form.get("agreement_id")) } : {}) }),
+        ...(id ? {} : { project_id: projectId, ...linkedRecord(form) }),
         name: text(form, "name"),
         description: text(form, "description"),
         status: text(form, "status"),

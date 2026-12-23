@@ -4,8 +4,8 @@ import { Building2, FileText, Hash, Percent, Plus } from "lucide-react";
 import { FileField, SavedPicture } from "@/components/file-field";
 import { Button, Panel } from "@/components/ui";
 import { megabytes } from "@/lib/files";
-import { saveCompany, saveNumbering, savePdfLayout, saveTaxRate } from "@/lib/sales-actions";
-import { formatRate, numberingFormats, pdfFontSizes, pdfPapers, salesLabels, type CompanyProfile, type PdfLayout, type SalesKind, type SalesSettings, type TaxRate } from "@/lib/sales";
+import { saveCompany, saveNumbering, savePdfLayout, saveSalesDefaults, saveTaxRate } from "@/lib/sales-actions";
+import { formatRate, numberingFormats, pdfFontSizes, pdfPapers, salesKinds, salesLabels, salesPlural, type CompanyProfile, type PdfLayout, type SalesKind, type SalesSettings, type TaxRate } from "@/lib/sales";
 import { useT } from "@/components/i18n-provider";
 
 function Notice({ state }: { state: { message?: string; saved?: boolean } }) {
@@ -125,6 +125,27 @@ export function TaxRatesPanel({ taxes, editable }: { taxes: TaxRate[]; editable:
       <Notice state={state} />
       <div><Button disabled={pending}><Plus size={15} aria-hidden="true" />{pending ? t("Adding…") : t("Add tax")}</Button></div>
     </form>}
+  </Panel>;
+}
+
+export function DefaultsPanel({ defaults, editable }: { defaults: SalesSettings["defaults"]; editable: boolean }) {
+  const t = useT();
+  const [state, action, pending] = useActionState(saveSalesDefaults, {});
+  return <Panel className="sales-settings">
+    <h2><FileText size={17} aria-hidden="true" /> {t("Usual notes and terms")}</h2>
+    <p className="field-hint">{t("New documents start with these texts. Staff can change them on each one.")}</p>
+    <form action={action} className="form-stack">
+      <fieldset disabled={!editable} className="numbering-grid">
+        <legend className="visually-hidden">{t("Usual notes and terms")}</legend>
+        {salesKinds.map((kind) => <fieldset key={`${kind}-${defaults[kind]?.notes}-${defaults[kind]?.terms}`} className="numbering-kind"><legend>{t(salesPlural[kind])}</legend>
+          <div className="form-stack">
+            <label className="field">{t("Customer-visible notes")}<textarea name={`${kind}_notes`} rows={3} maxLength={3000} defaultValue={defaults[kind]?.notes ?? ""} /></label>
+            <label className="field">{t("Terms and conditions")}<textarea name={`${kind}_terms`} rows={5} maxLength={20000} defaultValue={defaults[kind]?.terms ?? ""} /></label>
+          </div></fieldset>)}
+      </fieldset>
+      <Notice state={state} />
+      {editable && <div><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : t("Save texts")}</Button></div>}
+    </form>
   </Panel>;
 }
 

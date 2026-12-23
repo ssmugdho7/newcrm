@@ -33,6 +33,9 @@ return new class extends Migration
             $table->index(['kind', 'issue_date']);
         });
 
+        // A task about one estimate or invoice, listed on its page.
+        Schema::table('tasks', fn (Blueprint $table) => $table->foreignId('sales_document_id')->nullable()->constrained()->nullOnDelete());
+
         Schema::table('document_number_sequences', function (Blueprint $table): void {
             $table->text('default_notes')->nullable();
             $table->text('default_terms')->nullable();
@@ -41,6 +44,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        Schema::table('tasks', fn (Blueprint $table) => $table->dropConstrainedForeignId('sales_document_id'));
         Schema::table('document_number_sequences', fn (Blueprint $table) => $table->dropColumn(['default_notes', 'default_terms']));
         Schema::table('sales_documents', function (Blueprint $table): void {
             $table->dropIndex(['kind', 'issue_date']);

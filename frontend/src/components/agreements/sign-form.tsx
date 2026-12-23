@@ -76,8 +76,15 @@ export function SignaturePad({ onChange, small = false }: { onChange: (dataUrl: 
 
 const lettersOf = (name: string) => name.trim().split(/\s+/).filter(Boolean).map((part) => part[0].toUpperCase()).join("").slice(0, 12);
 
+type SignedKind = "contract" | "proposal" | "estimate";
+const words: Record<SignedKind, { decline: string; declining: string; agree: string; sign: string }> = {
+  contract: { decline: "Decline contract", declining: "Decline this contract", sign: "Sign contract", agree: "I have read this contract and agree to its terms. My typed name and drawn signature are my electronic signature." },
+  proposal: { decline: "Decline proposal", declining: "Decline this proposal", sign: "Sign proposal", agree: "I have read this proposal and agree to its terms. My typed name and drawn signature are my electronic signature." },
+  estimate: { decline: "Decline estimate", declining: "Decline this estimate", sign: "Accept estimate", agree: "I have read this estimate and accept it. My typed name and drawn signature are my electronic signature." },
+};
+
 type SignFormProps = {
-  action: (state: AnswerState, data: FormData) => Promise<AnswerState>; kind: "contract" | "proposal"; askEmail: boolean; defaultName?: string;
+  action: (state: AnswerState, data: FormData) => Promise<AnswerState>; kind: SignedKind; askEmail: boolean; defaultName?: string;
   /** The text has places to initial, so the signer draws their initials once and they go in every one. */
   askInitials?: boolean;
   /** Which text is on the page, so nobody signs one that changed meanwhile. */
@@ -92,15 +99,16 @@ export function SignForm({ action, kind, askEmail, defaultName = "", askInitials
   const [signature, setSignature] = useState("");
   const [declining, setDeclining] = useState(false);
   const t = useT();
-  const contract = kind === "contract";
+  const say = words[kind];
   if (state.saved) return <p className="notice success" role="status">{t(state.message ?? "")}</p>;
   return <Panel className="agreement-sign">
-    <h2><PenLine size={18} aria-hidden="true" /> {declining ? (contract ? t("Decline this contract") : t("Decline this proposal")) : t("Accept and sign")}</h2>
+    <h2><PenLine size={18} aria-hidden="true" /> {declining ? t(say.declining) : t("Accept and sign")}</h2>
     {declining ? <form action={submit} className="form-stack">
       <input type="hidden" name="decision" value="decline" />
+      {version && <input type="hidden" name="version" value={version} />}
       {askEmail && <label className="field">{t("Your email (optional)")}<input name="email" type="email" maxLength={254} autoComplete="email" /></label>}
       {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
-      <div className="form-actions"><Button type="submit" variant="danger" disabled={pending}>{pending ? t("Sending…") : contract ? t("Decline contract") : t("Decline proposal")}</Button><Button type="button" onClick={() => setDeclining(false)}>{t("Back")}</Button></div>
+      <div className="form-actions"><Button type="submit" variant="danger" disabled={pending}>{pending ? t("Sending…") : t(say.decline)}</Button><Button type="button" onClick={() => setDeclining(false)}>{t("Back")}</Button></div>
     </form>
     : <form action={submit} className="form-stack">
       <input type="hidden" name="decision" value="accept" />
@@ -116,9 +124,9 @@ export function SignForm({ action, kind, askEmail, defaultName = "", askInitials
       </div>}
       <div className="field"><span id="signature-label">{t("Signature")}</span><SignaturePad onChange={setSignature} />
         {state.fields?.signature && <small className="field-error">{t(state.fields.signature[0])}</small>}</div>
-      <label className="checkbox-row"><input type="checkbox" name="agree" required /> {contract ? t("I have read this contract and agree to its terms. My typed name and drawn signature are my electronic signature.") : t("I have read this proposal and agree to its terms. My typed name and drawn signature are my electronic signature.")}</label>
+      <label className="checkbox-row"><input type="checkbox" name="agree" required /> {t(say.agree)}</label>
       {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
-      <div className="form-actions"><Button type="submit" variant="primary" disabled={pending || !signature || (askInitials && !initials)}>{pending ? t("Signing…") : contract ? t("Sign contract") : t("Sign proposal")}</Button>
+      <div className="form-actions"><Button type="submit" variant="primary" disabled={pending || !signature || (askInitials && !initials)}>{pending ? t("Signing…") : t(say.sign)}</Button>
         <Button type="button" variant="ghost" onClick={() => setDeclining(true)}>{t("Decline")}</Button></div>
     </form>}
   </Panel>;

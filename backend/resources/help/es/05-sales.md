@@ -3,29 +3,44 @@
 ## Crear y enviar un presupuesto o una factura
 Page: /admin/sales/new
 Needs: sales.manage
-Also: cotización cobrar factura nueva presupuesto enviar al cliente publicar correo
-1. Abra **Ventas > Presupuestos y facturas** y presione **Nuevo documento**.
-2. Elija el cliente, luego el tipo de documento (presupuesto, factura o nota de crédito) y un título.
-3. Agregue las líneas. **Agregar de la lista de precios** agrega artículos guardados y **Calculadoras** calcula materiales.
-4. Ponga los impuestos, el descuento, las fechas o el plan de pagos si los necesita, y presione **Guardar borrador**.
-5. Abra el borrador, revíselo, deje marcado **Enviarlo al cliente por correo** y presione **Publicar en el portal del cliente**.
+Also: cotización cobrar factura nueva presupuesto enviar al cliente correo descripción larga unidad opcional agente términos
+1. Abra **Ventas > Presupuestos** o **Ventas > Facturas** y presione **Nuevo presupuesto** o **Nueva factura**. La página de un cliente y la de un proyecto también tienen el botón.
+2. Busque el cliente. Las direcciones, las notas y los términos se completan solos, y puede cambiarlos aquí.
+3. Agregue las líneas, cada una con una descripción larga y una unidad si quiere. **Agregar de la lista de precios** agrega artículos guardados y **Calculadoras** calcula materiales. Marque **Opcional** en lo que el cliente puede dejar fuera, y desmarque **Incluirlo en el total** para mostrar su precio sin sumarlo.
+4. Ponga los impuestos, el descuento, las fechas o el plan de pagos si los necesita.
+5. Presione **Guardar y enviar**, elija quién lo recibe y presione **Enviar**. **Guardar borrador** lo guarda para después.
 
-Después de publicar, los montos no pueden cambiar. **Anular documento** cancela uno que no tiene pagos.
+Para dejarlo listo sin un correo, ábralo y elija **Más > Marcar como enviado** y luego **Más > Copiar enlace**.
+
+## Cambiar un presupuesto o una factura después de enviarlo
+Page: /admin/invoices
+Needs: sales.manage
+Also: editar factura enviada monto equivocado corregir error anular cancelar eliminar copiar duplicar
+Ábralo y presione **Editar**. El cliente ve la versión nueva en el mismo enlace en cuanto usted guarda, y el historial conserva quién lo cambió. Una factura no puede quedar por debajo de lo ya pagado.
+- Un presupuesto que el cliente aceptó queda bloqueado. Elija **Más > Retirar la respuesta** o, si está firmado, un administrador elige **Más > Borrar firma**.
+- **Más > Retirarlo (anular)** cancela un documento que no tiene pagos. Los borradores se pueden eliminar.
+- **Más** también lo copia para otro trabajo.
+
+## Ver si un cliente aceptó un presupuesto
+Page: /admin/estimates
+Needs: sales.view
+Also: aceptar firmar firma rechazar aprobar presupuesto en línea respuesta
+El cliente abre el enlace del correo o su portal, lee el presupuesto, escribe su nombre, dibuja su firma y lo acepta, o lo rechaza. Usted recibe un aviso, y el presupuesto muestra la firma con la fecha. Si responde por teléfono o en papel, el personal con "Administrar ventas y finanzas" elige **Más > Marcar como aceptado** o **Más > Marcar como rechazado**. Nadie puede aceptar un presupuesto después de su fecha de vencimiento.
 
 ## Convertir un presupuesto en factura
-Page: /admin/sales
+Page: /admin/estimates
 Needs: sales.manage
-Also: convertir presupuesto aceptado
-Abra el presupuesto publicado y presione **Convertir en factura**. La factura nueva es un borrador con las mismas líneas. Revísela y luego publíquela.
+Also: convertir presupuesto aceptado proyecto
+Abra el presupuesto enviado y presione **Convertir en factura**. La factura nueva es un borrador con las mismas líneas. Revísela y luego envíela. **Más > Convertir en proyecto** empieza un proyecto con el cliente y las líneas como alcance.
 
 ## Pedir un anticipo o dividir una factura en pagos
 Page: /admin/sales/new
 Needs: sales.manage
 Also: depósito cuotas plan de pagos avance pago anticipo enganche vence ahora
-Al escribir el presupuesto o la factura, marque **Dividir en cuotas** en **Calendario de pagos**. Ponga a cada parte un nombre, un monto fijo o un porcentaje, y los días después de la emisión en que vence (0 significa el mismo día). La factura publicada muestra lo que vence ahora.
+Al escribir el presupuesto o la factura, marque **Dividir en cuotas** en **Calendario de pagos**. Ponga a cada parte un nombre, un monto fijo o un porcentaje, y los días después de la emisión en que vence (0 significa el mismo día). La factura muestra lo que vence ahora.
 
 ## Registrar un pago
-Page: /admin/sales
+Page: /admin/invoices
 Needs: sales.manage
 Also: pagado cheque efectivo zelle transferencia recibir dinero parcial pago abono
 1. Abra la factura y presione **Registrar pago**.
@@ -34,29 +49,47 @@ Also: pagado cheque efectivo zelle transferencia recibir dinero parcial pago abo
 
 Para corregir un error, quite el pago y regístrelo de nuevo. Los pagos con tarjeta que un cliente hace en línea se agregan solos.
 
+## Ver todos los pagos e imprimir un recibo
+Page: /admin/payments
+Needs: sales.view
+Also: pagos recibidos lista recibo pdf exportar dinero cobrado
+Abra **Ventas > Pagos**. **Filtros** limita por método y fechas, y la línea bajo el título suma lo que aparece. **Recibo** abre un recibo en PDF para el cliente. **Exportar** da un archivo de Excel.
+
 ## Ver quién debe dinero
-Page: /admin/sales
+Page: /admin/invoices
 Needs: sales.view
 Also: vencido sin pagar pendiente de pago saldo deuda deben
-Abra **Ventas > Presupuestos y facturas** y elija la vista **En espera de pago** u **Vencido**. **Finanzas > Informes** muestra los saldos según su atraso y los clientes que más deben.
+Abra **Ventas > Facturas**. Los montos de arriba muestran lo que está **Por cobrar**, **Atrasado** y **Pagado**; presione uno para ver esas facturas. En una factura vencida, **Enviar aviso de atraso** le escribe al cliente, y **Más > Pausar recordatorios de atraso** detiene los automáticos. **Finanzas > Informes** muestra los saldos según su atraso y los clientes que más deben.
+
+## Buscar, ordenar y exportar presupuestos y facturas
+Page: /admin/estimates
+Needs: sales.view
+Also: lista buscar filtro estado año agente exportar excel csv columnas contadores
+Los contadores de arriba muestran cuántos hay en cada estado. Presione uno para verlos. **Filtros** limita por estado, año, agente de ventas, fechas y total, y **Guardar filtro** guarda un conjunto para la próxima vez. Presione el nombre de una columna para ordenar. **Exportar** da un archivo de Excel o imprime la lista, y **Columnas** muestra u oculta columnas.
 
 ## Enviar otra vez una factura, compartir su enlace o descargar el PDF
-Page: /admin/sales
+Page: /admin/invoices
 Needs: sales.view
 Also: reenviar correo enlace del cliente imprimir pdf descargar factura
-Abra el documento publicado. **Enviar al cliente por correo** lo envía otra vez (necesita "Administrar ventas y finanzas"), **Enlace para el cliente** abre la página que el cliente ve sin iniciar sesión, y **Descargar PDF** guarda una copia.
+Abra el documento. **Enviar por correo** lo envía otra vez (necesita "Administrar ventas y finanzas"), **Ver como cliente** abre la página que el cliente ve sin iniciar sesión, **Más > Copiar enlace** copia ese enlace, y el menú PDF tiene **Ver PDF** y **Descargar PDF**.
+
+## Llevar tareas, notas y archivos en un presupuesto o una factura
+Page: /admin/invoices
+Needs: sales.manage
+Also: archivo adjunto tarea nota recordatorio nota interna factura presupuesto
+Ábralo y use las pestañas bajo el documento: **Archivos adjuntos**, **Tareas**, **Notas**, **Recordatorios** y **Correos e historial**. El proyecto, el agente de ventas y la **Nota interna** están en **Para la oficina**; el cliente nunca ve esa nota.
 
 ## Hacer que una factura se repita
 Page: /admin/sales/new
 Needs: sales.manage
 Also: recurrente mensual suscripción repetir factura
-En el formulario de la factura, elija **Con qué frecuencia** en **Repetir esta factura**, y una fecha de fin si la hay. Después de publicarla, en cada fecha se crea un borrador nuevo para que lo revise y publique. **Dejar de repetir** en la factura lo termina.
+En el formulario de la factura, elija **Con qué frecuencia** en **Repetir esta factura**, y una fecha de fin si la hay. Después de enviarla, en cada fecha se crea un borrador nuevo para que lo revise y lo envíe. **Más > Dejar de repetir** en la factura lo termina.
 
 ## Dar crédito a un cliente
-Page: /admin/sales/new
+Page: /admin/credit-notes
 Needs: sales.manage
 Also: nota de crédito reembolso reducir pagó de más devolución
-1. Cree un documento nuevo de tipo nota de crédito y publíquelo.
+1. Abra **Ventas > Notas de crédito**, presione **Nueva nota de crédito**, complétela y envíela, o elija **Más > Marcar como enviado**.
 2. En la nota de crédito, busque **Usar este crédito**, elija la factura y el monto, y presione **Aplicar crédito**.
 
 El reembolso a una tarjeta se hace en Square. Después quite el pago aquí.
@@ -73,7 +106,7 @@ Needs: admin
 Also: configuración de ventas dirección de la empresa logotipo en la factura impuesto numeración prefijo pie de página licencia diseño pdf tasa
 1. Abra **Configuración > Configuración de ventas**.
 2. **Datos de la empresa** tiene el nombre, la dirección, el teléfono, el número fiscal y el logotipo que se imprime en los PDF (PNG o JPEG, de hasta 300 KB).
-3. **Diseño de los PDF** define el papel, el tamaño del texto, el color y el pie de página. **Tasas de impuesto** y **Números de los documentos** están en la misma página.
+3. **Diseño de los PDF** define el papel, el tamaño del texto, el color y el pie de página. **Tasas de impuesto**, **Números de los documentos** y **Notas y términos habituales** están en la misma página.
 4. Guarde cada sección con su propio botón.
 
 El personal con "Administrar ventas y finanzas" puede ver esta página, pero solo los administradores la cambian.

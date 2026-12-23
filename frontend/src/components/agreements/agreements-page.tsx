@@ -3,13 +3,14 @@ import { cookies } from "next/headers";
 import { Clock3, FileSignature, FileText, Plus, Search, Tags } from "lucide-react";
 import { ContractCharts } from "./contract-charts";
 import { AgreementTable } from "./agreement-table";
-import { FilterPanel } from "./filter-panel";
+import { FilterPanel } from "@/components/filter-panel";
 import { TagFilter } from "@/components/tags/tag-filter";
 import { Button, buttonClass, Panel } from "@/components/ui";
 import { crmApi, getT, requirePermission } from "@/lib/api";
 import { agreementBase, type Agreement, type AgreementKind, type ContractSummary, type FieldColumn } from "@/lib/agreements";
-import { contractQuery, contractStates, filterParams, filtersOn, pageSizes, prefsCookie, readFilters, readPrefs, signatureStates, type ListFilters } from "@/lib/contract-list";
+import { contractQuery, contractStates, filterParams, filtersOn, listSorts, readFilters, signatureStates, type ListFilters } from "@/lib/contract-list";
 import { can, type Page } from "@/lib/crm";
+import { prefsCookie, readPage, readPer, readPrefs } from "@/lib/list-view";
 import { todayInNewYork } from "@/lib/sales";
 
 type Params = Record<string, string | string[] | undefined>;
@@ -20,12 +21,11 @@ export async function AgreementsPage({ kind, params }: { kind: AgreementKind; pa
   const user = await requirePermission("sales.view");
   const contract = kind === "contract";
   const base = agreementBase[kind];
-  const prefs = readPrefs((await cookies()).get(prefsCookie(kind))?.value);
+  const prefs = readPrefs((await cookies()).get(prefsCookie(kind))?.value, listSorts);
   const asked = readFilters(params);
   // Contracts that end first are on top until this person sorts otherwise.
   const filters: ListFilters = asked.sort ? asked : { ...asked, sort: prefs.sort ?? (contract ? "ends_on" : "created_at"), dir: prefs.sort ? prefs.dir : contract ? "asc" : "desc" };
-  const per = pageSizes.find((size) => size === Number(params.per)) ?? prefs.per ?? 25;
-  const page = typeof params.page === "string" && /^\d{1,6}$/.test(params.page) ? Math.max(1, Number(params.page)) : 1;
+  const per = readPer(params, prefs), page = readPage(params);
   const query = contractQuery(filters);
   Object.entries({ kind, page: String(page), per_page: String(per), with_fields: "1" }).forEach(([name, value]) => query.set(name, value));
   const [records, summary, types] = await Promise.all([
@@ -51,7 +51,7 @@ export async function AgreementsPage({ kind, params }: { kind: AgreementKind; pa
         {contract && <Link href="/admin/contracts/types" className={buttonClass()}><Tags size={16} aria-hidden="true" />{t("Contract types")}</Link>}
         {contract && summary!.counts.waiting > 0 && <Link href={asked.state === "waiting" ? base : `${base}?state=waiting`} className={buttonClass()} aria-current={asked.state === "waiting" ? "page" : undefined}><Clock3 size={16} aria-hidden="true" />{t("Awaiting signature")} <span className="count">{summary!.counts.waiting}</span></Link>}
       </span>
-      <FilterPanel kind={kind} count={active}>
+      <FilterPanel list={kind} base={base} count={active}>
         <form action={base} className="contract-filters">
           {asked.q && <input type="hidden" name="q" value={asked.q} />}
           {asked.customer && <input type="hidden" name="customer" value={asked.customer} />}{asked.lead && <input type="hidden" name="lead" value={asked.lead} />}{asked.project && <input type="hidden" name="project" value={asked.project} />}

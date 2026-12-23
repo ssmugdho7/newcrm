@@ -333,7 +333,14 @@ class ContractController extends Controller
     {
         Gate::authorize(Permissions::SALES_VIEW);
         $record = Agreement::query()->findOrFail($agreement);
-        $tasks = Task::query()->visibleToStaff($request->user())->where('agreement_id', $record->id)->with('assignees:id,name')->orderByRaw("status = 'completed'")->orderByRaw('due_on is null')->orderBy('due_on')->latest('id')->limit(200)->get();
+
+        return self::tasksOf($request->user(), 'agreement_id', $record->id);
+    }
+
+    /** The tasks about one contract, estimate or invoice, open ones first. */
+    public static function tasksOf(User $viewer, string $column, int $id): JsonResponse
+    {
+        $tasks = Task::query()->visibleToStaff($viewer)->where($column, $id)->with('assignees:id,name')->orderByRaw("status = 'completed'")->orderByRaw('due_on is null')->orderBy('due_on')->latest('id')->limit(200)->get();
 
         return response()->json(['data' => $tasks->map(fn (Task $task): array => [
             'id' => $task->id, 'name' => $task->name, 'status' => $task->status, 'due_on' => $task->due_on?->toDateString(),

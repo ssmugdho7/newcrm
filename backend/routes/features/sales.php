@@ -31,6 +31,7 @@ Route::prefix('sales')->controller(SalesWorkspaceController::class)->group(funct
     Route::post('documents/{document}/copy', 'copy')->whereNumber('document');
     Route::post('documents/{document}/answer', 'answer')->whereNumber('document');
     Route::patch('documents/{document}/details', 'details')->whereNumber('document');
+    Route::get('documents/{document}/tasks', 'tasks')->whereNumber('document');
     Route::get('payments', 'payments');
     Route::get('payments/export', 'exportPayments')->middleware('throttle:20,1,payments-export');
     Route::get('payments/{payment}/pdf', 'receipt')->whereNumber('payment')->middleware('throttle:30,1,receipt-pdf');
