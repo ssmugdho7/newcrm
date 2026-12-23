@@ -10,7 +10,8 @@ export const sessionCookie = "smart_choice_session";
 export const sessionSeconds = 8 * 60 * 60;
 
 export class ApiError extends Error {
-  constructor(public status: number, public fields: Record<string, string[]> = {}) {
+  /** `reason` is what the API said about a 409: why this can't be done right now. */
+  constructor(public status: number, public fields: Record<string, string[]> = {}, public reason = "") {
     super("CRM API request failed");
   }
 }
@@ -64,8 +65,8 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
     throw new ApiError(503);
   }
   if (!response.ok) {
-    const details = response.status === 422 ? await response.json().catch(() => ({})) : {};
-    throw new ApiError(response.status, details.errors);
+    const details = [409, 422].includes(response.status) ? await response.json().catch(() => ({})) : {};
+    throw new ApiError(response.status, details.errors, response.status === 409 && typeof details.message === "string" ? details.message : "");
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }

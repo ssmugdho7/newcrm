@@ -7,9 +7,9 @@ import { revealFieldValue, saveFieldValues, type FieldState } from "@/lib/custom
 import { choices, isDay, type CustomFieldRecord, type CustomFieldValue } from "@/lib/custom-fields";
 import { useT } from "@/components/i18n-provider";
 
-const inputName = (field: CustomFieldValue) => `field_${field.id}`;
+export const inputName = (field: CustomFieldValue) => `field_${field.id}`;
 
-function FieldInput({ field, error }: { field: CustomFieldValue; error?: string }) {
+export function FieldInput({ field, error }: { field: CustomFieldValue; error?: string }) {
   const t = useT();
   const name = inputName(field);
   const value = field.value ?? "";
@@ -31,7 +31,7 @@ function FieldInput({ field, error }: { field: CustomFieldValue; error?: string 
 }
 
 /** Only what changed, so saving never touches a field someone else edited meanwhile. */
-function changes(fields: CustomFieldValue[], data: FormData) {
+export function changes(fields: CustomFieldValue[], data: FormData) {
   const values: Record<string, string | string[]> = {};
   for (const field of fields) {
     if (field.type === "multiselect") {

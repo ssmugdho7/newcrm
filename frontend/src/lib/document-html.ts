@@ -40,3 +40,63 @@ export function htmlToText(html: string): string {
   doc.querySelectorAll("p,div,h1,h2,h3,h4,h5,h6,li,tr,blockquote,table,ul,ol").forEach((node) => node.append("\n\n"));
   return (doc.body.textContent ?? "").replace(/ /g, " ").split("\n").map((line) => line.replace(/[ \t]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+
+/* ---------- Fields shown as what they will say ----------
+   The saved text keeps names such as {client_company}. While it is written, each one is a small
+   read-only piece with the customer's real name or amount in it, so staff read the finished text. */
+
+const fieldName = /\{([a-z0-9_]{1,80})\}/gi;
+const initialsNames = new Set(["customer_initials", "contacts_initials", "contact_initials", "initials", "c_initials", "c_initial"]);
+export type FieldTexts = { empty: (label: string) => string; initials: string; unknown: string };
+type Fields = Record<string, { label: string; value: string }>;
+
+function paint(chip: HTMLElement, name: string, fields: Fields, texts: FieldTexts) {
+  const key = name.toLowerCase();
+  const field = Object.hasOwn(fields, key) ? fields[key] : null;
+  const state = initialsNames.has(key) ? "initials" : !field ? "unknown" : field.value ? "filled" : "empty";
+  chip.className = `merge-field ${state}`;
+  chip.title = state === "initials" ? texts.initials : field ? field.label : texts.unknown;
+  chip.textContent = state === "initials" ? "______" : !field ? `{${name}}` : field.value || texts.empty(field.label);
+}
+
+/** Saved text with every field turned into its read-only piece. Fields inside attributes, such as a link's address, stay as they are. */
+export function showFields(html: string, fields: Fields, texts: FieldTexts): string {
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const found: Text[] = [];
+  while (walker.nextNode()) if ((walker.currentNode.textContent ?? "").search(fieldName) >= 0) found.push(walker.currentNode as Text);
+  for (const node of found) {
+    const pieces = doc.createDocumentFragment();
+    let from = 0;
+    for (const match of node.data.matchAll(fieldName)) {
+      pieces.append(node.data.slice(from, match.index));
+      const chip = doc.createElement("span");
+      chip.dataset.field = match[1];
+      chip.contentEditable = "false";
+      paint(chip, match[1], fields, texts);
+      pieces.append(chip);
+      from = match.index + match[0].length;
+    }
+    pieces.append(node.data.slice(from));
+    node.replaceWith(pieces);
+  }
+  return doc.body.innerHTML;
+}
+
+/** Brings the pieces up to date after a name, date or amount changed. */
+export function refreshFields(root: HTMLElement, fields: Fields, texts: FieldTexts) {
+  root.querySelectorAll<HTMLElement>("[data-field]").forEach((chip) => paint(chip, chip.dataset.field ?? "", fields, texts));
+}
+
+/** The text to save: every piece is its {name} again. */
+export function hideFields(root: HTMLElement): string {
+  const copy = root.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll<HTMLElement>("[data-field]").forEach((chip) => chip.replaceWith(`{${chip.dataset.field}}`));
+  return copy.innerHTML.replaceAll("\u200B", "");
+}
+
+/** The field names used in a text, in order, without repeats. */
+export function fieldsIn(html: string): string[] {
+  return [...new Set([...html.matchAll(fieldName)].map((match) => match[1].toLowerCase()))];
+}
+export const isInitials = (name: string) => initialsNames.has(name);

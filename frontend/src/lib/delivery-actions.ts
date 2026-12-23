@@ -31,7 +31,7 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
     response = await crmApi(id ? `/projects/${id}` : "/projects", {
       method: id ? "PUT" : "POST",
       body: {
-        ...(id ? {} : { customer_account_id: Number(form.get("customer_account_id")) }),
+        ...(id ? {} : { customer_account_id: Number(form.get("customer_account_id")), ...(Number(form.get("agreement_id")) ? { agreement_id: Number(form.get("agreement_id")) } : {}) }),
         name: text(form, "name"),
         summary: text(form, "summary"),
         status: text(form, "status"),
@@ -69,7 +69,7 @@ export async function saveTask(projectId: number | null, id: number | null, _: D
     response = await crmApi(id ? `/tasks/${id}` : "/tasks", {
       method: id ? "PUT" : "POST",
       body: {
-        ...(id ? {} : { project_id: projectId }),
+        ...(id ? {} : { project_id: projectId, ...(Number(form.get("agreement_id")) ? { agreement_id: Number(form.get("agreement_id")) } : {}) }),
         name: text(form, "name"),
         description: text(form, "description"),
         status: text(form, "status"),

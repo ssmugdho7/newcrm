@@ -6,7 +6,7 @@ export type TagUse = { tag: string; uses: number };
 /** The staff list each kind of record lives in, which filters by ?tag=. */
 export const tagListPath: Record<TagRecord, string> = {
   customer: "/admin/customers", project: "/admin/projects", task: "/admin/tasks", estimate: "/admin/sales", invoice: "/admin/sales",
-  credit_note: "/admin/sales", contract: "/admin/agreements", proposal: "/admin/agreements", ticket: "/admin/support",
+  credit_note: "/admin/sales", contract: "/admin/contracts", proposal: "/admin/proposals", ticket: "/admin/support",
 };
 export const tagListOf: Record<TagRecord, TagList> = {
   customer: "customer", project: "project", task: "task", estimate: "sales", invoice: "sales", credit_note: "sales",

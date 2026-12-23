@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition, type RefObject } from "react";
 import type { ContractEditorApi } from "./contract-text-editor";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Braces, FileText, Save, Search, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { loadTemplate, mergeFields, saveAsTemplate, searchTemplates, type TemplateState } from "@/lib/agreement-template-actions";
@@ -20,10 +20,12 @@ export function AgreementEditorTools({ kind, editor, title }: { kind: AgreementK
   const [open, setOpen] = useState<"templates" | "fields" | null>(null);
   const [saved, setSaved] = useState<TemplateState>({});
   const [busy, start] = useTransition();
+  /** The page behind an open dialog can't be typed in, so the dialog has to be gone before the text goes in. */
+  const closed = () => flushSync(() => setOpen(null));
   const save = () => {
     const current = editor.current?.value();
     if (!current?.content.trim()) { setSaved({ message: t("Write the terms first, then save them as a template.") }); return; }
-    const name = window.prompt("Name this template", title().slice(0, 180));
+    const name = window.prompt(t("Name this template"), title().slice(0, 180));
     if (!name?.trim()) return;
     start(async () => setSaved(await saveAsTemplate(kind, name, current.content, current.format)));
   };
@@ -32,8 +34,8 @@ export function AgreementEditorTools({ kind, editor, title }: { kind: AgreementK
     <Button type="button" size="compact" onClick={() => setOpen("fields")}><Braces size={15} aria-hidden="true" /> {t("Insert field")}</Button>
     <Button type="button" size="compact" disabled={busy} onClick={save}><Save size={15} aria-hidden="true" /> {busy ? t("Saving…") : t("Save as template")}</Button>
     {saved.message && <p role={saved.saved ? "status" : "alert"} className={saved.saved ? "field-hint" : "field-error"}>{t(saved.message)}</p>}
-    {open === "templates" && createPortal(<TemplateDialog kind={kind} onClose={() => setOpen(null)} onPick={(text, format, replace) => { setOpen(null); editor.current?.insertTemplate(text, format, replace); }} />, document.body)}
-    {open === "fields" && createPortal(<FieldDialog kind={kind} onClose={() => setOpen(null)} onPick={(key) => { setOpen(null); editor.current?.insertField(key); }} />, document.body)}
+    {open === "templates" && createPortal(<TemplateDialog kind={kind} onClose={() => setOpen(null)} onPick={(text, format, replace) => { closed(); editor.current?.insertTemplate(text, format, replace); }} />, document.body)}
+    {open === "fields" && createPortal(<FieldDialog kind={kind} onClose={() => setOpen(null)} onPick={(key) => { closed(); editor.current?.insertField(key); }} />, document.body)}
   </div>;
 }
 
@@ -56,6 +58,15 @@ function TemplateDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClos
   const t = useT();
   const modal = useModal();
   const titleId = useId();
+  return <dialog ref={modal} className="saved-reply-dialog panel" aria-labelledby={titleId} onClose={onClose}>
+    <DialogHead id={titleId} title={kind === "contract" ? t("Contract templates") : t("Proposal templates")} close={() => modal.current?.close()} />
+    <TemplatePicker kind={kind} onPick={onPick} focus />
+  </dialog>;
+}
+
+/** Search, read and insert a template: in the dialog above the text, and on the Templates tab. */
+export function TemplatePicker({ kind, onPick, focus = false }: { kind: AgreementKind; onPick: (text: string, format: ContentFormat, replace: boolean) => void; focus?: boolean }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [templates, setTemplates] = useState<AgreementTemplate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,10 +92,9 @@ function TemplateDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClos
     });
   };
 
-  return <dialog ref={modal} className="saved-reply-dialog panel" aria-labelledby={titleId} onClose={onClose}>
-    <DialogHead id={titleId} title={kind === "contract" ? t("Contract templates") : t("Proposal templates")} close={() => modal.current?.close()} />
+  return <>
     <label className="search-field"><Search size={17} aria-hidden="true" /><span className="visually-hidden">{t("Search templates")}</span>
-      <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search templates")} maxLength={100} autoFocus
+      <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search templates")} maxLength={100} autoFocus={focus}
         onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} /></label>
     <p className="muted saved-reply-count" role="status">{error ?? (templates === null ? t("Loading…") : templates.length === 1 ? t("{count} template. Choose one to preview it.", { count: templates.length }) : t("{count} templates. Choose one to preview it.", { count: templates.length }))}</p>
     <ul className="saved-reply-results" aria-busy={pending || undefined}>
@@ -106,7 +116,7 @@ function TemplateDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClos
       </li>)}
     </ul>
     {templates?.length === 0 && <p className="muted">{t("No template matches. Save one from a contract, or add one under Templates.")}</p>}
-  </dialog>;
+  </>;
 }
 
 function FieldDialog({ kind, onClose, onPick }: { kind: AgreementKind; onClose: () => void; onPick: (key: string) => void }) {

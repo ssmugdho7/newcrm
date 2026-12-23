@@ -9,7 +9,8 @@ import { ApiError, crmApi } from "@/lib/api";
 import { addPublicAgreementComment, answerPublicAgreement } from "@/lib/agreement-actions";
 import { AgreementComments } from "./agreement-comments";
 import { agreementKinds, type Agreement, type AgreementComment, type AgreementKind } from "@/lib/agreements";
-import { AgreementBody, AgreementStatusPill } from "./agreement-view";
+import { AgreementBody } from "./agreement-view";
+import { AgreementStatusPill } from "./status-pill";
 import { SignForm } from "./sign-form";
 
 export const publicAgreementMetadata = { title: "Your agreement", robots: { index: false, follow: false }, referrer: "no-referrer" as const };
@@ -29,7 +30,7 @@ export async function PublicAgreement({ kind, params }: { kind: AgreementKind; p
       <div className="page-heading sales-heading"><div><p className="eyebrow">{agreementKinds[data.kind]} {data.number}</p><h1>{data.title}</h1><AgreementStatusPill agreement={data} />
         {data.customer && <p>For {data.customer.name}</p>}</div><div className="heading-actions"><PdfButton href={`/agreement-pdf/link/${kind}/${id}/${hash}`} variant="primary" /><PrintButton label="Print" /></div></div>
       <AgreementBody agreement={data} />
-      {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askEmail action={answerPublicAgreement.bind(null, data.kind, data.id, hash)} /></div>}
+      {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askInitials={data.asks_initials} version={data.version} askEmail action={answerPublicAgreement.bind(null, data.kind, data.id, hash)} /></div>}
       <AgreementComments comments={comments} audience="customer" askName action={addPublicAgreementComment.bind(null, data.kind, data.id, hash)} />
     </main>
   </div>;

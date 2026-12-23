@@ -15,7 +15,7 @@ export default async function AgreementTemplates({ searchParams }: { searchParam
   const params = new URLSearchParams({ kind, ...(search ? { q: search } : {}) });
   const { data, can_manage: canManage } = await crmApi<{ data: AgreementTemplate[]; can_manage: boolean }>(`/agreement-templates?${params}`);
   return <>
-    <Link href="/admin/agreements" className="back-link">{t("Back to contracts and proposals")}</Link>
+    <Link href={kind === "proposal" ? "/admin/proposals" : "/admin/contracts"} className="back-link">{kind === "proposal" ? t("Back to proposals") : t("Back to contracts")}</Link>
     <div className="page-heading"><div><h1>{t("Templates")}</h1><p>{t("Text you start contracts and proposals from. Preview one, then insert it while writing.")}</p></div>
       {canManage && <span className="heading-actions"><Link href={`/admin/agreements/templates/new?kind=${kind}`} className={buttonClass({ variant: "primary" })}><Plus size={16} aria-hidden="true" />{t("New {kind} template", { kind })}</Link></span>}</div>
     {done === "deleted" && <p className="notice success" role="status">{t("Template deleted.")}</p>}

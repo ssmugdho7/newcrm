@@ -1,73 +1,236 @@
 "use client";
-import { useActionState, useRef, useState, useTransition } from "react";
-import { AgreementEditorTools } from "./agreement-editor-tools";
+
+import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, MapPin, Save } from "lucide-react";
+import { AgreementEditorTools, TemplatePicker } from "./agreement-editor-tools";
 import { ContractTextEditor, type ContractEditorApi } from "./contract-text-editor";
-import { Mail, Send } from "lucide-react";
+import { AddContractType } from "./contract-types";
+import { PartyPicker } from "./party-picker";
+import { changes, FieldInput, inputName } from "../custom-fields/panel";
 import { Button, Panel } from "../ui";
-import { DeleteDialog } from "../delete-dialog";
-import { changeAgreement, clearAgreementSignature, emailAgreement, saveAgreement, type AgreementState } from "@/lib/agreement-actions";
-import type { Agreement, AgreementKind } from "@/lib/agreements";
+import { agreementOptions, liveFields, saveAgreement, type AgreementState, type Party } from "@/lib/agreement-actions";
+import { agreementBase, type Agreement, type AgreementKind, type AgreementOptions, type LiveFields, type NamedRef } from "@/lib/agreements";
+import type { CustomFieldValue } from "@/lib/custom-fields";
+import { fieldsIn, isInitials } from "@/lib/document-html";
 import { useT } from "@/components/i18n-provider";
 
-type Party = { id: number; name: string };
+export type AgreementTab = { id: string; label: string; count?: number; content: ReactNode };
+type Props = {
+  kind: AgreementKind;
+  agreement?: Agreement;
+  party: Party | null;
+  project?: number | null;
+  options: AgreementOptions;
+  fields: CustomFieldValue[];
+  editable: boolean;
+  today: string;
+  /** The tabs after Content: attachments, comments and so on. They only exist once it is saved. */
+  tabs?: AgreementTab[];
+  startTab?: string;
+  /** The logo above the text, as the customer sees it. */
+  letterhead?: ReactNode;
+  /** The text as it was signed, for one that can't change any more. */
+  signedText?: ReactNode;
+  notice?: ReactNode;
+};
 
-export function AgreementForm({ kind, agreement, customer, lead }: { kind: AgreementKind; agreement?: Agreement; customer?: Party | null; lead?: Party | null }) {
+/** Which box on the form a field of the text comes from. */
+const boxes: Record<string, string> = { contract_subject: "title", proposal_subject: "title", contract_contract_value: "value", contract_datestart: "starts_on", contract_dateend: "ends_on", proposal_open_till: "valid_until", contract_description: "description", contract_type: "type", project_name: "project" };
+
+/**
+ * One contract or proposal, laid out like the legacy page: tabs across the top, its details first and the text
+ * second. While someone writes, the text shows the real names and amounts from the details.
+ */
+export function AgreementForm({ kind, agreement, party: startParty, project: startProject = null, options: startOptions, fields, editable, today, tabs = [], startTab, letterhead, signedText, notice }: Props) {
   const t = useT();
-  const [state, action, pending] = useActionState(saveAgreement.bind(null, agreement?.id ?? null), {});
-  const party = customer ?? agreement?.customer ?? null;
-  const leadParty = party ? null : lead ?? agreement?.lead ?? null;
-  const error = (name: string) => state.fields?.[name]?.[0];
-  const terms = useRef<ContractEditorApi>(null);
+  const router = useRouter();
+  const contract = kind === "contract";
+  const open = editable && (agreement?.editable ?? true);
+  const all = ["info", "content", ...tabs.map(({ id }) => id), ...(open ? ["templates"] : [])];
+  const [tab, setTab] = useState(startTab && all.includes(startTab) ? startTab : "info");
+  const [party, setParty] = useState(startParty);
+  const [options, setOptions] = useState(startOptions);
+  const [type, setType] = useState(String(agreement?.type?.id ?? ""));
+  const [project, setProject] = useState(String(agreement?.project?.id ?? startProject ?? ""));
+  const [state, setState] = useState<AgreementState>({});
+  const [dirty, setDirty] = useState(false);
+  const [live, setLive] = useState<LiveFields>();
+  const [used, setUsed] = useState(() => fieldsIn(agreement?.source ?? ""));
+  const [saving, start] = useTransition();
   const form = useRef<HTMLFormElement>(null);
-  return <Panel className="lead-form"><form ref={form} action={action} className="form-stack agreement-form">
-    {agreement ? <input type="hidden" name="revision" value={agreement.revision} /> : <input type="hidden" name="kind" value={kind} />}
-    {party && <input type="hidden" name="customer" value={party.id} />}
-    {leadParty && <input type="hidden" name="lead" value={leadParty.id} />}
-    <p className="field-hint">{party ? <>{t("For customer")} <strong>{party.name}</strong></> : leadParty ? <>{t("For lead")} <strong>{leadParty.name}</strong></> : null}</p>
-    <label className="field">{t("Title")}<input name="title" required maxLength={180} defaultValue={agreement?.title} placeholder={kind === "contract" ? t("Roof replacement agreement") : t("Kitchen remodel proposal")} aria-invalid={Boolean(error("title")) || undefined} />
-      {error("title") && <small className="field-error">{t(error("title"))}</small>}</label>
-    <ContractTextEditor id={`terms-${agreement?.id ?? "new"}`} label={kind === "contract" ? t("Terms") : t("Offer")} api={terms}
-      defaultValue={agreement?.content ?? ""} defaultFormat={agreement?.content_format ?? "text"}
-      tools={<AgreementEditorTools kind={kind} editor={terms} title={() => String(new FormData(form.current ?? undefined).get("title") ?? "")} />}
-      placeholder={t("Write it as plain text, or start from a template. Leave a blank line between paragraphs. Fields like {client_company} are filled in when you send it.")}
-      invalid={Boolean(error("content"))} describedBy={error("content") ? `terms-error-${agreement?.id ?? "new"}` : undefined} />
-    {error("content") && <small id={`terms-error-${agreement?.id ?? "new"}`} className="field-error">{t(error("content"))}</small>}
-    <div className="form-grid">
-      <label className="field">{kind === "contract" ? t("Contract value (USD)") : t("Total (USD)")}<input name="value" inputMode="decimal" maxLength={16} defaultValue={agreement?.value_cents ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} />
-        {error("value_cents") && <small className="field-error">{t(error("value_cents"))}</small>}</label>
-      {kind === "contract" ? <>
-        <label className="field">{t("Starts")}<input type="date" name="starts_on" defaultValue={agreement?.starts_on ?? ""} /></label>
-        <label className="field">{t("Ends")}<input type="date" name="ends_on" defaultValue={agreement?.ends_on ?? ""} aria-invalid={Boolean(error("ends_on")) || undefined} />
-          {error("ends_on") && <small className="field-error">{t(error("ends_on"))}</small>}</label>
-      </> : <label className="field">{t("Open until")}<input type="date" name="valid_until" defaultValue={agreement?.valid_until ?? ""} /></label>}
-    </div>
-    {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
-    <div className="form-actions"><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : t("Save draft")}</Button></div>
-  </form></Panel>;
+  const editor = useRef<ContractEditorApi>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const turn = useRef(0);
+  const id = agreement?.id ?? null;
+  const error = (name: string) => state.fields?.[name]?.[0];
+  const problem = (name: string) => error(name) && <small className="field-error">{t(error(name))}</small>;
+
+  const collect = useCallback(() => {
+    const data = new FormData(form.current ?? undefined);
+    data.set("custom_fields", JSON.stringify(changes(fields.filter((field) => field.editable), data)));
+    return data;
+  }, [fields]);
+
+  /** Asks what the fields say now. The newest answer wins. */
+  const refreshLive = useCallback((wait = 350) => {
+    if (!open) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      const mine = ++turn.current;
+      const data = collect();
+      data.delete("content");
+      const result = await liveFields(kind, id, data);
+      if (result && mine === turn.current) setLive(result);
+    }, wait);
+  }, [collect, id, kind, open]);
+  useEffect(() => { refreshLive(0); return () => clearTimeout(timer.current); }, [refreshLive, party, type, project]);
+
+  // Closing the page with unsaved work asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const show = (next: string) => {
+    setTab(next);
+    if (id) window.history.replaceState(null, "", `${window.location.pathname}${next === "info" ? "" : `?tab=${next}`}`);
+  };
+  const touched = () => { setDirty(true); if (state.saved) setState({}); };
+  const textChanged = () => { touched(); setUsed(fieldsIn(editor.current?.value().content ?? "")); };
+
+  const save = () => {
+    const element = form.current;
+    if (!element || saving) return;
+    if (!party && open) { show("info"); setState({ message: contract ? "Choose the customer." : "Choose a customer or a lead.", fields: { customer_account_id: ["Choose who it is for."] } }); return; }
+    if (!element.checkValidity()) { show("info"); window.setTimeout(() => element.reportValidity(), 0); return; }
+    const data = collect();
+    start(async () => {
+      const result = await saveAgreement(kind, agreement ? { id: agreement.id, editable: agreement.editable !== false } : null, data);
+      setState(result);
+      if (!result.saved) { if (result.fields && !result.fields.content) show("info"); return; }
+      setDirty(false);
+      // The first save opens the page of the new one, on its text, like the legacy CRM.
+      if (!agreement && result.id) router.push(`${agreementBase[kind]}/${result.id}?tab=content`);
+      else router.refresh();
+    });
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (event.target === form.current) save();
+  };
+
+  const choose = async (next: Party | null) => {
+    setParty(next);
+    setProject("");
+    touched();
+    const loaded = await agreementOptions(kind, next?.type === "customer" ? next.id : null);
+    setOptions((now) => ({ ...loaded, types: loaded.types.length ? loaded.types : now.types }));
+  };
+  const goTo = (name: string) => {
+    show("info");
+    window.setTimeout(() => { const box = form.current?.elements.namedItem(name); const target = box instanceof RadioNodeList ? box[0] : box; if (target instanceof HTMLElement) { target.focus(); target.scrollIntoView({ block: "center" }); } }, 0);
+  };
+  const empty = live ? used.filter((name) => live[name] && !live[name].value) : [];
+  const unknown = live ? used.filter((name) => !live[name] && !isInitials(name)) : [];
+
+  const tabButton = (value: string, label: string, count?: number) => <button key={value} type="button" role="tab" id={`tab-${value}`} aria-selected={tab === value} aria-controls={`panel-${value}`} tabIndex={tab === value ? 0 : -1} onClick={() => show(value)}>
+    {label}{count ? <span className="count">{count}</span> : null}</button>;
+  const labels: Record<string, ReactNode> = {
+    info: tabButton("info", contract ? t("Contract information") : t("Proposal information")), content: tabButton("content", t("Content")),
+    ...Object.fromEntries(tabs.map((item) => [item.id, tabButton(item.id, item.label, item.count)])), templates: tabButton("templates", t("Templates")),
+  };
+
+  return <div className="contract-page">
+    <div className="contract-tabs" role="tablist" aria-label={contract ? t("Contract sections") : t("Proposal sections")} onKeyDown={(event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      const next = all[(all.indexOf(tab) + (event.key === "ArrowRight" ? 1 : -1) + all.length) % all.length];
+      show(next);
+      document.getElementById(`tab-${next}`)?.focus();
+    }}>{all.map((value) => labels[value])}</div>
+    {notice}
+    <form ref={form} onSubmit={submit} noValidate className="contract-form" hidden={tab !== "info" && tab !== "content"}
+      onKeyDown={(event) => { if (event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey) && editable) { event.preventDefault(); save(); } }}
+      onChange={() => { touched(); refreshLive(); }}>
+      {agreement && <input type="hidden" name="revision" value={agreement.revision} />}
+      <Panel className="contract-info" hidden={tab !== "info"} id="panel-info" role="tabpanel" aria-labelledby="tab-info" key={`info-${agreement?.revision ?? "new"}`}>
+        <fieldset disabled={!editable} className="contract-fields">
+          <label className="checkbox-row"><input type="checkbox" name="hidden_from_customer" defaultChecked={agreement?.hidden_from_customer ?? false} /> {t("Hide from customer")}</label>
+          <PartyPicker kind={kind} value={party} onChange={choose} locked={!open} error={error("customer_account_id")} />
+          {(options.projects.length > 0 || project) && <label className="field">{t("Project")}<select name="project" value={project} onChange={(event) => setProject(event.target.value)}>
+            <option value="">{t("No project")}</option>
+            {agreement?.project && !options.projects.some((item) => item.id === agreement.project?.id) && <option value={agreement.project.id}>{agreement.project.name}</option>}
+            {options.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{problem("project_id")}</label>}
+          <label className="field"><span>{t("Subject")} <span className="required-mark" aria-hidden="true">*</span></span><input name="title" required maxLength={180} defaultValue={agreement?.title} disabled={!open} placeholder={contract ? t("Roof replacement agreement") : t("Kitchen remodel proposal")} aria-invalid={Boolean(error("title")) || undefined} />
+            <small className="field-hint">{t("The customer sees the subject too.")}</small>{problem("title")}</label>
+          <div className="form-grid">
+            <label className="field">{contract ? t("Contract value (USD)") : t("Total (USD)")}<span className="money-box"><span aria-hidden="true">$</span><input name="value" inputMode="decimal" maxLength={16} disabled={!open} defaultValue={agreement?.value_cents ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} /></span>{problem("value_cents")}</label>
+            {contract ? <div className="field"><label htmlFor="contract-type">{t("Contract type")}</label><span className="beside"><select id="contract-type" name="type" value={type} onChange={(event) => setType(event.target.value)}>
+              <option value="">{t("Not set")}</option>{options.types.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+              {editable && <AddContractType onAdded={(added: NamedRef) => { setOptions((now) => ({ ...now, types: [...now.types, added] })); setType(String(added.id)); touched(); }} />}</span></div>
+              : <label className="field">{t("Open until")}<input type="date" name="valid_until" disabled={!open} defaultValue={agreement?.valid_until ?? ""} /></label>}
+            {contract && <>
+              <label className="field"><span>{t("Start date")} <span className="required-mark" aria-hidden="true">*</span></span><input type="date" name="starts_on" required={open} disabled={!open} defaultValue={agreement ? agreement.starts_on ?? "" : today} /></label>
+              <label className="field">{t("End date")}<input type="date" name="ends_on" disabled={!open} defaultValue={agreement?.ends_on ?? ""} aria-invalid={Boolean(error("ends_on")) || undefined} />{problem("ends_on")}</label>
+            </>}
+          </div>
+          <label className="field">{t("Description")}<textarea name="description" rows={5} maxLength={10000} defaultValue={agreement?.description ?? ""} /><small className="field-hint">{t("Staff only, unless the text uses the description field.")}</small></label>
+          {fields.length > 0 && <CompanyFields fields={fields} errors={state.fields} onFill={() => { touched(); refreshLive(); }} />}
+        </fieldset>
+      </Panel>
+      <div hidden={tab !== "content"} id="panel-content" role="tabpanel" aria-labelledby="tab-content" className="contract-content">
+        {letterhead}
+        {open ? <Panel className="contract-writing">
+          {(empty.length > 0 || unknown.length > 0) && <div className="notice warning fields-left" role="status"><AlertTriangle size={16} aria-hidden="true" /><div>
+            {empty.length > 0 && <p>{t("Still empty in this text:")} {empty.map((name) => { const field = live![name]; const box = field.field && field.on === kind ? `field_${field.field}` : boxes[name];
+              return box ? <button key={name} type="button" className="chip" onClick={() => goTo(box)}>{t(field.label)}</button> : field.on === "customer" && party ? <a key={name} className="chip" href={`/admin/${party.type === "lead" ? "leads" : "customers"}/${party.id}`} target="_blank" rel="noopener noreferrer">{t(field.label)}</a> : <span key={name} className="chip">{t(field.label)}</span>; })}</p>}
+            {unknown.length > 0 && <p>{t("No such field, so the customer would read it as it is:")} {unknown.map((name) => <code key={name}>{`{${name}}`} </code>)}</p>}
+          </div></div>}
+          <ContractTextEditor key={agreement?.id ?? "new"} id={`terms-${agreement?.id ?? "new"}`} label={contract ? t("Contract text") : t("Proposal text")} api={editor} live={live ?? {}} onChange={textChanged} required={false}
+            defaultValue={agreement?.source ?? ""} defaultFormat={agreement?.source ? agreement.content_format ?? "text" : "html"}
+            tools={<AgreementEditorTools kind={kind} editor={editor} title={() => String(new FormData(form.current ?? undefined).get("title") ?? "")} />}
+            placeholder={t("Write it as plain text, or start from a template. Leave a blank line between paragraphs. Fields like {client_company} are filled in when you send it.")}
+            invalid={Boolean(error("content"))} describedBy={error("content") ? "terms-error" : undefined} />
+          {error("content") && <small id="terms-error" className="field-error">{t(error("content"))}</small>}
+        </Panel> : signedText}
+      </div>
+      {editable && <div className="contract-save">
+        {state.message ? <p className={state.saved ? "save-note good" : "save-note bad"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p> : <p className="save-note">{dirty ? t("Not saved yet") : agreement?.status === "sent" && open ? t("The customer reads what you save right away.") : null}</p>}
+        <Button type="submit" variant="primary" disabled={saving}><Save size={16} aria-hidden="true" />{saving ? t("Saving…") : contract ? t("Save contract") : t("Save proposal")}</Button></div>}
+    </form>
+    {tabs.map((item) => <div key={item.id} hidden={tab !== item.id} id={`panel-${item.id}`} role="tabpanel" aria-labelledby={`tab-${item.id}`} className="contract-tab">{item.content}</div>)}
+    {open && tab === "templates" && <Panel className="contract-tab contract-templates" id="panel-templates" role="tabpanel" aria-labelledby="tab-templates">
+      <p className="field-hint">{t("Insert a template and its fields are filled in with this customer's details. Add or change templates on the")} <a href={`/admin/agreements/templates?kind=${kind}`} target="_blank" rel="noopener noreferrer">{t("Templates page")}</a>.</p>
+      <TemplatePicker kind={kind} onPick={(text, format, replace) => { show("content"); window.setTimeout(() => editor.current?.insertTemplate(text, format, replace), 0); }} /></Panel>}
+  </div>;
 }
 
-export function AgreementControls({ agreement, admin = false }: { agreement: Agreement; admin?: boolean }) {
+const part = (fields: CustomFieldValue[], name: RegExp) => fields.find((field) => name.test(field.name) && field.type !== "multiselect" && !field.sensitive);
+
+/** The company's own fields. When they include the property's address, pasting it once fills all of its parts. */
+function CompanyFields({ fields, errors, onFill }: { fields: CustomFieldValue[]; errors?: Record<string, string[]>; onFill: () => void }) {
   const t = useT();
-  const revision = agreement.revision ?? 1;
-  const operation = agreement.status === "draft" ? "send" : "void";
-  const [state, action, pending] = useActionState(changeAgreement.bind(null, agreement.id, revision, operation), {});
-  const [mail, setMail] = useState<AgreementState>({});
-  const [busy, start] = useTransition();
-  const canVoid = agreement.status === "sent" || agreement.status === "accepted";
-  return <div className="sales-controls">
-    {(agreement.status === "draft" || canVoid) && <form action={action} className="sales-publish">
-      {operation === "send" && <label className="checkbox-row"><input type="checkbox" name="notify" defaultChecked /> {t("Email it for signature")}</label>}
-      <Button variant={operation === "send" ? "primary" : "secondary"} disabled={pending}>
-        {operation === "send" ? <><Send size={16} aria-hidden="true" />{pending ? t("Sending…") : t("Send for signature")}</> : pending ? t("Saving…") : t("Void")}
-      </Button>
-    </form>}
-    {agreement.status === "sent" && <Button disabled={busy} onClick={() => start(async () => setMail(await emailAgreement(agreement.id)))}><Mail size={16} aria-hidden="true" />{busy ? t("Sending…") : t("Email again")}</Button>}
-    {admin && agreement.status === "accepted" && <DeleteDialog quiet label={t("Clear signature")} submitLabel={t("Clear signature")} title={t("Clear the signature?")}
-      description={t("The {kind} goes back to draft so you can change it and send it for signature again. The signature is removed; a comment keeps who signed, when and from which IP.", { kind: agreement.kind })}
-      action={clearAgreementSignature.bind(null, agreement.id, revision)} />}
-    {agreement.status !== "accepted" && <DeleteDialog quiet label={agreement.status === "draft" ? t("Delete draft") : t("Delete")} title={t("Delete this {kind}?", { kind: agreement.kind })}
-      description={t("It moves to Trash. An administrator can restore it.")} action={changeAgreement.bind(null, agreement.id, revision, "delete")} />}
-    {state.message && !state.saved && <p role="alert" className="field-error">{t(state.message)}</p>}
-    {mail.message && <p role={mail.saved ? "status" : "alert"} className={mail.saved ? "field-hint" : "field-error"}>{t(mail.message)}</p>}
-  </div>;
+  const box = useRef<HTMLFieldSetElement>(null);
+  const [map, setMap] = useState<string>();
+  const parts = [part(fields, /^property address$/i), part(fields, /^property city$/i), part(fields, /^property state$/i), part(fields, /^property zip/i)];
+  const input = (field?: CustomFieldValue) => field && box.current?.querySelector<HTMLInputElement>(`[name="${inputName(field)}"]`);
+  const fill = (address: string) => {
+    const match = address.trim().match(/^(.+?),\s*([^,]+),\s*([A-Za-z .]+?)\s+(\d{5}(?:-\d{4})?)(?:,\s*(?:USA|United States))?$/);
+    (match ? match.slice(1) : [address.trim()]).forEach((value, index) => { const target = input(parts[index]); if (target) target.value = value; });
+    onFill();
+  };
+  const openMap = () => {
+    const address = parts.map((field) => input(field)?.value.trim()).filter(Boolean).join(", ");
+    setMap(address ? undefined : "Fill in the property address first.");
+    if (address) window.open(`https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: address })}`, "_blank", "noopener");
+  };
+  return <fieldset className="company-fields" ref={box}><legend>{t("More details")}</legend>
+    {parts[0] && <div className="address-tools"><label className="field">{t("Paste a full address to fill in the property's")}<input autoComplete="off" maxLength={250} placeholder={t("123 Main St, Tampa, FL 33602")} onChange={(event) => { event.stopPropagation(); if (/\d{5}(-\d{4})?\s*(,.*)?$/.test(event.target.value)) fill(event.target.value); }}
+      onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); fill(event.currentTarget.value); } }} /></label>
+      <Button type="button" onClick={openMap}><MapPin size={16} aria-hidden="true" />{t("Open in Google Maps")}</Button>{map && <small className="field-error" role="alert">{t(map)}</small>}</div>}
+    <div className="form-grid">{fields.map((field) => field.editable ? <FieldInput key={field.id} field={field} error={errors?.[`values.${field.id}`]?.[0]} />
+      : field.filled && !field.sensitive ? <div className="field" key={field.id}>{field.name}<strong>{field.value}</strong></div> : null)}</div>
+  </fieldset>;
 }

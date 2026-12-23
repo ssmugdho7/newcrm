@@ -93,7 +93,7 @@ export async function makeSolarContract(id: number, _: SolarState, data: FormDat
     return failure(error, "The contract wasn't made. Try again.");
   }
   revalidatePath(`/admin/solar/${id}`);
-  redirect(`/admin/agreements/${agreement}`);
+  redirect(`/admin/contracts/${agreement}`);
 }
 
 export async function sendSolarProposal(proposal: number, analysis: number, _: SolarState, data: FormData): Promise<SolarState> {

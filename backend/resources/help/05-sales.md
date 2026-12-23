@@ -84,22 +84,52 @@ Needs: admin
 Also: square credit card pay online payment link
 Card payments go through Square. Open **Settings > Add-ons and connections**, find **Card payments (Square)** and press **Connect**, or **Test connection** if it is connected. Customers then get a card form on their unpaid invoices, in the portal and on the invoice link.
 
-## Write a contract or proposal and get it signed
-Page: /admin/agreements/new
+## Write a contract and get it signed
+Page: /admin/contracts/new
 Needs: sales.manage
-Also: agreement signature e-sign sign online send for signature contract make create draft
-1. Open **Sales > Contracts** and press **New contract** or **New proposal**.
-2. Choose the customer (a proposal can also go to a lead).
-3. Type the title, value and dates. **Templates** adds ready wording, and **Insert field** adds details such as the customer's name.
-4. Save the draft, open it, leave **Email it for signature** ticked and press **Send for signature**.
+Also: agreement signature e-sign sign online send for signature contract make create draft fill in template
+1. Open **Sales > Contracts** and press **New contract**. A customer's page and a project's page have the button too.
+2. In **Contract information**, find the customer and fill in the subject, value, type and dates, then the company's own fields under **More details**. Pasting a full address fills in the property's street, city, state and ZIP.
+3. Open **Templates**, choose one and press **Replace the text**, or write under **Content**. The names and amounts from the details show in the text at once, marked, and change with them. **Insert field** adds another one.
+4. The yellow note above the text lists what is still empty. Press a name there to go and fill it in.
+5. Press **Save contract**, then **Send for signature**. Choose who gets it, add a message if you like and press **Send**.
 
-The customer reads it, types their name and draws their signature. You get a notice. **Signing link** opens the page they see.
+The customer reads it, types their name and draws their signature, and their initials where the text asks for them. You get a notice. To make it ready without an email, choose **More > Mark as sent** and then **More > Copy link**.
+
+## Find, sort and export contracts
+Page: /admin/contracts
+Needs: sales.view
+Also: list contracts expired expiring filter export excel csv columns charts total value by type
+The counters on top show how many contracts are active, expired, about to expire (7 days) or new. Press one to list them; a bar in the charts lists that type. **Filters** narrows by status, signature, type, year, dates and value, and **Save filter** keeps a set for next time. Press a column's name to sort. **Export** gives an Excel file or prints the list, and **Columns** shows or hides columns, the company's own fields included. A red edge marks a contract past its end date that nobody signed.
 
 ## Change a contract after it was sent or signed
-Page: /admin/agreements
+Page: /admin/contracts
 Needs: sales.manage
-Also: edit signed contract void clear signature amend
-Only drafts can be edited. For a sent one, press **Void** and write a new one. For an accepted one, an administrator can choose **Clear signature**, which takes it back to draft so it can be changed and sent again.
+Also: edit signed contract void clear signature amend copy renew mark as signed paper
+- **Not signed yet**: open it, change it and press **Save contract**. The customer sees the new text on the same link.
+- **Signed**: the type, project, description and the company's own fields can still change. To change the text, an administrator chooses **More > Clear signature**, which takes it back to draft.
+- **Signed on paper**: **More > Mark as signed**. Attach the scan under **Attachments**.
+- **New term or price**: open **Renewal history** and press **Renew contract**.
+- **Same contract for someone else**: **More > Copy contract**.
+- **No longer valid**: **More > Withdraw it (void)**.
+
+## Keep tasks, notes and files on a contract
+Page: /admin/contracts
+Needs: sales.manage
+Also: contract attachment task note reminder comment convert to project
+Open the contract and use its tabs: **Attachments**, **Comments** (the customer reads these), **Tasks**, **Notes** and **Reminders** (staff only), and **Emails and views**, which shows when the customer opened it. **More > Convert to project** starts a project with its customer and details.
+
+## Add or rename contract types
+Page: /admin/contracts/types
+Needs: sales.manage
+Also: contract type kind category roofing solar
+Open **Sales > Contracts** and press **Contract types**, or press **+** beside the type while writing a contract. Deleting a type keeps its contracts, without a type.
+
+## Write a proposal
+Page: /admin/proposals/new
+Needs: sales.manage
+Also: offer quote lead customer accept proposal
+Open **Sales > Proposals** and press **New proposal**. It works like a contract, with an **Open until** date in place of a start and end, and it can go to a lead as well as a customer. After that date nobody can accept it.
 
 ## Save contract templates
 Page: /admin/agreements/templates

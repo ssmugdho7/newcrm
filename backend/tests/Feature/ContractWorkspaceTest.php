@@ -11,6 +11,7 @@ use App\Models\CustomerAccount;
 use App\Models\CustomerFile;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
+use App\Models\Lead;
 use App\Models\Project;
 use App\Models\User;
 use App\Notifications\AgreementMail;
@@ -375,7 +376,17 @@ class ContractWorkspaceTest extends TestCase
         $this->assertSame(['First'], $only('value_min=400000'));
         $this->assertSame(['First'], $only('ends_from=2025-01-01&ends_to=2025-12-31'));
         $this->assertSame([], $only('state=marked'));
+        $this->assertSame(['First'], $only('state=expired&signature=unsigned'));
+        $this->assertSame([], $only('state=expired&signature=signed'));
         $this->assertNotNull($open);
+    }
+
+    public function test_a_leads_page_lists_only_that_leads_proposals(): void
+    {
+        $lead = Lead::factory()->create();
+        $this->contract(['kind' => 'proposal', 'title' => 'For the lead', 'customer_account_id' => null, 'lead_id' => $lead->id]);
+        $this->contract(['kind' => 'proposal', 'title' => 'For a customer']);
+        $this->getJson("/api/v1/agreements?kind=proposal&lead={$lead->id}")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'For the lead');
     }
 
     public function test_the_fields_say_what_the_form_holds_before_it_is_saved(): void
@@ -391,6 +402,8 @@ class ContractWorkspaceTest extends TestCase
             array_map(fn (string $name): string => $live[$name]['value'], ['client_company', 'contract_contract_value', 'contract_datestart', 'contract_type', 'contract_description', 'contract_down_payment']));
         // The names the old templates use for the same fields.
         $this->assertSame('7500', $live['contracts_remaining']['value']);
+        $this->assertSame([$deposit->id, 'contract'], [$live['contract_down_payment']['field'], $live['contract_down_payment']['on']]);
+        $this->assertSame([null, 'customer'], [$live['client_company']['field'], $live['client_company']['on']]);
         $this->assertArrayNotHasKey('contracts_terms', $live);
         $this->assertArrayNotHasKey('customer_initials', $live);
         $this->assertSame(0, Agreement::query()->count());

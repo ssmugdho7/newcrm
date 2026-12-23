@@ -1,14 +1,15 @@
 # Contracts and proposals
 
-Contracts and proposals are text that a customer reads and then accepts with a typed name and a drawn signature. They replace the legacy CRM's Contracts and Proposals modules. Admin: **Contracts** (`/admin/agreements`). Portal: **Agreements** (`/portal/agreements`). Public links: `/contract/{id}/{hash}` and `/proposal/{id}/{hash}`. These are the same shape as legacy emails, so old links keep working after the import.
+Contracts and proposals are text that a customer reads and then accepts with a typed name and a drawn signature. They replace the legacy CRM's Contracts and Proposals modules. Admin: **Contracts** (`/admin/contracts`) and **Proposals** (`/admin/proposals`); the earlier `/admin/agreements` addresses, used in emails and alerts, redirect to the right one. Portal: **Agreements** (`/portal/agreements`). Public links: `/contract/{id}/{hash}` and `/proposal/{id}/{hash}`. These are the same shape as legacy emails, so old links keep working after the import.
 
 ## Access and visibility
 
 | Who | What |
 | --- | --- |
-| Staff with `sales.manage` (and administrators) | List, write, edit drafts, send, email again, void, move to Trash. |
-| Customer contacts | Only their own account's agreements that are not drafts. Contracts need the **Contracts** right, and proposals need the **Proposals** right, on the contact. With neither right, the API answers 403 and the portal tab is hidden. |
-| Anyone with the link | One sent, accepted, declined or void agreement, by id and its 32-character hash. Drafts and wrong hashes give 404. Staff-only fields (revision, signer IP, creator) are never sent. |
+| Staff with `sales.view` | List, filter, export, open, download PDFs, read comments, tasks and renewals. |
+| Staff with `sales.manage` (and administrators) | Write, edit until signed, send, mark as sent or signed, copy, renew, void, move to Trash, and manage contract types. |
+| Customer contacts | Only their own account's agreements that are not drafts and not marked **Hide from customer**. Contracts need the **Contracts** right, and proposals need the **Proposals** right, on the contact. With neither right, the API answers 403 and the portal tab is hidden. |
+| Anyone with the link | One sent, accepted, declined or void agreement, by id and its 32-character hash. Drafts and wrong hashes give 404. Staff-only fields (revision, signer IP, creator, private description, the text before its fields are filled in) are never sent. |
 
 ## Rules
 
@@ -17,13 +18,41 @@ Contracts and proposals are text that a customer reads and then accepts with a t
 - **Formatted** text keeps the layout of a pasted contract: headings, bold and underline, lists, tables with widths and borders, alignment, colours, and images. The editor has a Formatted switch, a toolbar, **Insert image** (JPEG, PNG, GIF or WebP up to 5 MB, stored once and served at `/content-images/{hash}`), and **Edit HTML** for pasting a contract's source. On every save the API cleans the HTML with an allow-list (`SafeHtml::document`): scripts, event handlers, embeds, forms and unsafe styles (`url()`, positioning, anything outside a fixed list of properties) are removed, and images must be https, a CRM image or a small inline image. Formatted text can be up to 250,000 characters of HTML; plain text up to 60,000.
 - The staff page, the portal and the customer's signing page show formatted text the same way. Wide tables scroll inside the text, not the page, so it reads on a phone. **Download PDF** gives a copy (see below); **Print** still works.
 - Merge field values are HTML-escaped when they go into formatted text.
-- Only drafts can be edited. Each edit sends the `revision` it started from, and a stale one answers 409.
-- **Send** (draft → sent) can email everyone who may see it: account contacts with the right, portal access and email turned on, or the lead's email address. **Email again** resends it and answers 409 when nobody can receive it.
+- A draft can be saved without text; it can't be sent without it. An agreement can be edited **until it is signed**, sent ones included, as in the legacy CRM: the customer's link shows the new text. Each edit sends the `revision` it started from, and a stale one answers 409. The customer's answer sends the `version` of the text they read, so nobody signs text that changed while they were reading: they get 409 and see the new text first.
+- After signing, only the private details can change: type, project, description, hide from customer, and custom fields (`PATCH /api/v1/agreements/{id}/details`).
+- **Send** (draft → sent) emails the chosen contacts, or everyone who may see it: account contacts with the right, portal access and email turned on, or the lead's email address. It can add a message, copies (CC) and the PDF. The dialog lists the fields in the text that are still empty. **Mark as sent** makes it ready to sign without an email. **Email again** resends it and answers 409 when nobody can receive it.
 - **Accept** needs a typed name, a drawn signature and the "I agree" box. The signature must be a real PNG of at most 2000×1000. **Decline** needs nothing. The API saves the name, email, IP, time and signature. Either answer works only once, only while it is sent, and for proposals only until "open until" has passed. The author gets a bell alert and an email.
 - **Clear signature** (administrators only, typed `DELETE`) puts an accepted agreement back to draft. It removes the signer's name, email, IP, time and signature so the text can be changed and sent for signature again, as the legacy CRM allowed. A staff comment keeps who signed, when and from which IP, and who cleared it. Route: `POST /api/v1/agreements/{id}/clear-signature` with `revision` and `confirmation`.
 - The signing record (time with time zone, signer, email and IP for staff, and the signature) shows first on the page, above the text, so it is seen at once on a phone and prints with the agreement.
+- **Mark as signed** records a contract signed on paper: no name or signature image is stored, and it can be taken back.
 - **Void** withdraws a sent or accepted agreement. An accepted agreement can't be deleted, because it is the signed record. Everything else moves to Trash with typed confirmation, and an administrator can restore it.
 - Answer endpoints are limited to 10 a minute, and public reads to 60 a minute.
+
+## The contracts page
+
+It follows the legacy page, with the same counters and charts, in the new look.
+
+- **Counters**: Active, Expired, About to expire (ends within 7 days), Recently added (last 7 days) and Trash. Each opens its list. Trash and hidden contracts are left out of the others.
+- **Charts**: contracts by type and value by type, every type listed. A bar opens that type.
+- **Table**: number, subject, customer, type, value, start, end, project, signature, and the company's own contract fields as columns (never sensitive ones). Sorting (end date first by default), hidden columns and page length are remembered per browser. A red edge marks an unsigned contract past its end date.
+- **Filters**: status, signature, type (several, or none), year, start and end dates, value, and saved filters (kept in the browser). **Export** gives a CSV of the filtered list (formulas are neutralised) or prints it. **Delete selected** asks for typed confirmation; signed contracts are kept.
+- "Today" is the New York day (`App\Support\BusinessDay`).
+
+Code: `App\Support\ContractList`, `ContractController`, `frontend/src/components/agreements/agreements-page.tsx`. Routes: `GET /api/v1/contracts/summary`, `GET /api/v1/contracts/export`, `GET /api/v1/contracts/options`.
+
+## Working on a contract
+
+`/admin/contracts/new` and `/admin/contracts/{id}` are the same form with tabs: contract information, content, attachments, comments, renewal history, tasks, notes, reminders, emails and views, and templates. Everything is saved with one **Save contract** (Ctrl+S).
+
+- **Filling in**: the fields in the text show their value at once, marked, and follow the form before it is saved (`POST /api/v1/contracts/live-fields`, which stores nothing). A note lists empty and unknown fields and jumps to where each is typed. Pasting a full address into the property address fills the street, city, state and ZIP fields.
+- **Renewals** keep the old and new dates and value. A renewal takes a signed contract back to waiting for a signature unless **Keep the signature** is ticked, and the last one can be undone.
+- **Copy** makes a draft with the same text, custom fields, tags and files. **Convert to project** opens a new project filled in from the contract and links the two.
+- **Expiry alerts**: `crm:contract-expiry` tells the writer and the customer's account managers once, before a contract ends.
+- Customer, project and lead pages list their agreements, with a button to start one already filled in.
+
+## Contract types
+
+`/admin/contracts/types` (or **+** beside the type in the form). Reading needs `sales.view`, changing needs `sales.manage`. Names are unique. Deleting a type (typed `DELETE`) keeps its contracts, without a type. Routes: `GET`, `POST /api/v1/contract-types`, `PATCH`, `DELETE /api/v1/contract-types/{id}`.
 
 ## PDF downloads
 
@@ -51,8 +80,8 @@ Routes: `GET /api/v1/agreements/{id}/pdf` (`sales.view`), `GET /api/v1/portal/ag
 
 **Insert field** in the editor lists the fields that can go in the text, with a search box: the customer's company, contact first, last and full name, email, phone, street, city, state, ZIP, full and service address; the agreement's number, title, value and dates; our company name; today's date; and the signer's initials. Custom fields on contracts, proposals and customers are listed too, as `{contract_<name>}` and `{customer_<name>}` (for example an EIN field on customers is `{customer_ein}`); administrators add more under **Custom fields**. Sensitive and hidden custom fields are never offered or filled in.
 
-- Fields are filled in when the agreement is **sent**, so the customer reads and signs the final text. The names follow the legacy CRM (`{client_company}`, `{contact_firstname}`, `{contract_datestart}`…), so imported templates work.
-- `{customer_initials}`, `{contacts_initials}` and `{initials}` are filled in with the initials of the name the customer types when they **accept**.
+- The text is stored with its fields, and a filled-in copy is made when the agreement is **sent** and each time a sent one is saved. The customer reads and signs that copy. The names ignore upper and lower case and follow the legacy CRM (`{client_company}`, `{contact_firstname}`, `{contract_datestart}`…), so imported templates work.
+- `{customer_initials}`, `{contacts_initials}` and `{initials}` are filled in when the customer **accepts**. The page asks them to draw their initials once; the drawing goes in each place, and the initials of the typed name are used when there is no drawing.
 - An unknown field is left as typed. The code is `App\Support\AgreementMerge`; the list comes from `GET /api/v1/agreement-templates/fields?kind=`.
 
 ## Comments

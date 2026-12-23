@@ -25,6 +25,8 @@ final class ContractList
     {
         return [
             'state' => ['nullable', Rule::in(self::STATES)],
+            // Kept apart from the state, so "expired" and "not signed" can be combined.
+            'signature' => ['nullable', Rule::in(['signed', 'unsigned', 'marked'])],
             'type' => ['nullable', 'integer', 'min:0'],
             'types' => ['nullable', 'array', 'max:100'],
             'types.*' => ['integer', 'min:0'],
@@ -36,6 +38,7 @@ final class ContractList
             'value_min' => ['nullable', 'integer', 'min:0'],
             'value_max' => ['nullable', 'integer', 'min:0'],
             'customer' => ['nullable', 'integer', 'min:1'],
+            'lead' => ['nullable', 'integer', 'min:1'],
             'project' => ['nullable', 'integer', 'min:1'],
             'sort' => ['nullable', Rule::in(self::SORTS)],
             'direction' => ['nullable', Rule::in(['asc', 'desc'])],
@@ -50,6 +53,9 @@ final class ContractList
     {
         if (filled($input['state'] ?? null)) {
             self::state($query, $input['state']);
+        }
+        if (filled($input['signature'] ?? null)) {
+            self::state($query, $input['signature']);
         }
         if (isset($input['type'])) {
             // 0 finds the contracts without a type.
@@ -69,6 +75,9 @@ final class ContractList
         }
         if (isset($input['customer'])) {
             $query->where('customer_account_id', $input['customer']);
+        }
+        if (isset($input['lead'])) {
+            $query->where('lead_id', $input['lead']);
         }
         if (isset($input['project'])) {
             $query->where('project_id', $input['project']);

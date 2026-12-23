@@ -42,7 +42,7 @@ export default async function SolarAnalysisPage({ params }: { params: Promise<{ 
         <h2>{t("Proposal and contract")}</h2>
         {!openProposal && <SolarStep id={analysis.id} step="proposal" />}
         {analysis.contracts.length > 0 && <ul className="solar-list">{analysis.contracts.map((contract) => <li key={contract.id}>
-          <Link href={`/admin/agreements/${contract.id}`}>{contract.number} {contract.title}</Link> <span className="pill">{contract.status}</span></li>)}</ul>}
+          <Link href={`/admin/contracts/${contract.id}`}>{contract.number} {contract.title}</Link> <span className="pill">{contract.status}</span></li>)}</ul>}
         {analysis.can_make_contracts ? (analysis.templates.length ? <SolarContractForm id={analysis.id} templates={analysis.templates} />
           : <p className="muted">{t("Add a contract template in Contracts to make a solar contract from it. Solar merge fields fill in the system size, price and savings.")}</p>)
           : <p className="muted">{t("Making contracts needs the Sales grant.")}</p>}

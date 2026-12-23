@@ -185,17 +185,23 @@ final class AgreementMerge
      * contract is written. The agreement may not be saved yet, so its own fields can come from the form.
      *
      * @param  array<int|string, mixed>  $typed  field id => what the form holds
-     * @return array<string, array{label: string, value: string}>
+     * @return array<string, array{label: string, value: string, field: int|null, on: string|null}>
      */
     public static function live(Agreement $agreement, array $typed = []): array
     {
         $values = self::values($agreement, $typed);
         $labels = array_column(self::catalog($agreement->kind), 'label', 'key');
+        $custom = [];
+        foreach (['customer', $agreement->kind] as $type) {
+            foreach (self::customFields($type) as $key => $field) {
+                $custom[$key] = ['field' => $field->id, 'on' => $type];
+            }
+        }
         $live = [];
         foreach ([...array_keys($values), ...array_keys(self::ALIASES), ...array_keys(self::FIELD_ALIASES)] as $name) {
             $key = self::resolve($name, $values);
             if ($key !== null) {
-                $live[$name] = ['label' => $labels[$key] ?? $name, 'value' => $values[$key]];
+                $live[$name] = ['label' => $labels[$key] ?? $name, 'value' => $values[$key]] + ($custom[$key] ?? ['field' => null, 'on' => str_starts_with($key, 'client_') || str_starts_with($key, 'contact_') ? 'customer' : null]);
             }
         }
 

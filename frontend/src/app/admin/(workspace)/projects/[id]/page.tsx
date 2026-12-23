@@ -21,6 +21,7 @@ import { ProjectPermits } from "@/components/delivery/project-permits";
 import { ProjectScheduleCard } from "@/components/delivery/project-scope";
 import { OpenPanelLink } from "@/components/delivery/open-panel-link";
 import { deleteDeliveryRecord } from "@/lib/delivery-actions";
+import { RecordAgreements } from "@/components/agreements/record-agreements";
 import { can, type StaffMember } from "@/lib/crm";
 import { FieldPanel } from "@/components/field/field-panel";
 import type { FieldRecords, ProjectFile } from "@/lib/field";
@@ -83,6 +84,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     <ProjectMilestones result={milestones} project={id} canManage={canManage} href={href} query={{ page: String(page) }} />
     {(permits.meta.permit_required || permits.data.length > 0 || canManage) && <ProjectPermits project={id} permits={permits} editable={canManage} />}
     <ProjectChangeOrders project={id} orders={changeOrders} editable={canManage} />
+    <RecordAgreements kind="contract" of="project" id={id} customer={project.customer_account.id} viewer={user} />
+    <RecordAgreements kind="proposal" of="project" id={id} customer={project.customer_account.id} viewer={user} />
     <RecordTags type="project" id={id} />
     <CustomFields type="project" id={id} />
     <NotesPanel subject={{ type: "project", id }} notes={notes} now={now} />

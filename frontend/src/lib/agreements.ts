@@ -11,7 +11,33 @@ export type Agreement = {
   customer?: { id: number; name: string } | null; lead?: { id: number; name: string } | null;
   revision?: number; created_by?: string | null; signer_email?: string | null; signer_ip?: string | null;
   voided_at?: string | null; last_emailed_at?: string | null; public_path?: string;
+  /** The text as written, with its fields. `content` is what the customer reads once it is sent. */
+  source?: string; version?: string; editable?: boolean; asks_initials?: boolean; initials_image?: string | null;
+  type?: { id: number; name: string } | null; project?: { id: number; name: string } | null; description?: string | null;
+  hidden_from_customer?: boolean; marked_signed_at?: string | null; marked_signed_by?: string | null;
+  /** Values of the company's own fields, by field id, when the list shows them as columns. */
+  fields?: Record<string, string>;
 };
+
+/** Where staff open contracts and proposals. */
+export const agreementBase: Record<AgreementKind, string> = { contract: "/admin/contracts", proposal: "/admin/proposals" };
+export const agreementHref = (agreement: { kind: AgreementKind; id: number }) => `${agreementBase[agreement.kind]}/${agreement.id}`;
+
+export type NamedRef = { id: number; name: string };
+export type AgreementContact = { id: number; name: string; email: string; usual: boolean };
+export type AgreementOptions = { types: NamedRef[]; projects: NamedRef[]; contacts: AgreementContact[] };
+/** What a field in the text says right now, and where that comes from. */
+export type LiveField = { label: string; value: string; field: number | null; on: "contract" | "proposal" | "customer" | null };
+export type LiveFields = Record<string, LiveField>;
+export type AgreementRenewal = {
+  id: number; old_starts_on: string | null; old_ends_on: string | null; old_value_cents: number;
+  new_starts_on: string | null; new_ends_on: string | null; new_value_cents: number; signature_kept: boolean; by: string | null; created_at: string;
+};
+export type ContractSummary = {
+  counts: Record<"active" | "expired" | "expiring" | "recent" | "waiting" | "signed" | "trash", number>;
+  types: { id: number | null; name: string | null; count: number; value_cents: number }[];
+};
+export type FieldColumn = { id: number; name: string; type: string };
 
 export const agreementKinds: Record<AgreementKind, string> = { contract: "Contract", proposal: "Proposal" };
 export const agreementStatuses: Record<AgreementStatus, string> = { draft: "Draft", sent: "Awaiting signature", accepted: "Accepted", declined: "Declined", void: "Void" };
