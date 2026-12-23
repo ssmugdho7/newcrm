@@ -110,7 +110,7 @@ class AgreementCommentController extends Controller
     private function portalRecord(User $user, int $agreement): Agreement
     {
         abort_unless($user->role === UserRole::Customer && $user->customer_account_id !== null, 403);
-        $record = Agreement::query()->where('customer_account_id', $user->customer_account_id)->where('status', '!=', 'draft')->findOrFail($agreement);
+        $record = Agreement::query()->where('customer_account_id', $user->customer_account_id)->forCustomers()->findOrFail($agreement);
         abort_unless($user->hasPortalPermission(Agreement::RIGHTS[$record->kind]), 404);
 
         return $record;
@@ -119,7 +119,7 @@ class AgreementCommentController extends Controller
     private function publicRecord(string $kind, int $agreement, string $hash): Agreement
     {
         abort_unless(in_array($kind, Agreement::KINDS, true), 404);
-        $record = Agreement::query()->where('kind', $kind)->where('status', '!=', 'draft')->find($agreement);
+        $record = Agreement::query()->where('kind', $kind)->forCustomers()->find($agreement);
         abort_unless($record !== null && hash_equals((string) $record->public_hash, $hash), 404);
 
         return $record;

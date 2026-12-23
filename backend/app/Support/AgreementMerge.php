@@ -147,6 +147,34 @@ final class AgreementMerge
         }, (string) $agreement->content);
     }
 
+    /**
+     * The known fields in an agreement's text, in the order they appear: what each will say, and the custom
+     * field to fill in when that is where its value comes from.
+     *
+     * @return list<array{key: string, label: string, value: string, field_id: int|null, on: string|null}>
+     */
+    public static function used(Agreement $agreement): array
+    {
+        preg_match_all('/\{([a-z0-9_]{1,80})\}/', $agreement->sourceContent(), $matches);
+        $values = self::values($agreement);
+        $labels = array_column(self::catalog($agreement->kind), 'label', 'key');
+        $custom = [];
+        foreach ([$agreement->kind, 'customer'] as $type) {
+            foreach (self::customFields($type) as $key => $field) {
+                $custom[$key] = ['id' => $field->id, 'on' => $type];
+            }
+        }
+        $fields = [];
+        foreach (array_unique($matches[1]) as $name) {
+            $key = self::ALIASES[$name] ?? $name;
+            if (array_key_exists($key, $values)) {
+                $fields[$key] = ['key' => $name, 'label' => $labels[$key] ?? $name, 'value' => $values[$key], 'field_id' => $custom[$key]['id'] ?? null, 'on' => $custom[$key]['on'] ?? null];
+            }
+        }
+
+        return array_values($fields);
+    }
+
     /** Puts the signer's initials (from the typed name) where the initials fields are. */
     public static function initials(string $content, string $signer): string
     {

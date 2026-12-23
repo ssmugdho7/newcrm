@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AgreementCommentController;
 use App\Http\Controllers\Api\V1\AgreementController;
+use App\Http\Controllers\Api\V1\ContractController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('agreements')->controller(AgreementController::class)->group(function (): void {
@@ -14,6 +15,24 @@ Route::prefix('agreements')->controller(AgreementController::class)->group(funct
     Route::post('{agreement}/send', 'send')->whereNumber('agreement')->middleware('throttle:20,1');
     Route::post('{agreement}/clear-signature', 'clearSignature')->whereNumber('agreement')->name('agreements.clear-signature');
     Route::delete('{agreement}', 'destroy')->whereNumber('agreement');
+});
+
+// The contracts page around the text: summary, types, file, copies, renewals, tasks and the fields used.
+Route::controller(ContractController::class)->group(function (): void {
+    Route::get('contracts/summary', 'summary');
+    Route::get('contracts/export', 'export')->middleware('throttle:20,1,contract-export');
+    Route::get('contract-types', 'types');
+    Route::post('contract-types', 'storeType');
+    Route::patch('contract-types/{type}', 'updateType')->whereNumber('type');
+    Route::delete('contract-types/{type}', 'destroyType')->whereNumber('type');
+    Route::patch('agreements/{agreement}/details', 'details')->whereNumber('agreement');
+    Route::post('agreements/{agreement}/copy', 'copy')->whereNumber('agreement')->middleware('throttle:20,1,agreement-copy');
+    Route::post('agreements/{agreement}/mark-signed', 'markSigned')->whereNumber('agreement');
+    Route::get('agreements/{agreement}/fields', 'fields')->whereNumber('agreement');
+    Route::get('agreements/{agreement}/tasks', 'tasks')->whereNumber('agreement');
+    Route::get('agreements/{agreement}/renewals', 'renewals')->whereNumber('agreement');
+    Route::post('agreements/{agreement}/renewals', 'renew')->whereNumber('agreement');
+    Route::delete('agreements/{agreement}/renewals/{renewal}', 'undoRenewal')->whereNumber(['agreement', 'renewal']);
 });
 
 Route::prefix('portal/agreements')->controller(AgreementController::class)->group(function (): void {

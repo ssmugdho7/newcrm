@@ -52,7 +52,7 @@ final class CustomFieldRecord
         $right = $sales ?? Agreement::RIGHTS[$type] ?? abort(404);
         abort_unless($user->hasPortalPermission($right), 403);
 
-        return ($sales !== null ? SalesDocument::query()->whereIn('status', ['published', 'void']) : Agreement::query()->where('status', '!=', 'draft'))
+        return ($sales !== null ? SalesDocument::query()->whereIn('status', ['published', 'void']) : Agreement::query()->forCustomers())
             ->where('kind', $type)->where('customer_account_id', $user->customer_account_id)->findOrFail($id)->id;
     }
 

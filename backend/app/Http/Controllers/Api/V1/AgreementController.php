@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Notifications\AgreementMail;
 use App\Support\AgreementMerge;
 use App\Support\AgreementPdf;
+use App\Support\ContractList;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\Phone\AutomaticTexts;
@@ -43,7 +44,8 @@ class AgreementController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'tag' => ['nullable', 'string', 'max:40'],
             'page' => ['sometimes', 'integer', 'min:1'],
-        ]);
+            'per_page' => ['sometimes', 'integer', Rule::in([10, 20, 25, 50, 100])],
+        ] + ContractList::rules());
         $query = $this->summaryQuery();
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'contract');
         foreach (['kind', 'status'] as $filter) {
@@ -51,14 +53,31 @@ class AgreementController extends Controller
                 $query->where($filter, $input[$filter]);
             }
         }
-        if (filled($input['q'] ?? null)) {
-            $term = '%'.$input['q'].'%';
-            $query->where(fn (Builder $inner) => $inner->where('title', 'like', $term)->orWhere('number', trim($input['q']))
-                ->orWhereHas('customerAccount', fn (Builder $account) => $account->where('name', 'like', $term))
-                ->orWhereHas('lead', fn (Builder $lead) => $lead->where('name', 'like', $term)));
-        }
+        self::search($query, $input['q'] ?? null);
+        ContractList::apply($query, $input);
+        ContractList::sort($query, $input);
 
-        return AgreementResource::collection($query->latest('id')->paginate(20)->withQueryString());
+        return AgreementResource::collection($query->paginate((int) ($input['per_page'] ?? 20))->withQueryString());
+    }
+
+    /** Title, number (as shown, or just its digits), customer, lead, type or project. */
+    public static function search(Builder $query, ?string $words): void
+    {
+        $words = trim((string) $words);
+        if ($words === '') {
+            return;
+        }
+        $term = '%'.$words.'%';
+        $query->where(function (Builder $inner) use ($words, $term): void {
+            $inner->where('title', 'like', $term)->orWhere('number', $words)
+                ->orWhereHas('customerAccount', fn (Builder $account) => $account->where('name', 'like', $term))
+                ->orWhereHas('lead', fn (Builder $lead) => $lead->where('name', 'like', $term))
+                ->orWhereHas('contractType', fn (Builder $type) => $type->where('name', 'like', $term))
+                ->orWhereHas('project', fn (Builder $project) => $project->where('name', 'like', $term));
+            if (preg_match('/^(?:(?:CON|PRO)-?|#)?0*(\d{1,15})$/i', $words, $match) === 1) {
+                $inner->orWhere(fn (Builder $number) => $number->whereNull('number')->where('id', $match[1]));
+            }
+        });
     }
 
     public function show(int $agreement): AgreementResource
@@ -113,9 +132,18 @@ class AgreementController extends Controller
         Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->rules() + ['revision' => ['required', 'integer', 'min:1']]);
         DB::transaction(function () use ($agreement, $input): void {
-            $record = $this->lockRevision($agreement, (int) $input['revision']);
-            abort_unless($record->status === 'draft', 409, 'Only a draft can be edited.');
-            $record->forceFill($this->values($input, $record->kind) + ['revision' => $record->revision + 1])->save();
+            $record = self::lockRevision($agreement, (int) $input['revision']);
+            abort_unless($record->isEditable(), 409, 'Only a draft or one that is waiting for a signature can be edited.');
+            $record->forceFill($this->values($input, $record->kind, $record) + ['revision' => $record->revision + 1]);
+            if ($record->status === 'sent') {
+                // Like the legacy CRM, a sent one can be corrected until it is signed. The link shows the new text at once.
+                if (trim($record->content) === '') {
+                    throw ValidationException::withMessages(['content' => 'Write the text first.']);
+                }
+                $record->source_content = $record->content;
+                self::refill($record);
+            }
+            $record->save();
         }, 3);
 
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
@@ -129,15 +157,18 @@ class AgreementController extends Controller
             'revision' => ['required', 'integer', 'min:1'],
             'action' => ['required', Rule::in(['send', 'void'])],
             'notify' => ['sometimes', 'boolean'],
-        ]);
+        ] + $this->mailRules());
         $record = DB::transaction(function () use ($agreement, $input): Agreement {
-            $record = $this->lockRevision($agreement, (int) $input['revision']);
+            $record = self::lockRevision($agreement, (int) $input['revision']);
             $send = $input['action'] === 'send';
             abort_unless($send ? $record->status === 'draft' : in_array($record->status, ['sent', 'accepted'], true), 409, 'This agreement cannot make that change.');
             abort_if($send && $record->customer_account_id === null && $record->lead_id === null, 409, 'Choose a customer or lead first.');
             if ($send) {
+                abort_if(trim($record->content) === '', 409, 'Write the text before sending it.');
+                abort_if($record->hidden_from_customer, 409, 'It is hidden from the customer. Turn that off before sending it.');
                 // Merge fields such as {client_company} are filled in now, so the customer reads (and signs) the final text.
-                $record->content = AgreementMerge::fill($record);
+                $record->source_content = $record->content;
+                self::refill($record);
             }
             $record->forceFill([
                 'status' => $send ? 'sent' : 'void',
@@ -148,18 +179,20 @@ class AgreementController extends Controller
             return $record;
         }, 3);
         if ($input['action'] === 'send' && ($input['notify'] ?? false)) {
-            $this->email($record);
+            $this->email($record, $input);
         }
 
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
     }
 
-    public function send(int $agreement): JsonResponse
+    public function send(Request $request, int $agreement): JsonResponse
     {
         Gate::authorize(Permissions::SALES_MANAGE);
+        $input = $request->validate($this->mailRules());
         $record = Agreement::query()->findOrFail($agreement);
         abort_unless($record->status === 'sent', 409, 'Send the agreement before emailing it.');
-        $sent = $this->email($record);
+        abort_if($record->hidden_from_customer, 409, 'It is hidden from the customer. Turn that off before sending it.');
+        $sent = $this->email($record, $input);
         abort_if($sent === 0, 409, 'Nobody can receive it. Check the contacts\' portal rights, or the lead\'s email.');
 
         return response()->json(['data' => ['sent' => $sent]]);
@@ -177,19 +210,44 @@ class AgreementController extends Controller
             throw ValidationException::withMessages(['confirmation' => 'Type DELETE exactly to clear the signature.']);
         }
         DB::transaction(function () use ($request, $agreement, $input): void {
-            $record = $this->lockRevision($agreement, (int) $input['revision']);
+            $record = self::lockRevision($agreement, (int) $input['revision']);
             abort_unless($record->status === 'accepted', 409, 'Only an accepted agreement has a signature to clear.');
-            $signed = $record->accepted_at?->setTimezone('America/New_York')->format('M j, Y g:i A');
-            $note = new AgreementComment(['body' => 'Signature cleared by '.$request->user()->name.'. It was signed by '.($record->signer_name ?: 'the customer')
-                .($record->signer_email ? ' ('.$record->signer_email.')' : '').($signed ? ' on '.$signed.' Eastern' : '').($record->signer_ip ? ' from IP '.$record->signer_ip : '').'.']);
-            $note->forceFill(['agreement_id' => $record->id, 'user_id' => $request->user()->id, 'from_customer' => false])->save();
-            $record->forceFill([
-                'status' => 'draft', 'accepted_at' => null, 'sent_at' => null, 'signer_name' => null, 'signer_email' => null,
-                'signer_ip' => null, 'signature' => null, 'revision' => $record->revision + 1,
-            ])->save();
+            self::noteClearedSignature($record, $request->user());
+            self::clearAnswer($record, 'draft');
+            $record->forceFill(['revision' => $record->revision + 1])->save();
         }, 3);
 
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
+    }
+
+    /** Keeps who had signed, when and from where, before the signature goes. */
+    public static function noteClearedSignature(Agreement $record, User $by, string $what = 'Signature cleared'): void
+    {
+        $signed = $record->accepted_at?->setTimezone('America/New_York')->format('M j, Y g:i A');
+        $note = new AgreementComment(['body' => $what.' by '.$by->name.'. It was signed by '.($record->signer_name ?: 'the customer')
+            .($record->signer_email ? ' ('.$record->signer_email.')' : '').($signed ? ' on '.$signed.' Eastern' : '').($record->signer_ip ? ' from IP '.$record->signer_ip : '').'.']);
+        $note->forceFill(['agreement_id' => $record->id, 'user_id' => $by->id, 'from_customer' => false])->save();
+    }
+
+    /** Takes the answer off, for a draft (its fields empty again) or to wait for a new signature. The caller saves. */
+    public static function clearAnswer(Agreement $record, string $status): void
+    {
+        $record->forceFill([
+            'status' => $status, 'accepted_at' => null, 'declined_at' => null, 'signer_name' => null, 'signer_email' => null, 'signer_ip' => null,
+            'signature' => null, 'marked_signed_at' => null, 'marked_signed_by' => null,
+        ]);
+        if ($status === 'draft') {
+            $record->forceFill(['sent_at' => null, 'content' => $record->sourceContent(), 'source_content' => null]);
+        } else {
+            self::refill($record);
+        }
+    }
+
+    /** Fills the fields in again from the text as written, after something the customer reads has changed. The caller saves. */
+    public static function refill(Agreement $record): void
+    {
+        $record->content = $record->sourceContent();
+        $record->content = AgreementMerge::fill($record);
     }
 
     public function destroy(Request $request, int $agreement): Response
@@ -200,7 +258,7 @@ class AgreementController extends Controller
             throw ValidationException::withMessages(['confirmation' => 'Type DELETE exactly to move this to Trash.']);
         }
         DB::transaction(function () use ($request, $agreement, $input): void {
-            $record = $this->lockRevision($agreement, (int) $input['revision']);
+            $record = self::lockRevision($agreement, (int) $input['revision']);
             abort_if($record->status === 'accepted', 409, 'An accepted agreement is a record. Void it instead.');
             $record->forceFill(['revision' => $record->revision + 1]);
             $record->moveToTrash($request->user());
@@ -241,7 +299,7 @@ class AgreementController extends Controller
     private function publicRecord(string $kind, int $agreement, string $hash): Agreement
     {
         abort_unless(in_array($kind, Agreement::KINDS, true), 404);
-        $record = $this->detailQuery()->where('kind', $kind)->where('status', '!=', 'draft')->find($agreement);
+        $record = $this->detailQuery()->where('kind', $kind)->forCustomers()->find($agreement);
         abort_unless($record !== null && hash_equals($record->public_hash, $hash), 404);
 
         return $record;
@@ -256,6 +314,8 @@ class AgreementController extends Controller
             'email' => ['nullable', 'email', 'max:254'],
             'signature' => ['required_if:decision,accept', 'nullable', 'string', 'max:300000'],
             'agree' => ['required_if:decision,accept', 'accepted_if:decision,accept'],
+            // What the page showed (AgreementResource "version"), so a text changed meanwhile is read again before it is signed.
+            'version' => ['nullable', 'string', 'max:32'],
         ]);
         $accept = $input['decision'] === 'accept';
         if ($accept) {
@@ -265,6 +325,7 @@ class AgreementController extends Controller
         $updated = DB::transaction(function () use ($record, $input, $accept, $knownEmail, $request): Agreement {
             $locked = Agreement::query()->lockForUpdate()->findOrFail($record->id);
             abort_unless($locked->awaitsAnswer(), 409, $locked->isExpired() && $locked->status === 'sent' ? 'This proposal has expired. Ask us for a new one.' : 'This was already answered or withdrawn.');
+            abort_if($accept && isset($input['version']) && ! hash_equals($locked->version(), $input['version']), 409, 'The text changed after you opened it. Read it again before you sign.');
             $locked->forceFill($accept ? [
                 'content' => AgreementMerge::initials((string) $locked->content, trim((string) $input['name'])),
                 'status' => 'accepted', 'accepted_at' => now(), 'signer_name' => trim((string) $input['name']),
@@ -282,18 +343,40 @@ class AgreementController extends Controller
         return new AgreementResource($this->detailQuery()->findOrFail($updated->id));
     }
 
-    private function email(Agreement $record): int
+    /** Who gets the email and what it says. Without contacts, everyone on the account who may see it. @return array<string, mixed> */
+    private function mailRules(): array
     {
+        return [
+            'contact_ids' => ['sometimes', 'array', 'list', 'max:50'],
+            'contact_ids.*' => ['integer', 'distinct'],
+            'cc' => ['sometimes', 'array', 'list', 'max:10'],
+            'cc.*' => ['email', 'max:254', 'distinct'],
+            'message' => ['nullable', 'string', 'max:5000'],
+            'attach_pdf' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /** @param array<string, mixed> $input */
+    private function email(Agreement $record, array $input = []): int
+    {
+        $mail = fn (array $cc = []): AgreementMail => new AgreementMail($record, trim((string) ($input['message'] ?? '')) ?: null, $cc, (bool) ($input['attach_pdf'] ?? false));
+        $cc = $input['cc'] ?? [];
         if ($record->customer_account_id !== null) {
-            $recipients = CustomerMail::recipients($record->customer_account_id, Agreement::RIGHTS[$record->kind]);
-            Notification::send($recipients, new AgreementMail($record));
+            // The link works without signing in, so any contact with an address can be chosen by hand.
+            $recipients = isset($input['contact_ids'])
+                ? User::query()->where('role', UserRole::Customer)->where('customer_account_id', $record->customer_account_id)->whereNotNull('email')->whereKey($input['contact_ids'])->orderBy('id')->get()
+                : CustomerMail::recipients($record->customer_account_id, Agreement::RIGHTS[$record->kind]);
+            // Copies go with the first email only, so nobody gets the same one several times.
+            foreach ($recipients as $index => $contact) {
+                $contact->notify($mail($index === 0 ? $cc : []));
+            }
             $count = $recipients->count();
         } else {
             $email = $record->lead?->email;
             if (! is_string($email) || $email === '') {
                 return 0;
             }
-            Notification::route('mail', [$email => $record->lead->name])->notify((new AgreementMail($record))->locale(User::languageOfEmail($email)));
+            Notification::route('mail', [$email => $record->lead->name])->notify($mail($cc)->locale(User::languageOfEmail($email)));
             $count = 1;
         }
         AutomaticTexts::agreement($record);
@@ -310,21 +393,22 @@ class AgreementController extends Controller
         $kinds = array_keys(array_filter(Agreement::RIGHTS, fn (string $right): bool => $user->hasPortalPermission($right)));
         abort_if($kinds === [], 403, 'Your portal access does not include contracts or proposals.');
 
-        return $query->where('customer_account_id', $user->customer_account_id)->whereIn('kind', $kinds)->where('status', '!=', 'draft');
+        return $query->where('customer_account_id', $user->customer_account_id)->whereIn('kind', $kinds)->forCustomers();
     }
 
     private function summaryQuery(): Builder
     {
-        return Agreement::query()->select(['id', 'kind', 'number', 'status', 'title', 'value_cents', 'customer_account_id', 'lead_id', 'starts_on', 'ends_on', 'valid_until', 'sent_at', 'accepted_at', 'revision', 'created_at'])
-            ->with(['customerAccount:id,name', 'lead:id,name']);
+        return Agreement::query()->select(['id', 'kind', 'number', 'status', 'title', 'value_cents', 'customer_account_id', 'lead_id', 'starts_on', 'ends_on', 'valid_until', 'sent_at', 'accepted_at', 'revision', 'created_at',
+            'contract_type_id', 'project_id', 'hidden_from_customer', 'marked_signed_at'])
+            ->with(['customerAccount:id,name', 'lead:id,name', 'contractType:id,name', 'project:id,name']);
     }
 
     private function detailQuery(): Builder
     {
-        return Agreement::query()->with(['customerAccount:id,name', 'lead:id,name,email', 'creator:id,name']);
+        return Agreement::query()->with(['customerAccount:id,name', 'lead:id,name,email', 'creator:id,name', 'contractType:id,name', 'project:id,name', 'markedSignedBy:id,name']);
     }
 
-    private function lockRevision(int $id, int $revision): Agreement
+    public static function lockRevision(int $id, int $revision): Agreement
     {
         $record = Agreement::query()->lockForUpdate()->findOrFail($id);
         abort_unless($record->revision === $revision, 409, 'This agreement has changed. Refresh before trying again.');
@@ -334,9 +418,17 @@ class AgreementController extends Controller
 
     private function rules(): array
     {
+        // Like the legacy form, a draft can be saved before its text is written.
+        $content = AgreementMerge::rules();
+        $content['content'][0] = 'nullable';
+
         return [
             'title' => ['required', 'string', 'max:180'],
-            ...AgreementMerge::rules(),
+            ...$content,
+            'contract_type_id' => ['nullable', 'integer', 'exists:contract_types,id'],
+            'project_id' => ['nullable', 'integer'],
+            'description' => ['nullable', 'string', 'max:10000'],
+            'hidden_from_customer' => ['sometimes', 'boolean'],
             'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id', 'required_without:lead_id'],
             'lead_id' => ['nullable', 'integer', 'exists:leads,id'],
             'value_cents' => ['nullable', 'integer', 'between:0,100000000000'],
@@ -346,7 +438,7 @@ class AgreementController extends Controller
         ];
     }
 
-    private function values(array $input, string $kind): array
+    private function values(array $input, string $kind, ?Agreement $record = null): array
     {
         $contract = $kind === 'contract';
         // A contract belongs to a customer; a proposal may go to a customer or to a lead.
@@ -354,9 +446,17 @@ class AgreementController extends Controller
             throw ValidationException::withMessages(['customer_account_id' => 'Choose the customer this contract is with.']);
         }
 
+        ContractController::checkProject($input['project_id'] ?? null, $input['customer_account_id'] ?? null);
+        $format = $input['content_format'] ?? 'text';
+        $blank = trim((string) preg_replace('/<(?!img)[^>]*>|&nbsp;|\xc2\xa0/i', '', (string) ($input['content'] ?? ''))) === '';
+
         return [
             'title' => $input['title'],
-            ...AgreementMerge::content($input['content'], $input['content_format'] ?? 'text'),
+            ...($blank ? ['content' => '', 'content_format' => $format] : AgreementMerge::content($input['content'], $format)),
+            'contract_type_id' => $contract ? ($input['contract_type_id'] ?? null) : null,
+            'project_id' => $input['project_id'] ?? null,
+            'description' => $input['description'] ?? null,
+            'hidden_from_customer' => (bool) ($input['hidden_from_customer'] ?? $record?->hidden_from_customer ?? false),
             'customer_account_id' => $input['customer_account_id'] ?? null,
             'lead_id' => ! empty($input['customer_account_id']) ? null : ($input['lead_id'] ?? null),
             'value_cents' => (int) ($input['value_cents'] ?? 0),

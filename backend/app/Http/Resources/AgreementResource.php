@@ -21,6 +21,8 @@ class AgreementResource extends JsonResource
             'status' => $this->status,
             'title' => $this->title,
             'content' => $this->when($detail, fn () => $this->content),
+            // Staff edit the text as written, with its fields, while the customer already reads the filled-in one.
+            'source' => $this->when($staff && $detail, fn () => $this->sourceContent()),
             'content_format' => $this->content_format ?? 'text',
             'value_cents' => $this->value_cents,
             'starts_on' => $this->starts_on?->toDateString(),
@@ -31,6 +33,14 @@ class AgreementResource extends JsonResource
             'sent_at' => $this->sent_at?->toISOString(),
             'accepted_at' => $this->accepted_at?->toISOString(),
             'declined_at' => $this->declined_at?->toISOString(),
+            'version' => $this->when($detail, fn () => $this->version()),
+            'type' => $this->when($staff && $this->relationLoaded('contractType'), fn () => $this->contractType ? ['id' => $this->contractType->id, 'name' => $this->contractType->name] : null),
+            'project' => $this->when($staff && $this->relationLoaded('project'), fn () => $this->project ? ['id' => $this->project->id, 'name' => $this->project->name] : null),
+            'description' => $this->when($staff && $detail, fn () => $this->description),
+            'hidden_from_customer' => $this->when($staff, fn () => (bool) $this->hidden_from_customer),
+            'marked_signed_at' => $this->when($staff, fn () => $this->marked_signed_at?->toISOString()),
+            'marked_signed_by' => $this->when($staff && $detail && $this->relationLoaded('markedSignedBy'), fn () => $this->markedSignedBy?->name),
+            'editable' => $this->when($staff, fn () => $this->isEditable()),
             'signer_name' => $this->when($detail, fn () => $this->signer_name),
             'signature' => $this->when($detail && $this->status === 'accepted', fn () => $this->signature),
             'customer' => $this->whenLoaded('customerAccount', fn () => $this->customerAccount ? ['id' => $this->customerAccount->id, 'name' => $this->customerAccount->name] : null),
@@ -41,7 +51,7 @@ class AgreementResource extends JsonResource
             'signer_ip' => $this->when($staff && $detail, fn () => $this->signer_ip),
             'voided_at' => $this->when($staff, fn () => $this->voided_at?->toISOString()),
             'last_emailed_at' => $this->when($staff, fn () => $this->last_emailed_at?->toISOString()),
-            'public_path' => $this->when($staff && $this->status !== 'draft', fn () => $this->publicPath()),
+            'public_path' => $this->when($staff && $this->status !== 'draft' && ! $this->hidden_from_customer, fn () => $this->publicPath()),
         ];
     }
 }
