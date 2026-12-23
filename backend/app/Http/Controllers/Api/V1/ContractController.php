@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Agreement;
 use App\Models\AgreementRenewal;
@@ -12,9 +13,11 @@ use App\Models\CustomFieldValue;
 use App\Models\Project;
 use App\Models\RecordTag;
 use App\Models\Task;
+use App\Models\User;
 use App\Support\AgreementMerge;
 use App\Support\BusinessDay;
 use App\Support\ContractList;
+use App\Support\CustomerMail;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,18 +50,19 @@ class ContractController extends Controller
 
             return $query->count();
         };
-        // Drafts, sent and signed contracts; withdrawn and declined ones would inflate the value.
-        $types = Agreement::query()->where('kind', 'contract')->whereNotIn('status', ['void', 'declined'])
-            ->leftJoin('contract_types', 'contract_types.id', '=', 'agreements.contract_type_id')
-            ->groupBy('contract_types.id', 'contract_types.name')
-            ->selectRaw('contract_types.id as type_id, contract_types.name as type_name, count(*) as total, sum(agreements.value_cents) as value')
-            ->toBase()->get()
-            ->sortByDesc(fn ($row): array => [(int) $row->total, (int) $row->value])->values();
+        // Drafts, sent and signed contracts; withdrawn and declined ones would inflate the value. Every type is listed, also with none.
+        $totals = Agreement::query()->where('kind', 'contract')->whereNotIn('status', ['void', 'declined'])
+            ->groupBy('contract_type_id')->selectRaw('contract_type_id, count(*) as total, sum(value_cents) as value')->toBase()->get()->keyBy(fn ($row): int => (int) $row->contract_type_id);
+        $types = ContractType::query()->orderBy('name')->get(['id', 'name'])->map(fn (ContractType $type): array => ['id' => $type->id, 'name' => $type->name]);
+        if ($totals->has(0)) {
+            $types->push(['id' => null, 'name' => null]);
+        }
 
         return response()->json(['data' => [
             'counts' => collect(['active', 'expired', 'expiring', 'recent', 'waiting', 'signed'])->mapWithKeys(fn (string $state): array => [$state => $count($state)])
                 ->put('trash', Agreement::onlyTrashed()->where('kind', 'contract')->count()),
-            'types' => $types->map(fn ($row): array => ['id' => $row->type_id === null ? null : (int) $row->type_id, 'name' => $row->type_name, 'count' => (int) $row->total, 'value_cents' => (int) $row->value]),
+            'types' => $types->map(fn (array $type): array => $type + ['count' => (int) ($totals[(int) $type['id']]->total ?? 0), 'value_cents' => (int) ($totals[(int) $type['id']]->value ?? 0)])
+                ->sortByDesc(fn (array $type): array => [$type['count'], $type['value_cents']])->values(),
         ]]);
     }
 
@@ -284,7 +288,62 @@ class ContractController extends Controller
         Gate::authorize(Permissions::SALES_VIEW);
         $record = Agreement::query()->with(['customerAccount', 'lead'])->findOrFail($agreement);
 
-        return response()->json(['data' => AgreementMerge::used($record), 'meta' => ['preview' => $record->isEditable() ? AgreementMerge::fill($record) : $record->content]]);
+        $current = (string) $record->content;
+        $used = AgreementMerge::used($record);
+        $unknown = $record->isEditable() ? AgreementMerge::unknown($record) : [];
+        if ($record->isEditable()) {
+            AgreementController::refill($record);
+        }
+
+        return response()->json(['data' => $used, 'meta' => [
+            'preview' => $record->content,
+            'unknown' => $unknown,
+            // The customer's details changed after it was sent; they still read the earlier ones until it is saved again.
+            'outdated' => $record->status === 'sent' && $record->content !== $current,
+        ]]);
+    }
+
+    /** What the fields say with the form as it stands, saved or not, so the text shows real names and amounts while it is written. */
+    public function live(Request $request): JsonResponse
+    {
+        Gate::authorize(Permissions::SALES_MANAGE);
+        $input = $request->validate([
+            'id' => ['nullable', 'integer', 'min:1'],
+            'kind' => ['required', Rule::in(Agreement::KINDS)],
+            'customer_account_id' => ['nullable', 'integer', 'min:1'],
+            'lead_id' => ['nullable', 'integer', 'min:1'],
+            'title' => ['nullable', 'string', 'max:180'],
+            'description' => ['nullable', 'string', 'max:10000'],
+            'value_cents' => ['nullable', 'integer', 'between:0,100000000000'],
+            'contract_type_id' => ['nullable', 'integer', 'min:1'],
+            'project_id' => ['nullable', 'integer', 'min:1'],
+            'starts_on' => ['nullable', 'date_format:Y-m-d'],
+            'ends_on' => ['nullable', 'date_format:Y-m-d'],
+            'valid_until' => ['nullable', 'date_format:Y-m-d'],
+            'custom_fields' => ['sometimes', 'array', 'max:200'],
+        ]);
+        $record = ! empty($input['id']) ? Agreement::query()->where('kind', $input['kind'])->findOrFail($input['id']) : new Agreement;
+        // Only in memory: nothing is saved here.
+        $record->forceFill(['value_cents' => (int) ($input['value_cents'] ?? 0)] + array_diff_key($input, array_flip(['id', 'custom_fields', 'value_cents'])));
+
+        return response()->json(['data' => (object) AgreementMerge::live($record, $input['custom_fields'] ?? [])]);
+    }
+
+    /** What the form's lists offer: the types, and the projects of the chosen customer. */
+    public function options(Request $request): JsonResponse
+    {
+        Gate::authorize(Permissions::SALES_MANAGE);
+        $input = $request->validate(['customer' => ['nullable', 'integer', 'min:1'], 'kind' => ['nullable', Rule::in(Agreement::KINDS)]]);
+        $customer = $input['customer'] ?? null;
+        $usual = $customer ? CustomerMail::recipients((int) $customer, Agreement::RIGHTS[$input['kind'] ?? 'contract'])->pluck('id')->all() : [];
+
+        return response()->json(['data' => [
+            'types' => ContractType::query()->orderBy('name')->get(['id', 'name']),
+            'projects' => $customer ? Project::query()->where('customer_account_id', $customer)->latest('id')->limit(200)->get(['id', 'name']) : [],
+            // Who the email can go to. "usual" are the ones who get it when nobody is chosen.
+            'contacts' => $customer ? User::query()->where('role', UserRole::Customer)->where('customer_account_id', $customer)->whereNotNull('email')->orderBy('id')->limit(100)->get(['id', 'name', 'email'])
+                ->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name, 'email' => $person->email, 'usual' => in_array($person->id, $usual, true)]) : [],
+        ]]);
     }
 
     /** Tasks about this contract that this person may see. */

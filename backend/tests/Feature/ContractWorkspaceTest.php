@@ -252,8 +252,8 @@ class ContractWorkspaceTest extends TestCase
         $field = CustomField::create(['record_type' => 'contract', 'name' => 'Down payment', 'type' => 'text', 'position' => 1]);
         $contract = $this->contract(['content' => '{client_company} pays {contract_down_payment} to {companyname}. {unknown_thing} {customer_initials} {client_company}']);
         $this->getJson("/api/v1/agreements/{$contract->id}/fields")->assertOk()->assertJsonCount(3, 'data')
-            ->assertJsonPath('data.0.value', 'Harbor LLC')->assertJsonPath('data.0.field_id', null)
-            ->assertJsonPath('data.1.key', 'contract_down_payment')->assertJsonPath('data.1.value', '')->assertJsonPath('data.1.field_id', $field->id)->assertJsonPath('data.1.on', 'contract')
+            ->assertJsonPath('data.0.value', 'Harbor LLC')->assertJsonPath('data.0.field', null)
+            ->assertJsonPath('data.1.key', 'contract_down_payment')->assertJsonPath('data.1.value', '')->assertJsonPath('data.1.field.id', $field->id)->assertJsonPath('data.1.on', 'contract')
             ->assertJsonPath('meta.preview', fn (string $text): bool => str_starts_with($text, 'Harbor LLC pays  to ') && str_contains($text, '{unknown_thing}'));
     }
 
@@ -306,5 +306,124 @@ class ContractWorkspaceTest extends TestCase
         foreach (['copy', 'mark-signed', 'renewals'] as $action) {
             $this->postJson("/api/v1/agreements/{$contract->id}/{$action}")->assertForbidden();
         }
+    }
+
+    public function test_the_company_fields_save_with_the_contract_or_not_at_all(): void
+    {
+        $deposit = CustomField::create(['record_type' => 'contract', 'name' => 'Down Payment', 'type' => 'number', 'position' => 1]);
+        $body = ['kind' => 'contract', 'title' => 'Deck', 'content' => 'Deposit: {contract_down_payment}', 'customer_account_id' => $this->account->id];
+
+        $this->getJson('/api/v1/custom-field-values?record_type=contract')->assertOk()->assertJsonPath('data.0.id', $deposit->id)->assertJsonPath('data.0.editable', true);
+        $this->postJson('/api/v1/agreements', $body + ['custom_fields' => [$deposit->id => 'lots']])->assertUnprocessable()->assertJsonValidationErrors("values.{$deposit->id}");
+        $this->assertSame(0, Agreement::query()->count());
+        $id = $this->postJson('/api/v1/agreements', $body + ['custom_fields' => [$deposit->id => '500']])->assertCreated()->json('data.id');
+        $this->assertSame('500', CustomFieldValue::query()->where('record_id', $id)->value('value'));
+
+        // Sent, then corrected: the customer reads the new value at once.
+        $this->postJson("/api/v1/agreements/{$id}/transition", ['revision' => 1, 'action' => 'send'])->assertOk()->assertJsonPath('data.content', 'Deposit: 500');
+        $this->putJson('/api/v1/custom-field-values', ['record_type' => 'contract', 'record_id' => $id, 'values' => [$deposit->id => '750']])->assertOk();
+        $this->getJson("/api/v1/agreements/{$id}")->assertJsonPath('data.content', 'Deposit: 750')->assertJsonPath('data.source', 'Deposit: {contract_down_payment}');
+        $this->account->update(['name' => 'Renamed LLC']);
+        $this->getJson("/api/v1/agreements/{$id}/fields")->assertJsonPath('meta.outdated', false);
+    }
+
+    public function test_the_form_offers_the_customers_projects_and_contacts(): void
+    {
+        $mine = Project::factory()->create(['customer_account_id' => $this->account->id]);
+        Project::factory()->create();
+
+        $this->getJson('/api/v1/contracts/options')->assertOk()->assertJsonPath('data.projects', []);
+        $this->getJson("/api/v1/contracts/options?customer={$this->account->id}")->assertOk()->assertJsonCount(1, 'data.projects')->assertJsonPath('data.projects.0.id', $mine->id);
+    }
+
+    public function test_the_workflow_labels_move_a_contract_without_emailing(): void
+    {
+        Notification::fake();
+        $contract = $this->contract()->refresh();
+        $move = fn (string $action, int $revision) => $this->postJson("/api/v1/agreements/{$contract->id}/transition", ['revision' => $revision, 'action' => $action]);
+        $move('decline', 1)->assertConflict();
+        $move('send', 1)->assertOk()->assertJsonPath('data.status', 'sent')->assertJsonPath('data.content', 'Terms for Harbor LLC');
+        $move('draft', 2)->assertOk()->assertJsonPath('data.status', 'draft')->assertJsonPath('data.content', 'Terms for {client_company}')->assertJsonPath('data.sent_at', null);
+        $move('send', 3)->assertOk();
+        $move('decline', 4)->assertOk()->assertJsonPath('data.status', 'declined');
+        $move('draft', 5)->assertOk()->assertJsonPath('data.declined_at', null);
+        Notification::assertNothingSent();
+
+        // A signature only comes off through "Clear signature".
+        $signed = $this->contract(['status' => 'void', 'signature' => $this->signature(), 'voided_at' => now()])->refresh();
+        $this->postJson("/api/v1/agreements/{$signed->id}/transition", ['revision' => 1, 'action' => 'draft'])->assertConflict();
+    }
+
+    public function test_the_list_shows_company_fields_as_columns_and_filters_like_the_old_page(): void
+    {
+        $city = CustomField::create(['record_type' => 'contract', 'name' => 'Property City', 'type' => 'text', 'position' => 1]);
+        $code = CustomField::create(['record_type' => 'contract', 'name' => 'Gate code', 'type' => 'text', 'position' => 2, 'sensitive' => true]);
+        $roof = ContractType::create(['name' => 'Roofing']);
+        $first = $this->contract(['title' => 'First', 'starts_on' => '2025-03-01', 'ends_on' => '2025-06-01', 'contract_type_id' => $roof->id, 'value_cents' => 500000]);
+        $open = $this->contract(['title' => 'Open', 'starts_on' => '2026-03-01']);
+        CustomFieldValue::create(['custom_field_id' => $city->id, 'record_id' => $first->id, 'value' => 'Tampa']);
+        CustomFieldValue::create(['custom_field_id' => $code->id, 'record_id' => $first->id, 'value' => '4321']);
+
+        $list = $this->getJson('/api/v1/agreements?kind=contract&with_fields=1&sort=ends_on&direction=asc&per_page=500')->assertOk()
+            ->assertJsonCount(1, 'fields')->assertJsonPath('fields.0.name', 'Property City')
+            ->assertJsonPath('data.0.title', 'First')->assertJsonPath("data.0.fields.{$city->id}", 'Tampa')->assertJsonPath('data.1.title', 'Open');
+        $this->assertStringNotContainsString('4321', $list->content());
+        $only = fn (string $query): array => $this->getJson('/api/v1/agreements?kind=contract&'.$query)->assertOk()->json('data.*.title');
+        $this->assertSame(['First'], $only('year=2025'));
+        $this->assertSame(['Open'], $only('types[]=0'));
+        $this->assertSame(['Open', 'First'], $only('types[]=0&types[]='.$roof->id));
+        $this->assertSame(['First'], $only('value_min=400000'));
+        $this->assertSame(['First'], $only('ends_from=2025-01-01&ends_to=2025-12-31'));
+        $this->assertSame([], $only('state=marked'));
+        $this->assertNotNull($open);
+    }
+
+    public function test_the_fields_say_what_the_form_holds_before_it_is_saved(): void
+    {
+        $deposit = CustomField::create(['record_type' => 'contract', 'name' => 'Down Payment', 'type' => 'number', 'position' => 1]);
+        $balance = CustomField::create(['record_type' => 'contract', 'name' => 'Contract Balance', 'type' => 'number', 'position' => 2]);
+        $type = ContractType::create(['name' => 'Roofing']);
+        $form = ['kind' => 'contract', 'customer_account_id' => $this->account->id, 'title' => 'New roof', 'value_cents' => 1250000, 'starts_on' => '2027-01-15', 'contract_type_id' => $type->id,
+            'description' => "Line 1\nLine 2", 'custom_fields' => [$deposit->id => '5000', $balance->id => '7500']];
+
+        $live = $this->postJson('/api/v1/contracts/live-fields', $form)->assertOk()->json('data');
+        $this->assertSame(['Harbor LLC', '$12,500.00', '01/15/2027', 'Roofing', "Line 1\nLine 2", '5000'],
+            array_map(fn (string $name): string => $live[$name]['value'], ['client_company', 'contract_contract_value', 'contract_datestart', 'contract_type', 'contract_description', 'contract_down_payment']));
+        // The names the old templates use for the same fields.
+        $this->assertSame('7500', $live['contracts_remaining']['value']);
+        $this->assertArrayNotHasKey('contracts_terms', $live);
+        $this->assertArrayNotHasKey('customer_initials', $live);
+        $this->assertSame(0, Agreement::query()->count());
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Staff, 'permissions' => [Permissions::SALES_VIEW]]));
+        $this->postJson('/api/v1/contracts/live-fields', $form)->assertForbidden();
+    }
+
+    public function test_field_names_ignore_case_and_drawn_initials_go_into_the_text(): void
+    {
+        $contract = $this->contract(['content_format' => 'html', 'description' => "A <b>\nB", 'content' => '<p>{Client_Company}: {contract_description} {C_initial} {customer_initials} {mystery}</p>'])->refresh();
+        $this->getJson("/api/v1/agreements/{$contract->id}/fields")->assertOk()->assertJsonPath('meta.unknown', ['mystery']);
+        $this->postJson("/api/v1/agreements/{$contract->id}/transition", ['revision' => 1, 'action' => 'send'])->assertOk()
+            ->assertJsonPath('data.content', '<p>Harbor LLC: A &lt;b&gt;<br>B {C_initial} {customer_initials} {mystery}</p>')->assertJsonPath('data.asks_initials', true);
+
+        $link = "/api/v1/public/agreements/contract/{$contract->id}/{$contract->public_hash}/answer";
+        $answer = ['decision' => 'accept', 'name' => 'Jamie Morgan', 'agree' => true, 'signature' => $this->signature(), 'initials' => 'JLM'];
+        $this->postJson($link, $answer + ['initials_image' => 'data:image/png;base64,AAAA'])->assertUnprocessable()->assertJsonValidationErrors('initials_image');
+        $drawn = $this->signature();
+        $this->postJson($link, $answer + ['initials_image' => $drawn])->assertOk();
+        $contract->refresh();
+        $this->assertSame(2, substr_count($contract->content, '<img src="'.$drawn.'" alt="JLM" style="height: 28px">'));
+        $this->assertSame($drawn, $contract->initials_image);
+        $this->get("/api/v1/agreements/{$contract->id}/pdf")->assertOk();
+    }
+
+    public function test_a_contract_becomes_a_project_of_the_same_customer(): void
+    {
+        $this->seller->forceFill(['permissions' => [Permissions::SALES_MANAGE, Permissions::PROJECTS_MANAGE]])->save();
+        $contract = $this->contract();
+        $body = ['name' => 'Roof', 'summary' => 'New roof', 'status' => 'planning', 'client_visible' => false, 'agreement_id' => $contract->id];
+        $this->postJson('/api/v1/projects', $body + ['customer_account_id' => CustomerAccount::factory()->create()->id])->assertUnprocessable();
+        $this->assertSame(0, Project::query()->count());
+        $id = $this->postJson('/api/v1/projects', $body + ['customer_account_id' => $this->account->id])->assertCreated()->json('data.id');
+        $this->assertSame($id, $contract->refresh()->project_id);
     }
 }

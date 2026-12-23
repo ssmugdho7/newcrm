@@ -9,7 +9,7 @@ final class SignatureImage
 {
     public static function check(string $signature, string $field = 'signature'): void
     {
-        $fail = fn () => throw ValidationException::withMessages([$field => 'Draw your signature in the box.']);
+        $fail = fn () => throw ValidationException::withMessages([$field => $field === 'signature' ? 'Draw your signature in the box.' : 'Draw your initials in the box.']);
         if (! str_starts_with($signature, 'data:image/png;base64,') || strlen($signature) > 700_000) {
             $fail();
         }

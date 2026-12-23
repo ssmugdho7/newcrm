@@ -30,6 +30,8 @@ return new class extends Migration
             $table->timestamp('marked_signed_at')->nullable();
             $table->foreignId('marked_signed_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('expiry_alerted_at')->nullable();
+            // The initials drawn beside the signature, as a PNG data URL. They also go into the text where its initials boxes were.
+            $table->mediumText('initials_image')->nullable();
             $table->index(['kind', 'ends_on']);
         });
 
@@ -61,7 +63,7 @@ return new class extends Migration
             $table->dropConstrainedForeignId('contract_type_id');
             $table->dropConstrainedForeignId('project_id');
             $table->dropConstrainedForeignId('marked_signed_by');
-            $table->dropColumn(['description', 'hidden_from_customer', 'source_content', 'marked_signed_at', 'expiry_alerted_at']);
+            $table->dropColumn(['description', 'hidden_from_customer', 'source_content', 'marked_signed_at', 'expiry_alerted_at', 'initials_image']);
         });
         Schema::dropIfExists('contract_types');
     }

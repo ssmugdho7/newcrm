@@ -8,6 +8,8 @@ use App\Http\Resources\AgreementResource;
 use App\Models\Agreement;
 use App\Models\AgreementComment;
 use App\Models\CrmNotification;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
 use App\Models\RecordTag;
 use App\Models\User;
 use App\Notifications\AgreementMail;
@@ -15,6 +17,7 @@ use App\Support\AgreementMerge;
 use App\Support\AgreementPdf;
 use App\Support\ContractList;
 use App\Support\CustomerMail;
+use App\Support\CustomFieldRecord;
 use App\Support\Permissions;
 use App\Support\Phone\AutomaticTexts;
 use App\Support\SignatureImage;
@@ -44,7 +47,9 @@ class AgreementController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'tag' => ['nullable', 'string', 'max:40'],
             'page' => ['sometimes', 'integer', 'min:1'],
-            'per_page' => ['sometimes', 'integer', Rule::in([10, 20, 25, 50, 100])],
+            'per_page' => ['sometimes', 'integer', Rule::in([10, 20, 25, 50, 100, 500])],
+            // The company's own fields as columns, not the sensitive ones.
+            'with_fields' => ['sometimes', 'boolean'],
         ] + ContractList::rules());
         $query = $this->summaryQuery();
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'contract');
@@ -57,7 +62,16 @@ class AgreementController extends Controller
         ContractList::apply($query, $input);
         ContractList::sort($query, $input);
 
-        return AgreementResource::collection($query->paginate((int) ($input['per_page'] ?? 20))->withQueryString());
+        $page = $query->paginate((int) ($input['per_page'] ?? 20))->withQueryString();
+        if (($input['with_fields'] ?? false) && isset($input['kind'])) {
+            $fields = CustomFieldRecord::fields($input['kind'])->where('sensitive', false);
+            $values = CustomFieldValue::query()->whereIn('custom_field_id', $fields->pluck('id'))->whereIn('record_id', $page->getCollection()->pluck('id'))->get()->groupBy('record_id');
+            $page->getCollection()->each(fn (Agreement $row) => $row->setAttribute('field_values', (object) ($values->get($row->id)?->pluck('value', 'custom_field_id')->all() ?? [])));
+
+            return AgreementResource::collection($page)->additional(['fields' => $fields->map(fn (CustomField $field): array => ['id' => $field->id, 'name' => $field->name, 'type' => $field->type])->values()]);
+        }
+
+        return AgreementResource::collection($page);
     }
 
     /** Title, number (as shown, or just its digits), customer, lead, type or project. */
@@ -119,10 +133,15 @@ class AgreementController extends Controller
     {
         Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->rules() + ['kind' => ['required', Rule::in(Agreement::KINDS)]]);
-        $agreement = new Agreement;
-        $agreement->forceFill($this->values($input, $input['kind']) + [
-            'kind' => $input['kind'], 'created_by' => $request->user()->id, 'status' => 'draft', 'revision' => 1,
-        ])->save();
+        $agreement = DB::transaction(function () use ($request, $input): Agreement {
+            $agreement = new Agreement;
+            $agreement->forceFill($this->values($input, $input['kind']) + [
+                'kind' => $input['kind'], 'created_by' => $request->user()->id, 'status' => 'draft', 'revision' => 1,
+            ])->save();
+            $this->saveCustomFields($request->user(), $agreement, $input);
+
+            return $agreement;
+        }, 3);
 
         return (new AgreementResource($this->detailQuery()->findOrFail($agreement->id)))->response()->setStatusCode(201);
     }
@@ -131,9 +150,10 @@ class AgreementController extends Controller
     {
         Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate($this->rules() + ['revision' => ['required', 'integer', 'min:1']]);
-        DB::transaction(function () use ($agreement, $input): void {
+        DB::transaction(function () use ($request, $agreement, $input): void {
             $record = self::lockRevision($agreement, (int) $input['revision']);
             abort_unless($record->isEditable(), 409, 'Only a draft or one that is waiting for a signature can be edited.');
+            $this->saveCustomFields($request->user(), $record, $input);
             $record->forceFill($this->values($input, $record->kind, $record) + ['revision' => $record->revision + 1]);
             if ($record->status === 'sent') {
                 // Like the legacy CRM, a sent one can be corrected until it is signed. The link shows the new text at once.
@@ -149,19 +169,29 @@ class AgreementController extends Controller
         return new AgreementResource($this->detailQuery()->findOrFail($agreement));
     }
 
-    /** send: draft to sent (optionally emailed). void: withdraw a sent or accepted one. */
+    /**
+     * send: draft to sent (optionally emailed). void: withdraw a sent or accepted one. draft: take a sent or
+     * declined one back to work on it. decline: the customer said no some other way.
+     */
     public function transition(Request $request, int $agreement): AgreementResource
     {
         Gate::authorize(Permissions::SALES_MANAGE);
         $input = $request->validate([
             'revision' => ['required', 'integer', 'min:1'],
-            'action' => ['required', Rule::in(['send', 'void'])],
+            'action' => ['required', Rule::in(['send', 'void', 'draft', 'decline'])],
             'notify' => ['sometimes', 'boolean'],
         ] + $this->mailRules());
         $record = DB::transaction(function () use ($agreement, $input): Agreement {
             $record = self::lockRevision($agreement, (int) $input['revision']);
             $send = $input['action'] === 'send';
-            abort_unless($send ? $record->status === 'draft' : in_array($record->status, ['sent', 'accepted'], true), 409, 'This agreement cannot make that change.');
+            $from = ['send' => ['draft'], 'void' => ['sent', 'accepted'], 'draft' => ['sent', 'declined', 'void'], 'decline' => ['sent']][$input['action']];
+            abort_unless(in_array($record->status, $from, true) && ! ($input['action'] === 'draft' && $record->signature !== null), 409, 'This agreement cannot make that change.');
+            if ($input['action'] === 'draft') {
+                self::clearAnswer($record, 'draft');
+                $record->forceFill(['voided_at' => null, 'revision' => $record->revision + 1])->save();
+
+                return $record;
+            }
             abort_if($send && $record->customer_account_id === null && $record->lead_id === null, 409, 'Choose a customer or lead first.');
             if ($send) {
                 abort_if(trim($record->content) === '', 409, 'Write the text before sending it.');
@@ -170,9 +200,10 @@ class AgreementController extends Controller
                 $record->source_content = $record->content;
                 self::refill($record);
             }
+            [$status, $stamp] = ['send' => ['sent', 'sent_at'], 'void' => ['void', 'voided_at'], 'decline' => ['declined', 'declined_at']][$input['action']];
             $record->forceFill([
-                'status' => $send ? 'sent' : 'void',
-                $send ? 'sent_at' : 'voided_at' => now(),
+                'status' => $status,
+                $stamp => now(),
                 'revision' => $record->revision + 1,
             ])->save();
 
@@ -234,7 +265,7 @@ class AgreementController extends Controller
     {
         $record->forceFill([
             'status' => $status, 'accepted_at' => null, 'declined_at' => null, 'signer_name' => null, 'signer_email' => null, 'signer_ip' => null,
-            'signature' => null, 'marked_signed_at' => null, 'marked_signed_by' => null,
+            'signature' => null, 'initials_image' => null, 'marked_signed_at' => null, 'marked_signed_by' => null,
         ]);
         if ($status === 'draft') {
             $record->forceFill(['sent_at' => null, 'content' => $record->sourceContent(), 'source_content' => null]);
@@ -313,6 +344,9 @@ class AgreementController extends Controller
             'name' => ['required_if:decision,accept', 'nullable', 'string', 'max:120'],
             'email' => ['nullable', 'email', 'max:254'],
             'signature' => ['required_if:decision,accept', 'nullable', 'string', 'max:300000'],
+            // Drawn once and put in every initials box of the text.
+            'initials' => ['nullable', 'string', 'max:12'],
+            'initials_image' => ['nullable', 'string', 'max:300000'],
             'agree' => ['required_if:decision,accept', 'accepted_if:decision,accept'],
             // What the page showed (AgreementResource "version"), so a text changed meanwhile is read again before it is signed.
             'version' => ['nullable', 'string', 'max:32'],
@@ -320,6 +354,9 @@ class AgreementController extends Controller
         $accept = $input['decision'] === 'accept';
         if ($accept) {
             SignatureImage::check((string) $input['signature']);
+            if (filled($input['initials_image'] ?? null)) {
+                SignatureImage::check((string) $input['initials_image'], 'initials_image');
+            }
         }
 
         $updated = DB::transaction(function () use ($record, $input, $accept, $knownEmail, $request): Agreement {
@@ -327,7 +364,8 @@ class AgreementController extends Controller
             abort_unless($locked->awaitsAnswer(), 409, $locked->isExpired() && $locked->status === 'sent' ? 'This proposal has expired. Ask us for a new one.' : 'This was already answered or withdrawn.');
             abort_if($accept && isset($input['version']) && ! hash_equals($locked->version(), $input['version']), 409, 'The text changed after you opened it. Read it again before you sign.');
             $locked->forceFill($accept ? [
-                'content' => AgreementMerge::initials((string) $locked->content, trim((string) $input['name'])),
+                'content' => AgreementMerge::initials((string) $locked->content, trim((string) $input['name']), $input['initials'] ?? null, $locked->content_format === 'html' ? ($input['initials_image'] ?? null) : null),
+                'initials_image' => $input['initials_image'] ?? null,
                 'status' => 'accepted', 'accepted_at' => now(), 'signer_name' => trim((string) $input['name']),
                 'signer_email' => $knownEmail ?? ($input['email'] ?? null), 'signer_ip' => $request->ip(), 'signature' => $input['signature'],
                 'revision' => $locked->revision + 1,
@@ -435,7 +473,16 @@ class AgreementController extends Controller
             'starts_on' => ['nullable', 'date_format:Y-m-d'],
             'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
             'valid_until' => ['nullable', 'date_format:Y-m-d'],
+            'custom_fields' => ['sometimes', 'array', 'max:200'],
         ];
+    }
+
+    /** The company's own fields are on the same form, so they save (or fail) together with the rest. @param array<string, mixed> $input */
+    private function saveCustomFields(User $user, Agreement $record, array $input): void
+    {
+        if (! empty($input['custom_fields'])) {
+            CustomFieldRecord::save($user, $record->kind, CustomFieldRecord::forStaff($user, $record->kind, $record->id), $input['custom_fields']);
+        }
     }
 
     private function values(array $input, string $kind, ?Agreement $record = null): array

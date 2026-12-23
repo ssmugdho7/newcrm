@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
  */
 final class ContractList
 {
-    public const STATES = ['active', 'expiring', 'expired', 'recent', 'signed', 'unsigned', 'waiting', 'draft', 'hidden'];
+    public const STATES = ['active', 'expiring', 'expired', 'recent', 'signed', 'unsigned', 'marked', 'waiting', 'draft', 'hidden'];
 
     /** How many days "about to expire" and "recently added" cover. */
     public const DAYS = 7;
@@ -26,6 +26,15 @@ final class ContractList
         return [
             'state' => ['nullable', Rule::in(self::STATES)],
             'type' => ['nullable', 'integer', 'min:0'],
+            'types' => ['nullable', 'array', 'max:100'],
+            'types.*' => ['integer', 'min:0'],
+            'year' => ['nullable', 'integer', 'between:1990,2100'],
+            'starts_from' => ['nullable', 'date_format:Y-m-d'],
+            'starts_to' => ['nullable', 'date_format:Y-m-d'],
+            'ends_from' => ['nullable', 'date_format:Y-m-d'],
+            'ends_to' => ['nullable', 'date_format:Y-m-d'],
+            'value_min' => ['nullable', 'integer', 'min:0'],
+            'value_max' => ['nullable', 'integer', 'min:0'],
             'customer' => ['nullable', 'integer', 'min:1'],
             'project' => ['nullable', 'integer', 'min:1'],
             'sort' => ['nullable', Rule::in(self::SORTS)],
@@ -46,6 +55,18 @@ final class ContractList
             // 0 finds the contracts without a type.
             (int) $input['type'] === 0 ? $query->whereNull('contract_type_id') : $query->where('contract_type_id', $input['type']);
         }
+        if (! empty($input['types'])) {
+            $types = array_map(intval(...), $input['types']);
+            $query->where(fn (Builder $any) => $any->whereIn('contract_type_id', $types)->when(in_array(0, $types, true), fn (Builder $none) => $none->orWhereNull('contract_type_id')));
+        }
+        if (isset($input['year'])) {
+            $query->whereBetween('starts_on', [$input['year'].'-01-01', $input['year'].'-12-31']);
+        }
+        foreach (['starts_from' => ['starts_on', '>='], 'starts_to' => ['starts_on', '<='], 'ends_from' => ['ends_on', '>='], 'ends_to' => ['ends_on', '<='], 'value_min' => ['value_cents', '>='], 'value_max' => ['value_cents', '<=']] as $name => [$column, $compare]) {
+            if (isset($input[$name])) {
+                $query->where($column, $compare, $input[$name]);
+            }
+        }
         if (isset($input['customer'])) {
             $query->where('customer_account_id', $input['customer']);
         }
@@ -59,6 +80,10 @@ final class ContractList
     {
         $direction = $input['direction'] ?? 'desc';
         $column = ['number' => 'id', 'value' => 'value_cents'][$input['sort'] ?? ''] ?? ($input['sort'] ?? 'id');
+        if (in_array($column, ['starts_on', 'ends_on'], true)) {
+            // Contracts without the date go last either way.
+            $query->orderByRaw($column.' is null');
+        }
         $query->orderBy($column, $direction);
         if ($column !== 'id') {
             $query->orderBy('id', 'desc');
@@ -77,6 +102,7 @@ final class ContractList
             'recent' => $query->where('created_at', '>=', now()->subDays(self::DAYS)),
             'signed' => $query->where('status', 'accepted'),
             'unsigned' => $query->where('status', '!=', 'accepted'),
+            'marked' => $query->whereNotNull('marked_signed_at'),
             'waiting' => $query->where('status', 'sent')->where('hidden_from_customer', false),
             'draft' => $query->where('status', 'draft'),
             'hidden' => $query->where('hidden_from_customer', true),

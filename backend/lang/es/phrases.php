@@ -13,6 +13,7 @@
  */
 return [
     'errors' => [
+        'Draw your initials in the box.' => 'Dibuje sus iniciales en el recuadro.',
         'Only a draft or one that is waiting for a signature can be edited.' => 'Solo se puede editar un borrador o uno que espera la firma.',
         'Write the text before sending it.' => 'Escriba el texto antes de enviarlo.',
         'It is hidden from the customer. Turn that off before sending it.' => 'Está oculto para el cliente. Desactive esa opción antes de enviarlo.',

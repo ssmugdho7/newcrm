@@ -471,6 +471,8 @@ class AccessMatrixTest extends TestCase
         'DELETE api/v1/agreements/{agreement}',
         'GET api/v1/contracts/summary',
         'GET api/v1/contracts/export',
+        'GET api/v1/contracts/options',
+        'POST api/v1/contracts/live-fields',
         'GET api/v1/contract-types',
         'POST api/v1/contract-types',
         'PATCH api/v1/contract-types/{type}',

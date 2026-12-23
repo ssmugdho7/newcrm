@@ -24,7 +24,7 @@ class Agreement extends Model
     /** The contact right that shows each kind in the portal. */
     public const RIGHTS = ['contract' => PortalPermissions::CONTRACTS, 'proposal' => PortalPermissions::PROPOSALS];
 
-    protected $hidden = ['signature', 'public_hash'];
+    protected $hidden = ['signature', 'initials_image', 'public_hash'];
 
     protected static function booted(): void
     {

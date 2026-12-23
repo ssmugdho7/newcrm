@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\UserRole;
+use App\Support\AgreementMerge;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -40,9 +41,13 @@ class AgreementResource extends JsonResource
             'hidden_from_customer' => $this->when($staff, fn () => (bool) $this->hidden_from_customer),
             'marked_signed_at' => $this->when($staff, fn () => $this->marked_signed_at?->toISOString()),
             'marked_signed_by' => $this->when($staff && $detail && $this->relationLoaded('markedSignedBy'), fn () => $this->markedSignedBy?->name),
+            // Values of the company's own fields, when the list asks for them as columns.
+            'fields' => $this->when($staff && $this->resource->getAttribute('field_values') !== null, fn () => $this->field_values),
             'editable' => $this->when($staff, fn () => $this->isEditable()),
             'signer_name' => $this->when($detail, fn () => $this->signer_name),
             'signature' => $this->when($detail && $this->status === 'accepted', fn () => $this->signature),
+            'initials_image' => $this->when($detail && $this->status === 'accepted', fn () => $this->initials_image),
+            'asks_initials' => $this->when($detail, fn () => $this->status === 'sent' && AgreementMerge::asksInitials((string) $this->content)),
             'customer' => $this->whenLoaded('customerAccount', fn () => $this->customerAccount ? ['id' => $this->customerAccount->id, 'name' => $this->customerAccount->name] : null),
             'lead' => $this->when($staff, fn () => $this->lead ? ['id' => $this->lead->id, 'name' => $this->lead->name] : null),
             'revision' => $this->when($staff, fn () => $this->revision),

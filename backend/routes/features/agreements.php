@@ -21,6 +21,8 @@ Route::prefix('agreements')->controller(AgreementController::class)->group(funct
 Route::controller(ContractController::class)->group(function (): void {
     Route::get('contracts/summary', 'summary');
     Route::get('contracts/export', 'export')->middleware('throttle:20,1,contract-export');
+    Route::get('contracts/options', 'options');
+    Route::post('contracts/live-fields', 'live')->middleware('throttle:120,1,contract-live-fields');
     Route::get('contract-types', 'types');
     Route::post('contract-types', 'storeType');
     Route::patch('contract-types/{type}', 'updateType')->whereNumber('type');
