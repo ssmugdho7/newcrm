@@ -85,6 +85,9 @@ final class LeadList
         }
         if (filled($input['state'] ?? null)) {
             self::state($query, $input['state'], $viewer);
+        } elseif (filled($input['status'] ?? null)) {
+            // As in the counters: junk isn't in any status. Searching by name still finds it.
+            $query->whereNull('junk_at');
         }
     }
 

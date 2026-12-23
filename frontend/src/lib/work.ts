@@ -1,6 +1,6 @@
 import { english, intlLocale, type T } from "./i18n";
 
-export type ChecklistItem = { id: number; body: string; done: boolean; done_at: string | null; done_by: string | null; created_by: number };
+export type ChecklistItem = { id: number; body: string; done: boolean; done_at: string | null; done_by: string | null; created_by: number; assigned_to?: { id: number; name: string } | null };
 export type TaskComment = { id: number; body: string; author: { id: number; name: string } | null; created_at: string; can_delete: boolean };
 export type TimeEntry = {
   id: number; task: { id: number; name: string } | null; project: { id: number; name: string } | null; user_id: number; user?: string | null;

@@ -2,10 +2,14 @@
 
 import { useActionState, useId, useState } from "react";
 import type { StaffMember } from "@/lib/crm";
-import { repeatUnits, taskPriorities, taskStatuses, type Project, type Task } from "@/lib/delivery";
-import { saveProject, saveTask, setTaskStatus, type DeliveryState } from "@/lib/delivery-actions";
+import { repeatUnits, taskPriorities, taskStatuses, type Project, type RelatedKind, type Task } from "@/lib/delivery";
+import { saveProject, saveTask, type DeliveryState } from "@/lib/delivery-actions";
+import type { RelatedChoice } from "@/lib/task-list";
 import { billingTypes, projectPhases, type ProjectStatusOption } from "@/lib/project-list";
+import { FileField } from "@/components/file-field";
 import { PeoplePicker } from "@/components/people-picker";
+import { RelatedPicker } from "@/components/tasks/related-picker";
+import { useUploadTypes } from "@/components/upload-types-context";
 import { Button } from "@/components/ui";
 import { useT } from "@/components/i18n-provider";
 
@@ -22,8 +26,8 @@ function Feedback({ state }: { state: DeliveryState }) {
   </div>}</>;
 }
 
-/** The record a new project or task is made from. */
-export type LinkedRecord = { field: "agreement_id" | "sales_document_id" | "customer_account_id"; id: number };
+/** The record a new project is made from. */
+type LinkedRecord = { field: "agreement_id" | "sales_document_id" | "customer_account_id"; id: number };
 /** Details a new project takes from the contract, proposal or estimate it is made from. */
 export type ProjectSource = LinkedRecord & { customer: number; title: string; description?: string | null; starts_on?: string | null; scope?: string; value_cents?: number };
 
@@ -75,12 +79,13 @@ export function ProjectForm({ project, staff, statuses, accounts = [], from, cus
   </form>;
 }
 
-export function TaskForm({ projectId, task, staff, from, milestones = [], money }: { milestones?: { id: number; name: string }[]; /** This person may set what the work is billed at. */ money?: boolean; projectId: number | null; task?: Task; staff: StaffMember[]; from?: LinkedRecord }) {
+export function TaskForm({ projectId, task, staff, related, relatedKinds = [], saved = [], uploads, milestones = [], money }: { /** What the task is about now, or will be. */ related?: RelatedChoice | null; /** What this person may tie a task to. */ relatedKinds?: RelatedKind[]; /** Checklist items kept for new tasks. */ saved?: { id: number; body: string }[]; /** A new task can take a first file along. */ uploads?: boolean; milestones?: { id: number; name: string }[]; /** This person may set what the work is billed at. */ money?: boolean; projectId: number | null; task?: Task; staff: StaffMember[] }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveTask.bind(null, projectId, task?.id ?? null), {});
+  const types = useUploadTypes();
   const statusId = useId();
-  return <form className="form-stack" action={action}>
-    {from && <input type="hidden" name={from.field} value={from.id} />}
+  return <form className="form-stack" action={action} onReset={(event) => event.preventDefault()}>
+    {projectId === null && <RelatedPicker kinds={relatedKinds} chosen={related} />}
     <label className="field">{t("Task name")}<input name="name" required maxLength={180} defaultValue={task?.name} /></label>
     <label className="field">{t("Internal description")}<textarea name="description" rows={3} maxLength={5000} defaultValue={task?.description ?? ""} /></label>
     <div className="field"><label htmlFor={statusId}>{t("Task status")}</label>
@@ -104,23 +109,15 @@ export function TaskForm({ projectId, task, staff, from, milestones = [], money 
         <label className="field">{t("Stop after (copies)")}<input name="repeat_cycles" type="number" inputMode="numeric" min={1} max={500} defaultValue={task?.repeat_cycles ?? ""} placeholder={t("Never")} /></label>
       </div>
     </fieldset>
+    <label className="staff-option"><input type="checkbox" name="is_public" defaultChecked={task?.is_public ?? false} /> {t("Public: every staff member can see it")}</label>
     {projectId !== null && <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={task?.client_visible ?? false} /> {t("Show task name, status and due date in customer portal")}</label>}
     <PeoplePicker name="assignee_ids" legend={t("Task assignees")} options={staff} selected={task?.assignees.map(({ id }) => id) ?? []} />
     <PeoplePicker name="follower_ids" legend={t("Followers (hear about comments and status changes)")} options={staff} selected={task?.followers?.map(({ id }) => id) ?? []} />
+    {!task && <label className="field">{t("Tags (comma separated)")}<input name="tags" maxLength={400} autoComplete="off" /></label>}
+    {!task && saved.length > 0 && <fieldset className="copy-fields"><legend>{t("Saved checklist items")}</legend><p className="field-hint">{t("Tick the ones this task needs. More can be added on its page.")}</p>
+      <div className="saved-items">{saved.map((item) => <label key={item.id} className="checkbox-row"><input type="checkbox" name="checklist" value={item.body} /> {item.body}</label>)}</div></fieldset>}
+    {!task && uploads && <FileField name="files" multiple maxFiles={10} maxTotalBytes={10 * 1024 * 1024} label={t("Files (optional)")} accept={types.accept} hint={types.hint} maxBytes={types.maxBytes} />}
     <Feedback state={state} />
     <div><Button variant="primary" type="submit" disabled={busy}>{busy ? t("Saving…") : task ? t("Update task") : t("Create task")}</Button></div>
-  </form>;
-}
-
-export function TaskStatusForm({ task }: { task: Task }) {
-  const t = useT();
-  const [state, action, busy] = useActionState(setTaskStatus.bind(null, task.id), {});
-  const id = useId();
-  return <form className="form-stack" action={action}>
-    <div className="field"><label htmlFor={id}>{t("Task status")}</label>
-      <select id={id} name="status" defaultValue={task.status}><Options options={taskStatuses} /></select>
-    </div>
-    <Feedback state={state} />
-    <div><Button type="submit" variant="primary" disabled={busy}>{t("Update status")}</Button></div>
   </form>;
 }

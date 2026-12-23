@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi } from "./api";
+import { updateLeadStatus } from "./actions";
+import { ApiError, crmApi, getT, requireUser } from "./api";
+import { fromLocalInput } from "./follow-up";
 import { leadDetails } from "./lead-form";
 
 type FormState = { message?: string; fields?: Record<string, string[]>; saved?: boolean };
@@ -60,12 +62,106 @@ export async function assignLead(id: number, _: FormState, data: FormData): Prom
 
 export async function addLeadNote(id: number, _: FormState, data: FormData): Promise<FormState> {
   if (!Number.isSafeInteger(id) || id < 1) return { message: "This lead is no longer available." };
+  const contacted = data.get("contacted") === "on" ? fromLocalInput(text(data, "contacted_at")) ?? new Date().toISOString() : null;
   try {
-    await crmApi(`/leads/${id}/notes`, { method: "POST", body: { body: text(data, "body") } });
+    await crmApi(`/leads/${id}/notes`, { method: "POST", body: { body: text(data, "body"), contacted_at: contacted } });
   } catch (error) {
     return failure(error);
   }
   revalidatePath(`/admin/leads/${id}`);
+  return { saved: true };
+}
+
+export async function updateLeadNote(lead: number, note: number, _: FormState, data: FormData): Promise<FormState> {
+  try {
+    await crmApi(`/lead-notes/${Number(note)}`, { method: "PATCH", body: { body: text(data, "body") } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath(`/admin/leads/${lead}`);
+  return { saved: true };
+}
+
+export async function deleteLeadNote(lead: number, note: number, _: FormState, data: FormData): Promise<FormState> {
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE to confirm." };
+  try {
+    await crmApi(`/lead-notes/${Number(note)}`, { method: "DELETE" });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath(`/admin/leads/${lead}`);
+  return { saved: true };
+}
+
+/** What somebody writes in the lead's history themselves. */
+export async function addLeadActivity(id: number, _: FormState, data: FormData): Promise<FormState> {
+  try {
+    await crmApi(`/leads/${Number(id)}/activity`, { method: "POST", body: { summary: text(data, "summary") } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath(`/admin/leads/${id}`);
+  return { saved: true };
+}
+
+/** To another column of the board. */
+export async function moveLead(id: number, status: string): Promise<FormState> {
+  const data = new FormData();
+  data.set("status", status);
+  return updateLeadStatus(id, {}, data);
+}
+
+/** Lost, junk or neither. */
+export async function markLead(id: number, change: { status?: "lost"; junk?: boolean }): Promise<FormState> {
+  await requireUser("staff");
+  try {
+    await crmApi(`/leads/${Number(id)}`, { method: "PATCH", body: { ...(change.status === "lost" ? { status: "lost" } : {}), ...(typeof change.junk === "boolean" ? { junk: change.junk } : {}) } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/leads", "layout");
+  return { saved: true };
+}
+
+/** Changes the chosen leads. Only what was filled in is sent; leads this person can't change are kept and counted. */
+export async function changeLeads(ids: number[], _: FormState, data: FormData): Promise<FormState> {
+  await requireUser("staff");
+  const people = data.getAll("assignee_ids").map(Number).filter(Boolean), tags = text(data, "tags").split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 20);
+  const contacted = text(data, "last_contacted_at") ? fromLocalInput(text(data, "last_contacted_at")) : null;
+  const body = {
+    ...(text(data, "status") ? { status: text(data, "status") } : {}), ...(text(data, "source") ? { source: text(data, "source") } : {}), ...(contacted ? { last_contacted_at: contacted } : {}),
+    ...(people.length ? { assignee_ids: people } : {}), ...(tags.length ? { tags } : {}),
+    ...(text(data, "visibility") ? { is_public: text(data, "visibility") === "public" } : {}), ...(text(data, "junk") ? { junk: text(data, "junk") === "yes" } : {}),
+  };
+  if (!Object.keys(body).length) return { message: "Choose what to change." };
+  return leadsInBulk({ ids: ids.slice(0, 500), ...body });
+}
+
+export async function deleteLeads(ids: number[], _: FormState, data: FormData): Promise<FormState> {
+  await requireUser("staff");
+  if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  const result = await leadsInBulk({ ids: ids.slice(0, 500), delete: true, confirmation: "DELETE" });
+  if (result.saved) revalidatePath("/admin/trash");
+  return result;
+}
+
+export async function deleteLead(id: number, state: FormState, data: FormData): Promise<FormState> {
+  const result = await deleteLeads([id], state, data);
+  if (result.saved) redirect("/admin/leads?saved=deleted");
+  return result;
+}
+
+async function leadsInBulk(body: Record<string, unknown>): Promise<FormState> {
+  let kept: number;
+  try {
+    ({ data: { kept } } = await crmApi<{ data: { changed: number; kept: number } }>("/leads/bulk", { method: "POST", body }));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "Check the details and try again." };
+    return failure(error);
+  }
+  revalidatePath("/admin");
+  revalidatePath("/admin/leads", "layout");
+  if (kept) return { message: (await getT())(kept === 1 ? "1 stayed as it was: you can only look at that lead." : "{count} stayed as they were: you can only look at those leads.", { count: kept }) };
   return { saved: true };
 }
 

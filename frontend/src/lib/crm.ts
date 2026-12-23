@@ -35,6 +35,8 @@ export type Lead = {
   city?: string | null; state?: string | null; zip?: string | null; country?: string | null;
   description?: string | null; value_cents?: number | null; tags?: string[];
   custom_fields?: Record<string, string>; is_public?: boolean; last_contacted_at?: string | null;
+  language?: string | null; junk?: boolean; assigned_at?: string | null; created_by?: StaffMember | null; /** The customer it became. */ customer?: StaffMember | null;
+  notes_count?: number; files_count?: number; tasks_count?: number; field_values?: Record<string, string>; can_update?: boolean;
 };
 export type Page<T> = { data: T[]; meta: { current_page: number; last_page: number; total: number } };
 export type DashboardWidget = "announcements" | "lead_totals" | "pipeline_mix" | "my_todos" | "my_tasks" | "coming_up" | "unpaid_invoices" | "world_clocks" | "recent_leads";

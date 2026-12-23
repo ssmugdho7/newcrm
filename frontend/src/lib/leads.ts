@@ -2,7 +2,7 @@
 export type LeadStatusOption = { id: number; key: string; name: string; color: string; position: number; outcome: "open" | "won" | "lost" };
 export type LeadSourceOption = { id: number; key: string; name: string; position: number };
 export type LeadCatalog = { statuses: LeadStatusOption[]; sources: LeadSourceOption[] };
-export type LeadNote = { id: number; body: string; author: string; created_at: string };
+export type LeadNote = { id: number; body: string; author: string; created_at: string; /** "I contacted this lead": when. */ contacted_at: string | null; can_edit: boolean };
 
 const builtInPills = new Set(["new", "contacted", "qualified", "won", "lost"]);
 

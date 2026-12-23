@@ -1,27 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
+import { ApiError, crmApi, requireAdmin } from "./api";
 
 type MutationState = { message?: string; saved?: boolean };
 
 function refreshRecords() {
   for (const path of ["/admin", "/admin/leads", "/admin/projects", "/admin/tasks", "/admin/support", "/admin/files", "/admin/sales", "/admin/vendor-bills", "/admin/vendor-quotes", "/admin/trash"]) revalidatePath(path);
-}
-
-export async function trashLead(id: number, _: MutationState, data: FormData): Promise<MutationState> {
-  await requirePermission("leads.delete");
-  const confirmation = data.get("confirmation");
-  if (confirmation !== "DELETE") return { message: "Type DELETE exactly as shown." };
-
-  try {
-    await crmApi(`/leads/${id}`, { method: "DELETE", body: { confirmation } });
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return { message: "This lead is no longer in the active list." };
-    return { message: "The lead could not be moved to Trash. Try again." };
-  }
-  refreshRecords();
-  return { saved: true };
 }
 
 export async function restoreRecord(type: string, id: number): Promise<MutationState> {

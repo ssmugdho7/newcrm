@@ -1,4 +1,5 @@
 import "server-only";
+import { fromLocalInput } from "./follow-up";
 
 function text(data: FormData, name: string) {
   const value = data.get(name);
@@ -25,6 +26,8 @@ export function leadDetails(data: FormData) {
       value_cents: value === "invalid" ? null : value,
       tags: text(data, "tags").split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 20),
       is_public: data.get("is_public") === "on",
+      language: optional(data, "language"),
+      ...(data.get("contacted_today") === "on" ? { last_contacted_at: new Date().toISOString() } : data.has("last_contacted_at") ? { last_contacted_at: fromLocalInput(text(data, "last_contacted_at")) } : {}),
     },
     invalidValue: value === "invalid",
   };

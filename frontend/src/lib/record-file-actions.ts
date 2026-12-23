@@ -1,18 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, requirePermission } from "./api";
+import { ApiError, crmApi, requirePermission, requireUser } from "./api";
 
-export type RecordFileType = "agreement" | "sales-document" | "expense";
+export type RecordFileType = "agreement" | "sales-document" | "expense" | "lead" | "task";
 type RecordFileState = { message?: string; saved?: boolean };
 
-const pages: Record<RecordFileType, string> = { agreement: "/admin/agreements", "sales-document": "/admin/sales", expense: "/admin/expenses" };
+const pages: Record<RecordFileType, string> = { agreement: "/admin/agreements", "sales-document": "/admin/sales", expense: "/admin/expenses", lead: "/admin/leads", task: "/admin/tasks" };
+/** Files on leads and tasks belong to whoever works on them. The rest are sales papers. */
+const mayTouch = (type: RecordFileType) => type === "lead" || type === "task" ? requireUser("staff") : requirePermission("sales.manage");
 const maxBytes = 10 * 1024 * 1024;
 const valid = (type: string, id: number): type is RecordFileType => type in pages && Number.isSafeInteger(id) && id > 0;
 
 function failure(error: unknown, fallback: string): RecordFileState {
   if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? fallback };
-  if (error instanceof ApiError && error.status === 403) return { message: "You don't have access to sales and finance files." };
+  if (error instanceof ApiError && error.status === 403) return { message: "You don't have permission to change these files." };
   if (error instanceof ApiError && error.status === 409) return { message: error.reason || fallback };
   if (error instanceof ApiError && error.status === 429) return { message: "Too many uploads in a row. Wait a minute and try again." };
   return { message: fallback };
@@ -25,9 +27,9 @@ function refresh(type: RecordFileType, id: number) {
   revalidatePath("/admin/trash");
 }
 
-/** Attach a file to a contract, proposal, estimate, invoice or expense. The API checks access, type and size. */
+/** Attach a file to a contract, proposal, estimate, invoice, expense, lead or task. The API checks access, type and size. */
 export async function uploadRecordFile(type: RecordFileType, id: number, _: RecordFileState, data: FormData): Promise<RecordFileState> {
-  await requirePermission("sales.manage");
+  await mayTouch(type);
   const file = data.get("file");
   if (!valid(type, id) || !(file instanceof File) || !file.name || file.size === 0) return { message: "Choose a file to upload." };
   if (file.size > maxBytes) return { message: "Choose a file up to 10 MB." };
@@ -55,7 +57,7 @@ export async function changeRecordFile(id: number, file: number, change: { label
 
 /** Move an attachment to Trash after DELETE is typed. */
 export async function deleteRecordFile(type: RecordFileType, id: number, file: number, _: RecordFileState, data: FormData): Promise<RecordFileState> {
-  await requirePermission("sales.manage");
+  await mayTouch(type);
   if (!valid(type, id) || !Number.isSafeInteger(file)) return { message: "That file can't be removed." };
   if (data.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
   try {

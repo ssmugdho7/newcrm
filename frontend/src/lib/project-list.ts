@@ -1,6 +1,6 @@
 import type { FieldColumn } from "./agreements";
 import type { StaffMember } from "./crm";
-import type { ProjectStatus as ProjectPhase } from "./delivery";
+import type { ProjectStatus as ProjectPhase, TaskStatus } from "./delivery";
 import type { Direction } from "./list-view";
 import { tagParam } from "./record-tags";
 
@@ -40,7 +40,7 @@ export type ProjectBillables = {
   tasks: { id: number; name: string; minutes: number; rate_cents: number | null }[];
   expenses: { id: number; title: string; amount_cents: number; spent_on: string }[];
 };
-export type GanttTask = { id: number; name: string; status: "not_started" | "in_progress" | "review" | "completed"; milestone_id: number | null; starts_on: string | null; due_on: string | null; assignees: StaffMember[] };
+export type GanttTask = { id: number; name: string; status: TaskStatus; milestone_id: number | null; starts_on: string | null; due_on: string | null; assignees: StaffMember[] };
 export type GanttMilestone = { id: number; name: string; status: "planned" | "in_progress" | "completed"; starts_on: string | null; due_on: string | null };
 export type ProjectGantt = { starts_on: string | null; deadline_on: string | null; milestones: GanttMilestone[]; tasks: GanttTask[] };
 export type ProjectTimeline = { id: number; name: string; customer: string | null; phase: ProjectPhase; color: string | null; status: string; starts_on: string | null; ends_on: string | null; progress: number };
