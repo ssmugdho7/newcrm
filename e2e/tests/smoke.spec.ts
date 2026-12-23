@@ -7,7 +7,7 @@ import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signI
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
   "/admin", "/admin/settings", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
-  "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/sales",
+  "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/estimates", "/admin/invoices", "/admin/payments", "/admin/credit-notes",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
@@ -164,12 +164,18 @@ test("frontend sends baseline security headers", async ({ request }) => {
   expect(headers["content-security-policy"]).toContain("object-src 'none'");
 });
 
+/** Finds the customer on a sales form and picks the first match. */
+async function chooseCustomer(page: Page, name: string) {
+  await page.getByRole("combobox", { name: /^Customer/ }).fill(name);
+  await page.locator(".party-list").getByRole("option").first().click();
+}
+
 test("a customer document link opens without signing in", async ({ page, browser }) => {
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
-  await page.goto("/admin/sales?view=due");
+  await page.goto("/admin/invoices?state=unpaid_any");
   await page.locator('table a[href^="/admin/sales/"]').first().click();
-  const link = await page.getByRole("link", { name: /Customer link/ }).getAttribute("href");
+  const link = await page.getByRole("link", { name: /View as customer/ }).getAttribute("href");
   expect(link).toMatch(/^\/invoice\/\d+\/[A-Za-z0-9]{32}$/);
 
   const visitor = await browser.newPage();
@@ -1053,12 +1059,88 @@ test("staff paste a formatted contract and the customer signs it with its layout
   await crashes.assertHealthy();
 });
 
+test("staff send an estimate, the customer signs it on a phone, and it becomes an invoice with a receipt", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const title = `E2E siding ${Date.now()}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/estimates");
+  await page.getByRole("link", { name: "New estimate" }).first().click();
+  await chooseCustomer(page, "Morgan");
+  await page.locator('input[name="title"]').fill(title);
+  await page.locator('input[name="description"]').fill("Siding");
+  await page.locator('textarea[name="details"]').fill("Fiber cement\nTwo coats of paint");
+  await page.locator('input[name="unit"]').fill("sq ft");
+  await page.locator('input[name="quantity"]').fill("100");
+  await page.locator('input[name="price"]').fill("9");
+  await page.getByRole("button", { name: "Add line at bottom" }).click();
+  await page.locator('input[name="description"]').nth(1).fill("Shutters");
+  await page.locator('input[name="price"]').nth(1).fill("400");
+  await page.getByLabel("Optional", { exact: true }).nth(1).check();
+  await page.getByLabel("Count it in the total").uncheck();
+  await expect(page.locator(".sales-totals")).toContainText("$900.00");
+  await page.getByRole("button", { name: "Save and send" }).click();
+  const send = page.getByRole("dialog", { name: "Send estimate to email" });
+  await expect(send).toBeVisible();
+  await send.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Mark as sent" }).click();
+  await expect(page.getByText("Sent", { exact: true }).first()).toBeVisible();
+
+  // A sent estimate can still be corrected, on the same link.
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.locator('input[name="price"]').first().fill("10");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator(".sales-totals")).toContainText("$1,000.00");
+  const link = await page.getByRole("link", { name: /View as customer/ }).getAttribute("href");
+
+  const context = await browser.newContext({ viewport: { width: 375, height: 800 } });
+  const visitor = await context.newPage();
+  await visitor.goto(link!);
+  await expect(visitor.getByText("Optional, not in the total")).toBeVisible();
+  await assertNoHorizontalScroll(visitor);
+  await visitor.locator('input[name="name"]').fill("Jamie Morgan");
+  const pad = visitor.locator("canvas");
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await visitor.mouse.move(box.x + 20, box.y + 40);
+  await visitor.mouse.down();
+  await visitor.mouse.move(box.x + box.width - 20, box.y + 90, { steps: 8 });
+  await visitor.mouse.up();
+  await visitor.locator('input[name="agree"]').check();
+  await visitor.getByRole("button", { name: "Accept estimate" }).click();
+  await expect(visitor.getByRole("img", { name: "Signature of Jamie Morgan" })).toBeVisible();
+  await context.close();
+
+  await page.reload();
+  await expect(page.getByRole("img", { name: "Signature of Jamie Morgan" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Convert to invoice" }).click();
+  await expect(page.getByText(/^Invoice INV-/i).first()).toBeVisible();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Mark as sent" }).click();
+  await page.getByRole("link", { name: "Payment", exact: true }).click();
+  await page.locator('input[name="reference"]').fill(title);
+  await page.getByRole("button", { name: "Save payment" }).click();
+  await expect(page.getByText("Paid", { exact: true }).first()).toBeVisible();
+
+  await page.goto(`/admin/payments?q=${encodeURIComponent(title)}`);
+  const receipt = await page.request.get(await page.getByRole("link", { name: /^Receipt/ }).first().getAttribute("href") ?? "");
+  expect(receipt.headers()["content-type"]).toBe("application/pdf");
+  await page.setViewportSize({ width: 375, height: 800 });
+  await assertNoHorizontalScroll(page);
+  await page.goto(`/admin/estimates?q=${encodeURIComponent(title)}`);
+  await expect(page.getByRole("link", { name: /^Invoiced/ })).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
 test("staff give a percentage discount and order the lines", async ({ page }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/sales/new");
-  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await chooseCustomer(page, "Morgan");
   await page.locator('input[name="title"]').fill("E2E patio estimate");
   await page.locator('input[name="description"]').fill("Pavers");
   await page.locator('input[name="price"]').fill("1000");
@@ -1083,7 +1165,7 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/sales/new");
-  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await chooseCustomer(page, "Morgan");
   await page.getByRole("radio", { name: "Invoice" }).check({ force: true });
   await expect(page.getByRole("radio", { name: "Invoice" })).toBeChecked();
   await page.locator('input[name="title"]').fill("E2E deck build");
@@ -1096,15 +1178,16 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
   await expect(page.getByRole("heading", { name: "Payment schedule" })).toBeVisible();
   await expect(page.getByRole("row", { name: /Deposit/ })).toContainText("$4,000.00");
-  await page.locator('input[name="notify"]').uncheck();
-  await page.getByRole("button", { name: "Publish to customer portal" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.getByRole("row", { name: /Balance on completion/ })).toContainText("Unpaid");
   const id = page.url().match(/\/admin\/sales\/(\d+)/)![1];
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
   const staffPdf = await page.request.get(await page.getByRole("link", { name: "Download PDF" }).getAttribute("href") ?? "");
   expect(staffPdf.status()).toBe(200);
   expect(staffPdf.headers()["content-type"]).toBe("application/pdf");
   expect((await staffPdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
-  const publicPath = await page.getByRole("link", { name: /Customer link/ }).getAttribute("href");
+  const publicPath = await page.getByRole("link", { name: /View as customer/ }).getAttribute("href");
 
   // Staff checking the customer link don't count as the customer opening it.
   const seen = page.waitForResponse((response) => response.url().endsWith("/record-view"));
@@ -1178,8 +1261,8 @@ test("an administrator sets company details and a tax rate, an invoice line uses
   const tax = `E2E County ${Date.now() % 100000}`;
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
-  await page.goto("/admin/sales");
-  await page.getByRole("link", { name: "Sales settings" }).click();
+  await page.goto("/admin/invoices");
+  await page.getByRole("main").getByRole("link", { name: "Sales settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Sales settings" })).toBeVisible();
   const company = page.locator("form").filter({ has: page.getByRole("button", { name: "Save company details" }) });
   await company.locator('input[name="name"]').fill("E2E Roofing Co");
@@ -1198,7 +1281,7 @@ test("an administrator sets company details and a tax rate, an invoice line uses
   await assertNoHorizontalScroll(page);
 
   await page.goto("/admin/sales/new");
-  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await chooseCustomer(page, "Morgan");
   await page.getByRole("radio", { name: "Invoice" }).check({ force: true });
   await page.locator('input[name="title"]').fill("E2E mulch delivery");
   await page.locator('input[name="description"]').fill("Mulch (cubic yards)");
@@ -1214,6 +1297,7 @@ test("an administrator sets company details and a tax rate, an invoice line uses
   await expect(page.locator(".sales-sheet")).toContainText("$253.75");
 
   // Attach a delivery note to the invoice, then remove it with typed confirmation.
+  await page.getByRole("tab", { name: "Attachments" }).click();
   const files = page.locator(".vendor-files").filter({ has: page.getByRole("heading", { name: "Attachments" }) });
   await files.locator('input[name="file"]').setInputFiles({ name: "delivery-note.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 e2e") });
   await files.getByRole("button", { name: "Upload" }).click();
@@ -1276,11 +1360,16 @@ test("a bookkeeper with see-only access reads sales and purchasing but gets no e
   await signIn(page, "staff", accounts.bookkeeper);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/sales");
-  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "New document" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin\/invoices$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Invoices" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "New invoice" })).toHaveCount(0);
   await page.locator("tbody th a").first().click();
   await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
   await expect(page.getByRole("link", { name: /Download PDF/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send to email" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record payment" })).toHaveCount(0);
   await expect(page.locator('input[name="file"]')).toHaveCount(0);
   await page.goto("/admin/reports");
@@ -1456,7 +1545,7 @@ test("staff build an estimate from the price list, and a sales manager adds an i
   await expect(page).toHaveURL(/\/admin$/);
 
   // Add an item to the price list.
-  await page.goto("/admin/sales");
+  await page.goto("/admin/estimates");
   await page.getByRole("main").getByRole("link", { name: "Price list" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Price list" })).toBeVisible();
   await expect(page.getByText("Old exterior paint rate")).toHaveCount(0);
@@ -1472,7 +1561,7 @@ test("staff build an estimate from the price list, and a sales manager adds an i
 
   // Use it, and another item, on a new estimate.
   await page.goto("/admin/sales/new");
-  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await chooseCustomer(page, "Morgan");
   await page.locator('input[name="title"]').fill("E2E gutters and plumbing");
   await page.getByRole("button", { name: "Add from price list" }).click();
   const picker = page.getByRole("dialog", { name: "Add from price list" });
@@ -1486,7 +1575,9 @@ test("staff build an estimate from the price list, and a sales manager adds an i
   await expect(picker).toHaveCount(0);
   const lines = page.locator('input[name="description"]');
   await expect(lines).toHaveCount(2);
-  await expect(lines.nth(0)).toHaveValue(`${name}: Mesh guards, front and back`);
+  await expect(lines.nth(0)).toHaveValue(name);
+  await expect(page.locator('textarea[name="details"]').first()).toHaveValue("Mesh guards, front and back");
+  await expect(page.locator('input[name="unit"]').first()).toHaveValue("Linear ft");
   await expect(page.locator('input[name="price"]').nth(1)).toHaveValue("1450.00");
   await page.locator('input[name="quantity"]').first().fill("40");
   await page.getByRole("button", { name: "Save draft" }).click();
@@ -2113,7 +2204,7 @@ test("staff work out materials with the calculators and add the result to an est
   await assertNoHorizontalScroll(page);
 
   await page.goto("/admin/sales/new");
-  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await chooseCustomer(page, "Morgan");
   await page.getByRole("button", { name: "Calculators" }).click();
   const dialog = page.getByRole("dialog", { name: "Calculators" });
   await dialog.getByText("Paint", { exact: true }).click();
@@ -2420,7 +2511,7 @@ test("staff ask for a fixed down payment today and add an adjustment", async ({ 
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/sales/new");
-  await page.locator(".picker-list a").filter({ hasText: "Morgan" }).first().click();
+  await chooseCustomer(page, "Morgan");
   await page.getByRole("radio", { name: "Invoice" }).check({ force: true });
   await page.locator('input[name="title"]').fill("E2E roof replacement");
   await page.locator('input[name="description"]').fill("Roof");
@@ -2438,8 +2529,8 @@ test("staff ask for a fixed down payment today and add an adjustment", async ({ 
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
   await expect(page.getByRole("row", { name: /Down payment/ })).toContainText("$2,500.00");
-  await page.locator('input[name="notify"]').uncheck();
-  await page.getByRole("button", { name: "Publish to customer portal" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.locator(".sales-totals").getByText("Due now")).toBeVisible();
   await expect(page.locator(".sales-totals")).toContainText("$2,500.00");
   await assertNoHorizontalScroll(page);
@@ -2583,9 +2674,10 @@ test("an administrator sets the PDF layout and PDFs come out on A4 with the foot
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // An invoice PDF is now A4 (595 × 842 points).
-  await page.goto("/admin/sales");
+  await page.goto("/admin/invoices");
   await page.locator("tbody th a").first().click();
   await expect(page).toHaveURL(/\/admin\/sales\/\d+$/);
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
   const pdf = await page.request.get(await page.getByRole("link", { name: "Download PDF" }).getAttribute("href") ?? "");
   expect(pdf.status()).toBe(200);
   expect((await pdf.body()).toString("latin1")).toContain("/MediaBox [0.000 0.000 595.280 841.890]");

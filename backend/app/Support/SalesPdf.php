@@ -74,6 +74,12 @@ class SalesPdf
         if ($document->due_date && $document->kind !== 'credit_note') {
             $facts[] = [__($document->kind === 'invoice' ? 'Due date' : 'Valid until'), $day($document->due_date)];
         }
+        if (filled($document->reference)) {
+            $facts[] = [__('Reference'), $document->reference];
+        }
+        if ($document->saleAgent) {
+            $facts[] = [__('Sale agent'), $document->saleAgent->name];
+        }
         $status = $document->status === 'void' ? 'Void' : ($document->kind === 'invoice' ? ['paid' => 'Paid', 'partial' => 'Partly paid', 'overdue' => 'Overdue', 'unpaid' => 'Unpaid'][$document->paymentStatus()] ?? null : null);
         if ($status && ($layout->showStatus() || $document->status === 'void')) {
             $facts[] = [__('Status'), __($status)];
@@ -82,8 +88,10 @@ class SalesPdf
         $rows = '';
         foreach (array_values($document->items ?? []) as $index => $item) {
             $taxes = implode(', ', array_map(fn (array $tax): string => $tax['name'].' '.rtrim(rtrim(number_format($tax['rate_milli'] / 1000, 3, '.', ''), '0'), '.').'%', $item['taxes'] ?? []));
-            $rows .= '<tr><td class="n">'.($index + 1).'</td><td>'.e($item['description']).($taxes !== '' ? '<div class="muted">'.e($taxes).'</div>' : '').'</td>'
-                .'<td class="r">'.e(rtrim(rtrim(number_format((float) $item['quantity'], 2, '.', ''), '0'), '.')).'</td>'
+            $optional = ($item['optional'] ?? false) ? '<div class="muted">'.e(__(SalesDocument::leftOut($item) ? 'Optional, not in the total' : 'Optional')).'</div>' : '';
+            $details = filled($item['details'] ?? null) ? '<div class="details">'.nl2br(e($item['details'])).'</div>' : '';
+            $rows .= '<tr><td class="n">'.($index + 1).'</td><td>'.e($item['description']).$details.$optional.($taxes !== '' ? '<div class="muted">'.e($taxes).'</div>' : '').'</td>'
+                .'<td class="r">'.e(rtrim(rtrim(number_format((float) $item['quantity'], 2, '.', ''), '0'), '.').(filled($item['unit'] ?? null) ? ' '.$item['unit'] : '')).'</td>'
                 .'<td class="r">'.$money((int) $item['unit_cents']).'</td><td class="r">'.$money(SalesDocument::lineCents($item)).'</td></tr>';
         }
 
@@ -123,8 +131,9 @@ class SalesPdf
         }
 
         $billTo = '<strong>'.e($account?->name ?? '').'</strong>';
-        if (filled($account?->billing_address)) {
-            $billTo .= '<br>'.nl2br(e($account->billing_address));
+        $address = $document->billing_address ?: $account?->billing_address;
+        if (filled($address)) {
+            $billTo .= '<br>'.nl2br(e($address));
         }
         if (filled($account?->phone)) {
             $billTo .= '<br>'.e($account->phone);
@@ -134,6 +143,16 @@ class SalesPdf
         $company = CompanyProfile::current();
         $from = self::companyBlock($company, (string) ($brand['brand_name'] ?? 'Smart Choice'));
         $notes = filled($document->notes) ? '<h3>'.e(__('Notes')).'</h3><p>'.nl2br(e($document->notes)).'</p>' : '';
+        if (filled($document->terms)) {
+            $notes .= '<h3>'.e(__('Terms and conditions')).'</h3><p>'.nl2br(e($document->terms)).'</p>';
+        }
+        if (filled($document->shipping_address)) {
+            $billTo .= '<div class="label" style="margin-top:10px">'.e(__('Ship to')).'</div>'.nl2br(e($document->shipping_address));
+        }
+        if ($document->answer === 'accepted' && $document->signer_name !== null) {
+            $notes .= '<h3>'.e(__('Accepted')).'</h3><p>'.e($document->signer_name).($document->answered_at ? ' · '.$day($document->answered_at->setTimezone('America/New_York')) : '').'</p>'
+                .($document->signature !== null ? '<img src="'.e($document->signature).'" alt="" style="max-height:70px;max-width:240px">' : '');
+        }
         $void = $document->status === 'void' ? '<div class="void">'.e(__('VOID')).'</div>' : '';
 
         return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>'.e($title.' '.$document->number()).'</title><style>
@@ -158,6 +177,7 @@ h3 { font-size: 11px; margin: 18px 0 6px; text-transform: uppercase; letter-spac
 .items td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
 .items .r, .items th.r { text-align: right; white-space: nowrap; }
 .items .n { width: 18px; color: #4a5568; }
+.details { color: #2d3748; font-size: .92em; margin-top: 2px; }
 .muted { color: #4a5568; font-size: .86em; margin-top: 2px; }
 .totals { width: 46%; margin: 12px 0 0 auto; border-collapse: collapse; }
 .totals th { text-align: left; font-weight: normal; padding: 4px 8px; }

@@ -56,29 +56,26 @@ final class TableReports
         return ['tables' => $tables] + $extra + (in_array($report, self::DAY, true) ? ['as_of' => $to] : ['from' => $from, 'to' => $to]);
     }
 
-    /** The same tables as a file for Excel or Google Sheets. @param list<array<string, mixed>> $tables */
-    public static function csv(array $tables): string
+    /**
+     * The same tables as the lines of a file, with an empty line between them.
+     *
+     * @param  list<array<string, mixed>>  $tables
+     * @return list<list<string|int|null>>
+     */
+    public static function lines(array $tables): array
     {
-        $file = fopen('php://temp', 'r+');
-        fwrite($file, "\xEF\xBB\xBF");
-        foreach ($tables as $index => $table) {
-            $index > 0 && fwrite($file, "\n");
-            fputcsv($file, [self::cell($table['title'])], escape: '');
-            fputcsv($file, array_map(fn (array $column): string => self::cell($column['label']), $table['columns']), escape: '');
+        $lines = [];
+        foreach ($tables as $table) {
+            $lines !== [] && $lines[] = [];
+            $lines[] = [$table['title']];
+            $lines[] = array_column($table['columns'], 'label');
             foreach ([...$table['rows'], ...($table['total'] === null ? [] : [$table['total']])] as $row) {
-                fputcsv($file, array_map(fn (array $column): string => $column['type'] === 'money'
-                    ? (isset($row[$column['key']]) ? number_format($row[$column['key']] / 100, 2, '.', '') : '') : self::cell((string) ($row[$column['key']] ?? '')), $table['columns']), escape: '');
+                $lines[] = array_map(fn (array $column): string|int|null => $column['type'] === 'money' && isset($row[$column['key']])
+                    ? number_format($row[$column['key']] / 100, 2, '.', '') : $row[$column['key']] ?? null, $table['columns']);
             }
         }
-        rewind($file);
 
-        return (string) stream_get_contents($file);
-    }
-
-    /** A cell a spreadsheet can't run as a formula. */
-    private static function cell(string $value): string
-    {
-        return preg_match('/^[=+\-@\t\r]/', $value) === 1 && ! is_numeric($value) ? "'".$value : $value;
+        return $lines;
     }
 
     /**

@@ -3,29 +3,44 @@
 ## Create and send an estimate or invoice
 Page: /admin/sales/new
 Needs: sales.manage
-Also: quote bill new invoice estimate send to customer publish email
-1. Open **Sales > Estimates and invoices** and press **New document**.
-2. Choose the customer, then the document type (estimate, invoice or credit note) and a title.
-3. Add the lines. **Add from price list** adds saved items, and **Calculators** works out materials.
-4. Set the taxes, discount, dates or payment schedule if you need them, and press **Save draft**.
-5. Open the draft, check it, leave **Email it to the customer** ticked, and press **Publish to customer portal**.
+Also: quote bill new invoice estimate send to customer email long description unit optional line sale agent terms
+1. Open **Sales > Estimates** or **Sales > Invoices** and press **New estimate** or **New invoice**. A customer's page and a project's page have the button too.
+2. Find the customer. The addresses, notes and terms fill in by themselves, and you can change them here.
+3. Add the lines, each with a long description and a unit if you like. **Add from price list** adds saved items, and **Calculators** works out materials. Tick **Optional** for something the customer may leave out, and untick **Count it in the total** to show its price without adding it.
+4. Set the taxes, discount, dates or payment schedule if you need them.
+5. Press **Save and send**, choose who gets it and press **Send**. **Save draft** keeps it for later.
 
-After publishing, the amounts can't change. **Void document** cancels one that has no payments.
+To make it ready without an email, open it and choose **More > Mark as sent**, then **More > Copy link**.
+
+## Change an estimate or invoice after it was sent
+Page: /admin/invoices
+Needs: sales.manage
+Also: edit sent invoice wrong amount correct mistake void cancel delete copy duplicate
+Open it and press **Edit**. The customer sees the new version on the same link as soon as you save, and the history keeps who changed it. An invoice can't go below what was already paid.
+- An estimate the customer accepted is locked. Choose **More > Take the answer back**, or, when it was signed, an administrator chooses **More > Clear signature**.
+- **More > Withdraw it (void)** cancels a document that has no payments. Drafts can be deleted instead.
+- **More** also copies it for another job.
+
+## See whether a customer accepted an estimate
+Page: /admin/estimates
+Needs: sales.view
+Also: accept sign signature decline approve estimate online answer
+The customer opens the link in the email or their portal, reads the estimate, types their name, draws a signature and accepts it, or declines it. You get a notice, and the estimate shows the signature with the date. If they answer by phone or on paper, staff with "Manage sales and finance" choose **More > Mark as accepted** or **More > Mark as declined**. Nobody can accept an estimate after its expiry date.
 
 ## Turn an estimate into an invoice
-Page: /admin/sales
+Page: /admin/estimates
 Needs: sales.manage
-Also: convert estimate accepted
-Open the published estimate and press **Convert to invoice**. The new invoice is a draft with the same lines. Check it, then publish it.
+Also: convert estimate accepted project
+Open the sent estimate and press **Convert to invoice**. The new invoice is a draft with the same lines. Check it, then send it. **More > Convert to project** starts a project with the customer and the lines as its scope.
 
 ## Ask for a down payment or split an invoice into payments
 Page: /admin/sales/new
 Needs: sales.manage
 Also: deposit instalment payment schedule progress payment due now
-While writing the estimate or invoice, tick **Split into instalments** under **Payment schedule**. Give each part a label, a fixed amount or a percentage, and the days after the issue date it is due (0 means due the same day). The published invoice then shows what is due now.
+While writing the estimate or invoice, tick **Split into instalments** under **Payment schedule**. Give each part a label, a fixed amount or a percentage, and the days after the issue date it is due (0 means due the same day). The invoice then shows what is due now.
 
 ## Record a payment
-Page: /admin/sales
+Page: /admin/invoices
 Needs: sales.manage
 Also: paid check cash zelle bank transfer receive money partial
 1. Open the invoice and press **Record payment**.
@@ -34,29 +49,47 @@ Also: paid check cash zelle bank transfer receive money partial
 
 To fix a mistake, remove the payment and record it again. Card payments a customer makes online are added by themselves.
 
+## See every payment and print a receipt
+Page: /admin/payments
+Needs: sales.view
+Also: payments received list receipt pdf export money collected
+Open **Sales > Payments**. **Filters** narrows by method and dates, and the line under the title adds up what is listed. **Receipt** opens a PDF receipt for the customer. **Export** gives an Excel file.
+
 ## See who owes money
-Page: /admin/sales
+Page: /admin/invoices
 Needs: sales.view
 Also: overdue unpaid awaiting payment outstanding balance
-Open **Sales > Estimates and invoices** and choose the **Awaiting payment** or **Overdue** view. **Finance > Reports** shows the balances by how late they are and the customers who owe the most.
+Open **Sales > Invoices**. The amounts on top show what is **Outstanding**, **Past due** and **Paid**; press one to list those invoices. On an overdue invoice, **Send overdue notice** emails the customer, and **More > Pause overdue reminders** stops the automatic ones. **Finance > Reports** shows the balances by how late they are and the customers who owe the most.
+
+## Find, sort and export estimates and invoices
+Page: /admin/estimates
+Needs: sales.view
+Also: list search filter status year sale agent export excel csv columns counters
+The counters on top show how many are in each status. Press one to list them. **Filters** narrows by status, year, sale agent, dates and total, and **Save filter** keeps a set for next time. Press a column's name to sort. **Export** gives an Excel file or prints the list, and **Columns** shows or hides columns.
 
 ## Send an invoice again, share its link or download the PDF
-Page: /admin/sales
+Page: /admin/invoices
 Needs: sales.view
 Also: resend email customer link print pdf download
-Open the published document. **Email to customer** sends it again (this needs "Manage sales and finance"), **Customer link** opens the page the customer sees without signing in, and **Download PDF** saves a copy.
+Open the document. **Send to email** sends it again (this needs "Manage sales and finance"), **View as customer** opens the page the customer sees without signing in, **More > Copy link** copies that link, and the PDF menu has **View PDF** and **Download PDF**.
+
+## Keep tasks, notes and files on an estimate or invoice
+Page: /admin/invoices
+Needs: sales.manage
+Also: attachment task note reminder admin note invoice estimate
+Open it and use the tabs under the document: **Attachments**, **Tasks**, **Notes**, **Reminders** and **Emails and history**. The project, the sale agent and the **Admin note** are under **For the office**; the customer never sees that note.
 
 ## Make an invoice repeat
 Page: /admin/sales/new
 Needs: sales.manage
 Also: recurring monthly subscription repeat invoice
-On the invoice form, set **How often** under **Repeat this invoice**, and an end date if there is one. After you publish it, a new draft is made on each date for you to review and publish. **Stop repeating** on the invoice ends it.
+On the invoice form, set **How often** under **Repeat this invoice**, and an end date if there is one. After you send it, a new draft is made on each date for you to review and send. **More > Stop repeating** on the invoice ends it.
 
 ## Give a customer credit
-Page: /admin/sales/new
+Page: /admin/credit-notes
 Needs: sales.manage
 Also: credit note refund reduce overpaid
-1. Create a new document of the type credit note and publish it.
+1. Open **Sales > Credit notes**, press **New credit note**, fill it in and send it, or choose **More > Mark as sent**.
 2. On the credit note, find **Use this credit**, choose the invoice and the amount, and press **Apply credit**.
 
 A card refund is made in Square itself. Then remove the payment here.
@@ -73,7 +106,7 @@ Needs: admin
 Also: sales settings company address logo on invoice tax numbering prefix footer license pdf layout
 1. Open **Settings > Sales settings**.
 2. **Company details** holds the name, address, phone, tax ID and the logo printed on PDFs (PNG or JPEG, up to 300 KB).
-3. **PDF layout** sets the paper, text size, colour and footer. **Tax rates** and **Document numbers** are on the same page.
+3. **PDF layout** sets the paper, text size, colour and footer. **Tax rates**, **Document numbers** and **Usual notes and terms** are on the same page.
 4. Save each section with its own button.
 
 Staff with "Manage sales and finance" can see this page, but only administrators change it.

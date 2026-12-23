@@ -95,6 +95,12 @@ final class SafeHtml
         return $limit > 0 && mb_strlen($text) > $limit ? rtrim(mb_substr($text, 0, $limit - 1)).'…' : $text;
     }
 
+    /** Text typed into a legacy box as plain lines, whether or not the legacy CRM had put <br> at the line ends. */
+    public static function typed(?string $text): string
+    {
+        return self::lines(preg_match('/<(br|p|div)\b/i', (string) $text) === 1 ? $text : nl2br((string) $text));
+    }
+
     /**
      * Readable plain text that keeps paragraphs, line breaks and list bullets, for places that
      * only take text (ticket replies, emails). Links keep their address in brackets.

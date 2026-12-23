@@ -1,4 +1,4 @@
-import { AlarmClock, BadgeDollarSign, BellRing, BookOpen, BookText, Boxes, Building2, CalendarClock, CalendarDays, Calculator, ChartColumn, CircleUserRound, ClipboardList, FileInput, FilePenLine, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, Gauge, GraduationCap, HardHat, Headphones, Images, Landmark, LayoutDashboard, LibraryBig, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessageSquareReply, MessagesSquare, NotebookPen, PackageOpen, Palette, PhoneCall, Plane, Puzzle, Receipt, ReceiptText, Send, Server, Settings, ShoppingCart, StickyNote, Store, Sun, Tag, Tags, Timer, Trash2, Truck, UserCog, UserRoundCheck, UserRoundSearch, UsersRound, type LucideIcon } from "lucide-react";
+import { AlarmClock, BadgeDollarSign, Banknote, BellRing, BookOpen, BookText, Boxes, Building2, CalendarClock, CalendarDays, Calculator, ChartColumn, CircleUserRound, ClipboardList, FileInput, FilePenLine, FileQuestion, FileSignature, FileText, FileUp, Files, FolderOpen, Gauge, GraduationCap, HardHat, Headphones, Images, Landmark, LayoutDashboard, LibraryBig, Link2, ListChecks, ListTodo, MailPen, Megaphone, MessageSquareReply, MessagesSquare, NotebookPen, PackageOpen, Palette, PhoneCall, Plane, Puzzle, Receipt, ReceiptText, Send, Server, Settings, ShoppingCart, StickyNote, Store, Sun, Tag, Tags, Timer, Trash2, Truck, Undo2, UserCog, UserRoundCheck, UserRoundSearch, UsersRound, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/crm";
 import type { T } from "@/lib/i18n";
 
@@ -48,9 +48,12 @@ const parents: (Omit<NavGroup, "links"> & { links: (NavLink & Need)[] })[] = [
     { href: "/admin/announcements", label: "Announcements", icon: Megaphone },
   ] },
   { id: "sales", title: "Sales", icon: FileText, links: [
-    { href: "/admin/sales", label: "Estimates and invoices", icon: FileText, access: "sales.view" },
-    { href: "/admin/contracts", label: "Contracts", icon: FileSignature, access: "sales.view" },
     { href: "/admin/proposals", label: "Proposals", icon: FilePenLine, access: "sales.view" },
+    { href: "/admin/estimates", label: "Estimates", icon: FileText, access: "sales.view" },
+    { href: "/admin/invoices", label: "Invoices", icon: ReceiptText, access: "sales.view" },
+    { href: "/admin/payments", label: "Payments", icon: Banknote, access: "sales.view" },
+    { href: "/admin/credit-notes", label: "Credit notes", icon: Undo2, access: "sales.view" },
+    { href: "/admin/contracts", label: "Contracts", icon: FileSignature, access: "sales.view" },
     { href: "/admin/sales/items", label: "Price list", icon: Tag, access: "sales.view" },
     { href: "/admin/solar", label: "Solar", icon: Sun, access: "solar.manage" },
   ] },
@@ -155,7 +158,10 @@ export function isActive(path: string, href: string) {
 
 /** Where this page sits: its own link, and the parent or Settings above it. The most exact address wins. */
 export function currentPlace(path: string, entries: NavEntry[], sections: SettingSection[]): { link: NavLink; group?: NavGroup; setting?: boolean } | undefined {
+  // One estimate, invoice or credit note: the address doesn't say which, so only its menu is marked.
+  const one = { href: "/admin/sales", label: "Estimates and invoices", icon: FileText };
   return [
+    ...entries.flatMap((entry) => isGroup(entry) && entry.id === "sales" ? [{ link: one, group: entry }] : []),
     ...entries.flatMap((entry) => isGroup(entry) ? entry.links.map((link) => ({ link, group: entry })) : [{ link: entry }]),
     ...sections.flatMap((section) => section.links.map((link) => ({ link, setting: true }))),
   ].filter(({ link }) => isActive(path, link.href)).sort((a, b) => b.link.href.length - a.link.href.length)[0];

@@ -53,7 +53,7 @@ export function ComingUpWidget({ data }: { data: NonNullable<Dashboard["coming_u
 export function InvoicesWidget({ data }: { data: NonNullable<Dashboard["unpaid_invoices"]> }) {
   const t = useT();
   return <Panel className="dash-widget" aria-label={t("Unpaid invoices")}>
-    <Head icon={ReceiptText} title={t("Unpaid invoices")} note={data.count ? data.count === 1 ? t("{count} invoice with money owed", { count: data.count }) : t("{count} invoices with money owed", { count: data.count }) : t("Every published invoice is paid")} href="/admin/sales" link={t("Sales")} />
+    <Head icon={ReceiptText} title={t("Unpaid invoices")} note={data.count ? data.count === 1 ? t("{count} invoice with money owed", { count: data.count }) : t("{count} invoices with money owed", { count: data.count }) : t("Every invoice you sent is paid")} href="/admin/invoices" link={t("Invoices")} />
     <dl className="widget-figures">
       <div><dt>{t("Owed")}</dt><dd>{usd(data.balance_cents)}</dd></div>
       <div className={data.overdue_count ? "is-alert" : undefined}><dt>{t("Overdue")}</dt><dd>{usd(data.overdue_cents)}<small>{data.overdue_count} {data.overdue_count === 1 ? t("invoice") : t("invoices")}</small></dd></div>

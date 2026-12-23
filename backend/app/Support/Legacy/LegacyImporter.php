@@ -89,7 +89,7 @@ class LegacyImporter
     private CarbonImmutable $now;
 
     /** The legacy CRM's default_timezone; its date columns hold this local time. */
-    private const TIMEZONE = 'America/New_York';
+    public const TIMEZONE = 'America/New_York';
 
     /** Legacy staff permission features that map onto a grant in the new CRM. */
     private const STAFF_GRANTS = [

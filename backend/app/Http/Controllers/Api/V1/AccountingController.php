@@ -12,6 +12,7 @@ use App\Models\LedgerReconciliation;
 use App\Models\SalesPayment;
 use App\Support\Bank\BankMatching;
 use App\Support\BusinessDay;
+use App\Support\CsvFile;
 use App\Support\Ledger\AccountTypes;
 use App\Support\Ledger\LedgerPosting;
 use App\Support\Ledger\LedgerReports;
@@ -190,14 +191,7 @@ class AccountingController extends Controller
     /** One of the table reports as a file for Excel or Google Sheets. */
     public function reportCsv(Request $request, string $report): Response
     {
-        $data = $this->reportData($request, $report);
-
-        return response(TableReports::csv($data['tables']), 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="'.$report.'-'.($data['as_of'] ?? $data['from'].'-to-'.$data['to']).'.csv"',
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return CsvFile::download($report, TableReports::lines($this->reportData($request, $report)['tables']));
     }
 
     /** @return array<string, mixed> */

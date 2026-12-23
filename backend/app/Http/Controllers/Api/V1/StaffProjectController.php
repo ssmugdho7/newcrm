@@ -9,6 +9,7 @@ use App\Models\CustomerAccount;
 use App\Models\Project;
 use App\Models\ProjectPermit;
 use App\Models\RecordTag;
+use App\Models\SalesDocument;
 use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,18 +58,20 @@ class StaffProjectController extends Controller
             throw ValidationException::withMessages(['status' => ProjectPermit::FINISH_BLOCKED]);
         }
         $project = DB::transaction(function () use ($input): Project {
-            $project = new Project(Arr::except($input, ['member_ids', 'customer_account_id', 'agreement_id']));
+            $project = new Project(Arr::except($input, ['member_ids', 'customer_account_id', 'agreement_id', 'sales_document_id']));
             $project->customer_account_id = $input['customer_account_id'];
             $project->save();
             $project->members()->sync($input['member_ids'] ?? []);
-            if (isset($input['agreement_id'])) {
-                // "Convert to project" on a contract or proposal: the two are linked from the start.
-                Gate::authorize(Permissions::SALES_MANAGE);
-                $agreement = Agreement::query()->lockForUpdate()->findOrFail($input['agreement_id']);
-                if ($agreement->customer_account_id !== $project->customer_account_id) {
-                    throw ValidationException::withMessages(['customer_account_id' => 'Choose the customer this contract is with.']);
+            foreach (['agreement_id' => Agreement::class, 'sales_document_id' => SalesDocument::class] as $name => $model) {
+                if (isset($input[$name])) {
+                    // "Convert to project" on a contract, proposal or estimate: the two are linked from the start.
+                    Gate::authorize(Permissions::SALES_MANAGE);
+                    $from = $model::query()->lockForUpdate()->findOrFail($input[$name]);
+                    if ($from->customer_account_id !== $project->customer_account_id) {
+                        throw ValidationException::withMessages(['customer_account_id' => $name === 'agreement_id' ? 'Choose the customer this contract is with.' : 'Choose the customer this estimate is for.']);
+                    }
+                    $from->forceFill(['project_id' => $project->id])->save();
                 }
-                $agreement->forceFill(['project_id' => $project->id])->save();
             }
 
             return $project;
@@ -128,6 +131,7 @@ class StaffProjectController extends Controller
         return $request->validate([
             'customer_account_id' => $creating ? ['required', 'integer', 'exists:customer_accounts,id'] : ['prohibited'],
             'agreement_id' => $creating ? ['sometimes', 'nullable', 'integer'] : ['prohibited'],
+            'sales_document_id' => $creating ? ['sometimes', 'nullable', 'integer'] : ['prohibited'],
             'name' => ['required', 'string', 'max:180'],
             'summary' => ['required', 'string', 'max:5000'],
             'status' => ['required', Rule::in(Project::STATUSES)],

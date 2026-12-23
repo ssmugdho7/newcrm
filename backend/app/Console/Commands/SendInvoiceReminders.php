@@ -26,7 +26,7 @@ class SendInvoiceReminders extends Command
         }
         $days = max(1, (int) config('crm.overdue_reminder_days'));
         $sent = 0;
-        SalesDocument::query()->receivable()->where('due_date', '<', BusinessDay::date())
+        SalesDocument::query()->receivable()->where('due_date', '<', BusinessDay::date())->where('reminders_paused', false)
             ->where(fn ($query) => $query->whereNull('last_reminded_at')->orWhere('last_reminded_at', '<=', now()->subDays($days)))
             ->orderBy('id')->limit(500)->get()
             ->each(function (SalesDocument $invoice) use (&$sent): void {

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Copy, ExternalLink, FileText, Mail, MoreHorizontal, Send } from "lucide-react";
 import { DeletePrompt } from "@/components/delete-dialog";
 import { Menu } from "@/components/menu";
+import { SendDialog } from "@/components/send-dialog";
 import { Button, buttonClass } from "@/components/ui";
 import { clearAgreementSignature, copyAgreement, deleteAgreement, markAgreementSigned, moveAgreement, sendAgreement, type AgreementState } from "@/lib/agreement-actions";
 import { agreementBase, agreementStatuses, type Agreement, type AgreementContact } from "@/lib/agreements";
@@ -68,41 +69,9 @@ export function AgreementActions({ agreement, contacts, editable, admin, canMake
     {ask === "delete" && createPortal(<DeletePrompt title={t("Delete this {kind}?", { kind: t(kind) })} description={t("It moves to Trash. An administrator can restore it.")} action={deleteAgreement.bind(null, kind, id, revision)} onClose={() => setAsk(null)} />, document.body)}
     {ask === "clear" && createPortal(<DeletePrompt submitLabel={t("Clear signature")} title={t("Clear the signature?")}
       description={t("The {kind} goes back to draft so you can change it and send it for signature again. The signature is removed; a comment keeps who signed, when and from which IP.", { kind: t(kind) })} action={clearAgreementSignature.bind(null, id, revision)} onClose={() => setAsk(null)} />, document.body)}
-    {ask === "send" && createPortal(<SendDialog agreement={agreement} contacts={contacts} gaps={gaps} onClose={() => setAsk(null)} onSent={(message) => { setState({ saved: true, message }); router.refresh(); }} />, document.body)}
+    {ask === "send" && createPortal(<SendDialog title={contract ? t("Send contract to email") : t("Send proposal to email")} customer={agreement.customer?.id} contacts={contacts} person={agreement.lead?.name}
+      warning={gaps.length ? t("Check the text first. These have no value yet: {fields}.", { fields: gaps.join(", ") }) : undefined} messageHint={t("It goes above the link to read and sign.")}
+      hint={status === "draft" ? t("The fields are filled in and the customer can read and sign it from the link. You can still correct it until it is signed.") : undefined}
+      action={sendAgreement.bind(null, id, revision, status === "draft")} onClose={() => setAsk(null)} onSent={(message) => { setState({ saved: true, message }); router.refresh(); }} />, document.body)}
   </div>;
-}
-
-/** Who gets it, a copy for others, a personal message and the PDF. Sending a draft also makes it ready to sign. */
-function SendDialog({ agreement, contacts, gaps, onClose, onSent }: { agreement: Agreement; contacts: AgreementContact[]; gaps: string[]; onClose: () => void; onSent: (message?: string) => void }) {
-  const t = useT();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  const draft = agreement.status === "draft";
-  const [state, action, pending] = useActionState(async (previous: AgreementState, data: FormData) => {
-    const result = await sendAgreement(agreement.id, agreement.revision ?? 1, draft, previous, data);
-    if (result.saved) { onSent(result.message); dialog.current?.close(); }
-    // What was typed stays when something has to be corrected.
-    return { ...result, typed: { contacts: data.getAll("contact_ids").map(Number), cc: String(data.get("cc") ?? ""), message: String(data.get("message") ?? ""), pdf: data.get("attach_pdf") === "on" } };
-  }, {} as AgreementState & { typed?: { contacts: number[]; cc: string; message: string; pdf: boolean } });
-  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
-  const usual = contacts.some((person) => person.usual);
-  const chosen = (person: AgreementContact) => state.typed ? state.typed.contacts.includes(person.id) : usual ? person.usual : contacts.length === 1;
-  return <dialog ref={dialog} className="send-dialog panel" aria-labelledby={title} onClose={onClose} onCancel={(event) => { if (pending) event.preventDefault(); }}>
-    <h2 id={title}>{agreement.kind === "contract" ? t("Send contract to email") : t("Send proposal to email")}</h2>
-    <form action={action} className="form-stack">
-      {gaps.length > 0 && <p className="notice warning">{t("Check the text first. These have no value yet: {fields}.", { fields: gaps.join(", ") })}</p>}
-      {agreement.customer ? <fieldset className="staff-picker"><legend>{t("Send to")}</legend>
-        <input type="hidden" name="has_contacts" value="1" />
-        {contacts.map((person) => <label key={person.id} className="staff-option"><input type="checkbox" name="contact_ids" value={person.id} defaultChecked={chosen(person)} /> <span>{person.name} <small className="muted">{person.email}</small></span></label>)}
-        {!contacts.length && <p className="notice warning">{t("This customer has no contact with an email address.")} <Link href={`/admin/customers/${agreement.customer.id}/contacts/new`}>{t("Add contact")}</Link></p>}
-      </fieldset> : agreement.lead && <p>{t("Send to")} <strong>{agreement.lead.name}</strong></p>}
-      <label className="field">{t("CC (optional)")}<input name="cc" maxLength={500} defaultValue={state.typed?.cc} placeholder={t("name@example.com, other@example.com")} /></label>
-      <label className="field">{t("Message (optional)")}<textarea name="message" rows={4} maxLength={5000} defaultValue={state.typed?.message} placeholder={t("It goes above the link to read and sign.")} /></label>
-      <label className="checkbox-row"><input type="checkbox" name="attach_pdf" defaultChecked={state.typed?.pdf ?? true} /> {t("Attach the PDF")}</label>
-      {draft && <p className="field-hint">{t("The fields are filled in and the customer can read and sign it from the link. You can still correct it until it is signed.")}</p>}
-      {state.message && !state.saved && <p className="notice error" role="alert">{t(state.message)}</p>}
-      <div className="form-actions"><Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>{t("Cancel")}</Button>
-        <Button variant="primary" disabled={pending || (Boolean(agreement.customer) && !contacts.length)}><Send size={16} aria-hidden="true" />{pending ? t("Sending…") : t("Send")}</Button></div>
-    </form>
-  </dialog>;
 }

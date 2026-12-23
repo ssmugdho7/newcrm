@@ -17,7 +17,7 @@ class RecordNote extends Model
 {
     use HasCrmTrash;
 
-    public const SUBJECTS = ['customer', 'project', 'agreement', 'staff', 'personal'];
+    public const SUBJECTS = ['customer', 'project', 'agreement', 'sales_document', 'staff', 'personal'];
 
     protected function casts(): array
     {

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SalesDocumentResource;
 use App\Models\Agreement;
+use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\RecordActivity;
 use App\Models\RecordTag;
@@ -15,8 +16,11 @@ use App\Support\BusinessDay;
 use App\Support\CustomerMail;
 use App\Support\Permissions;
 use App\Support\PortalPermissions;
+use App\Support\SalesList;
 use App\Support\SalesPdf;
+use App\Support\SignatureImage;
 use App\Support\Telegram\TelegramAlerts;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,6 +59,7 @@ class SalesDocumentController extends Controller
         if ($contract !== null && ! Agreement::query()->whereKey($contract)->where('kind', 'contract')->where('customer_account_id', $input['customer_account_id'])->exists()) {
             throw ValidationException::withMessages(['agreement_id' => 'Choose a contract of this customer.']);
         }
+        $this->checkLinks($input, (int) $input['customer_account_id']);
         $document = new SalesDocument;
         $document->forceFill($this->draftValues($input, $input['kind']) + [
             'customer_account_id' => $input['customer_account_id'],
@@ -72,16 +77,80 @@ class SalesDocumentController extends Controller
     public function update(Request $request, int $document): SalesDocumentResource
     {
         Gate::authorize(Permissions::SALES_MANAGE);
-        $input = $request->validate($this->draftRules() + ['revision' => ['required', 'integer', 'min:1']]);
+        $input = $request->validate($this->draftRules() + [
+            'revision' => ['required', 'integer', 'min:1'],
+            'customer_account_id' => ['sometimes', 'required', 'integer', 'exists:customer_accounts,id'],
+        ]);
         $updated = DB::transaction(function () use ($document, $input): SalesDocument {
             $record = $this->lockRevision($document, (int) $input['revision']);
-            abort_unless($record->status === 'draft', 409, 'Only a draft can be edited.');
-            $record->forceFill($this->draftValues($input, $record->kind) + ['revision' => $record->revision + 1])->save();
+            $customer = (int) ($input['customer_account_id'] ?? $record->customer_account_id);
+            $this->checkEditable($record, $customer);
+            $this->checkLinks($input, $customer);
+            $values = $this->draftValues($input, $record->kind);
+            // The money already recorded stays, so the total can't go under it.
+            if ($values['total_cents'] < $record->paid_cents) {
+                throw ValidationException::withMessages(['items' => $record->kind === 'credit_note'
+                    ? 'The total can’t be less than the credit already used: '.RecordActivity::money($record->paid_cents).'.'
+                    : 'The total can’t be less than what was already paid: '.RecordActivity::money($record->paid_cents).'.']);
+            }
+            $before = $record->total_cents;
+            $repeats = [$record->recurrence, $record->issue_date?->toDateString(), $record->recurrence_ends_on?->toDateString()];
+            $record->forceFill($values + ['customer_account_id' => $customer, 'revision' => $record->revision + 1]);
+            if ($record->status === 'published') {
+                $record->issue_date ??= BusinessDay::today();
+                if ($record->answer === 'declined') {
+                    // Changed after a "no": the customer can answer the new version.
+                    $record->forceFill(self::noAnswer());
+                }
+                if ($repeats !== [$record->recurrence, $record->issue_date->toDateString(), $record->recurrence_ends_on?->toDateString()]) {
+                    $record->next_recurs_on = $this->nextRepeat($record);
+                }
+            }
+            $record->save();
+            if ($record->status === 'published') {
+                RecordActivity::document($record, 'edited', 'Changed the '.RecordActivity::kindLabel($record->kind).' after it was sent'
+                    .($before === $record->total_cents ? '' : ' (total '.RecordActivity::money($before).' to '.RecordActivity::money($record->total_cents).')'));
+            }
 
             return $record;
         }, 3);
 
         return new SalesDocumentResource($updated);
+    }
+
+    /** Drafts and sent documents can change, as in the legacy CRM. A void or accepted one is a record of what happened. */
+    private function checkEditable(SalesDocument $record, int $customer): void
+    {
+        abort_if($record->status === 'void', 409, 'A void document can’t be edited.');
+        abort_if($record->answer === 'accepted', 409, 'The customer accepted this estimate. Clear the answer first to change it.');
+        abort_if($record->status === 'published' && $record->convertedInvoice()->exists(), 409, 'This estimate already became an invoice. Change the invoice instead.');
+        abort_if($customer !== $record->customer_account_id && $record->paid_cents > 0, 409, 'Remove the payments before moving this to another customer.');
+    }
+
+    /** The next date a published invoice repeats: the first one after today. */
+    private function nextRepeat(SalesDocument $record): ?CarbonImmutable
+    {
+        $next = $record->advanceRecurrence($record->issue_date);
+        while ($next !== null && $next->lte(BusinessDay::today())) {
+            $next = $record->advanceRecurrence($next);
+        }
+
+        return $next;
+    }
+
+    /** @return array<string, null> */
+    public static function noAnswer(): array
+    {
+        return array_fill_keys(['answer', 'answered_at', 'signer_name', 'signer_email', 'signer_ip', 'signature'], null);
+    }
+
+    /** The project is one of the customer's, and the sale agent works here. @param array<string, mixed> $input */
+    private function checkLinks(array $input, int $customer): void
+    {
+        ContractController::checkProject(isset($input['project_id']) ? (int) $input['project_id'] : null, $customer);
+        if (isset($input['sale_agent_id']) && ! User::query()->whereKey($input['sale_agent_id'])->where('role', '!=', UserRole::Customer)->exists()) {
+            throw ValidationException::withMessages(['sale_agent_id' => 'Choose someone from the team.']);
+        }
     }
 
     public function transition(Request $request, int $document): SalesDocumentResource
@@ -91,7 +160,7 @@ class SalesDocumentController extends Controller
             'revision' => ['required', 'integer', 'min:1'],
             'action' => ['required', 'string', Rule::in(['publish', 'void'])],
             'notify' => ['sometimes', 'boolean'],
-        ]);
+        ] + $this->mailRules());
         $updated = DB::transaction(function () use ($document, $input): SalesDocument {
             $record = $this->lockRevision($document, (int) $input['revision']);
             $publish = $input['action'] === 'publish';
@@ -116,7 +185,7 @@ class SalesDocumentController extends Controller
         }, 3);
 
         if ($input['action'] === 'publish' && ($input['notify'] ?? false)) {
-            CustomerMail::sendDocument($updated);
+            CustomerMail::sendDocument($updated, options: $input);
         }
         if ($input['action'] === 'publish') {
             TelegramAlerts::invoice($updated);
@@ -126,15 +195,31 @@ class SalesDocumentController extends Controller
     }
 
     /** Emails a published estimate or invoice to the account's contacts who may see it. */
-    public function send(int $document): JsonResponse
+    public function send(Request $request, int $document): JsonResponse
     {
         Gate::authorize(Permissions::SALES_MANAGE);
+        $input = $request->validate($this->mailRules() + ['overdue' => ['sometimes', 'boolean']]);
         $record = SalesDocument::query()->findOrFail($document);
         abort_unless($record->status === 'published', 409, 'Publish the document before emailing it.');
-        $sent = CustomerMail::sendDocument($record);
+        $overdue = (bool) ($input['overdue'] ?? false);
+        abort_if($overdue && $record->paymentStatus() !== 'overdue', 409, 'This invoice is not overdue.');
+        $sent = CustomerMail::sendDocument($record, $overdue, $input);
         abort_if($sent === 0, 409, 'No contact on this account can receive it. Check their portal access and rights.');
 
         return response()->json(['data' => ['sent' => $sent]]);
+    }
+
+    /** Who gets the email and what it says. Without contacts, everyone on the account who may see it. @return array<string, mixed> */
+    private function mailRules(): array
+    {
+        return [
+            'contact_ids' => ['sometimes', 'array', 'list', 'max:50'],
+            'contact_ids.*' => ['integer', 'distinct'],
+            'cc' => ['sometimes', 'array', 'list', 'max:10'],
+            'cc.*' => ['email', 'max:254', 'distinct'],
+            'message' => ['nullable', 'string', 'max:5000'],
+            'attach_pdf' => ['sometimes', 'boolean'],
+        ];
     }
 
     public function destroy(Request $request, int $document): Response
@@ -163,6 +248,7 @@ class SalesDocumentController extends Controller
             $estimate = SalesDocument::query()->lockForUpdate()->findOrFail($document);
             abort_unless($estimate->kind === 'estimate' && $estimate->status === 'published', 409, 'Only a published estimate can become an invoice.');
             abort_if($estimate->convertedInvoice()->withTrashed()->exists(), 409, 'This estimate already has an invoice.');
+            abort_if($estimate->answer === 'declined', 409, 'The customer declined this estimate.');
 
             $invoice = $estimate->copyAsDraft('invoice', $request->user()->id, BusinessDay::today());
             RecordActivity::document($estimate, 'converted', 'Made invoice '.$invoice->number().' from this estimate');
@@ -204,7 +290,56 @@ class SalesDocumentController extends Controller
         return new SalesDocumentResource($record);
     }
 
-    /** Staff download of any document, drafts included (marked by status). */
+    /** The customer accepts an estimate (typed name and drawn signature) or declines it, from the emailed link. */
+    public function publicAnswer(Request $request, int $document, string $hash): SalesDocumentResource
+    {
+        $record = SalesDocument::query()->where('kind', 'estimate')->where('status', 'published')->find($document);
+        abort_unless($record !== null && is_string($record->public_hash) && hash_equals($record->public_hash, $hash), 404);
+
+        return $this->answer($request, $record, null);
+    }
+
+    public function portalAnswer(Request $request, int $document): SalesDocumentResource
+    {
+        $record = $this->customerScope(SalesDocument::query(), $request->user())->where('kind', 'estimate')->findOrFail($document);
+
+        return $this->answer($request, $record, $request->user()->email);
+    }
+
+    private function answer(Request $request, SalesDocument $record, ?string $knownEmail): SalesDocumentResource
+    {
+        $input = $request->validate([
+            'decision' => ['required', Rule::in(['accept', 'decline'])],
+            'name' => ['required_if:decision,accept', 'nullable', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:254'],
+            'signature' => ['required_if:decision,accept', 'nullable', 'string', 'max:300000'],
+            'agree' => ['required_if:decision,accept', 'accepted_if:decision,accept'],
+            // The version the page showed, so nobody accepts amounts that changed while they were reading.
+            'revision' => ['required', 'integer', 'min:1'],
+        ]);
+        $accept = $input['decision'] === 'accept';
+        if ($accept) {
+            SignatureImage::check((string) $input['signature']);
+        }
+        $updated = DB::transaction(function () use ($record, $input, $accept, $knownEmail, $request): SalesDocument {
+            $locked = SalesDocument::query()->lockForUpdate()->findOrFail($record->id);
+            abort_unless($locked->awaitsAnswer(), 409, $locked->isExpired() ? 'This estimate has expired. Ask us for a new one.' : 'This was already answered or withdrawn.');
+            abort_unless($locked->revision === (int) $input['revision'], 409, 'This estimate changed after you opened it. Read it again before you answer.');
+            $locked->forceFill([
+                'answer' => $accept ? 'accepted' : 'declined', 'answered_at' => now(), 'signer_name' => $accept ? trim((string) $input['name']) : null,
+                'signer_email' => $knownEmail ?? ($input['email'] ?? null), 'signer_ip' => $request->ip(), 'signature' => $accept ? $input['signature'] : null,
+                'revision' => $locked->revision + 1,
+            ])->save();
+            RecordActivity::document($locked, $accept ? 'accepted' : 'declined', $accept ? 'The customer accepted and signed the estimate' : 'The customer declined the estimate', actorName: $locked->signer_name ?? 'Customer');
+
+            return $locked;
+        }, 3);
+        CrmNotification::send(array_filter([$updated->created_by, $updated->sale_agent_id]), null, 'sales.answered',
+            'Estimate '.$updated->number().($accept ? ' was accepted' : ' was declined'), $accept ? 'Signed by '.$updated->signer_name.'.' : null, '/admin/sales/'.$updated->id);
+
+        return new SalesDocumentResource($this->detailQuery()->findOrFail($updated->id));
+    }
+
     /** Staff get the customer's language (like the old CRM), or the one they ask for with ?locale=en|es. */
     public function pdf(Request $request, int $document): Response
     {
@@ -263,16 +398,18 @@ class SalesDocumentController extends Controller
     {
         return SalesDocument::query()->select([
             'id', 'number', 'kind', 'status', 'title', 'subtotal_cents', 'discount_cents', 'discount_percent_bp', 'tax_basis_points', 'tax_cents', 'total_cents', 'paid_cents',
-            'customer_account_id', 'revision', 'issue_date', 'due_date', 'recurrence', 'next_recurs_on', 'published_at', 'voided_at',
-        ])->with('customerAccount:id,name');
+            'customer_account_id', 'project_id', 'sale_agent_id', 'reference', 'answer', 'revision', 'issue_date', 'due_date', 'recurrence', 'next_recurs_on', 'published_at', 'voided_at',
+        ])->with(['customerAccount:id,name', 'project:id,name', 'saleAgent:id,name', 'convertedInvoice:id,kind,number,source_document_id']);
     }
 
     private function detailQuery(): Builder
     {
         return SalesDocument::with([
             'customerAccount:id,name',
-            'source:id,kind',
-            'convertedInvoice:id,kind,source_document_id',
+            'project:id,name',
+            'saleAgent:id,name',
+            'source:id,kind,number',
+            'convertedInvoice:id,kind,number,source_document_id',
             'payments.recorder:id,name',
             'applications.document:id,kind,number',
             'agreement:id,kind,number,title',
@@ -289,7 +426,9 @@ class SalesDocumentController extends Controller
             'customer' => ['nullable', 'integer', 'min:1'],
             'tag' => ['nullable', 'string', 'max:40'],
             'page' => ['sometimes', 'integer', 'min:1'],
-        ]);
+            'per_page' => ['sometimes', 'integer', 'between:1,500'],
+        ] + SalesList::rules());
+        SalesList::apply($query, $input);
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'estimate');
         if (isset($input['customer'])) {
             $query->where('customer_account_id', $input['customer']);
@@ -305,16 +444,25 @@ class SalesDocumentController extends Controller
             'paid' => $query->where('kind', 'invoice')->where('status', 'published')->whereColumn('paid_cents', '>=', 'total_cents'),
             default => null,
         };
-        if (filled($input['q'] ?? null)) {
-            $term = '%'.$input['q'].'%';
-            $number = preg_match('/^(?:INV|EST|CN)?-?0*(\d{1,15})$/i', trim($input['q']), $match) ? (int) $match[1] : null;
-            $query->where(fn (Builder $inner) => $inner->where('title', 'like', $term)
-                ->orWhereHas('customerAccount', fn (Builder $account) => $account->where('name', 'like', $term))
-                ->orWhere('number', trim($input['q']))
-                ->when($number !== null, fn (Builder $byId) => $byId->orWhere('id', $number)));
-        }
+        self::search($query, $input['q'] ?? null);
+        SalesList::sort($query, $input);
 
-        return SalesDocumentResource::collection($query->latest('id')->paginate(20)->withQueryString());
+        return SalesDocumentResource::collection($query->paginate((int) ($input['per_page'] ?? 20))->withQueryString());
+    }
+
+    /** Title, customer, number or reference. @param Builder<SalesDocument> $query */
+    public static function search(Builder $query, ?string $text): void
+    {
+        if (blank($text)) {
+            return;
+        }
+        $term = '%'.$text.'%';
+        $number = preg_match('/^(?:INV|EST|CN)?-?0*(\d{1,15})$/i', trim($text), $match) ? (int) $match[1] : null;
+        $query->where(fn (Builder $inner) => $inner->where('title', 'like', $term)
+            ->orWhereHas('customerAccount', fn (Builder $account) => $account->where('name', 'like', $term))
+            ->orWhere('number', trim($text))
+            ->orWhere('reference', 'like', $term)
+            ->when($number !== null, fn (Builder $byId) => $byId->orWhere('id', $number)));
     }
 
     private function lockRevision(int $id, int $revision): SalesDocument
@@ -330,6 +478,14 @@ class SalesDocumentController extends Controller
         return [
             'title' => ['required', 'string', 'max:180'],
             'notes' => ['nullable', 'string', 'max:3000'],
+            'terms' => ['nullable', 'string', 'max:20000'],
+            'admin_note' => ['nullable', 'string', 'max:5000'],
+            'reference' => ['nullable', 'string', 'max:100'],
+            'billing_address' => ['nullable', 'string', 'max:500'],
+            'shipping_address' => ['nullable', 'string', 'max:500'],
+            'project_id' => ['nullable', 'integer'],
+            'sale_agent_id' => ['nullable', 'integer'],
+            'reminders_paused' => ['nullable', 'boolean'],
             'issue_date' => ['nullable', 'date_format:Y-m-d'],
             'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
             'discount_cents' => ['nullable', 'integer', 'between:0,100000000000'],
@@ -338,9 +494,14 @@ class SalesDocumentController extends Controller
             'tax_basis_points' => ['nullable', 'integer', 'between:0,5000'],
             'recurrence' => ['nullable', 'string', Rule::in(array_keys(SalesDocument::RECURRENCES))],
             'recurrence_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
-            'items' => ['required', 'list', 'array', 'min:1', 'max:40'],
-            'items.*' => ['required', 'array:description,quantity,unit_cents,taxes'],
+            'items' => ['required', 'list', 'array', 'min:1', 'max:100'],
+            'items.*' => ['required', 'array:description,details,unit,quantity,unit_cents,taxes,optional,selected'],
             'items.*.description' => ['required', 'string', 'max:200'],
+            'items.*.details' => ['nullable', 'string', 'max:5000'],
+            'items.*.unit' => ['nullable', 'string', 'max:20'],
+            // An optional line is offered beside the rest; only a selected one counts in the total.
+            'items.*.optional' => ['nullable', 'boolean'],
+            'items.*.selected' => ['nullable', 'boolean'],
             'items.*.quantity' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,100000'],
             'items.*.unit_cents' => ['required', 'integer', 'between:0,1000000000'],
             'items.*.taxes' => ['nullable', 'list', 'array', 'max:3'],
@@ -368,6 +529,10 @@ class SalesDocumentController extends Controller
             }
             $items[] = array_filter([
                 'description' => $item['description'],
+                'details' => filled($item['details'] ?? null) ? $item['details'] : null,
+                'unit' => filled($item['unit'] ?? null) ? $item['unit'] : null,
+                'optional' => ($item['optional'] ?? false) ? true : null,
+                'selected' => ($item['optional'] ?? false) ? (bool) ($item['selected'] ?? true) : null,
                 'quantity' => $quantity == floor($quantity) ? (int) $quantity : $quantity,
                 'unit_cents' => (int) $item['unit_cents'],
                 'taxes' => array_values($taxes) ?: null,
@@ -405,6 +570,9 @@ class SalesDocumentController extends Controller
         return [
             'title' => $input['title'],
             'notes' => $input['notes'] ?? null,
+            // A screen that doesn't send these leaves them as they are.
+            ...array_intersect_key($input, array_flip(['terms', 'admin_note', 'reference', 'billing_address', 'shipping_address', 'project_id', 'sale_agent_id'])),
+            ...(isset($input['reminders_paused']) ? ['reminders_paused' => (bool) $input['reminders_paused']] : []),
             'items' => $items,
             'schedule' => $schedule,
             'issue_date' => $input['issue_date'] ?? null,

@@ -6,10 +6,12 @@ use App\Models\SalesDocument;
 use App\Models\User;
 use App\Support\EmailTemplates;
 use App\Support\ReaderDate;
+use App\Support\SalesPdf;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 
 /** Sends a customer contact an estimate or invoice, or a reminder that an invoice is overdue. */
@@ -17,7 +19,8 @@ class CustomerDocumentMail extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public readonly SalesDocument $document, public readonly bool $overdue = false)
+    /** @param list<string> $cc */
+    public function __construct(public readonly SalesDocument $document, public readonly bool $overdue = false, public readonly ?string $note = null, public readonly array $cc = [], public readonly bool $attachPdf = false)
     {
         $this->afterCommit();
     }
@@ -47,7 +50,21 @@ class CustomerDocumentMail extends Notification implements ShouldQueue
         ];
         $path = $document->publicPath();
 
-        return EmailTemplates::message($this->overdue ? 'invoice.overdue' : $document->kind.'.sent', $values,
+        $message = EmailTemplates::message($this->overdue ? 'invoice.overdue' : $document->kind.'.sent', $values,
             $path ? __($button) : null, $path ? $base.$path : null);
+        // The sender's own words, as plain lines under the usual text.
+        foreach (preg_split('/\R{2,}/', trim((string) $this->note)) ?: [] as $paragraph) {
+            if ($paragraph !== '') {
+                $message->line(new HtmlString(nl2br(e($paragraph))));
+            }
+        }
+        if ($this->cc !== []) {
+            $message->cc($this->cc);
+        }
+        if ($this->attachPdf) {
+            $message->attachData(SalesPdf::render($document, app()->getLocale()), SalesPdf::filename($document), ['mime' => 'application/pdf']);
+        }
+
+        return $message;
     }
 }

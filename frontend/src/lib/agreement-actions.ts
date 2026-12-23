@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, getT, requirePermission, requirePortal } from "./api";
+import { readMailForm } from "./mail-form";
 import { parseCents } from "./sales";
 import type { Page } from "./crm";
 import { agreementBase, type Agreement, type AgreementKind, type AgreementOptions, type LiveFields, type NamedRef } from "./agreements";
@@ -164,10 +165,8 @@ export async function copyAgreement(id: number): Promise<AgreementState & { id?:
 export async function sendAgreement(id: number, revision: number, draft: boolean, _: AgreementState, data: FormData): Promise<AgreementState> {
   await requirePermission("sales.manage");
   const t = await getT();
-  const contacts = data.getAll("contact_ids").map(Number).filter(Boolean);
-  if (data.get("has_contacts") === "1" && !contacts.length) return { message: "Choose at least one person." };
-  const cc = text(data, "cc").split(/[\s,;]+/).filter(Boolean);
-  const mail = { ...(data.get("has_contacts") === "1" ? { contact_ids: contacts } : {}), ...(cc.length ? { cc } : {}), message: text(data, "message") || null, attach_pdf: data.get("attach_pdf") === "on" };
+  const { missing, contacts, body: mail } = readMailForm(data);
+  if (missing) return { message: "Choose at least one person." };
   try {
     if (draft) await crmApi(`/agreements/${id}/transition`, { method: "POST", body: { revision, action: "send", notify: true, ...mail } });
     else await crmApi(`/agreements/${id}/send`, { method: "POST", body: mail });

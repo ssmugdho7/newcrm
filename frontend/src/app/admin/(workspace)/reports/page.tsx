@@ -47,7 +47,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
       <Panel className="report-card">
         <header className="panel-heading"><div><h2>{t("Outstanding")}</h2><p>{t("Unpaid invoice balances today, by how late they are.")}</p></div></header>
         <div className="report-headline"><Wallet size={18} aria-hidden="true" /><strong>{usd(totals.outstanding_cents)}</strong><span>{t("owed")}</span>
-          {totals.overdue_count > 0 && <Link href="/admin/sales?view=overdue" className="pill pill-lost"><AlertTriangle size={12} aria-hidden="true" />{totals.overdue_count} {t("overdue")} · {usd(totals.overdue_cents)}</Link>}</div>
+          {totals.overdue_count > 0 && <Link href="/admin/invoices?state=overdue" className="pill pill-lost"><AlertTriangle size={12} aria-hidden="true" />{totals.overdue_count} {t("overdue")} · {usd(totals.overdue_cents)}</Link>}</div>
         <ul className="hbars">{agingLabels.map(([key, label]) => <li key={key}>
           <span className="hbar-label">{t(label)}</span>
           <span className="hbar-track"><span className={`hbar-fill${key === "current" ? "" : " late"}`} style={{ width: `${(data.aging[key] / agingMax) * 100}%` }} /></span>
@@ -62,7 +62,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
           : <p className="empty-inline">{t("No expenses recorded in {year}.", { year })} <Link href="/admin/expenses/new">{t("Add one")}</Link></p>}
       </Panel>
       <Panel className="report-card">
-        <header className="panel-heading"><div><h2>{t("Largest balances")}</h2><p>{t("Customers with the most unpaid.")}</p></div><Link href="/admin/sales?view=due" className="button ghost compact">{t("All unpaid")}</Link></header>
+        <header className="panel-heading"><div><h2>{t("Largest balances")}</h2><p>{t("Customers with the most unpaid.")}</p></div><Link href="/admin/invoices?state=unpaid_any" className="button ghost compact">{t("All unpaid")}</Link></header>
         {data.top_balances.length ? <ol className="balance-list">{data.top_balances.map((row) => <li key={row.id}>
           <span className={`avatar tone-${row.id % 5}`} aria-hidden="true"><Banknote size={15} /></span>
           <Link href={`/admin/customers/${row.id}`}>{row.name ?? t("Customer")}</Link><small>{row.invoices} {row.invoices === 1 ? t("invoice") : t("invoices")}</small>

@@ -11,8 +11,8 @@ class SalesDocumentResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $detail = $request->routeIs('sales.show', 'portal.documents.show', 'public.documents.show');
-        $public = $request->routeIs('public.documents.show');
+        $detail = $request->routeIs('sales.show', 'portal.documents.show', 'public.documents.show', 'portal.documents.answer', 'public.documents.answer');
+        $public = $request->routeIs('public.documents.show', 'public.documents.answer');
         $staff = ! $public && $request->user()?->role !== UserRole::Customer;
 
         return [
@@ -22,6 +22,11 @@ class SalesDocumentResource extends JsonResource
             'status' => $this->status,
             'title' => $this->title,
             'notes' => $this->when($detail, fn () => $this->notes),
+            'terms' => $this->when($detail, fn () => $this->terms),
+            'reference' => $this->reference,
+            'billing_address' => $this->when($detail, fn () => $this->billing_address),
+            'shipping_address' => $this->when($detail, fn () => $this->shipping_address),
+            'admin_note' => $this->when($detail && $staff, fn () => $this->admin_note),
             'items' => $this->when($detail, fn () => $this->items),
             'schedule' => $this->when($detail && $this->kind !== 'credit_note', fn () => $this->installments()),
             'subtotal_cents' => $this->subtotal_cents,
@@ -49,6 +54,17 @@ class SalesDocumentResource extends JsonResource
             'next_recurs_on' => $this->when($staff, fn () => $this->next_recurs_on?->toDateString()),
             'recurrence_ends_on' => $this->when($staff, fn () => $this->recurrence_ends_on?->toDateString()),
             'revision' => $this->revision,
+            // An estimate: what the customer answered, and whether they still can.
+            'answer' => $this->when($this->kind === 'estimate', fn () => $this->answer),
+            'expired' => $this->when($this->kind === 'estimate', fn () => $this->isExpired()),
+            'can_answer' => $this->when($detail && $this->kind === 'estimate', fn () => $this->awaitsAnswer()),
+            'signed' => $this->when($detail && $this->answer !== null, fn () => [
+                'name' => $this->signer_name, 'at' => $this->answered_at?->toISOString(), 'signature' => $this->signature,
+            ] + ($staff ? ['email' => $this->signer_email, 'ip' => $this->signer_ip] : [])),
+            'reminders_paused' => $this->when($detail && $staff, fn () => $this->reminders_paused),
+            'last_emailed_at' => $this->when($detail && $staff, fn () => $this->last_emailed_at?->toISOString()),
+            'project' => $this->when($staff && $this->relationLoaded('project'), fn () => $this->project ? ['id' => $this->project->id, 'name' => $this->project->name] : null),
+            'sale_agent' => $this->when($staff && $this->relationLoaded('saleAgent'), fn () => $this->saleAgent ? ['id' => $this->saleAgent->id, 'name' => $this->saleAgent->name] : null),
             'customer' => $this->whenLoaded('customerAccount', fn () => [
                 'id' => $this->customerAccount->id,
                 'name' => $this->customerAccount->name,

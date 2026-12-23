@@ -12,6 +12,7 @@ const placeholders: Record<NoteSubject["type"], string> = {
   customer: "Gate code, preferences, what was agreed…",
   project: "Gate code, preferences, what was agreed…",
   agreement: "What was agreed, who to call, what is still open…",
+  sales_document: "What was agreed, who to call, what is still open…",
   staff: "Reviews, agreements, things to follow up with them…",
   personal: "Anything you want to keep for yourself…",
 };
@@ -20,6 +21,7 @@ const empty: Record<NoteSubject["type"], string> = {
   customer: "No notes yet. Notes are for staff; the customer never sees them.",
   project: "No notes yet. Notes are for staff; the customer never sees them.",
   agreement: "No notes yet. Notes are for staff; the customer never sees them.",
+  sales_document: "No notes yet. Notes are for staff; the customer never sees them.",
   staff: "No notes yet. Only people who manage the team see notes here; the team member doesn't.",
   personal: "No notes yet. Nobody else sees these, administrators included.",
 };

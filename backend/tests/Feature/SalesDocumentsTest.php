@@ -12,7 +12,7 @@ class SalesDocumentsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_customer_visibility_and_immutable_published_totals(): void
+    public function test_customer_visibility_and_changes_after_sending(): void
     {
         $account = CustomerAccount::factory()->create();
         $admin = User::factory()->create(['role' => UserRole::Admin]);
@@ -37,18 +37,23 @@ class SalesDocumentsTest extends TestCase
         $this->postJson($staff.'/transition', ['action' => 'publish', 'revision' => 1])->assertConflict();
         $this->postJson($staff.'/transition', ['action' => 'publish', 'revision' => 2])
             ->assertOk()->assertJsonPath('data.status', 'published');
-        $this->patchJson($staff, $draft + ['revision' => 3])->assertConflict();
         $this->deleteJson($staff, ['confirmation' => 'DELETE', 'revision' => 3])->assertConflict();
+        // Like the legacy CRM, a sent document can still be corrected, and the history says so.
+        $changed = ['items' => [['description' => 'Material', 'quantity' => 3, 'unit_cents' => 1500]]] + $draft;
+        $this->patchJson($staff, $changed + ['revision' => 2])->assertConflict();
+        $this->patchJson($staff, $changed + ['revision' => 3])->assertOk()->assertJsonPath('data.status', 'published')->assertJsonPath('data.total_cents', 4500);
+        $this->assertDatabaseHas('record_activities', ['action' => 'edited', 'summary' => 'Changed the estimate after it was sent (total $38.97 to $45.00)']);
 
         $this->authenticate($other);
         $this->getJson($portal)->assertNotFound();
         $this->getJson('/api/v1/portal/documents')->assertOk()->assertJsonCount(0, 'data');
         $this->authenticate($client);
-        $this->getJson($portal)->assertOk()->assertJsonPath('data.items.0.unit_cents', 1299);
+        $this->getJson($portal)->assertOk()->assertJsonPath('data.items.0.unit_cents', 1500);
         $this->getJson('/api/v1/portal/documents')->assertOk()->assertJsonCount(1, 'data');
 
         $this->authenticate($admin);
-        $this->postJson($staff.'/transition', ['action' => 'void', 'revision' => 3])->assertOk()->assertJsonPath('data.status', 'void');
+        $this->postJson($staff.'/transition', ['action' => 'void', 'revision' => 4])->assertOk()->assertJsonPath('data.status', 'void');
+        $this->patchJson($staff, $draft + ['revision' => 5])->assertConflict();
         $this->authenticate($client);
         $this->getJson($portal)->assertOk()->assertJsonPath('data.status', 'void');
     }

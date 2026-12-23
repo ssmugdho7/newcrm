@@ -1,17 +1,19 @@
 "use client";
-import { useActionState, useRef, useState, useTransition } from "react";
-import { ArrowDown, ArrowRightLeft, ArrowUp, BookmarkPlus, CalendarRange, Mail, Plus, Repeat, X } from "lucide-react";
+import { useActionState, useRef, useState, useTransition, type FormEvent } from "react";
+import { ArrowDown, ArrowUp, BookmarkPlus, CalendarRange, Plus, Repeat, Send, X } from "lucide-react";
+import { PartyPicker } from "@/components/agreements/party-picker";
 import { saveLineToPriceList } from "@/lib/price-list-actions";
 import { Button, IconButton, Panel } from "@/components/ui";
-import { changeSalesDocument, convertEstimate, emailSalesDocument, saveSalesDocument, stopRecurring, type SalesState } from "@/lib/sales-actions";
-import { DeleteDialog } from "@/components/delete-dialog";
-import { lineDescription } from "@/lib/price-list";
+import { findCustomers, salesOptions, saveSalesDocument } from "@/lib/sales-actions";
 import { PriceListPicker } from "./price-list-picker";
 import { CalculatorButton } from "@/components/calculators/calculators";
-import { formatDay, formatQuantity, formatRate, instalmentAmounts, lineCents, parseCents, parseSignedCents, previewTotals, recurrenceLabels, salesLabels, schedulePresets, taxLabel, todayInNewYork, usd, type LineTax, type SalesDocument, type SalesKind, type TaxRate } from "@/lib/sales";
+import { formatQuantity, formatRate, instalmentAmounts, lineCents, parseCents, parseSignedCents, previewTotals, recurrenceLabels, salesKinds, salesLabels, schedulePresets, taxLabel, todayInNewYork, usd, type LineTax, type SalesDocument, type SalesKind, type SalesOptions, type TaxRate } from "@/lib/sales";
 import { useT } from "@/components/i18n-provider";
 
-type Line = { id: number; description: string; quantity: string; price: string; taxes: LineTax[] };
+/** "" is an ordinary line; the others are offered beside the rest, counted in the total or not. */
+type Choice = "" | "selected" | "left_out";
+type Line = { id: number; description: string; details: string; unit: string; quantity: string; price: string; taxes: LineTax[]; choice: Choice };
+const maxLines = 100;
 const taxKey = (tax: LineTax) => `${tax.name}|${tax.rate_milli}`;
 type Step = { id: number; label: string; type: "percent" | "amount"; percent: string; days: string };
 
@@ -65,12 +67,20 @@ function ScheduleEditor({ document, total, error }: { document?: SalesDocument; 
   </fieldset>;
 }
 
-export function SalesForm({ document, customer, taxes = [] }: { document?: SalesDocument; customer?: { id: number; name: string }; taxes?: TaxRate[] }) {
+type FormProps = {
+  document?: SalesDocument; customer?: { id: number; name: string } | null; kind?: SalesKind; project?: number | null;
+  taxes?: TaxRate[]; options: SalesOptions;
+};
+
+export function SalesForm({ document, customer: startCustomer = null, kind: startKind = "invoice", project: startProject = null, taxes = [], options: startOptions }: FormProps) {
   const t = useT();
   const [state, action, pending] = useActionState(saveSalesDocument.bind(null, document?.id ?? null), {});
-  const [title, setTitle] = useState(document?.title ?? "");
-  const [notes, setNotes] = useState(document?.notes ?? "");
-  const [kind, setKind] = useState<SalesKind>(document?.kind ?? "estimate");
+  const [customer, setCustomer] = useState(document?.customer ?? startCustomer);
+  const [options, setOptions] = useState(startOptions);
+  const [project, setProject] = useState(String(document?.project?.id ?? startProject ?? ""));
+  const [kind, setKind] = useState<SalesKind>(document?.kind ?? startKind);
+  const [notes, setNotes] = useState(document?.notes ?? (document ? "" : startOptions.defaults[startKind]?.notes ?? ""));
+  const [terms, setTermsText] = useState(document?.terms ?? (document ? "" : startOptions.defaults[startKind]?.terms ?? ""));
   const [issueDate, setIssueDate] = useState(document?.issue_date ?? todayInNewYork());
   const [dueDate, setDueDate] = useState(document?.due_date ?? "");
   // A discount is a fixed amount or a percentage of the subtotal (worked out again when lines change).
@@ -79,19 +89,24 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
   const [discount, setDiscount] = useState(document?.discount_percent_bp ? String(document.discount_percent_bp / 100) : document?.discount_cents ? (document.discount_cents / 100).toFixed(2) : "");
   const [lineNote, setLineNote] = useState<{ id: number; saved?: boolean; message?: string } | null>(null);
   const [saving, startSaving] = useTransition();
+  const [, startLoading] = useTransition();
+  const [, startSubmit] = useTransition();
   const [taxRate, setTaxRate] = useState(document?.tax_basis_points ? String(document.tax_basis_points / 100) : "");
   const [recurrence, setRecurrence] = useState(document?.recurrence ?? "");
   const [endsOn, setEndsOn] = useState(document?.recurrence_ends_on ?? "");
   const [items, setItems] = useState<Line[]>(() => (document?.items ?? [{ description: "", quantity: 1, unit_cents: 0 }])
-    .map((item, id) => ({ id, description: item.description, quantity: formatQuantity(item.quantity), price: item.unit_cents ? (item.unit_cents / 100).toFixed(2) : "", taxes: item.taxes ?? [] })));
+    .map((item, id) => ({ id, description: item.description, details: item.details ?? "", unit: item.unit ?? "", quantity: formatQuantity(item.quantity), price: document || item.unit_cents ? (item.unit_cents / 100).toFixed(2) : "", taxes: item.taxes ?? [], choice: item.optional ? item.selected ? "selected" : "left_out" : "" })));
   // Taxes staff can pick: the active list, plus any already on this document's lines.
   const choices = [...new Map([...taxes.filter((tax) => !tax.archived), ...items.flatMap((item) => item.taxes)].map((tax) => [taxKey(tax), { name: tax.name, rate_milli: tax.rate_milli }])).values()];
   const lineTaxes = items.some((item) => item.taxes.length > 0);
   const toggleTax = (line: Line, tax: LineTax) => update(line.id, { taxes: line.taxes.some((entry) => taxKey(entry) === taxKey(tax)) ? line.taxes.filter((entry) => taxKey(entry) !== taxKey(tax)) : [...line.taxes, tax].slice(0, 3) });
   const nextId = useRef(items.length);
   const update = (id: number, change: Partial<Line>) => setItems(items.map((entry) => entry.id === id ? { ...entry, ...change } : entry));
-  const blank = (): Line => ({ id: nextId.current++, description: "", quantity: "1", price: "", taxes: [] });
-  const insertAfter = (index: number) => setItems((current) => [...current.slice(0, index + 1), blank(), ...current.slice(index + 1)].slice(0, 40));
+  const blank = (): Line => ({ id: nextId.current++, description: "", details: "", unit: "", quantity: "1", price: "", taxes: [], choice: "" });
+  const filled = (list: Line[]) => list.filter((item) => item.description.trim() || item.price.trim());
+  // A blank first line is replaced rather than left empty above the new one.
+  const addFilled = (line: Partial<Line>) => setItems((current) => [...filled(current), { ...blank(), ...line }].slice(0, maxLines));
+  const insertAfter = (index: number) => setItems((current) => [...current.slice(0, index + 1), blank(), ...current.slice(index + 1)].slice(0, maxLines));
   const move = (index: number, by: -1 | 1) => setItems((current) => {
     const next = [...current];
     const [line] = next.splice(index, 1);
@@ -100,7 +115,7 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
   });
   const saveLine = (line: Line) => startSaving(async () => setLineNote({ id: line.id, ...(await saveLineToPriceList(line.description, line.price)) }));
   const fieldError = (name: string) => state.fields?.[name]?.[0] && <small className="field-error">{t(state.fields[name][0])}</small>;
-  const lines = items.map((item) => ({ quantity: Number(item.quantity) || 0, unit_cents: parseCents(item.price) ?? 0, taxes: item.taxes }));
+  const lines = items.map((item) => ({ quantity: Number(item.quantity) || 0, unit_cents: parseCents(item.price) ?? 0, taxes: item.taxes, optional: item.choice !== "", selected: item.choice === "selected" }));
   const discountCents = discountType === "percent"
     ? Math.floor((previewTotals(lines, 0, 0).subtotal * Math.round((Number(discount) || 0) * 100) + 5000) / 10000)
     : parseCents(discount) ?? 0;
@@ -110,43 +125,82 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
     base.setUTCDate(base.getUTCDate() + days);
     setDueDate(base.toISOString().slice(0, 10));
   };
+  const chooseKind = (next: SalesKind) => {
+    // The usual texts follow the kind, unless somebody already wrote their own.
+    if (notes === (options.defaults[kind]?.notes ?? "")) setNotes(options.defaults[next]?.notes ?? "");
+    if (terms === (options.defaults[kind]?.terms ?? "")) setTermsText(options.defaults[next]?.terms ?? "");
+    setKind(next);
+  };
+  const chooseCustomer = (next: { id: number; name: string } | null) => {
+    setCustomer(next);
+    setProject("");
+    if (next) startLoading(async () => { const found = await salesOptions(next.id); if (found) setOptions(found); });
+    else setOptions({ ...options, projects: [], contacts: [] });
+  };
+  // Sent by hand, so what was typed stays when something has to be corrected.
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    startSubmit(() => action(data));
+  };
+  const agent = document?.sale_agent;
+  const team = agent && !options.team.some(({ id }) => id === agent.id) ? [...options.team, agent] : options.team;
+  const linked = document?.project;
+  const projects = linked && customer?.id === document?.customer?.id && !options.projects.some(({ id }) => id === linked.id) ? [linked, ...options.projects] : options.projects;
+  const draft = !document || document.status === "draft";
 
-  return <Panel className="lead-form sales-editor"><form action={action} className="form-stack">
-    {customer && <><p className="sales-editor-customer">{t("Customer")} <strong>{customer.name}</strong></p><input type="hidden" name="customer" value={customer.id} />
-      <fieldset className="segmented-choice"><legend>{t("Document type")}</legend>
-        {(["estimate", "invoice", "credit_note"] as const).map((value) => <label key={value} className={kind === value ? "selected" : ""}>
-          <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} />{t(salesLabels[value])}</label>)}
-      </fieldset></>}
-    {document && <input type="hidden" name="revision" value={document.revision} />}
-    <label className="field">{t("Title")}<input name="title" maxLength={180} required value={title} onChange={(event) => setTitle(event.target.value)} placeholder={kind === "invoice" ? t("Kitchen remodel, final payment") : kind === "credit_note" ? t("Credit for delayed start") : t("Kitchen remodel estimate")} /></label>
-    <div className="form-grid sales-dates">
-      <label className="field">{t("Issue date")}<input type="date" name="issue_date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
+  return <Panel className="lead-form sales-editor"><form onSubmit={submit} className="form-stack">
+    {document ? <input type="hidden" name="revision" value={document.revision} /> : <fieldset className="segmented-choice"><legend>{t("Document type")}</legend>
+      {salesKinds.map((value) => <label key={value} className={kind === value ? "selected" : ""}>
+        <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => chooseKind(value)} />{t(salesLabels[value])}</label>)}
+    </fieldset>}
+    <div className="form-grid">
+      <PartyPicker kind="contract" value={customer && { type: "customer", ...customer }} onChange={chooseCustomer} find={findCustomers} locked={Boolean(document?.paid_cents)} error={state.fields?.customer_account_id?.[0]} />
+      <label className="field">{t("Project")}<select name="project" value={project} disabled={!customer} onChange={(event) => setProject(event.target.value)}>
+        <option value="">{customer ? t("No project") : t("Choose the customer first")}</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{fieldError("project_id")}</label>
+      <label className="field">{t("Title")}<input name="title" maxLength={180} required defaultValue={document?.title} placeholder={kind === "invoice" ? t("Kitchen remodel, final payment") : kind === "credit_note" ? t("Credit for delayed start") : t("Kitchen remodel estimate")} /></label>
+      <label className="field">{t("Reference #")}<input name="reference" maxLength={100} defaultValue={document?.reference ?? ""} placeholder={t("Purchase order or claim number")} /></label>
+      <label className="field">{kind === "estimate" ? t("Estimate date") : kind === "invoice" ? t("Invoice date") : t("Issue date")}<input type="date" name="issue_date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
       {kind !== "credit_note" && <div className="field">
-        <label htmlFor="due_date">{kind === "invoice" ? t("Due date") : t("Valid until")}</label>
+        <label htmlFor="due_date">{kind === "invoice" ? t("Due date") : t("Expiry date")}</label>
         <input id="due_date" type="date" name="due_date" value={dueDate} min={issueDate || undefined} onChange={(event) => setDueDate(event.target.value)} />
-        <span className="chip-row" aria-label={t("Quick terms")}>{(kind === "invoice" ? [[t("Due on receipt"), 0], [t("Net 15"), 15], [t("Net 30"), 30]] as const : [["15 days", 15], ["30 days", 30], ["60 days", 60]] as const).map(([label, days]) =>
+        <span className="chip-row" aria-label={t("Quick terms")}>{(kind === "invoice" ? [[t("Due on receipt"), 0], [t("Net 15"), 15], [t("Net 30"), 30]] as const : [15, 30, 60].map((days) => [t("{count} days", { count: days }), days] as const)).map(([label, days]) =>
           <button type="button" className="chip" key={label} onClick={() => setTerms(days)}>{t(label)}</button>)}</span>
         {fieldError("due_date")}
       </div>}
+      <label className="field">{t("Sale agent")}<select name="sale_agent" defaultValue={agent?.id ?? ""}><option value="">{t("Nobody")}</option>{team.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>{fieldError("sale_agent_id")}</label>
+      <label className="field">{t("Admin note")}<textarea name="admin_note" rows={2} maxLength={5000} defaultValue={document?.admin_note ?? ""} placeholder={t("Only staff can see this")} /></label>
     </div>
+    <details className="sales-addresses" open={Boolean(document?.billing_address || document?.shipping_address)}><summary>{t("Bill to and ship to")}</summary>
+      <div className="form-grid">
+        <label className="field">{t("Bill to")}<textarea name="billing_address" rows={3} maxLength={500} defaultValue={document?.billing_address ?? ""} placeholder={t("Leave empty to use the customer's own address")} /></label>
+        <label className="field">{t("Ship to")}<textarea name="shipping_address" rows={3} maxLength={500} defaultValue={document?.shipping_address ?? ""} placeholder={t("Leave empty to leave it off")} /></label>
+      </div></details>
     <div className="sales-lines-head"><h2>{t("Line items")}</h2>
-      <Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([blank(), ...items])}><Plus size={15} aria-hidden="true" />{t("Add line at top")}</Button></div>
+      <span className="heading-actions"><PriceListPicker room={maxLines - filled(items).length} onAdd={(entry) => addFilled({ description: entry.description.slice(0, 200), details: entry.long_description ?? "", unit: entry.unit?.slice(0, 20) ?? "", price: (entry.rate_cents / 100).toFixed(2) })} />
+        <Button type="button" size="compact" disabled={items.length >= maxLines} onClick={() => setItems([blank(), ...items])}><Plus size={15} aria-hidden="true" />{t("Add line at top")}</Button></span></div>
+    {fieldError("items")}
     <div className="sales-lines">
-      {items.map((item, index) => <fieldset key={item.id} className="sales-item">
+      {items.map((item, index) => <fieldset key={item.id} className={item.choice === "left_out" ? "sales-item left-out" : "sales-item"}>
         <legend className="visually-hidden">{t("Item {index}", { index: index + 1 })}</legend>
         <label className="field sales-desc">{t("Description")}<input name="description" required maxLength={200} value={item.description} onChange={(event) => update(item.id, { description: event.target.value })} placeholder={t("What's included")} /></label>
         <label className="field">{t("Qty")}<input type="number" name="quantity" required min="0.01" max="100000" step="0.01" inputMode="decimal" value={item.quantity} onChange={(event) => update(item.id, { quantity: event.target.value })} /></label>
+        <label className="field">{t("Unit")}<input name="unit" maxLength={20} value={item.unit} placeholder={t("sq ft")} onChange={(event) => update(item.id, { unit: event.target.value })} /></label>
         <label className="field">{t("Unit price")}<span className="money-input"><span aria-hidden="true">$</span><input name="price" inputMode="decimal" required maxLength={12} value={item.price} placeholder="0.00" onChange={(event) => update(item.id, { price: event.target.value })} /></span></label>
         <p className="sales-line-amount" aria-label={t("Item {index} amount", { index: index + 1 })}>{usd(lineCents(Number(item.quantity) || 0, parseCents(item.price) ?? 0))}</p>
         <IconButton type="button" aria-label={t("Remove item {index}", { index: index + 1 })} disabled={items.length < 2} onClick={() => setItems(items.filter((entry) => entry.id !== item.id))}><X size={16} /></IconButton>
         <input type="hidden" name="line_taxes" value={JSON.stringify(item.taxes)} />
+        <input type="hidden" name="line_choice" value={item.choice} />
+        <label className="field sales-details"><span className="visually-hidden">{t("Long description of item {index}", { index: index + 1 })}</span><textarea name="details" rows={item.details ? 3 : 1} maxLength={5000} value={item.details} placeholder={t("Long description (optional)")} onChange={(event) => update(item.id, { details: event.target.value })} /></label>
         <div className="sales-item-tools">
           <span className="line-tools">
             <IconButton type="button" aria-label={t("Move item {index} up", { index: index + 1 })} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={15} /></IconButton>
             <IconButton type="button" aria-label={t("Move item {index} down", { index: index + 1 })} disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15} /></IconButton>
           </span>
-          <Button type="button" size="compact" variant="ghost" disabled={items.length >= 40} onClick={() => insertAfter(index)}><Plus size={14} aria-hidden="true" />{t("Insert line below")}</Button>
+          <Button type="button" size="compact" variant="ghost" disabled={items.length >= maxLines} onClick={() => insertAfter(index)}><Plus size={14} aria-hidden="true" />{t("Insert line below")}</Button>
           <Button type="button" size="compact" variant="ghost" disabled={saving || !item.description.trim() || parseCents(item.price) === null} onClick={() => saveLine(item)}><BookmarkPlus size={14} aria-hidden="true" />{t("Save to price list")}</Button>
+          <label className="checkbox-row"><input type="checkbox" checked={item.choice !== ""} onChange={(event) => update(item.id, { choice: event.target.checked ? "selected" : "" })} /> {t("Optional")}</label>
+          {item.choice !== "" && <label className="checkbox-row"><input type="checkbox" checked={item.choice === "selected"} onChange={(event) => update(item.id, { choice: event.target.checked ? "selected" : "left_out" })} /> {t("Count it in the total")}</label>}
           {lineNote?.id === item.id && lineNote.message && <small role={lineNote.saved ? "status" : "alert"} className={lineNote.saved ? "field-hint" : "field-error"}>{t(lineNote.message)}</small>}
         </div>
         {choices.length > 0 && <fieldset className="sales-item-taxes"><legend>{t("Taxes on item {index}", { index: index + 1 })}</legend>
@@ -155,18 +209,8 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
         </fieldset>}
       </fieldset>)}
     </div>
-    <div className="sales-line-actions"><Button type="button" size="compact" disabled={items.length >= 40} onClick={() => setItems([...items, blank()])}><Plus size={15} aria-hidden="true" />{t("Add line at bottom")}</Button>
-      <PriceListPicker room={40 - items.filter((item) => item.description.trim() || item.price.trim()).length} onAdd={(entry) => setItems((current) => {
-        const line = { id: nextId.current++, description: lineDescription(entry), quantity: "1", price: (entry.rate_cents / 100).toFixed(2), taxes: [] };
-        // A blank first line is replaced rather than left empty above the new one.
-        const kept = current.filter((item) => item.description.trim() || item.price.trim());
-        return [...kept, line].slice(0, 40);
-      })} />
-      <CalculatorButton disabled={items.filter((item) => item.description.trim() || item.price.trim()).length >= 40} onUse={(calculated) => setItems((current) => {
-        const line = { id: nextId.current++, description: calculated.description.slice(0, 200), quantity: String(calculated.quantity), price: "", taxes: [] };
-        const kept = current.filter((item) => item.description.trim() || item.price.trim());
-        return [...kept, line].slice(0, 40);
-      })} /></div>
+    <div className="sales-line-actions"><Button type="button" size="compact" disabled={items.length >= maxLines} onClick={() => setItems([...items, blank()])}><Plus size={15} aria-hidden="true" />{t("Add line at bottom")}</Button>
+      <CalculatorButton disabled={filled(items).length >= maxLines} onUse={(calculated) => addFilled({ description: calculated.description.slice(0, 200), quantity: String(calculated.quantity) })} /></div>
     <div className="sales-summary-grid">
       <div className="form-stack">
         <div className="form-grid">
@@ -187,6 +231,7 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
             <small className="field-hint" id="adjustment-hint">{t("Added after tax. Use a minus sign to take an amount off, like −25.")}</small>{fieldError("adjustment_cents")}</label>
         </div>
         {kind !== "credit_note" && <ScheduleEditor document={document} total={totals.total} error={state.fields?.schedule?.[0]} />}
+        {kind === "invoice" && <label className="checkbox-row"><input type="checkbox" name="reminders_paused" defaultChecked={document?.reminders_paused} /> {t("Don't send overdue reminders for this invoice")}</label>}
         {kind === "invoice" && <fieldset className="recurring-box">
           <legend><Repeat size={15} aria-hidden="true" /> {t("Repeat this invoice")}</legend>
           <div className="form-grid">
@@ -194,7 +239,7 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
               <option value="">{t("Doesn't repeat")}</option>{Object.entries(recurrenceLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
             {recurrence && <label className="field">{t("Stop after (optional)")}<input type="date" name="recurrence_ends_on" value={endsOn} min={issueDate || undefined} onChange={(event) => setEndsOn(event.target.value)} /></label>}
           </div>
-          {recurrence && <small className="field-hint">{t("Once published, a new draft is created on each date for you to review and publish.")}</small>}
+          {recurrence && <small className="field-hint">{t("Once sent, a new draft is created on each date for you to review and send.")}</small>}
         </fieldset>}
       </div>
       <dl className="sales-totals" aria-live="polite">
@@ -206,38 +251,11 @@ export function SalesForm({ document, customer, taxes = [] }: { document?: Sales
         <div className="grand"><dt>{t("Total")}</dt><dd>{usd(totals.total)}</dd></div>
       </dl>
     </div>
-    <label className="field">{t("Customer-visible notes")}<textarea name="notes" rows={3} maxLength={3000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t("Payment instructions, scope notes or terms")} /></label>
-    {state.message && <p className={state.saved ? "notice success" : "notice error"} role={state.saved ? "status" : "alert"}>{t(state.message)}</p>}
-    <div className="form-actions"><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : t("Save draft")}</Button></div>
+    <label className="field">{t("Customer-visible notes")}<textarea name="notes" rows={3} maxLength={3000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t("Payment instructions or scope notes")} /></label>
+    <label className="field">{t("Terms and conditions")}<textarea name="terms" rows={4} maxLength={20000} value={terms} onChange={(event) => setTermsText(event.target.value)} /></label>
+    {document && !draft && <p className="notice info">{t("The customer already has this document. They see your changes on their link as soon as you save.")}</p>}
+    {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
+    <div className="form-actions"><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : draft ? t("Save draft") : t("Save changes")}</Button>
+      <Button name="then" value="send" disabled={pending}><Send size={16} aria-hidden="true" />{t("Save and send")}</Button></div>
   </form></Panel>;
-}
-
-export function SalesControls({ document }: { document: SalesDocument }) {
-  const t = useT();
-  const operation = document.status === "draft" ? "publish" : "void";
-  const [state, action, pending] = useActionState(changeSalesDocument.bind(null, document.id, document.revision, operation), {});
-  const [other, setOther] = useState<SalesState>({});
-  const [busy, start] = useTransition();
-  const canVoid = document.status === "published" && document.paid_cents === 0;
-  return <div className="sales-controls">
-    {(document.status === "draft" || canVoid) && <form action={action} className="sales-publish">
-      {operation === "publish" && <label className="checkbox-row"><input type="checkbox" name="notify" defaultChecked /> {t("Email it to the customer")}</label>}
-      <Button variant={operation === "publish" ? "primary" : "secondary"} disabled={pending}>
-        {pending ? t("Saving…") : operation === "publish" ? t("Publish to customer portal") : t("Void document")}
-      </Button>
-    </form>}
-    {document.status === "published" &&
-      <Button disabled={busy} onClick={() => start(async () => setOther(await emailSalesDocument(document.id)))}><Mail size={16} aria-hidden="true" />{busy ? t("Sending…") : t("Email to customer")}</Button>}
-    {document.kind === "estimate" && document.status === "published" && !document.converted_invoice &&
-      <Button variant="primary" disabled={busy} onClick={() => start(async () => setOther(await convertEstimate(document.id)))}><ArrowRightLeft size={16} aria-hidden="true" />{busy ? t("Converting…") : t("Convert to invoice")}</Button>}
-    {document.recurrence && document.status === "published" &&
-      <Button disabled={busy} onClick={() => start(async () => setOther(await stopRecurring(document.id, document.revision)))}><Repeat size={16} aria-hidden="true" />{t("Stop repeating")}</Button>}
-    {document.status === "draft" && <DeleteDialog label={t("Delete draft")} title={t("Delete this draft?")}
-      description={t("The draft moves to Trash. You can restore it from the admin workspace.")}
-      action={changeSalesDocument.bind(null, document.id, document.revision, "delete")} quiet />}
-    {state.message && !state.saved && <p role="alert" className="field-error">{t(state.message)}</p>}
-    {other.message && <p role={other.saved ? "status" : "alert"} className={other.saved ? "field-hint" : "field-error"}>{t(other.message)}</p>}
-    {document.status === "published" && document.paid_cents > 0 && <p className="field-hint">{t("Remove its payments before voiding this invoice.")}</p>}
-    {document.recurrence && document.next_recurs_on && <p className="field-hint">{t("Next draft on {date}.", { date: formatDay(document.next_recurs_on, undefined, t.locale) })}</p>}
-  </div>;
 }

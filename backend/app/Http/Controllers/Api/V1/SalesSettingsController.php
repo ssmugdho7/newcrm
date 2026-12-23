@@ -53,6 +53,27 @@ class SalesSettingsController extends Controller
         return response()->json(['data' => $this->settings()]);
     }
 
+    /** The note and terms every new estimate, invoice or credit note starts with. */
+    public function updateDefaults(Request $request): JsonResponse
+    {
+        Gate::authorize('manage-crm');
+        $input = $request->validate([
+            'defaults' => ['required', 'array:'.implode(',', SalesDocument::KINDS)],
+            'defaults.*' => ['required', 'array:notes,terms'],
+            'defaults.*.notes' => ['present', 'nullable', 'string', 'max:3000'],
+            'defaults.*.terms' => ['present', 'nullable', 'string', 'max:20000'],
+        ]);
+        DB::transaction(function () use ($input): void {
+            foreach ($input['defaults'] as $kind => $texts) {
+                $sequence = DocumentNumberSequence::query()->lockForUpdate()->find($kind)
+                    ?? new DocumentNumberSequence(['kind' => $kind, 'prefix' => ['estimate' => 'EST-', 'credit_note' => 'CN-'][$kind] ?? 'INV-']);
+                $sequence->fill(['default_notes' => $texts['notes'], 'default_terms' => $texts['terms']])->save();
+            }
+        });
+
+        return response()->json(['data' => $this->settings()]);
+    }
+
     /** Paper, type size, heading colour, status, page numbers, footer and signing record placement for every PDF. */
     public function updatePdfLayout(Request $request): JsonResponse
     {
@@ -133,13 +154,14 @@ class SalesSettingsController extends Controller
     /** @return array{company: array<string, mixed>, pdf_layout: array<string, mixed>, taxes: list<array<string, mixed>>, numbering: array<string, array<string, mixed>>} */
     private function settings(): array
     {
-        $numbering = [];
+        $numbering = $defaults = [];
         foreach (SalesDocument::KINDS as $kind) {
             $sequence = DocumentNumberSequence::query()->find($kind) ?? new DocumentNumberSequence(['kind' => $kind, 'prefix' => '', 'next_number' => 1, 'padding' => 6, 'format' => 'number']);
             $numbering[$kind] = [
                 'prefix' => $sequence->prefix, 'next_number' => $sequence->next_number, 'padding' => $sequence->padding,
                 'format' => $sequence->format, 'preview' => $sequence->preview(),
             ];
+            $defaults[$kind] = ['notes' => $sequence->default_notes, 'terms' => $sequence->default_terms];
         }
 
         return [
@@ -147,6 +169,7 @@ class SalesSettingsController extends Controller
             'pdf_layout' => PdfLayout::current()->values,
             'taxes' => TaxRate::query()->orderByRaw('archived_at is not null')->orderBy('name')->orderBy('rate_milli')->get()->map->present()->all(),
             'numbering' => $numbering,
+            'defaults' => $defaults,
         ];
     }
 }

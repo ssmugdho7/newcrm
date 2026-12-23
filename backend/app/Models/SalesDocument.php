@@ -46,6 +46,8 @@ class SalesDocument extends Model
             'last_reminded_at' => 'datetime',
             'published_at' => 'datetime',
             'voided_at' => 'datetime',
+            'answered_at' => 'datetime',
+            'reminders_paused' => 'boolean',
         ];
     }
 
@@ -69,6 +71,36 @@ class SalesDocument extends Model
     public function convertedInvoice(): HasOne
     {
         return $this->hasOne(self::class, 'source_document_id')->where('kind', 'invoice');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    public function saleAgent(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sale_agent_id');
+    }
+
+    /** A published estimate the customer can still accept or decline. */
+    public function awaitsAnswer(): bool
+    {
+        return $this->kind === 'estimate' && $this->status === 'published' && $this->answer === null
+            && ! $this->isExpired() && ! $this->convertedInvoice()->withTrashed()->exists();
+    }
+
+    /** Past the "valid until" date without an answer. */
+    public function isExpired(): bool
+    {
+        return $this->kind === 'estimate' && $this->status === 'published' && $this->answer === null
+            && $this->due_date !== null && $this->due_date->lt(BusinessDay::today());
+    }
+
+    /** Whether an optional line was left out of the total. */
+    public static function leftOut(array $item): bool
+    {
+        return ($item['optional'] ?? false) && ! ($item['selected'] ?? true);
     }
 
     /** Where this credit note was used: payments on invoices. */
@@ -251,6 +283,9 @@ class SalesDocument extends Model
         $subtotal = 0;
         $groups = [];
         foreach ($items as $item) {
+            if (self::leftOut($item)) {
+                continue;
+            }
             $line = self::lineCents($item);
             $subtotal += $line;
             foreach ($item['taxes'] ?? [] as $tax) {
@@ -270,7 +305,7 @@ class SalesDocument extends Model
     public static function hasLineTaxes(array $items): bool
     {
         foreach ($items as $item) {
-            if (! empty($item['taxes'])) {
+            if (! empty($item['taxes']) && ! self::leftOut($item)) {
                 return true;
             }
         }
@@ -295,7 +330,7 @@ class SalesDocument extends Model
     {
         $subtotal = 0;
         foreach ($items as $item) {
-            $subtotal += self::lineCents($item);
+            $subtotal += self::leftOut($item) ? 0 : self::lineCents($item);
         }
         $discount = min($discountCents, $subtotal);
         $taxable = $subtotal - $discount;
@@ -340,20 +375,30 @@ class SalesDocument extends Model
     }
 
     /**
-     * Copy a document's lines and terms into a new draft. Used for estimate conversion and recurring invoices.
+     * Copy a document's lines and terms into a new draft. Used for estimate conversion, recurring invoices and copies
+     * made by hand, which stand on their own (not linked).
      */
-    public function copyAsDraft(string $kind, int $actorId, CarbonImmutable $issued): self
+    public function copyAsDraft(string $kind, int $actorId, CarbonImmutable $issued, bool $linked = true): self
     {
         $terms = $this->issue_date !== null && $this->due_date !== null ? (int) $this->issue_date->diffInDays($this->due_date) : null;
         $copy = new self;
         $copy->forceFill([
             'customer_account_id' => $this->customer_account_id,
-            'source_document_id' => $this->id,
+            'source_document_id' => $linked ? $this->id : null,
             'created_by' => $actorId,
             'kind' => $kind,
             'status' => 'draft',
             'title' => $this->title,
             'notes' => $this->notes,
+            // Invoices have terms of their own; without them the estimate's carry over.
+            'terms' => $kind === $this->kind ? $this->terms : (DocumentNumberSequence::query()->whereKey($kind)->value('default_terms') ?? $this->terms),
+            'project_id' => $this->project_id,
+            'agreement_id' => $this->agreement_id,
+            'sale_agent_id' => $this->sale_agent_id,
+            'reference' => $this->reference,
+            'billing_address' => $this->billing_address,
+            'shipping_address' => $this->shipping_address,
+            'admin_note' => $this->admin_note,
             'items' => $this->items,
             'schedule' => $this->schedule,
             'subtotal_cents' => $this->subtotal_cents,
