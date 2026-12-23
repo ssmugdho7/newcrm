@@ -24,4 +24,10 @@ export type Conversion = {
   phone: string | null;
   address: string | null;
   customer_id: number | null;
+  website: string | null; title: string | null;
+  /** How many notes the lead has. */
+  notes: number;
+  /** The lead's own fields that hold something, and the fields of a customer or contact they can go to. */
+  fields: { id: number; name: string; value: string }[];
+  targets: { id: number; record_type: "customer" | "contact"; name: string }[];
 };

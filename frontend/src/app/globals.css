@@ -331,11 +331,13 @@ tbody tr:hover { background: var(--table-row-hover); }
 .pill.priority-low { color: var(--muted); background: var(--surface-3); }
 .pill.priority-high { color: var(--gold-ink); background: var(--gold-bg); }
 .pill.priority-urgent { color: var(--red-ink); background: var(--red-bg); }
+.pill-testing { color: var(--blue-ink); background: var(--blue-bg); }
 .pill-closed, .pill-void, .pill-not_started, .pill-planned { color: var(--muted); background: var(--surface-3); }
 
 /* ---------- Filters, pagination, empty states ---------- */
 .status-form { display: flex; align-items: start; gap: 4px; flex-wrap: wrap; }
-.status-form select { width: 116px; min-height: 32px; border-color: transparent; background-color: transparent; }
+.status-form select { width: 116px; min-height: 32px; border-color: transparent; }
+.status-form select:not(.pill) { background-color: transparent; }
 .status-form select:hover { border-color: var(--line); }
 .filter-bar, .table-footer { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 18px; }
 .filter-bar { justify-content: flex-start; }
@@ -2306,6 +2308,7 @@ ul.solar-list details[open] summary { margin-bottom: 12px; }
 .contract-counters .ink-red { color: var(--red-ink); }
 .contract-counters .ink-gold { color: var(--gold-ink); }
 .contract-counters .ink-green { color: var(--green-ink); }
+.contract-counters .ink-violet { color: var(--violet-ink); }
 .contract-counters .ink-gray { color: var(--muted); }
 .contract-tools { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .contract-tools .count, .filter-toggle .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; }
@@ -2703,6 +2706,7 @@ input.switch[role="switch"]:disabled { opacity: .6; cursor: progress; }
 .gantt-bar.open-end { border-right: 2px dashed var(--bar); }
 .gantt-bar.tone-not_started, .gantt-bar.tone-milestone, .gantt-bar.tone-cancelled { --bar: var(--muted); }
 .gantt-bar.tone-review, .gantt-bar.tone-planning { --bar: var(--hue-gold); }
+.gantt-bar.tone-testing { --bar: var(--hue-violet); }
 .gantt-bar.tone-completed { --bar: var(--hue-green); }
 .gantt-bar.tone-late { --bar: var(--hue-red); }
 .gantt-scroll > .gantt-now { position: absolute; z-index: 2; top: 46px; bottom: 0; left: calc(var(--names) + var(--at) * var(--day)); width: 0; min-height: calc(100% - 46px); border-left: 2px solid var(--hue-red); pointer-events: none; }
@@ -2719,3 +2723,47 @@ input.switch[role="switch"]:disabled { opacity: .6; cursor: progress; }
   .status-chips a { flex: none; min-height: 44px; }
 }
 .wide-cell { display: inline-block; min-width: 140px; }
+
+/* Leads: the status list in a row, the board's cards and the notes. */
+.status-form { align-items: center; }
+.contract-table .status-form select { width: auto; max-width: 190px; font-weight: 600; }
+.lead-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.board-value { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.board-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; color: var(--muted); font-size: 12px; }
+.board-marks > span:not(.pill) { display: inline-flex; align-items: center; gap: 4px; }
+.contracts-page .board-card .board-meta { margin: 0; overflow-wrap: anywhere; }
+.board-search .search-field { flex: 0 1 320px; }
+.note-contact { margin-bottom: 6px !important; }
+.note-contact-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; }
+.note-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.copy-fields { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px; min-width: 0; }
+
+/* Tasks: the counters with "assigned to me", the related record, the overview and the checklist. */
+.contract-counters.task-counters > a { flex-wrap: wrap; align-content: center; }
+.task-counters small { flex-basis: 100%; font-size: 12.5px; }
+.ink-late { color: var(--red-ink); font-weight: 600; }
+.repeat-mark { vertical-align: -2px; margin-left: 5px; color: var(--muted); }
+.overview-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.related-picker { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px; min-width: 0; }
+.related-chosen { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; overflow-wrap: anywhere; }
+.related-search { display: flex; gap: 8px; }
+.related-search input { flex: 1; min-width: 0; }
+.related-found { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.related-found button { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.related-found button:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.saved-items { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
+/* A long card never pushes its column wider. */
+.board-cards, .board-card { grid-template-columns: minmax(0, 1fr); }
+.board-move > span { white-space: nowrap; }
+.board-move select { min-width: 0; }
+.row-links button:not(.danger-text) { color: var(--blue-ink); }
+.checklist .checklist-person { width: auto; max-width: 130px; min-height: 30px; padding: 3px 8px; font-size: 12.5px; }
+.saved-list { list-style: none; margin: 0; padding: 0; min-width: 240px; }
+.saved-list li { display: flex; align-items: center; gap: 4px; }
+.saved-list .menu-item { flex: 1; white-space: normal; }
+@media (max-width: 760px) {
+  .checklist li { flex-wrap: wrap; }
+  .checklist label { flex-basis: 100%; }
+  .checklist li > small { margin-left: 34px; margin-right: auto; }
+  .checklist .checklist-person { margin-left: 34px; margin-right: auto; max-width: 60%; }
+}

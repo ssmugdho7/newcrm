@@ -8,9 +8,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** An extra field on one kind of record, such as "APN" on projects. */
 class CustomField extends Model
 {
-    /** Record type => label. Leads are not here: their legacy values live in leads.custom_fields. */
+    /** Record type => label. What somebody answered on a web form stays on the lead itself, in leads.custom_fields. */
     public const RECORDS = [
-        'customer' => 'Customers', 'contact' => 'Contacts', 'project' => 'Projects', 'task' => 'Tasks',
+        'lead' => 'Leads', 'customer' => 'Customers', 'contact' => 'Contacts', 'project' => 'Projects', 'task' => 'Tasks',
         'estimate' => 'Estimates', 'invoice' => 'Invoices', 'credit_note' => 'Credit notes',
         'contract' => 'Contracts', 'proposal' => 'Proposals', 'staff' => 'Staff',
     ];

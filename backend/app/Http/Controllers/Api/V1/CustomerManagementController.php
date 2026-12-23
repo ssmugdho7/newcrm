@@ -8,8 +8,11 @@ use App\Http\Resources\CustomerAccountResource;
 use App\Http\Resources\CustomerContactResource;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
 use App\Models\Lead;
 use App\Models\RecordActivity;
+use App\Models\RecordNote;
 use App\Models\RecordTag;
 use App\Models\User;
 use App\Notifications\AccountPasswordLink;
@@ -24,6 +27,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Password;
@@ -198,6 +202,13 @@ class CustomerManagementController extends Controller
             'phone' => $lead->phone,
             'address' => $address !== '' ? Str::limit($address, 1000, '') : null,
             'customer_id' => CustomerAccount::where('source_lead_id', $lead->id)->value('id'),
+            'website' => preg_match('~^https?://~i', (string) $lead->website) === 1 ? $lead->website : null,
+            'title' => $lead->title,
+            'notes' => $lead->notes()->count(),
+            // The lead's own fields, and where each could go. A field of the same name is offered first.
+            'fields' => $this->leadFields($lead)->map(fn (string $value, int $id): array => ['id' => $id, 'name' => CustomField::query()->whereKey($id)->value('name'), 'value' => Str::limit($value, 200)])->values(),
+            'targets' => CustomField::query()->whereIn('record_type', ['customer', 'contact'])->where('hidden', false)->where('sensitive', false)->orderBy('position')->orderBy('id')
+                ->get(['id', 'record_type', 'name']),
         ]]);
     }
 
@@ -214,14 +225,21 @@ class CustomerManagementController extends Controller
             }
 
             $input = $request->validate($this->accountRules() + [
+                'copy_notes' => ['sometimes', 'boolean'],
+                // Lead field => field of the customer or the contact.
+                'fields' => ['sometimes', 'array', 'max:200'],
+                'fields.*' => ['integer', Rule::exists('custom_fields', 'id')->whereIn('record_type', ['customer', 'contact'])->where('hidden', false)],
                 'contact' => ['nullable', 'array:name,email,phone,title,password,portal_enabled,portal_permissions,locale,send_invite'],
             ] + $this->contactRules($request, prefix: 'contact.', conditional: true));
 
             $customer = new CustomerAccount;
-            $customer->forceFill(Arr::except($input, 'contact') + ['source_lead_id' => $record->id])->save();
+            $customer->forceFill(Arr::except($input, ['contact', 'copy_notes', 'fields']) + ['source_lead_id' => $record->id])->save();
+            $contact = null;
             if (! empty($input['contact'])) {
-                $this->saveContact($customer, new User, $input['contact']);
+                $contact = new User;
+                $this->saveContact($customer, $contact, $input['contact']);
             }
+            $this->carryOver($record, $customer, $contact?->exists ? $contact : null, $input, $request->user());
             RecordActivity::record('lead', $record->id, 'converted', "Converted the lead to customer {$customer->name}");
             $record->update(['status' => 'won']);
 
@@ -229,6 +247,42 @@ class CustomerManagementController extends Controller
         }, 3));
 
         return (new CustomerAccountResource($customer))->response()->setStatusCode($created ? 201 : 200);
+    }
+
+    /** What the lead's own fields hold, by field. @return Collection<int, string> */
+    private function leadFields(Lead $lead): Collection
+    {
+        $fields = CustomFieldRecord::fields('lead')->where('sensitive', false)->pluck('id');
+
+        return CustomFieldValue::query()->whereIn('custom_field_id', $fields)->where('record_id', $lead->id)->get()->pluck('value', 'custom_field_id');
+    }
+
+    /**
+     * The lead's files and to-dos follow it to the customer. Its notes and fields do when asked.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function carryOver(Lead $lead, CustomerAccount $customer, ?User $contact, array $input, User $by): void
+    {
+        $lead->files()->whereNull('customer_account_id')->update(['customer_account_id' => $customer->id]);
+        $lead->tasks()->whereNull('project_id')->whereNull('customer_account_id')->update(['customer_account_id' => $customer->id]);
+        if ($input['copy_notes'] ?? false) {
+            foreach ($lead->notes()->orderBy('id')->get() as $note) {
+                $copy = new RecordNote;
+                $copy->timestamps = false;
+                $copy->forceFill(['subject_type' => 'customer', 'subject_id' => $customer->id, 'body' => $note->body, 'user_id' => $note->author_id ?? $by->id, 'created_at' => $note->created_at, 'updated_at' => $note->created_at])->save();
+            }
+        }
+        $values = $this->leadFields($lead);
+        $targets = CustomField::query()->whereKey($input['fields'] ?? [])->get()->keyBy('id');
+        foreach ($input['fields'] ?? [] as $from => $to) {
+            $record = $targets[$to]->record_type === 'customer' ? $customer->id : $contact?->id;
+            // A choice that isn't in the new field's list, or words in a number field, stay on the lead.
+            [$text, $error] = $record === null || ! isset($values[$from]) ? [null, null] : $targets[$to]->clean($targets[$to]->type === 'multiselect' ? explode("\n", $values[$from]) : $values[$from], null);
+            if ($text !== null && $error === null) {
+                CustomFieldValue::query()->updateOrCreate(['custom_field_id' => $to, 'record_id' => $record], ['value' => $text, 'updated_by' => $by->id]);
+            }
+        }
     }
 
     private function accountContacts(CustomerAccount $customer): Builder

@@ -46,6 +46,32 @@ export async function setChecklistItem(taskId: number, projectId: number | null,
   return result;
 }
 
+export async function assignChecklistItem(taskId: number, projectId: number | null, itemId: number, person: number | null): Promise<WorkState> {
+  const result = await call(`/task-checklist/${itemId}`, "PATCH", { assigned_to: person });
+  refresh(taskId, projectId);
+  return result;
+}
+
+/** Another item with the words of a saved one. */
+export async function addSavedItem(taskId: number, projectId: number | null, body: string): Promise<WorkState> {
+  const result = await call(`/tasks/${taskId}/checklist`, "POST", { body: String(body) });
+  refresh(taskId, projectId);
+  return result;
+}
+
+/** Keeps an item for every new task, or takes it off that list. */
+export async function keepChecklistItem(taskId: number, body: string): Promise<WorkState> {
+  const result = await call("/checklist-templates", "POST", { body: String(body) });
+  refresh(taskId);
+  return result;
+}
+
+export async function forgetChecklistItem(taskId: number, item: number): Promise<WorkState> {
+  const result = await call(`/checklist-templates/${Number(item)}`, "DELETE");
+  refresh(taskId);
+  return result;
+}
+
 export async function removeChecklistItem(taskId: number, itemId: number): Promise<WorkState> {
   const result = await call(`/task-checklist/${itemId}`, "DELETE");
   refresh(taskId);

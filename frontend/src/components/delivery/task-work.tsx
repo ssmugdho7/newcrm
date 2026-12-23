@@ -1,20 +1,23 @@
 "use client";
 import { useActionState, useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
-import { CheckSquare, Clock3, MessageSquare, Play, Plus, Square, Trash2 } from "lucide-react";
+import { BookmarkPlus, CheckSquare, Clock3, ListPlus, MessageSquare, Play, Plus, Square, Trash2, X } from "lucide-react";
+import { Menu } from "@/components/menu";
 import { Button, IconButton, Panel } from "@/components/ui";
-import { addChecklistItem, addComment, logTime, removeChecklistItem, removeComment, removeTimeEntry, setChecklistItem, startTimer, stopTimer, type WorkState } from "@/lib/work-actions";
+import { addChecklistItem, addComment, addSavedItem, assignChecklistItem, forgetChecklistItem, keepChecklistItem, logTime, removeChecklistItem, removeComment, removeTimeEntry, setChecklistItem, startTimer, stopTimer, type WorkState } from "@/lib/work-actions";
 import { formatMinutes, timeAgo, type ChecklistItem, type TaskComment, type TimeEntry } from "@/lib/work";
-import { initials } from "@/lib/crm";
+import { initials, type StaffMember } from "@/lib/crm";
 import { todayInNewYork } from "@/lib/sales";
 import { useT } from "@/components/i18n-provider";
 
 type Ids = { taskId: number; projectId: number | null };
 
-export function ChecklistPanel({ taskId, projectId, items, canManage, viewerId }: Ids & { items: ChecklistItem[]; canManage: boolean; viewerId: number }) {
+type SavedItem = { id: number; body: string; can_delete: boolean };
+
+export function ChecklistPanel({ taskId, projectId, items, canManage, viewerId, people, saved }: Ids & { items: ChecklistItem[]; canManage: boolean; viewerId: number; /** Who an item can be given to. */ people: StaffMember[]; /** Items kept for every task. */ saved: SavedItem[] }) {
   const t = useT();
-  const [optimistic, setOptimistic] = useOptimistic(items, (current, change: { id: number; done?: boolean; removed?: boolean }) =>
-    change.removed ? current.filter((item) => item.id !== change.id) : current.map((item) => item.id === change.id ? { ...item, done: change.done ?? item.done } : item));
+  const [optimistic, setOptimistic] = useOptimistic(items, (current, change: { id: number; done?: boolean; removed?: boolean; assigned_to?: StaffMember | null }) =>
+    change.removed ? current.filter((item) => item.id !== change.id) : current.map((item) => item.id === change.id ? { ...item, done: change.done ?? item.done, assigned_to: change.assigned_to === undefined ? item.assigned_to : change.assigned_to } : item));
   const [, start] = useTransition();
   const [state, action, pending] = useActionState(addChecklistItem.bind(null, taskId, projectId), {});
   const [error, setError] = useState<string>();
@@ -31,6 +34,13 @@ export function ChecklistPanel({ taskId, projectId, items, canManage, viewerId }
     const result = await removeChecklistItem(taskId, item.id);
     setError(result.saved ? undefined : result.message);
   });
+  const give = (item: ChecklistItem, person: number | null) => start(async () => {
+    setOptimistic({ id: item.id, assigned_to: people.find(({ id }) => id === person) ?? null });
+    const result = await assignChecklistItem(taskId, projectId, item.id, person);
+    setError(result.saved ? undefined : result.message);
+  });
+  const run = (work: () => Promise<WorkState>) => start(async () => { const result = await work(); setError(result.saved ? undefined : result.message); });
+  const kept = new Set(saved.map(({ body }) => body));
   return <Panel className="work-panel" aria-labelledby="checklist-heading">
     <header className="work-heading"><CheckSquare size={17} aria-hidden="true" /><h2 id="checklist-heading">{t("Checklist")}</h2>
       {optimistic.length > 0 && <span className="work-count">{t("{done} of {count}", { done, count: optimistic.length })}</span>}</header>
@@ -38,11 +48,17 @@ export function ChecklistPanel({ taskId, projectId, items, canManage, viewerId }
     <ul className="checklist">{optimistic.map((item) => <li key={item.id} className={item.done ? "done" : undefined}>
       <label><input type="checkbox" checked={item.done} onChange={() => toggle(item)} /><span>{item.body}</span></label>
       {item.done && item.done_by && <small>{item.done_by}</small>}
+      {!item.done && <select className="checklist-person" value={item.assigned_to?.id ?? ""} aria-label={t("Who does “{body}”", { body: item.body })} onChange={(event) => give(item, Number(event.target.value) || null)}><option value="">{t("Anyone")}</option>
+        {[...(item.assigned_to && !people.some(({ id }) => id === item.assigned_to!.id) ? [item.assigned_to] : []), ...people].map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>}
+      {!kept.has(item.body) && <IconButton type="button" className="row-action" aria-label={t("Keep “{body}” for other tasks", { body: item.body })} title={t("Keep for other tasks")} onClick={() => run(() => keepChecklistItem(taskId, item.body))}><BookmarkPlus size={14} /></IconButton>}
       {(canManage || item.created_by === viewerId) && <IconButton type="button" className="row-action" aria-label={t("Remove “{body}”", { body: item.body })} onClick={() => remove(item)}><Trash2 size={14} /></IconButton>}
     </li>)}</ul>
     <form action={async (data) => { await action(data); setDraft(""); }} className="inline-add">
       <input name="body" maxLength={200} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={optimistic.length ? t("Add another item…") : t("Break this task into steps…")} aria-label={t("New checklist item")} />
       <Button type="submit" size="compact" disabled={pending || !draft.trim()}><Plus size={14} aria-hidden="true" />{t("Add")}</Button>
+      {saved.length > 0 && <Menu label={t("Saved items")} icon={<ListPlus size={14} aria-hidden="true" />} size="compact"><ul className="saved-list menu-scroll">{saved.map((item) => <li key={item.id}>
+        <button type="button" className="menu-item" onClick={() => run(() => addSavedItem(taskId, projectId, item.body))}>{item.body}</button>
+        {item.can_delete && <IconButton type="button" data-stay aria-label={t("Forget “{body}”", { body: item.body })} onClick={() => run(() => forgetChecklistItem(taskId, item.id))}><X size={13} /></IconButton>}</li>)}</ul></Menu>}
     </form>
     {(error || (state.message && !state.saved)) && <p className="field-error" role="alert">{t(error ?? state.message)}</p>}
   </Panel>;

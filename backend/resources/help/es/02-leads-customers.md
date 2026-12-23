@@ -9,13 +9,25 @@ Also: consulta nueva crear prospecto nuevo lead
 
 Marque **Prospecto público** si todo el personal debe verlo. Las personas asignadas reciben un aviso.
 
+## Conocer la página de prospectos
+Page: /admin/leads
+Also: lista contadores filtrar columnas exportar excel csv cambiar varios prospectos no deseado spam perdido tablero embudo lead
+Los botones de arriba cuentan los prospectos: **Prospectos actuales** (todos menos los perdidos y los no deseados), **Mis prospectos** y cada estado. Presione uno para ver solo esos. El **Estado** de cada fila se guarda en cuanto elige otro.
+- **Ver como tablero** dibuja una columna por estado. Arrastre una tarjeta a otra columna, o use **Mover a**.
+- **Filtros** busca prospectos por origen, persona, etiqueta, lugar, valor o fecha. **Columnas** y **Exportar** funcionan como en las otras listas.
+- Marque varios prospectos y presione **Cambiar los seleccionados** para darles un estado, origen, personas o etiquetas, hacerlos públicos o privados, o marcarlos como no deseados.
+
+Los prospectos no deseados quedan fuera de la lista y de los contadores. Al buscar por nombre sí aparecen.
+
 ## Dar seguimiento a un prospecto: estado, notas, llamadas y recordatorios
 Page: /admin/leads
-Also: actualizar prospecto embudo tablero etapa cambiar estado arrastrar editar registrar llamada lead
-1. Abra **Prospectos** y abra el prospecto.
-2. Cambie el **Estado**, presione **Editar detalles**, escriba una nota en **Notas**, use **Registrar una llamada** en **Llamadas** o agregue un seguimiento en **Recordatorios**.
+Also: actualizar prospecto cambiar estado editar registrar llamada contactado último contacto archivos tareas propuestas no deseado perdido imprimir actividad lead
+1. Abra **Prospectos** y abra el prospecto. La lista al costado (una fila que se desliza en el teléfono) tiene su perfil, propuestas, tareas, archivos, recordatorios, notas, citas, llamadas y actividad.
+2. Elija otro **Estado** arriba; se guarda solo. **Editar detalles** cambia lo demás.
+3. Escriba en **Notas**. Marque **Me puse en contacto con este prospecto** para anotar también el último contacto. Puede editar o eliminar sus propias notas.
+4. Registre una llamada en **Llamadas y mensajes**, agregue un seguimiento en **Recordatorios** o escriba qué pasó en **Actividad**.
 
-En la página de prospectos, **Tablero** los muestra en columnas. Arrastre una tarjeta a otra columna, o use **Mover a**, para cambiar su estado.
+**Más** tiene **Marcar como perdido**, **Marcar como no deseado**, imprimir y eliminar.
 
 ## Asignar un prospecto a una o varias personas
 Page: /admin/leads
@@ -29,10 +41,10 @@ Todas las personas asignadas pueden abrir y actualizar el prospecto.
 ## Convertir un prospecto en cliente
 Page: /admin/leads
 Needs: customers.manage
-Also: convertir ganado pasar a cliente lead
+Also: convertir ganado pasar a cliente copiar notas campos lead
 1. Abra el prospecto y presione **Convertir en cliente**.
-2. Revise los datos de la cuenta. Puede agregar un contacto al mismo tiempo.
-3. Guarde. El prospecto queda como ganado y vinculado al cliente nuevo.
+2. Revise los datos de la cuenta. Puede agregar un contacto al mismo tiempo, copiar las notas del prospecto y elegir a dónde van sus campos propios.
+3. Guarde. El prospecto queda como ganado y vinculado al cliente nuevo. Sus archivos y tareas se pasan también.
 
 ## Importar prospectos desde una hoja de cálculo
 Page: /admin/leads/import

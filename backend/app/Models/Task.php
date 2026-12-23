@@ -13,18 +13,30 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'description', 'status', 'priority', 'starts_on', 'due_on', 'client_visible', 'project_milestone_id', 'billable', 'hourly_rate_cents'])]
+#[Fillable(['name', 'description', 'status', 'priority', 'starts_on', 'due_on', 'client_visible', 'project_milestone_id', 'billable', 'hourly_rate_cents', 'is_public'])]
 class Task extends Model
 {
     use HasCrmTrash;
 
-    public const STATUSES = ['not_started', 'in_progress', 'review', 'completed'];
+    public const STATUSES = ['not_started', 'in_progress', 'review', 'testing', 'completed'];
+
+    public const STATUS_LABELS = ['not_started' => 'Not started', 'in_progress' => 'In progress', 'review' => 'Awaiting feedback', 'testing' => 'Testing', 'completed' => 'Completed'];
 
     public const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 
+    protected static function booted(): void
+    {
+        // When it was finished, for the overview per person and month.
+        static::saving(function (self $task): void {
+            if ($task->isDirty('status')) {
+                $task->completed_at = $task->status === 'completed' ? ($task->completed_at ?? now()) : null;
+            }
+        });
+    }
+
     protected function casts(): array
     {
-        return ['starts_on' => 'date:Y-m-d', 'due_on' => 'date', 'billable' => 'boolean', 'hourly_rate_cents' => 'integer', 'client_visible' => 'boolean', 'next_repeat_on' => 'immutable_date',
+        return ['is_public' => 'boolean', 'completed_at' => 'datetime', 'starts_on' => 'date:Y-m-d', 'due_on' => 'date', 'billable' => 'boolean', 'hourly_rate_cents' => 'integer', 'client_visible' => 'boolean', 'next_repeat_on' => 'immutable_date',
             'repeat_every' => 'integer', 'repeat_cycles' => 'integer', 'repeat_count' => 'integer'];
     }
 
@@ -59,12 +71,13 @@ class Task extends Model
             'name' => $this->name, 'description' => $this->description, 'status' => 'not_started', 'due_on' => $on->toDateString(),
             'priority' => $this->priority, 'project_milestone_id' => $this->project_milestone_id, 'billable' => $this->billable, 'hourly_rate_cents' => $this->hourly_rate_cents,
             'client_visible' => $this->client_visible, 'project_id' => $this->project_id, 'customer_account_id' => $this->customer_account_id,
-            'lead_id' => $this->lead_id, 'created_by' => $this->created_by, 'recurring_parent_id' => $this->id,
+            'lead_id' => $this->lead_id, 'agreement_id' => $this->agreement_id, 'sales_document_id' => $this->sales_document_id, 'support_ticket_id' => $this->support_ticket_id,
+            'expense_id' => $this->expense_id, 'is_public' => $this->is_public, 'created_by' => $this->created_by, 'recurring_parent_id' => $this->id,
         ])->save();
         $copy->assignees()->sync($this->assignees()->pluck('users.id')->all());
         $copy->followers()->sync($this->followers()->pluck('users.id')->mapWithKeys(fn ($id): array => [$id => ['created_at' => now()]])->all());
         foreach ($this->checklistItems()->get() as $item) {
-            (new TaskChecklistItem)->forceFill(['task_id' => $copy->id, 'body' => $item->body, 'position' => $item->position, 'created_by' => $item->created_by])->save();
+            (new TaskChecklistItem)->forceFill(['task_id' => $copy->id, 'body' => $item->body, 'position' => $item->position, 'assigned_to' => $item->assigned_to, 'created_by' => $item->created_by])->save();
         }
 
         return $copy;
@@ -83,6 +96,31 @@ class Task extends Model
     public function customerAccount(): BelongsTo
     {
         return $this->belongsTo(CustomerAccount::class);
+    }
+
+    public function agreement(): BelongsTo
+    {
+        return $this->belongsTo(Agreement::class);
+    }
+
+    public function salesDocument(): BelongsTo
+    {
+        return $this->belongsTo(SalesDocument::class);
+    }
+
+    public function supportTicket(): BelongsTo
+    {
+        return $this->belongsTo(SupportTicket::class);
+    }
+
+    public function expense(): BelongsTo
+    {
+        return $this->belongsTo(Expense::class);
+    }
+
+    public function files(): HasMany
+    {
+        return $this->hasMany(CustomerFile::class);
     }
 
     public function lead(): BelongsTo
@@ -137,6 +175,8 @@ class Task extends Model
         }
         $query->where(fn (Builder $scope) => $scope
             ->whereHas('project', fn (Builder $project) => $project->forStaff($user))
+            // A public one is for the whole team, unless its project is in Trash.
+            ->orWhere(fn (Builder $public) => $public->where('is_public', true)->where(fn (Builder $live) => $live->whereNull('project_id')->orWhereHas('project')))
             ->orWhere(fn (Builder $own) => $own->whereNull('project_id')->where(fn (Builder $mine) => $mine
                 ->where('created_by', $user->id)
                 ->orWhereHas('assignees', fn (Builder $staff) => $staff->whereKey($user->id))

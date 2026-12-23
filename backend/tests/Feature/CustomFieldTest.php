@@ -60,7 +60,7 @@ class CustomFieldTest extends TestCase
         Sanctum::actingAs(User::factory()->create(['role' => UserRole::Admin]));
         $id = $this->postJson('/api/v1/custom-fields', $input)->assertCreated()->assertJsonPath('data.options', ['Yes', 'No'])->json('data.id');
         $this->postJson('/api/v1/custom-fields', ['options' => []] + $input)->assertJsonValidationErrors('options');
-        $this->postJson('/api/v1/custom-fields', ['record_type' => 'lead'] + $input)->assertJsonValidationErrors('record_type');
+        $this->postJson('/api/v1/custom-fields', ['record_type' => 'vendor'] + $input)->assertJsonValidationErrors('record_type');
         $this->postJson('/api/v1/custom-fields', ['record_type' => 'customer', 'customer_visible' => true] + $input)->assertJsonValidationErrors('customer_visible');
         $this->patchJson("/api/v1/custom-fields/{$id}", ['name' => 'HOA', 'options' => ['Yes'], 'customer_visible' => true, 'sensitive' => true])->assertJsonValidationErrors('customer_visible');
         $this->patchJson("/api/v1/custom-fields/{$id}", ['name' => 'HOA approval', 'options' => ['Yes'], 'hidden' => true, 'type' => 'text'])

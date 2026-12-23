@@ -118,6 +118,7 @@ class LeadFormController extends Controller
             $lead->created_by = $form->created_by;
             $lead->save();
             $lead->assignees()->attach($assigned);
+            $lead->forceFill(['assigned_at' => $assigned ? now() : null])->save();
 
             return $lead;
         });

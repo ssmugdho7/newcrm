@@ -77,24 +77,38 @@ Also: asignar tarea fecha límite repetir recurrente lista de verificación prio
 3. Para repetirla, complete **Cada** y la unidad. En cada ciclo se crea una copia nueva.
 4. Guarde. Las personas asignadas reciben un aviso.
 
-## Agregar un pendiente que no es de un proyecto
+## Agregar una tarea que no es de un proyecto
 Page: /admin/tasks/new
-Also: tarea suelta independiente personal asignar alguien pendiente nuevo
-1. Abra **Tareas** y presione **Nuevo pendiente**.
-2. Escriba qué hay que hacer, la fecha límite y quién lo hace. Puede vincularlo a un cliente o a un prospecto.
-3. Guarde.
+Also: tarea suelta independiente pendiente personal asignar alguien nueva cliente prospecto factura presupuesto ticket relacionada adjuntar archivo
+1. Abra **Tareas** y presione **Nueva tarea**.
+2. En **Relacionada con (opcional)** elija de qué se trata, como un cliente, prospecto, factura o contrato, y búsquelo por nombre. Si elige un proyecto, se abre el formulario de ese proyecto.
+3. Escriba qué hay que hacer, la prioridad, la fecha límite y quién lo hace. Marque los puntos guardados que necesita y agregue archivos.
+4. Guarde. Marque **Pública: todo el personal puede verla** si no es solo para las personas asignadas.
 
 Para una lista privada que nadie más ve, use **Mi trabajo > Mis pendientes**.
 
-## Buscar una tarea
+## Conocer la página de tareas
 Page: /admin/tasks
-Also: buscar tarea vencida vence esta semana mis tareas filtro
-Abra **Tareas**. Escriba parte del nombre de la tarea o del proyecto, elija un estado o una fecha límite (Vencido, Vencen en los próximos 7 días), o marque **Solo mis tareas**, y presione **Aplicar filtro**.
+Also: buscar tarea vencida vence hoy esta semana mis tareas filtro tablero columnas exportar excel cambiar varias copiar
+Las tarjetas de arriba cuentan las tareas de cada estado y cuántas son suyas. Presione una para verlas. Los botones de abajo muestran lo que falta completar, las tareas de hoy, las vencidas y más.
+- **Estado** y **Prioridad** de cada fila se guardan en cuanto elige otra opción.
+- **Ver como tablero** dibuja una columna por estado. Arrastre una tarjeta, o use **Mover a**.
+- **Filtros** busca tareas por persona, etiqueta, fecha o de qué se tratan. **Columnas** y **Exportar** funcionan como en las otras listas.
+- Marque varias tareas y presione **Cambiar los seleccionados** para cambiar de una vez su estado, prioridad, fecha límite, personas o etiquetas.
 
-## Actualizar una tarea: estado, lista de verificación, comentarios
+## Ver las tareas de todos en un mes
+Page: /admin/tasks/overview
+Also: resumen de tareas informe personal mes terminadas a tiempo atrasadas horas registradas
+Abra **Tareas** y presione **Resumen de tareas**. Cada persona tiene una tabla con las tareas que empezaron, vencieron o se terminaron en el mes, si fueron a tiempo y el tiempo registrado. Elija arriba otro mes, persona o estado.
+
+## Actualizar una tarea: estado, lista de verificación, comentarios, archivos
 Page: /admin/tasks
-Also: terminar completar tarea comentar seguir conversación
-Abra **Tareas** y abra la tarea. Elija el estado y presione **Actualizar estado**, marque o agregue puntos a la lista de verificación, o escriba en **Conversación**. **Seguir** le avisa de los comentarios y cambios de estado de una tarea que no es suya.
+Also: terminar completar reabrir tarea comentar seguir conversación copiar duplicar imprimir plantilla asignar punto archivo
+Abra **Tareas** y abra la tarea. Presione **Marcar como completada**, o elija arriba otro estado o prioridad; se guarda solo.
+- **Lista de control**: marque o agregue puntos y elija quién hace cada uno. El marcador junto a un punto lo guarda para otras tareas, y **Puntos guardados** agrega uno guardado.
+- **Archivos** guarda fotos y papeles, y **Conversación** los comentarios.
+- **Seguir** le avisa de los comentarios y cambios de estado de una tarea que no es suya.
+- **Más** tiene **Copiar tarea**, con sus personas, lista de verificación y etiquetas si las quiere, imprimir y eliminar.
 
 ## Registrar su tiempo
 Page: /admin/time

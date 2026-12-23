@@ -159,6 +159,6 @@ export async function updateLeadStatus(id: number, _: FormState, data: FormData)
     return mutationError(error);
   }
   revalidatePath("/admin");
-  revalidatePath("/admin/leads");
+  revalidatePath("/admin/leads", "layout");
   return { saved: true };
 }

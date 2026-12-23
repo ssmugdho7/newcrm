@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\CallLog;
+use App\Models\Lead;
 use App\Models\User;
 use App\Support\RecordSubject;
 use Carbon\CarbonImmutable;
@@ -60,6 +61,9 @@ class CallLogController extends Controller
             'notes' => isset($input['notes']) ? trim($input['notes']) ?: null : null,
             'called_at' => $calledAt,
         ])->save();
+        if ($subject->record instanceof Lead) {
+            LeadController::contacted($subject->record, $calledAt);
+        }
 
         return response()->json(['data' => $this->present($call->load('user:id,name'), $request->user())], 201);
     }

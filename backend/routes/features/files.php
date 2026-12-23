@@ -16,9 +16,9 @@ Route::prefix('files')->controller(CustomerFileController::class)->group(functio
     Route::delete('{id}', 'destroy')->whereNumber('id');
 });
 
-// Attachments on contracts, proposals, estimates, invoices and expenses.
+// Attachments on contracts, proposals, estimates, invoices, expenses, leads and tasks.
 Route::prefix('records/{type}/{id}/files')->controller(RecordFileController::class)
-    ->whereIn('type', ['agreement', 'sales-document', 'expense'])->whereNumber('id')->group(function (): void {
+    ->whereIn('type', ['agreement', 'sales-document', 'expense', 'lead', 'task'])->whereNumber('id')->group(function (): void {
         Route::get('/', 'index');
         Route::post('/', 'store')->middleware('throttle:12,1,record-files-upload');
         Route::get('{file}', 'download')->whereNumber('file');

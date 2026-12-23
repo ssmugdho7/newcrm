@@ -21,8 +21,9 @@ function text(form: FormData, key: string) {
   return typeof value === "string" ? value : "";
 }
 
-/** The contract, proposal, estimate or invoice a new project or task is made from, or the customer a task is about. */
-const linkedRecord = (form: FormData) => Object.fromEntries(["agreement_id", "sales_document_id", "customer_account_id"].flatMap((name) => Number(form.get(name)) ? [[name, Number(form.get(name))]] : []));
+const links = ["agreement_id", "sales_document_id", "customer_account_id", "lead_id", "support_ticket_id", "expense_id"];
+/** The contract, proposal, estimate or invoice a new project is made from, or whatever a task is about. */
+const linkedRecord = (form: FormData) => Object.fromEntries(links.flatMap((name) => Number(form.get(name)) ? [[name, Number(form.get(name))]] : []));
 
 function refresh() {
   for (const path of ["/admin/projects", "/admin/tasks", "/admin/trash", "/portal"]) revalidatePath(path, "layout");
@@ -89,8 +90,9 @@ export async function saveTask(projectId: number | null, id: number | null, _: D
     response = await crmApi(id ? `/tasks/${id}` : "/tasks", {
       method: id ? "PUT" : "POST",
       body: {
-        ...(id ? {} : { project_id: projectId, ...linkedRecord(form) }),
+        ...(id ? form.has("related_shown") ? { ...Object.fromEntries(links.map((name) => [name, null])), ...linkedRecord(form) } : {} : { project_id: projectId, ...linkedRecord(form), checklist: form.getAll("checklist").map(String).slice(0, 100) }),
         name: text(form, "name"),
+        is_public: form.has("is_public"),
         description: text(form, "description"),
         status: text(form, "status"),
         due_on: text(form, "due_on"),
@@ -107,8 +109,21 @@ export async function saveTask(projectId: number | null, id: number | null, _: D
   } catch (error) {
     return errorState(error);
   }
+  if (!id) {
+    // The task is there now. What doesn't make it with it can be added on its page, so that only gets a note.
+    const task = response.data.id, tags = text(form, "tags").split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 20);
+    const files = form.getAll("files").filter((file): file is File => file instanceof File && file.size > 0);
+    let missed = false;
+    if (tags.length) await crmApi("/record-tags/record", { method: "PUT", body: { record_type: "task", record_id: task, tags } }).catch(() => { missed = true; });
+    for (const file of files) {
+      const body = new FormData();
+      body.set("file", file);
+      await crmApi(`/records/task/${task}/files`, { method: "POST", body }).catch(() => { missed = true; });
+    }
+    refresh();
+    redirect(`/admin/tasks/${task}?saved=${missed ? "partly" : "new"}`);
+  }
   refresh();
-  if (!id) redirect(`/admin/tasks/${response.data.id}`);
   return { saved: true, message: "Task updated." };
 }
 
@@ -127,17 +142,6 @@ export async function setFollowing(id: number, follow: boolean): Promise<Deliver
     if (!stillVisible) redirect("/admin/tasks");
   }
   return { saved: true, message: follow ? "You're following this task." : "You stopped following this task." };
-}
-
-export async function setTaskStatus(id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {
-  await requireUser("staff");
-  try {
-    await crmApi(`/tasks/${id}/status`, { method: "PATCH", body: { status: text(form, "status") } });
-  } catch (error) {
-    return errorState(error);
-  }
-  refresh();
-  return { saved: true, message: "Status updated." };
 }
 
 export async function deleteDeliveryRecord(type: "projects" | "tasks", id: number, _: DeliveryState, form: FormData): Promise<DeliveryState> {

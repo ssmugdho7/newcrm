@@ -6,7 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Agreement;
 use App\Models\CustomerFile;
 use App\Models\Expense;
+use App\Models\Lead;
+use App\Models\ProjectActivity;
+use App\Models\RecordActivity;
 use App\Models\SalesDocument;
+use App\Models\Task;
 use App\Support\Permissions;
 use App\Support\UploadTypes;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,11 +28,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
- * Attachments on contracts and proposals, estimates and invoices, and expenses (receipts).
+ * Attachments on contracts and proposals, estimates and invoices, expenses (receipts), leads and tasks.
  * Staff with sales.view (or sales.manage) see them on the record. Files shared with the customer also show in
  * the customer's Files, through the usual customer file rules. Staff with sales.manage add files,
  * and move them to Trash with a typed confirmation. On a contract or proposal a file can say what it is, such as an
  * exhibit: shared ones with a label are on the page where the customer signs, and are kept once it is signed.
+ * On a lead or a task, whoever can work on it sees and adds them, whatever their sales rights.
  */
 class RecordFileController extends Controller
 {
@@ -36,7 +41,7 @@ class RecordFileController extends Controller
 
     public function index(string $type, int $id): JsonResponse
     {
-        $files = $this->files($type, $id)->orderBy('name')->orderBy('id')->withCount('contacts')->get();
+        $files = $this->files($type, $id)->with('uploader:id,name')->orderBy('name')->orderBy('id')->withCount('contacts')->get();
 
         return response()->json(['data' => $files->map(fn (CustomerFile $file) => $this->summary($file))->all()]);
     }
@@ -44,11 +49,10 @@ class RecordFileController extends Controller
     public function store(Request $request, string $type, int $id): JsonResponse
     {
         $owner = $this->record($type, $id);
-        $account = $owner->getAttribute('customer_account_id');
+        $account = $this->account($owner);
         $input = $request->validate([
             'file' => ['required', UploadTypes::rule()],
-            // Sharing needs a customer to share with; an overhead expense has none.
-            'customer_visible' => $account === null ? ['sometimes', 'boolean', 'declined'] : ['sometimes', 'boolean'],
+            'customer_visible' => $this->sharing($type, $account),
             'label' => $this->labelRule($type),
         ], ['customer_visible.declined' => 'This record has no customer to share the file with.']);
 
@@ -63,7 +67,7 @@ class RecordFileController extends Controller
             'customer_visible' => $account !== null && $request->boolean('customer_visible'),
             'customer_upload' => false,
         ]);
-        $record->forceFill([CustomerFile::RECORD_COLUMNS[$type] => $id, 'label' => $input['label'] ?? null]);
+        $record->forceFill([CustomerFile::RECORD_COLUMNS[$type] => $id, 'label' => $input['label'] ?? null, ...($owner instanceof Task ? ['project_id' => $owner->project_id] : [])]);
 
         $disk = Storage::disk('local');
         abort_unless($disk->putFileAs('customer-files', $file, $record->blob_id), 503, 'The file could not be saved.');
@@ -74,6 +78,11 @@ class RecordFileController extends Controller
 
             throw $error;
         }
+        if ($owner instanceof Lead) {
+            RecordActivity::record('lead', $owner->id, 'file', "Added the file {$record->name}");
+        } elseif ($owner instanceof Task) {
+            ProjectActivity::record($owner->project_id, $request->user(), 'file.added', "attached a file to {$owner->name}", $owner->id);
+        }
 
         return response()->json(['data' => $this->summary($record)], 201);
     }
@@ -83,7 +92,7 @@ class RecordFileController extends Controller
     {
         $owner = $this->record($type, $id);
         $input = $request->validate([
-            'customer_visible' => $owner->getAttribute('customer_account_id') === null ? ['sometimes', 'boolean', 'declined'] : ['sometimes', 'boolean'],
+            'customer_visible' => $this->sharing($type, $this->account($owner)),
             'label' => $this->labelRule($type),
         ], ['customer_visible.declined' => 'This record has no customer to share the file with.']);
         $record = DB::transaction(function () use ($type, $id, $file, $input): CustomerFile {
@@ -105,6 +114,7 @@ class RecordFileController extends Controller
         DB::transaction(function () use ($request, $type, $id, $file): void {
             $record = $this->files($type, $id)->lockForUpdate()->findOrFail($file);
             abort_if($record->signed_with, 409, self::SIGNED);
+            abort_unless($this->removable($record), 403);
             $record->moveToTrash($request->user());
         });
 
@@ -130,8 +140,30 @@ class RecordFileController extends Controller
         return [
             'id' => $file->id, 'name' => $file->name, 'size' => $file->size, 'customer_visible' => (bool) $file->customer_visible,
             'link_url' => $file->link_url, 'label' => $file->label, 'locked' => (bool) $file->signed_with, 'shared_contacts' => (int) $file->contacts_count,
-            'created_at' => $file->created_at?->toISOString(),
+            'created_at' => $file->created_at?->toISOString(), 'uploaded_by' => $file->uploader?->name, 'can_delete' => $this->removable($file),
         ];
+    }
+
+    /** On a task, everybody on it adds files. Removing somebody else's takes the projects grant. */
+    private function removable(CustomerFile $file): bool
+    {
+        return $file->task_id === null || (int) $file->uploaded_by === auth()->id() || Gate::allows(Permissions::PROJECTS_MANAGE);
+    }
+
+    /** Whose file it is besides the record's own: a task's customer may be its project's, a lead's is the one it became. */
+    private function account(Model $owner): ?int
+    {
+        return match (true) {
+            $owner instanceof Lead => $owner->customer()->value('id'),
+            $owner instanceof Task => $owner->customer_account_id ?? $owner->project?->customer_account_id,
+            default => $owner->getAttribute('customer_account_id'),
+        };
+    }
+
+    /** Sharing needs a customer to share with, and on a task somebody who manages projects. @return list<mixed> */
+    private function sharing(string $type, ?int $account): array
+    {
+        return $account === null || $type === 'lead' || ($type === 'task' && ! Gate::allows(Permissions::PROJECTS_MANAGE)) ? ['sometimes', 'boolean', 'declined'] : ['sometimes', 'boolean'];
     }
 
     /** Only attachments of contracts and proposals say what they are. @return list<mixed> */
@@ -142,6 +174,15 @@ class RecordFileController extends Controller
 
     private function record(string $type, int $id, string $ability = Permissions::SALES_MANAGE): Model
     {
+        if ($type === 'lead') {
+            $lead = Lead::query()->visibleTo(auth()->user())->findOrFail($id);
+            abort_unless($ability === Permissions::SALES_VIEW || Gate::allows('update', $lead), 403);
+
+            return $lead;
+        }
+        if ($type === 'task') {
+            return TaskWorkController::visibleTasks(auth()->user())->findOrFail($id);
+        }
         Gate::authorize($ability);
         $model = ['agreement' => Agreement::class, 'sales-document' => SalesDocument::class, 'expense' => Expense::class][$type] ?? abort(404);
 

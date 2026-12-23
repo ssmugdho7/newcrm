@@ -27,12 +27,14 @@ import { statementRange, type Statement } from "@/lib/statements";
 import { ticketPriorities, ticketStatuses, type Ticket } from "@/lib/support";
 
 type Shared = { customer: CustomerRow; viewer: User; page: number };
-/** Tabs that one project's page has too: the same rows, only for that project. */
-type Linked = { customer: { id: number; name: string }; project?: { id: number; name: string }; viewer: User; page: number };
-type Of = Pick<Linked, "customer" | "project">;
-const only = ({ customer, project }: Of): Record<string, string> => project ? { project: String(project.id) } : { customer: String(customer.id) };
-const filled = ({ customer, project }: Of): Record<string, string> => ({ customer: String(customer.id), ...(project ? { project: String(project.id) } : {}) });
-const home = ({ customer, project }: Of) => project ? `/admin/projects/${project.id}` : `/admin/customers/${customer.id}`;
+/** Tabs that the page of one project or lead has too: the same rows, only for that record. */
+type Named = { id: number; name: string };
+type Of = { customer: Named; project?: Named; lead?: undefined } | { lead: Named; customer?: undefined; project?: undefined };
+type Linked = Of & { viewer: User; page: number };
+type Billed = { customer: Named; project?: Named; viewer: User; page: number };
+const only = ({ customer, project, lead }: Of): Record<string, string> => lead ? { lead: String(lead.id) } : project ? { project: String(project.id) } : { customer: String(customer!.id) };
+const filled = (of: Of): Record<string, string> => ({ ...(of.customer ? { customer: String(of.customer.id) } : {}), ...only(of) });
+const home = ({ customer, project, lead }: Of) => lead ? `/admin/leads/${lead.id}` : project ? `/admin/projects/${project.id}` : `/admin/customers/${customer!.id}`;
 const search = (values: Record<string, string | number>) => new URLSearchParams(Object.entries(values).map(([name, value]) => [name, String(value)]));
 const dash = <span className="muted">—</span>;
 
@@ -62,7 +64,7 @@ export async function ContactsTab({ customer, viewer }: Shared) {
   </Shelf>;
 }
 
-export async function DocumentsTab({ customer, project, viewer, page, kind, tab }: Linked & { kind: SalesKind; tab: string }) {
+export async function DocumentsTab({ customer, project, viewer, page, kind, tab }: Billed & { kind: SalesKind; tab: string }) {
   const t = await getT();
   const of = { customer, project };
   const { data, meta } = await crmApi<Page<SalesDocument>>(`/sales/documents?${new URLSearchParams({ kind, ...only(of), page: String(page), per_page: "25" })}`);
@@ -81,20 +83,20 @@ export async function DocumentsTab({ customer, project, viewer, page, kind, tab 
   </Shelf>;
 }
 
-export async function AgreementsTab({ customer, project, viewer, page, kind, tab }: Linked & { kind: AgreementKind; tab: string }) {
+export async function AgreementsTab({ viewer, page, kind, tab, ...of }: Linked & { kind: AgreementKind; tab: string }) {
   const t = await getT();
-  const of = { customer, project };
+  const { project, lead } = of;
   const contract = kind === "contract";
   const { data, meta } = await crmApi<Page<Agreement>>(`/agreements?${new URLSearchParams({ kind, ...only(of), page: String(page), per_page: "25" })}`);
   const title = contract ? t("Contracts") : t("Proposals"), until = contract ? t("End date") : t("Open until");
   return <Shelf title={title} actions={can(viewer, "sales.manage") && <Add href={`${agreementBase[kind]}/new?${search(filled(of))}`}>{contract ? t("New contract") : t("New proposal")}</Add>}
     more={meta.total > 0 && <Link href={`${agreementBase[kind]}?${search(only(of))}`}>{t("Open in the full list, with filters and export")}</Link>}>
     {data.length ? <DataTable label={title} className="rows-on-phone">
-      <thead><tr><th scope="col">{t("Subject")}</th><th scope="col">{t("Number")}</th>{contract && <th scope="col">{t("Contract type")}</th>}<th scope="col" className="numeric">{contract ? t("Contract value") : t("Total")}</th><th scope="col">{contract ? t("Start date") : t("Date")}</th><th scope="col">{until}</th>{!project && <th scope="col">{t("Project")}</th>}<th scope="col">{t("Status")}</th></tr></thead>
+      <thead><tr><th scope="col">{t("Subject")}</th><th scope="col">{t("Number")}</th>{contract && <th scope="col">{t("Contract type")}</th>}<th scope="col" className="numeric">{contract ? t("Contract value") : t("Total")}</th><th scope="col">{contract ? t("Start date") : t("Date")}</th><th scope="col">{until}</th>{!project && !lead && <th scope="col">{t("Project")}</th>}<th scope="col">{t("Status")}</th></tr></thead>
       <tbody>{data.map((row) => { const from = contract ? row.starts_on : row.proposal_date, to = contract ? row.ends_on : row.valid_until; return <tr key={row.id}>
         <th scope="row"><Link href={`${agreementBase[kind]}/${row.id}`}>{row.title}</Link></th><td data-label={t("Number")}>{row.number}</td>{contract && <td data-label={t("Contract type")}>{row.type?.name ?? dash}</td>}
         <td data-label={contract ? t("Contract value") : t("Total")} className="numeric">{usd(row.value_cents)}</td><td data-label={contract ? t("Start date") : t("Date")}>{from ? formatDay(from, undefined, t.locale) : dash}</td><td data-label={until}>{to ? formatDay(to, undefined, t.locale) : dash}</td>
-        {!project && <td data-label={t("Project")}>{row.project ? <Link href={`/admin/projects/${row.project.id}`}>{row.project.name}</Link> : dash}</td>}<td><AgreementStatusPill agreement={row} /></td></tr>; })}</tbody></DataTable> : <Empty>{t("Nothing here yet.")}</Empty>}
+        {!project && !lead && <td data-label={t("Project")}>{row.project ? <Link href={`/admin/projects/${row.project.id}`}>{row.project.name}</Link> : dash}</td>}<td><AgreementStatusPill agreement={row} /></td></tr>; })}</tbody></DataTable> : <Empty>{t("Nothing here yet.")}</Empty>}
     <Pages meta={meta} {...of} tab={tab} />
   </Shelf>;
 }
@@ -112,7 +114,7 @@ export async function PaymentsTab({ customer, page }: Shared) {
   </Shelf>;
 }
 
-export async function ExpensesTab({ customer, project, viewer, page }: Linked) {
+export async function ExpensesTab({ customer, project, viewer, page }: Billed) {
   const t = await getT();
   const of = { customer, project };
   const { data, meta } = await crmApi<{ data: Expense[]; meta: { current_page: number; last_page: number; total: number; total_cents: number } }>(`/expenses?${search({ ...only(of), page })}`);
@@ -138,12 +140,12 @@ export async function ProjectsTab({ customer, viewer, page }: Shared) {
   </Shelf>;
 }
 
-export async function TasksTab({ customer, page }: Shared) {
+export async function TasksTab({ page, ...of }: Of & { page: number }) {
   const t = await getT();
-  const result = await crmApi<DeliveryPage<Task>>(`/tasks?customer=${customer.id}&page=${page}`);
-  return <Shelf title={t("Tasks")} actions={<Add href={`/admin/tasks/new?customer=${customer.id}`}>{t("New task")}</Add>} more={t("Includes the tasks of this customer's projects, contracts and invoices.")}>
-    <TaskTable tasks={result.data} empty={t("No tasks for this customer yet.")} />
-    <DeliveryPagination result={result} href={`/admin/customers/${customer.id}`} query={{ tab: "tasks" }} />
+  const result = await crmApi<DeliveryPage<Task>>(`/tasks?${search({ ...only(of), page })}`);
+  return <Shelf title={t("Tasks")} actions={<Add href={`/admin/tasks/new?${search(only(of))}`}>{t("New task")}</Add>} more={of.lead ? undefined : t("Includes the tasks of this customer's projects, contracts and invoices.")}>
+    <TaskTable tasks={result.data} empty={of.lead ? t("No tasks for this lead yet.") : t("No tasks for this customer yet.")} />
+    <DeliveryPagination result={result} href={home(of)} query={{ tab: "tasks" }} />
   </Shelf>;
 }
 
@@ -166,15 +168,14 @@ export async function TicketsTab({ customer, viewer, page }: Shared) {
   </Shelf>;
 }
 
-export async function AppointmentsTab({ customer, project }: Linked) {
+export async function AppointmentsTab(of: Linked) {
   const t = await getT();
-  const of = { customer, project };
   const { data } = await crmApi<{ data: Appointment[] }>(`/appointments?${search(only(of))}`);
   return <Shelf title={t("Appointments")} actions={<Link href={`/admin/calendar/new?${search(filled(of))}`} className={buttonClass({ variant: "primary", size: "compact" })}><CalendarPlus size={15} aria-hidden="true" />{t("Book appointment")}</Link>}>
     {data.length ? <DataTable label={t("Appointments")} className="rows-on-phone">
       <thead><tr><th scope="col">{t("Appointment")}</th><th scope="col">{t("When")}</th><th scope="col">{t("Where")}</th><th scope="col">{t("Staff")}</th><th scope="col">{t("Status")}</th></tr></thead>
       <tbody>{data.map((row) => <tr key={row.id}><th scope="row"><Link href={`/admin/calendar/${row.id}`}>{row.title}</Link></th><td data-label={t("When")}>{longDay(dayKey(row.starts_at), t.locale)}, {timeRange(row.starts_at, row.ends_at, t.locale)}</td>
-        <td data-label={t("Where")}>{row.location ?? dash}</td><td data-label={t("Staff")}>{row.attendees.map(({ name }) => name).join(", ") || dash}</td><td><span className="pill">{t(appointmentStatuses[row.status])}</span></td></tr>)}</tbody></DataTable> : <Empty>{project ? t("No appointments for this project yet.") : t("No appointments with this customer yet.")}</Empty>}
+        <td data-label={t("Where")}>{row.location ?? dash}</td><td data-label={t("Staff")}>{row.attendees.map(({ name }) => name).join(", ") || dash}</td><td><span className="pill">{t(appointmentStatuses[row.status])}</span></td></tr>)}</tbody></DataTable> : <Empty>{of.lead ? t("No appointments with this lead yet.") : of.project ? t("No appointments for this project yet.") : t("No appointments with this customer yet.")}</Empty>}
   </Shelf>;
 }
 

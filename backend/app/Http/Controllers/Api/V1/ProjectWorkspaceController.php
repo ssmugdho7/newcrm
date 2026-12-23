@@ -162,7 +162,7 @@ class ProjectWorkspaceController extends Controller
             $status = ProjectStatus::query()->findOrFail($input['project_status_id']);
             $this->move($record, $status, $request->user());
             if ($status->phase === 'completed' && ($input['finish_tasks'] ?? false)) {
-                $done = $record->tasks()->where('status', '!=', 'completed')->update(['status' => 'completed', 'updated_at' => now()]);
+                $done = $record->tasks()->where('status', '!=', 'completed')->update(['status' => 'completed', 'completed_at' => now(), 'updated_at' => now()]);
                 if ($done > 0) {
                     ProjectActivity::record($record->id, $request->user(), 'task.status', $done === 1 ? 'finished 1 open task with the project' : "finished {$done} open tasks with the project");
                 }

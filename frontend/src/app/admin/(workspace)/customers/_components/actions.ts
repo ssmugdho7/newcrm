@@ -101,6 +101,8 @@ export async function convertLead(id: number, _: CustomerFormState, form: FormDa
       body: {
         ...accountBody(form),
         contact: form.has("create_contact") ? contactBody(form, "contact.") : null,
+        copy_notes: form.get("copy_notes") === "on",
+        fields: Object.fromEntries([...form.entries()].flatMap(([name, to]) => /^copy_\d+$/.test(name) && Number(to) ? [[name.slice(5), Number(to)]] : [])),
       },
     });
     account = result.data;

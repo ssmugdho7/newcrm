@@ -115,10 +115,19 @@ export function ConversionForm({ lead }: { lead: Conversion }) {
   const t = useT();
   const [state, action, pending] = useActionState(convertLead.bind(null, lead.id), {});
   const [createContact, setCreateContact] = useState(false);
-  return <FormShell action={action} pending={pending} state={state} cancel="/admin/leads" button={t("Convert lead")}>
-    <AccountFields account={{ name: lead.company ?? lead.name, phone: lead.phone, billing_address: lead.address, service_address: lead.address }} state={state} />
+  // A field of the contact needs a contact.
+  const targets = lead.targets.filter(({ record_type }) => createContact || record_type === "customer");
+  return <FormShell action={action} pending={pending} state={state} cancel={`/admin/leads/${lead.id}`} button={t("Convert lead")}>
+    <AccountFields account={{ name: lead.company ?? lead.name, phone: lead.phone, website: lead.website, billing_address: lead.address, service_address: lead.address }} state={state} />
     <label className={styles.check}><input type="checkbox" name="create_contact" checked={createContact}
       onChange={(event) => setCreateContact(event.target.checked)} /> {t("Add a customer contact now")}</label>
-    {createContact && <ContactFields contact={{ name: lead.name, email: lead.email ?? "", phone: lead.phone }} state={state} prefix="contact." />}
+    {createContact && <ContactFields contact={{ name: lead.name, email: lead.email ?? "", phone: lead.phone, title: lead.title }} state={state} prefix="contact." />}
+    {lead.notes > 0 && <label className={styles.check}><input type="checkbox" name="copy_notes" defaultChecked /> {lead.notes === 1 ? t("Copy the lead's note to the customer") : t("Copy the lead's {count} notes to the customer", { count: lead.notes })}</label>}
+    {lead.fields.length > 0 && targets.length > 0 && <fieldset className="copy-fields"><legend>{t("Copy the lead's own fields")}</legend>
+      <p className="field-hint">{t("Choose where each one goes. A field with the same name is chosen already.")}</p>
+      <div className="form-grid">{lead.fields.map((field) => <label key={field.id} className="field">{field.name}<span className="field-hint">{field.value}</span>
+        <select name={`copy_${field.id}`} defaultValue={targets.find(({ name }) => name.trim().toLowerCase() === field.name.trim().toLowerCase())?.id ?? ""}><option value="">{t("Don't copy")}</option>
+          {targets.map((target) => <option key={target.id} value={target.id}>{target.record_type === "contact" ? t("Contact: {name}", { name: target.name }) : t("Customer: {name}", { name: target.name })}</option>)}</select></label>)}</div></fieldset>}
+    <p className="field-hint">{t("The lead's files and tasks move along on their own.")}</p>
   </FormShell>;
 }

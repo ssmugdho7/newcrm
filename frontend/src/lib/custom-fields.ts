@@ -1,4 +1,4 @@
-export type CustomFieldRecord = "customer" | "contact" | "project" | "task" | "estimate" | "invoice" | "credit_note" | "contract" | "proposal" | "staff";
+export type CustomFieldRecord = "lead" | "customer" | "contact" | "project" | "task" | "estimate" | "invoice" | "credit_note" | "contract" | "proposal" | "staff";
 export type CustomFieldType = "text" | "textarea" | "number" | "date" | "select" | "multiselect" | "link";
 export type CustomFieldValue = {
   id: number; name: string; type: CustomFieldType; options: string[]; customer_visible: boolean; sensitive: boolean;

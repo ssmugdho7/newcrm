@@ -12,7 +12,8 @@ export type TaskPriority = keyof typeof taskPriorities;
 export const taskStatuses = {
   not_started: "Not started",
   in_progress: "In progress",
-  review: "In review",
+  review: "Awaiting feedback",
+  testing: "Testing",
   completed: "Completed",
 };
 
@@ -52,7 +53,18 @@ export type Task = {
   repeat_every?: number | null; repeat_unit?: RepeatUnit | null; repeat_cycles?: number | null; repeat_count?: number; next_repeat_on?: string | null;
   recurring_parent_id?: number | null;
   customer_account?: StaffMember | null; lead?: StaffMember | null;
+  /** Every staff member sees it. */ is_public?: boolean; completed_at?: string | null; can_edit?: boolean; can_move?: boolean; tag_names?: string[];
+  /** The record it is about, as shown under its name. */ about?: { kind: RelatedKind; id: number; name: string } | null;
+  comments_count?: number; files_count?: number; checklist_items_count?: number; checklist_done_count?: number;
 };
+/** What a task can be about: its name here, its page, and the form field that ties a task to it. */
+export const relatedKinds = {
+  project: { label: "Project", href: "/admin/projects", field: "project_id" }, customer: { label: "Customer", href: "/admin/customers", field: "customer_account_id" }, lead: { label: "Lead", href: "/admin/leads", field: "lead_id" },
+  contract: { label: "Contract", href: "/admin/contracts", field: "agreement_id" }, proposal: { label: "Proposal", href: "/admin/proposals", field: "agreement_id" },
+  estimate: { label: "Estimate", href: "/admin/sales", field: "sales_document_id" }, invoice: { label: "Invoice", href: "/admin/sales", field: "sales_document_id" }, credit_note: { label: "Credit note", href: "/admin/sales", field: "sales_document_id" },
+  ticket: { label: "Support ticket", href: "/admin/support", field: "support_ticket_id" }, expense: { label: "Expense", href: "/admin/expenses", field: "expense_id" },
+} as const;
+export type RelatedKind = keyof typeof relatedKinds;
 export type DeliveryPage<T> = { data: T[]; current_page: number; last_page: number; total: number };
 
 export function pageNumber(value: string | undefined) {

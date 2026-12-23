@@ -13,10 +13,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Auth;
 
 #[Fillable(['name', 'email', 'phone', 'status', 'source', 'company', 'title', 'website', 'address', 'city', 'state', 'zip',
-    'country', 'description', 'value_cents', 'tags', 'is_public', 'last_contacted_at'])]
+    'country', 'description', 'value_cents', 'tags', 'is_public', 'last_contacted_at', 'language', 'junk_at'])]
 class Lead extends Model
 {
     /** @use HasFactory<LeadFactory> */
@@ -38,6 +39,9 @@ class Lead extends Model
                 $from = $names[$lead->getOriginal('status')] ?? $lead->getOriginal('status');
                 RecordActivity::record('lead', $lead->id, 'status', "Changed the status from {$from} to ".($names[$lead->status] ?? $lead->status));
             }
+            if ($lead->wasChanged('junk_at') && ($lead->junk_at === null) !== ($lead->getOriginal('junk_at') === null)) {
+                RecordActivity::record('lead', $lead->id, 'junk', $lead->junk_at ? 'Marked the lead as junk' : 'Took the lead out of junk');
+            }
         });
     }
 
@@ -50,6 +54,8 @@ class Lead extends Model
             'is_public' => 'boolean',
             'value_cents' => 'integer',
             'last_contacted_at' => 'datetime',
+            'assigned_at' => 'datetime',
+            'junk_at' => 'datetime',
         ];
     }
 
@@ -59,9 +65,30 @@ class Lead extends Model
         return $this->belongsToMany(User::class, 'lead_assignments');
     }
 
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
     public function notes(): HasMany
     {
         return $this->hasMany(LeadNote::class);
+    }
+
+    public function files(): HasMany
+    {
+        return $this->hasMany(CustomerFile::class);
+    }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
+    /** The customer this lead became. */
+    public function customer(): HasOne
+    {
+        return $this->hasOne(CustomerAccount::class, 'source_lead_id');
     }
 
     public function statusRecord(): BelongsTo

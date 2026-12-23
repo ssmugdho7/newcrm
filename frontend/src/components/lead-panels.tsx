@@ -1,19 +1,21 @@
 "use client";
-import { startTransition, useActionState, useState } from "react";
-import { NotebookPen, Pencil, Users } from "lucide-react";
+import { startTransition, useActionState, useState, type ReactNode } from "react";
+import { History, NotebookPen, Pencil, Users } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { listError, PeoplePicker } from "@/components/people-picker";
-import { addLeadNote, assignLead, updateLeadDetails } from "@/lib/lead-actions";
+import { DeleteDialog } from "@/components/delete-dialog";
+import { addLeadActivity, addLeadNote, assignLead, deleteLeadNote, updateLeadDetails, updateLeadNote } from "@/lib/lead-actions";
 import { initials, type Lead, type StaffMember } from "@/lib/crm";
 import type { LeadCatalog, LeadNote } from "@/lib/leads";
+import { dateTime, toLocalInput } from "@/lib/follow-up";
 import { timeAgo } from "@/lib/work";
 import { LeadDetailFields } from "./lead-detail-fields";
 import { useT } from "@/components/i18n-provider";
 
-/** Edit a lead's contact and legacy detail fields in place. */
-export function LeadDetailsPanel({ lead, catalog, editable }: { lead: Lead; catalog: LeadCatalog; editable: boolean }) {
+/** What is known about the lead (the children), and the form that changes it in place. */
+export function LeadDetailsPanel({ lead, catalog, editable, start, children }: { lead: Lead; catalog: LeadCatalog; editable: boolean; /** Open the form right away. */ start?: boolean; children: ReactNode }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(start) && editable);
   const [name, setName] = useState(lead.name);
   const [contact, setContact] = useState({ email: lead.email ?? "", phone: lead.phone ?? "", source: lead.source });
   const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof updateLeadDetails>>, data: FormData) => {
@@ -23,7 +25,8 @@ export function LeadDetailsPanel({ lead, catalog, editable }: { lead: Lead; cata
   }, {});
   const err = (key: string) => state.fields?.[key]?.[0] && <small className="field-error">{t(state.fields[key][0])}</small>;
   if (!open) {
-    return editable ? <Button type="button" onClick={() => setOpen(true)}><Pencil size={15} aria-hidden="true" />{t("Edit details")}</Button> : null;
+    return <Panel className="record-facts"><div className="panel-heading"><h2>{t("Lead information")}</h2>
+      {editable && <div className="heading-actions no-print"><Button type="button" size="compact" onClick={() => setOpen(true)}><Pencil size={15} aria-hidden="true" />{t("Edit details")}</Button></div>}</div>{children}</Panel>;
   }
   return <Panel className="work-panel" aria-labelledby="lead-edit-heading">
     <header className="work-heading"><Pencil size={17} aria-hidden="true" /><h2 id="lead-edit-heading">{t("Edit lead details")}</h2></header>
@@ -68,26 +71,69 @@ export function LeadAssigneesPanel({ lead, staff, editable }: { lead: Lead; staf
   </Panel>;
 }
 
+type Saved = Awaited<ReturnType<typeof addLeadNote>>;
+
+function LeadNoteRow({ leadId, note, editable, now }: { leadId: number; note: LeadNote; editable: boolean; now: number }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [body, setBody] = useState(note.body);
+  const [state, action, pending] = useActionState(async (previous: Saved, data: FormData) => {
+    const result = await updateLeadNote(leadId, note.id, previous, data);
+    if (result.saved) startTransition(() => setOpen(false));
+    return result;
+  }, {});
+  if (open) return <li><form action={action} className="form-stack">
+    <label className="field"><span className="visually-hidden">{t("Note")}</span><textarea name="body" rows={3} maxLength={5000} required value={body} onChange={(event) => setBody(event.target.value)} /></label>
+    {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
+    <div className="form-actions"><Button type="button" size="compact" onClick={() => { setBody(note.body); setOpen(false); }}>{t("Cancel")}</Button><Button variant="primary" size="compact" disabled={pending || !body.trim()}>{pending ? t("Saving…") : t("Save")}</Button></div></form></li>;
+  return <li>
+    {note.contacted_at && <p className="note-contact"><span className="pill pill-won">{t("Contacted {when}", { when: dateTime(note.contacted_at, t.locale) })}</span></p>}
+    <p>{note.body}</p><small>{note.author} · {timeAgo(note.created_at, now, t)}</small>
+    {editable && note.can_edit && <span className="note-tools no-print"><Button type="button" size="compact" onClick={() => setOpen(true)}>{t("Edit")}<span className="visually-hidden"> {t("note")}</span></Button>
+      <DeleteDialog quiet label={t("Delete")} title={t("Delete this note?")} description={t("The note is gone for good.")} action={deleteLeadNote.bind(null, leadId, note.id)} /></span>}
+  </li>;
+}
+
+/** The legacy notes: what was said, and whether that was a contact with the lead. */
 export function LeadNotesPanel({ leadId, notes, editable, now }: { leadId: number; notes: LeadNote[]; editable: boolean; now: number }) {
   const t = useT();
   const [body, setBody] = useState("");
-  const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof addLeadNote>>, data: FormData) => {
+  const [contacted, setContacted] = useState(false);
+  const [state, action, pending] = useActionState(async (previous: Saved, data: FormData) => {
     const result = await addLeadNote(leadId, previous, data);
-    if (result.saved) setBody("");
+    if (result.saved) { setBody(""); setContacted(false); }
     return result;
   }, {});
+  const wrong = state.fields?.body?.[0] ?? state.fields?.contacted_at?.[0];
   return <Panel className="work-panel" aria-labelledby="lead-notes-heading">
     <header className="work-heading"><NotebookPen size={17} aria-hidden="true" /><h2 id="lead-notes-heading">{t("Notes")}</h2>
       {notes.length > 0 && <span className="work-count">{notes.length}</span>}</header>
-    {editable && <form action={action} className="form-stack">
+    {editable && <form action={action} className="form-stack no-print">
       <label className="field">{t("Add a note")}<textarea name="body" rows={3} maxLength={5000} required value={body} onChange={(event) => setBody(event.target.value)}
         aria-invalid={Boolean(state.fields?.body)} /></label>
-      {state.fields?.body && <small className="field-error">{t(state.fields.body[0])}</small>}
+      <div className="note-contact-row"><label className="checkbox-row"><input type="checkbox" name="contacted" checked={contacted} onChange={(event) => setContacted(event.target.checked)} /> {t("I got in touch with this lead")}</label>
+        {contacted && <label className="field">{t("When")}<input type="datetime-local" name="contacted_at" required defaultValue={toLocalInput(new Date(now).toISOString())} /></label>}</div>
+      {wrong && <small className="field-error" role="alert">{t(wrong)}</small>}
       {state.message && !state.fields && <p className="notice error" role="alert">{t(state.message)}</p>}
-      <div className="form-actions"><Button type="submit" size="compact" disabled={pending || !body.trim()}>{pending ? t("Saving…") : t("Add note")}</Button></div>
+      <div className="form-actions"><Button type="submit" size="compact" variant="primary" disabled={pending || !body.trim()}>{pending ? t("Saving…") : t("Add note")}</Button></div>
     </form>}
-    {notes.length ? <ol className="lead-notes">{notes.map((note) => <li key={note.id}>
-      <p>{note.body}</p><small>{note.author} · {timeAgo(note.created_at, now, t)}</small>
-    </li>)}</ol> : <p className="muted">{t("No notes yet.")}</p>}
+    {notes.length ? <ol className="lead-notes">{notes.map((note) => <LeadNoteRow key={`${note.id}${note.body}`} leadId={leadId} note={note} editable={editable} now={now} />)}</ol> : <p className="muted">{t("No notes yet.")}</p>}
+  </Panel>;
+}
+
+/** A line somebody adds to the history themselves, such as "Drove by the property". */
+export function LeadActivityForm({ leadId }: { leadId: number }) {
+  const t = useT();
+  const [summary, setSummary] = useState("");
+  const [state, action, pending] = useActionState(async (previous: Saved, data: FormData) => {
+    const result = await addLeadActivity(leadId, previous, data);
+    if (result.saved) setSummary("");
+    return result;
+  }, {});
+  return <Panel className="work-panel no-print" aria-labelledby="lead-activity-heading">
+    <header className="work-heading"><History size={17} aria-hidden="true" /><h2 id="lead-activity-heading">{t("Add to the history")}</h2></header>
+    <form action={action} className="form-stack"><label className="field"><span className="visually-hidden">{t("What happened")}</span><input name="summary" required maxLength={290} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder={t("Drove by the property, left a flyer…")} /></label>
+      {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
+      <div className="form-actions"><Button size="compact" variant="primary" disabled={pending || !summary.trim()}>{pending ? t("Saving…") : t("Add")}</Button></div></form>
   </Panel>;
 }
