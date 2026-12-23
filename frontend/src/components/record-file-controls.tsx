@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useOptimistic, useState, useTransition } from "react";
 import { Upload } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { FileField } from "@/components/file-field";
@@ -30,11 +30,12 @@ function LabelChoices() {
 }
 
 /** What an attachment of a contract or proposal is, and whether the customer sees it. */
-export function RecordFileOptions({ id, file, shareable }: { id: number; file: { id: number; name: string; label: FileLabel | null; customer_visible: boolean }; shareable: boolean }) {
+export function RecordFileOptions({ id, file: saved, shareable }: { id: number; file: { id: number; name: string; label: FileLabel | null; customer_visible: boolean }; shareable: boolean }) {
   const t = useT();
   const [message, setMessage] = useState<string>();
   const [busy, start] = useTransition();
-  const save = (change: { label?: FileLabel | null; customer_visible?: boolean }) => start(async () => setMessage((await changeRecordFile(id, file.id, change)).message));
+  const [file, changed] = useOptimistic(saved, (now, change: { label?: FileLabel | null; customer_visible?: boolean }) => ({ ...now, ...change }));
+  const save = (change: { label?: FileLabel | null; customer_visible?: boolean }) => start(async () => { changed(change); setMessage((await changeRecordFile(id, file.id, change)).message); });
   return <span className="file-options">
     <select aria-label={t("What {name} is", { name: file.name })} value={file.label ?? ""} disabled={busy} onChange={(event) => save({ label: (event.target.value || null) as FileLabel | null })}><LabelChoices /></select>
     {shareable && <label className="checkbox-row"><input type="checkbox" checked={file.customer_visible} disabled={busy} onChange={(event) => save({ customer_visible: event.target.checked })} /> {t("Shared")}<span className="visually-hidden"> {file.name}</span></label>}

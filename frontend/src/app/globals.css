@@ -1922,6 +1922,7 @@ button.tag-pill { cursor: pointer; border: 1px solid var(--line); font: inherit;
 .report-table .report-subtotal th, .report-table .report-subtotal td { font-weight: 600; border-top: 1px solid var(--line-strong); }
 .report-table .report-total th, .report-table .report-total td { font-weight: 700; border-top: 2px solid var(--ink); }
 .ledger-account + .ledger-account { margin-top: 24px; }
+.list-filters + .ledger-account { padding-top: 18px; }
 .journal-lines { border: 0; padding: 0; margin: 0; min-width: 0; }
 .journal-lines legend { font-weight: 600; margin-bottom: 4px; }
 .journal-lines ol { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 12px; }

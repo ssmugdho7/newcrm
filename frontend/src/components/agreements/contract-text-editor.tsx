@@ -38,6 +38,8 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
   const texts: FieldTexts = { empty: (name) => t("{name}: empty", { name }), initials: t("Initials, filled in when the customer signs"), unknown: t("This field doesn't exist. The customer would see it like this.") };
   const [format, setFormat] = useState<ContentFormat>(defaultFormat);
   const [html, setHtml] = useState(defaultFormat === "html" ? defaultValue : "");
+  /** What the plain box starts with each time it appears. It is never written to afterwards, so nothing typed is lost. */
+  const [plain, setPlain] = useState(defaultFormat === "text" ? defaultValue : "");
   const [source, setSource] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [uploading, startUpload] = useTransition();
@@ -156,10 +158,10 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
     } else {
       const current = source ?? written();
       if (htmlToText(current) && !window.confirm(t("Switch to plain text? Formatting, tables and images will be removed."))) return;
+      setPlain(htmlToText(current));
       setFormat("text");
       setSource(null);
       setHtml("");
-      window.setTimeout(() => { if (box.current) box.current.value = htmlToText(current); }, 0);
     }
     if (then) window.setTimeout(then, 0);
   };
@@ -218,7 +220,7 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
     </div>
     {tools}
     <input type="hidden" name="content_format" value={format} />
-    {format === "text" ? <textarea ref={box} id={id} name="content" required={required} rows={18} onInput={onChange} defaultValue={defaultFormat === "text" ? defaultValue : ""} placeholder={placeholder}
+    {format === "text" ? <textarea ref={box} id={id} name="content" required={required} rows={18} onInput={onChange} defaultValue={plain} placeholder={placeholder}
       aria-invalid={invalid || undefined} aria-describedby={describedBy} />
       : <div className="rich-text">
         <EditorToolbar label={label} disabled={source !== null} exec={exec} size={setSize} table={changeTable}>

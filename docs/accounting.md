@@ -124,6 +124,8 @@ All reports are worked out from the journal when opened, and print or save as PD
 - **Balance sheet** as of a date: assets, liabilities and equity by type. Income and expenses close into equity: earlier financial years as retained earnings, this one as net income. A warning shows if it doesn't balance.
 - **Trial balance** as of a date, with matching debit and credit totals.
 - **General ledger** for a date range, one account or all: opening balance, each line with a running balance, closing balance. It returns at most 3,000 lines at a time and says so when there are more.
+- **More reports** (`App\Support\Ledger\TableReports`): **Credit cards** (for each company card: owed before, charges, payments, owed now, each charge, and charges by category and vendor), **Expenses by vendor**, **Money in and out**, **Profit and loss by month** (at most 12 months), **Who owes us** and **Whom we owe** (by days late, as of a date), **Sales by customer** and **Sales tax**. Each has a CSV export.
+- **Paid with** on an expense names the card or bank account that paid it (`expenses.paid_from_account_id`). The expense then posts against that account instead of the usual one, which is how it reaches the credit card report. Expenses can be filtered by it.
 - **Basis**: accrual (as posted) or cash. Cash basis leaves out invoices and credit notes and counts each customer payment as sales income on the day it arrived. The legacy cash method instead counted a whole invoice once it was fully paid, on its invoice date. The general ledger always shows entries as posted.
 - The default range is the current financial year to date.
 
@@ -149,6 +151,7 @@ All reports are worked out from the journal when opened, and print or save as PD
 | `GET /api/v1/accounting/entries?from&to&source&account&q`, `GET …/entries/{id}` | view |
 | `POST /api/v1/accounting/entries` (`kind` journal or transfer), `PUT|DELETE …/entries/{id}` | manage; manual entries only |
 | `GET /api/v1/accounting/reports/{profit-and-loss|balance-sheet|trial-balance|general-ledger}?from&to&basis&account` | view |
+| `GET /api/v1/accounting/reports/{credit-cards|expenses-by-vendor|money-in-and-out|monthly-profit-and-loss|receivables-ageing|payables-ageing|sales-by-customer|sales-tax}?from&to&basis&account`, `GET …/{report}/csv` | view |
 | `GET /api/v1/accounting/settings` | view |
 | `PUT /api/v1/accounting/settings`, `POST /api/v1/accounting/rebuild` (6 a minute) | manage |
 | `GET /api/v1/accounting/checks?account&status&q`, `GET …/checks/{id}` | view; with bank accounts and their next number, accounts and vendors |

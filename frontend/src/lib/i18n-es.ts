@@ -554,4 +554,9 @@ export const es: Record<string, string> = {
   "Accept estimate": "Aceptar presupuesto",
   "I have read this estimate and accept it. My typed name and drawn signature are my electronic signature.": "He leído este presupuesto y lo acepto. Mi nombre escrito y mi firma dibujada son mi firma electrónica.",
   "This estimate has expired. Ask us for a new one.": "Este presupuesto venció. Pídanos uno nuevo.",
+  "Exhibit": "Anexo",
+  "Warranty": "Garantía",
+  "Photos": "Fotos",
+  "Permit": "Permiso",
+  "Other document": "Otro documento",
 };

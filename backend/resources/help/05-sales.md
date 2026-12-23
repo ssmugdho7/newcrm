@@ -123,11 +123,38 @@ Needs: sales.manage
 Also: agreement signature e-sign sign online send for signature contract make create draft fill in template
 1. Open **Sales > Contracts** and press **New contract**. A customer's page and a project's page have the button too.
 2. In **Contract information**, find the customer and fill in the subject, value, type and dates, then the company's own fields under **More details**. Pasting a full address fills in the property's street, city, state and ZIP.
-3. Open **Templates**, choose one and press **Replace the text**, or write under **Content**. The names and amounts from the details show in the text at once, marked, and change with them. **Insert field** adds another one.
+3. Open **Templates**, choose one and press **Replace the text**, or write under **Content**. The toolbar has text styles, colors, pictures, links and YouTube or Vimeo videos. The names and amounts from the details show in the text at once, marked, and change with them. **Insert field** adds another one.
 4. The yellow note above the text lists what is still empty. Press a name there to go and fill it in.
 5. Press **Save contract**, then **Send for signature**. Choose who gets it, add a message if you like and press **Send**.
 
 The customer reads it, types their name and draws their signature, and their initials where the text asks for them. You get a notice. To make it ready without an email, choose **More > Mark as sent** and then **More > Copy link**.
+
+## See a contract as the customer before sending it
+Page: /admin/contracts
+Needs: sales.view
+Also: preview draft customer view digital pdf before sending check
+Save the contract, then press **Preview as customer**. It shows the text, the attachments and the signing form as the customer will get them, and **View PDF** shows the printed copy. Nothing is sent. Once it is sent, **View as customer** opens the customer's own link.
+
+## Choose who works on a contract and who can open it
+Page: /admin/contracts
+Needs: sales.manage
+Also: assign employee staff access private restrict contract responsible
+Open the contract, and under **Contract information** choose the people in **Assigned staff**. They get a notice and hear when the customer signs or comments. Tick **Only the assigned staff, whoever wrote it and administrators can open this contract** to hide it from everyone else on the team.
+
+## Plan milestones and bill a contract in steps
+Page: /admin/contracts
+Needs: sales.manage
+Also: milestone progress stage step deposit invoice contract balance left to invoice
+1. Open the contract and its **Milestones** tab. Press **New milestone** and give it a name, a date and the amount to bill.
+2. Tick a milestone when it is done.
+3. Press **Create invoice** beside a milestone. The invoice opens with its name and amount filled in.
+4. The **Invoices** tab shows what was invoiced, what was paid and what is left. You can add an invoice the customer already has.
+
+## Add exhibits, a warranty or photos to a contract
+Page: /admin/contracts
+Needs: sales.manage
+Also: exhibit attach warranty photos insurance permit document picture contract file
+Open the contract's **Attachments** tab, add the file, choose what it is under **What is it?** and share it with the customer. The customer then sees it under the text where they sign, and the PDF lists it. After they sign, that file can't be changed.
 
 ## Find, sort and export contracts
 Page: /admin/contracts

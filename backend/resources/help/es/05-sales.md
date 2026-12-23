@@ -123,11 +123,38 @@ Needs: sales.manage
 Also: acuerdo firma electrónica firmar en línea enviar a firmar contrato hacer crear borrador llenar plantilla
 1. Abra **Ventas > Contratos** y presione **Nuevo contrato**. La página de un cliente y la de un proyecto también tienen el botón.
 2. En **Información del contrato**, busque el cliente y complete el asunto, el valor, el tipo y las fechas, y luego los campos propios de la empresa en **Más detalles**. Al pegar una dirección completa se llenan la calle, la ciudad, el estado y el código postal de la propiedad.
-3. Abra **Plantillas**, elija una y presione **Reemplazar el texto**, o escriba en **Contenido**. Los nombres y montos de los datos aparecen marcados en el texto de inmediato y cambian con ellos. **Insertar campo** agrega otro.
+3. Abra **Plantillas**, elija una y presione **Reemplazar el texto**, o escriba en **Contenido**. La barra tiene estilos de texto, colores, imágenes, enlaces y videos de YouTube o Vimeo. Los nombres y montos de los datos aparecen marcados en el texto de inmediato y cambian con ellos. **Insertar campo** agrega otro.
 4. La nota amarilla encima del texto dice qué sigue vacío. Presione un nombre para ir a completarlo.
 5. Presione **Guardar contrato** y luego **Enviar a firmar**. Elija quién lo recibe, agregue un mensaje si quiere y presione **Enviar**.
 
 El cliente lo lee, escribe su nombre y dibuja su firma, y sus iniciales donde el texto las pide. Usted recibe un aviso. Para dejarlo listo sin un correo, elija **Más > Marcar como enviado** y luego **Más > Copiar enlace**.
+
+## Ver un contrato como el cliente antes de enviarlo
+Page: /admin/contracts
+Needs: sales.view
+Also: vista previa borrador ver como cliente digital pdf antes de enviar revisar
+Guarde el contrato y presione **Vista previa como cliente**. Muestra el texto, los archivos y el formulario de firma como los recibirá el cliente, y **Ver PDF** muestra la copia impresa. No se envía nada. Una vez enviado, **Ver como cliente** abre el enlace del propio cliente.
+
+## Elegir quién trabaja en un contrato y quién puede abrirlo
+Page: /admin/contracts
+Needs: sales.manage
+Also: asignar empleado personal acceso privado restringir contrato responsable
+Abra el contrato y, en **Información del contrato**, elija a las personas en **Personal asignado**. Reciben un aviso y se enteran cuando el cliente firma o comenta. Marque **Solo el personal asignado, quien lo escribió y los administradores pueden abrir este contrato** para ocultarlo al resto del equipo.
+
+## Planear etapas y facturar un contrato por partes
+Page: /admin/contracts
+Needs: sales.manage
+Also: etapa avance paso depósito factura contrato saldo por facturar
+1. Abra el contrato y su pestaña **Etapas**. Presione **Etapa nueva** y escriba el nombre, la fecha y el monto por facturar.
+2. Marque una etapa cuando esté terminada.
+3. Presione **Crear factura** junto a una etapa. La factura se abre con su nombre y monto ya escritos.
+4. La pestaña **Facturas** muestra lo facturado, lo pagado y lo que falta. Puede agregar una factura que el cliente ya tiene.
+
+## Agregar anexos, una garantía o fotos a un contrato
+Page: /admin/contracts
+Needs: sales.manage
+Also: anexo adjuntar garantía fotos seguro permiso documento imagen archivo contrato
+Abra la pestaña **Archivos adjuntos** del contrato, agregue el archivo, elija qué es en **¿Qué es?** y compártalo con el cliente. El cliente lo ve debajo del texto donde firma, y el PDF lo menciona. Después de la firma, ese archivo no se puede cambiar.
 
 ## Buscar, ordenar y exportar contratos
 Page: /admin/contracts

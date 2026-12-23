@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useOptimistic, useState, useTransition } from "react";
 import { Flag, Pencil, Plus, Receipt } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { Button, buttonClass, Panel } from "@/components/ui";
@@ -12,11 +12,13 @@ import { formatDay, salesLabels, usd } from "@/lib/sales";
 import { useT } from "@/components/i18n-provider";
 
 /** The steps of a contract: when each is due, what is billed for it, and who finished it. */
-export function Milestones({ agreement, milestones, editable, today }: { agreement: Agreement; milestones: Milestone[]; editable: boolean; today: string }) {
+export function Milestones({ agreement, milestones: saved, editable, today }: { agreement: Agreement; milestones: Milestone[]; editable: boolean; today: string }) {
   const t = useT();
   const [open, setOpen] = useState<number | "new" | null>(null);
   const [message, setMessage] = useState<string>();
   const [busy, start] = useTransition();
+  // A tick shows at once; it goes back if saving fails.
+  const [milestones, ticked] = useOptimistic(saved, (list, { id, done }: { id: number; done: boolean }) => list.map((item) => item.id === id ? { ...item, completed_at: done ? new Date().toISOString() : null, completed_by: null } : item));
   const done = milestones.filter(({ completed_at }) => completed_at).length;
   const invoice = (item: Milestone) => `/admin/sales/new?${new URLSearchParams({ kind: "invoice", customer: String(agreement.customer?.id ?? ""), agreement: String(agreement.id), milestone: String(item.id) })}`;
   return <Panel className="work-panel">
@@ -27,7 +29,7 @@ export function Milestones({ agreement, milestones, editable, today }: { agreeme
     {milestones.length > 0 && <div className="milestone-progress"><progress max={milestones.length} value={done} aria-label={t("Milestones done")} /><span>{t("{done} of {count} done", { done, count: milestones.length })}</span></div>}
     {milestones.length ? <ul className="milestone-list">{milestones.map((item) => open === item.id ? <li key={item.id}><MilestoneForm agreement={agreement.id} milestone={item} close={() => setOpen(null)} /></li>
       : <li key={item.id} className={item.completed_at ? "done" : undefined}>
-        <label className="milestone-name"><input type="checkbox" checked={Boolean(item.completed_at)} disabled={!editable || busy} onChange={(event) => { const next = event.target.checked; start(async () => setMessage((await tickMilestone(agreement.id, item.id, next)).message)); }} /> <span>{item.name}</span></label>
+        <label className="milestone-name"><input type="checkbox" checked={Boolean(item.completed_at)} disabled={!editable || busy} onChange={(event) => { const next = event.target.checked; start(async () => { ticked({ id: item.id, done: next }); setMessage((await tickMilestone(agreement.id, item.id, next)).message); }); }} /> <span>{item.name}</span></label>
         {item.amount_cents !== null && <strong className="milestone-amount">{usd(item.amount_cents)}</strong>}
         <small className="muted">{item.completed_at ? item.completed_by ? t("Done {date} by {name}", { date: formatDate(item.completed_at, t.locale), name: item.completed_by }) : t("Done {date}", { date: formatDate(item.completed_at, t.locale) })
           : item.due_on ? <span className={item.due_on < today ? "danger-text" : undefined}>{item.due_on < today ? t("Was due {date}", { date: formatDay(item.due_on, undefined, t.locale) }) : t("Due {date}", { date: formatDay(item.due_on, undefined, t.locale) })}</span> : t("No date")}</small>
