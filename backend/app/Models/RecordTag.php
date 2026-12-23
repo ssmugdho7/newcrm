@@ -45,6 +45,13 @@ class RecordTag extends Model
             ->sort(fn (string $a, string $b) => strnatcasecmp($a, $b))->values()->all();
     }
 
+    /** The tags of many records at once. @param list<int> $ids @return array<int, list<string>> */
+    public static function namesFor(string $type, array $ids): array
+    {
+        return self::query()->where('record_type', $type)->whereIn('record_id', $ids)->orderBy('tag')->get(['record_id', 'tag'])
+            ->groupBy('record_id')->map(fn ($tags) => $tags->pluck('tag')->all())->all();
+    }
+
     /** Trims, drops empties and repeats (ignoring case) and keeps the first spelling. @return list<string> */
     public static function clean(array $tags): array
     {

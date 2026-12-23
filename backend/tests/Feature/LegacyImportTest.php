@@ -2252,6 +2252,64 @@ class LegacyImportTest extends TestCase
         $this->assertSame($hash, $signed->fresh()->public_hash, 'A re-run keeps the contract link.');
     }
 
+    public function test_imported_proposals_get_their_lines_and_details_back_once(): void
+    {
+        $db = DB::connection('legacy');
+        Schema::connection('legacy')->table('tblproposals', function (Blueprint $t): void {
+            foreach (['subtotal', 'total_tax', 'discount_percent', 'discount_total', 'adjustment'] as $amount) {
+                $t->decimal($amount, 15, 2)->nullable();
+            }
+            $t->date('date')->nullable();
+            $t->integer('assigned')->nullable();
+            $t->integer('allow_comments')->default(1);
+            foreach (['proposal_to', 'email', 'phone', 'address', 'city', 'state', 'zip'] as $text) {
+                $t->string($text)->nullable();
+            }
+        });
+        $row = ['addedfrom' => 2, 'datecreated' => '2025-04-01 10:00:00', 'rel_id' => 5, 'rel_type' => 'lead'];
+        $db->table('tblproposals')->where('id', 3)->update(['subtotal' => 450, 'date' => '2025-03-31', 'assigned' => 2, 'status' => 5, 'proposal_to' => 'Head office', 'address' => '9 Oak St', 'city' => 'Miami', 'state' => 'FL', 'zip' => '33101']);
+        $db->table('tblproposals')->insert([
+            // Signed, with a discount and a tax, and no {proposal_items} in its text.
+            ['id' => 11, 'subject' => 'Deck', 'content' => '<p>Our offer</p>', 'status' => 3, 'subtotal' => 1000, 'discount_percent' => 10, 'discount_total' => 100, 'total_tax' => 63, 'adjustment' => 2, 'total' => 965, 'allow_comments' => 0] + $row,
+            // Its lines and its total disagree.
+            ['id' => 12, 'subject' => 'Odd', 'content' => '{proposal_items}', 'status' => 1, 'subtotal' => 10, 'discount_percent' => 0, 'discount_total' => 0, 'total_tax' => 0, 'adjustment' => 0, 'total' => 99, 'allow_comments' => 1] + $row,
+        ]);
+        $db->table('tblitemable')->insert([
+            ['rel_id' => 11, 'rel_type' => 'proposal', 'description' => 'Cedar deck', 'qty' => 1, 'rate' => 1000],
+            ['rel_id' => 12, 'rel_type' => 'proposal', 'description' => 'Gate', 'qty' => 1, 'rate' => 10],
+        ]);
+        $line = $db->table('tblitemable')->where('rel_id', 11)->where('rel_type', 'proposal')->value('id');
+        $db->table('tblitem_tax')->insert(['itemid' => $line, 'rel_id' => 11, 'rel_type' => 'proposal', 'taxname' => 'County', 'taxrate' => 7]);
+        $this->import();
+        $find = fn (int $id): Agreement => Agreement::findOrFail(DB::table('legacy_records')->where('source', 'proposals')->where('source_id', $id)->value('target_id'));
+        $this->assertStringContainsString('- Gutters (3 × 150.00)', $find(3)->content);
+
+        $this->artisan('crm:complete-legacy-proposals', ['--dry-run' => true])->assertSuccessful();
+        $this->assertNull($find(3)->items);
+        $this->artisan('crm:complete-legacy-proposals')->expectsOutputToContain("don't add up")->assertSuccessful();
+
+        $gutters = $find(3);
+        $this->assertSame(['<p>Offer</p>{proposal_items}', 45000, 45000, '2025-03-31', 'revised'], [$gutters->source_content, $gutters->subtotal_cents, $gutters->value_cents, $gutters->proposal_date->toDateString(), $gutters->stage]);
+        $this->assertStringContainsString('<p>Offer</p><table class="proposal-items">', $gutters->content);
+        $this->assertStringNotContainsString('- Gutters', $gutters->content);
+        $this->assertSame(['Head office', "9 Oak St\nMiami, FL 33101"], [$gutters->to_name, $gutters->to_address]);
+        $this->assertNotNull($gutters->assigned_to);
+
+        $deck = $find(11);
+        $this->assertSame(['accepted', '<p>Our offer</p>', 1000, 6300, 200, 96500, false, true], [$deck->status, $deck->content, $deck->discount_percent_bp, $deck->tax_cents, $deck->adjustment_cents, $deck->value_cents, $deck->allow_comments, $deck->showsItemsBelow()]);
+        $this->assertSame([['name' => 'County', 'rate_milli' => 7000]], array_map(fn (array $tax): array => ['name' => $tax['name'], 'rate_milli' => $tax['rate_milli']], $deck->items[0]['taxes']));
+
+        $odd = $find(12);
+        $this->assertSame([null, 'open', 9900], [$odd->items, $odd->stage, $odd->value_cents]);
+        $this->assertStringContainsString('- Gate', $odd->content);
+
+        // A change made here stays, and a repeat changes nothing.
+        $gutters->forceFill(['stage' => null, 'revision' => 2, 'to_name' => 'Ana'])->save();
+        $before = [$find(3)->toArray(), $find(11)->toArray()];
+        $this->artisan('crm:complete-legacy-proposals')->assertSuccessful();
+        $this->assertSame($before, [$find(3)->toArray(), $find(11)->toArray()]);
+    }
+
     public function test_custom_field_values_come_across_and_unplaced_ones_are_listed(): void
     {
         $db = DB::connection('legacy');

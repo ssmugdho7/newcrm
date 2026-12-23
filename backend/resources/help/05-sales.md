@@ -162,7 +162,25 @@ Open **Sales > Contracts** and press **Contract types**, or press **+** beside t
 Page: /admin/proposals/new
 Needs: sales.manage
 Also: offer quote lead customer accept proposal
-Open **Sales > Proposals** and press **New proposal**. It works like a contract, with an **Open until** date in place of a start and end, and it can go to a lead as well as a customer. After that date nobody can accept it.
+1. Open **Sales > Proposals** and press **New proposal**. Choose a customer or a lead, and fill in the subject and dates. After the **Open until** date nobody can accept it.
+2. Under **Line items**, press **Add line** or **Add from price list**. The discount, tax and total add up by themselves. Tick **Optional** for an extra, and untick **Count it in the total** to offer it without charging for it.
+3. Under **Written to**, type another name, email or address only when it differs from the customer's own.
+4. Write the text under **Content**, or start from **Templates**. **Insert field** has the table of items and totals; without it, the table goes below the text.
+5. Press **Save proposal**, then **Send for signature**.
+
+The person under **Assigned to** gets the notices about it. Untick **The customer can comment** to turn off comments.
+
+## Follow proposals on a list or a board
+Page: /admin/proposals
+Needs: sales.view
+Also: pipeline board drag status open revised declined accepted expired export filter proposals
+The counters show how many proposals are in each status and what they add up to. Press **Show as a board** to see them in columns, and drag a card to another column or use **Move to** on the card. This changes the status only; nobody gets an email. A proposal the customer signed stays where it is. **Filters** narrows by status, person, dates and total, and the list has **Export** and **Columns** too.
+
+## Turn a proposal into an estimate or invoice
+Page: /admin/proposals
+Needs: sales.manage
+Also: convert proposal to invoice convert proposal to estimate accepted proposal bill
+Open the proposal and choose **More > Convert to estimate** or **More > Convert to invoice**. The new draft has the same lines, discount and tax, and the proposal becomes accepted if it wasn't. Each proposal converts once. For a lead, make them a customer first.
 
 ## Save contract templates
 Page: /admin/agreements/templates

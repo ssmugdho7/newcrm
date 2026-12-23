@@ -50,7 +50,19 @@ final class AgreementMerge
         'contract_description' => 'Contract: description',
         'contract_link' => 'Agreement: link to read and sign',
         'project_name' => 'Agreement: project name',
+        'proposal_items' => 'Proposal: table of items and totals',
+        'proposal_total' => 'Proposal: total',
+        'proposal_subtotal' => 'Proposal: subtotal',
+        'proposal_date' => 'Proposal: date',
         'proposal_open_till' => 'Proposal: open until',
+        'proposal_assigned' => 'Proposal: assigned to',
+        'proposal_proposal_to' => 'Proposal: written to',
+        'proposal_email' => 'Proposal: email',
+        'proposal_phone' => 'Proposal: phone',
+        'proposal_address' => 'Proposal: street address',
+        'proposal_city' => 'Proposal: city',
+        'proposal_state' => 'Proposal: state',
+        'proposal_zip' => 'Proposal: ZIP code',
         'companyname' => 'Our company name',
         'date' => 'Today’s date',
         'customer_initials' => 'Signer’s initials (filled in when they sign)',
@@ -60,6 +72,7 @@ final class AgreementMerge
     private const ALIASES = [
         'contract_id' => 'contract_number', 'company_name' => 'companyname', 'contracts_customer_email' => 'contact_email',
         'contract_created_at' => 'date', 'contact_phonenumber' => 'client_phonenumber', 'proposal_number' => 'contract_number', 'proposal_subject' => 'contract_subject',
+        'proposal_id' => 'contract_number', 'proposal_created_at' => 'proposal_date', 'proposal_short_url' => 'contract_link', 'proposal_public_link' => 'contract_link',
         'contract_short_url' => 'contract_link', 'proposal_link' => 'contract_link', 'proposal_project' => 'project_name', 'contract_project' => 'project_name',
     ];
 
@@ -74,7 +87,7 @@ final class AgreementMerge
     ];
 
     /** Fields the legacy CRM filled in that have no counterpart here: the logo heads every contract by itself. They stay empty. */
-    private const BLANKS = ['client_country', 'logo_image_with_url', 'terms_and_conditions_url'];
+    private const BLANKS = ['client_country', 'proposal_country', 'logo_image_with_url', 'terms_and_conditions_url'];
 
     /**
      * Every field staff can insert, with a label: the built-in ones, then the agreement's and the
@@ -86,7 +99,7 @@ final class AgreementMerge
     {
         $fields = [];
         foreach (self::BASE as $key => $label) {
-            if (($kind === 'contract' && $key === 'proposal_open_till') || ($kind === 'proposal' && in_array($key, ['contract_datestart', 'contract_dateend', 'contract_type'], true))) {
+            if (($kind === 'contract' && str_starts_with($key, 'proposal_')) || ($kind === 'proposal' && in_array($key, ['contract_datestart', 'contract_dateend', 'contract_type'], true))) {
                 continue;
             }
             $fields[] = ['key' => $key, 'label' => $label];
@@ -157,15 +170,18 @@ final class AgreementMerge
     public static function fill(Agreement $agreement): string
     {
         $values = self::values($agreement);
+        $content = (string) $agreement->content;
         if ($agreement->content_format === 'html') {
-            $values = array_map(fn (string $value): string => str_replace("\n", '<br>', e($value)), $values);
+            $values = ['proposal_items' => LineItems::html($agreement)] + array_map(fn (string $value): string => str_replace("\n", '<br>', e($value)), $values);
+            // A table can't sit inside a paragraph, so the field's own paragraph makes way for it.
+            $content = (string) preg_replace('#<p(?:\s[^>]*)?>(?:\s|&nbsp;|<br\s*/?>)*(\{proposal_items\})(?:\s|&nbsp;|<br\s*/?>)*</p>#i', '$1', $content);
         }
 
         return (string) preg_replace_callback(self::FIELD, function (array $match) use ($values): string {
             $key = self::resolve($match[1], $values);
 
             return $key !== null ? $values[$key] : $match[0];
-        }, (string) $agreement->content);
+        }, $content);
     }
 
     /** The field a name in the text stands for, or null when there is none. @param array<string, string> $values */
@@ -190,6 +206,10 @@ final class AgreementMerge
     public static function live(Agreement $agreement, array $typed = []): array
     {
         $values = self::values($agreement, $typed);
+        if (! empty($agreement->items)) {
+            // The editor shows values inside a line of text; the table itself is in the preview.
+            $values['proposal_items'] = count($agreement->items) === 1 ? '1 item, '.$values['proposal_total'] : count($agreement->items).' items, '.$values['proposal_total'];
+        }
         $labels = array_column(self::catalog($agreement->kind), 'label', 'key');
         $custom = [];
         foreach (['customer', $agreement->kind] as $type) {
@@ -294,6 +314,8 @@ final class AgreementMerge
             [$street, $city, $state, $zip] = [(string) $lead->address, (string) $lead->city, (string) $lead->state, (string) $lead->zip];
         }
         $day = fn ($date): string => $date ? $date->format('m/d/Y') : '';
+        $to = self::recipient($agreement);
+        [$street2, $city2, $state2, $zip2] = filled($agreement->to_address) ? self::address($agreement->to_address) : [$street, $city, $state, $zip];
         $values = [
             'client_company' => (string) ($account->name ?? ($lead?->company ?: $lead?->name) ?? ''),
             'contact_fullname' => $person,
@@ -312,7 +334,19 @@ final class AgreementMerge
             'contract_contract_value' => '$'.number_format($agreement->value_cents / 100, 2),
             'contract_datestart' => $day($agreement->starts_on),
             'contract_dateend' => $day($agreement->ends_on),
+            'proposal_items' => LineItems::text($agreement),
+            'proposal_total' => LineItems::money((int) $agreement->value_cents),
+            'proposal_subtotal' => LineItems::money((int) (empty($agreement->items) ? $agreement->value_cents : $agreement->subtotal_cents)),
+            'proposal_date' => $day($agreement->proposal_date ?? $agreement->created_at?->setTimezone('America/New_York')),
             'proposal_open_till' => $day($agreement->valid_until),
+            'proposal_assigned' => (string) $agreement->assignee?->name,
+            'proposal_proposal_to' => $to['name'],
+            'proposal_email' => $to['email'],
+            'proposal_phone' => $to['phone'],
+            'proposal_address' => $street2,
+            'proposal_city' => $city2,
+            'proposal_state' => $state2,
+            'proposal_zip' => $zip2,
             'contract_type' => (string) $agreement->contractType?->name,
             'contract_description' => trim(str_replace("\r\n", "\n", (string) $agreement->description)),
             'contract_link' => $agreement->exists ? rtrim((string) config('crm.frontend_url'), '/').$agreement->publicPath() : '',
@@ -340,6 +374,26 @@ final class AgreementMerge
         }
 
         return $values;
+    }
+
+    /**
+     * Who a proposal is written to: what its form says, otherwise the customer's or the lead's own details.
+     *
+     * @return array{name: string, email: string, phone: string, address: string}
+     */
+    public static function recipient(Agreement $agreement): array
+    {
+        $own = ['name' => '', 'email' => '', 'phone' => '', 'address' => ''];
+        if ($agreement->customer_account_id && ($account = CustomerAccount::query()->find($agreement->customer_account_id))) {
+            $contact = User::query()->where('customer_account_id', $account->id)->orderBy('id')->first(['name', 'email', 'contact_phone']);
+            $own = ['name' => (string) $account->name, 'email' => (string) $contact?->email, 'phone' => (string) ($account->phone ?? $contact?->contact_phone), 'address' => trim((string) $account->billing_address)];
+        } elseif ($agreement->lead) {
+            $lead = $agreement->lead;
+            $own = ['name' => (string) $lead->name, 'email' => (string) $lead->email, 'phone' => (string) $lead->phone,
+                'address' => trim($lead->address."\n".implode(', ', array_filter([$lead->city, trim($lead->state.' '.$lead->zip)])))];
+        }
+
+        return ['name' => $agreement->to_name ?: $own['name'], 'email' => $agreement->to_email ?: $own['email'], 'phone' => $agreement->to_phone ?: $own['phone'], 'address' => $agreement->to_address ?: $own['address']];
     }
 
     /** Splits "street\nCity, ST 12345" into its parts. Anything else stays in the street. */

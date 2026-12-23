@@ -2,7 +2,7 @@ import { parseCents } from "./sales";
 import { tagParam } from "./record-tags";
 import type { Direction } from "./list-view";
 
-/** The Contracts and Proposals lists: what the address can hold, what the API takes, and what a browser remembers. */
+/** The Contracts list: what the address can hold, what the API takes, and what a browser remembers. */
 export const contractStates = { active: "Active", expired: "Expired", expiring: "About to expire", recent: "Recently added", waiting: "Awaiting signature", draft: "Drafts", hidden: "Hidden from the customer" } as const;
 export const signatureStates = { signed: "Signed", unsigned: "Not signed", marked: "Marked as signed" } as const;
 export const listSorts = ["number", "title", "value", "starts_on", "ends_on", "created_at"] as const;

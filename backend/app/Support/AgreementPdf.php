@@ -63,6 +63,9 @@ class AgreementPdf
         if ($agreement->kind === 'contract' && ($agreement->starts_on || $agreement->ends_on)) {
             $facts[] = ['Term', $day($agreement->starts_on).' – '.$day($agreement->ends_on)];
         }
+        if ($agreement->kind === 'proposal' && $agreement->proposal_date) {
+            $facts[] = ['Date', $day($agreement->proposal_date)];
+        }
         if ($agreement->kind === 'proposal' && $agreement->valid_until) {
             $facts[] = ['Open until', $day($agreement->valid_until)];
         }
@@ -82,11 +85,19 @@ class AgreementPdf
         } else {
             $party = '<strong>'.e($agreement->lead?->name ?? '').'</strong>';
         }
+        if ($agreement->kind === 'proposal' && (filled($agreement->to_name) || filled($agreement->to_address) || filled($agreement->to_phone) || filled($agreement->to_email))) {
+            $to = AgreementMerge::recipient($agreement);
+            $party = '<strong>'.e($to['name']).'</strong>'.implode('', array_map(fn (string $line): string => $line === '' ? '' : '<br>'.nl2br(e($line)), [$to['address'], $to['phone'], $to['email']]));
+        }
 
         $content = AgreementMerge::initialBlanks((string) $agreement->content);
         $body = ($agreement->content_format ?? 'text') === 'html'
             ? '<div class="body html">'.self::printableHtml($content).'</div>'
             : '<div class="body">'.implode('', array_map(fn (string $block): string => '<p>'.nl2br(e($block)).'</p>', preg_split('/\n{2,}/', str_replace("\r\n", "\n", $content)) ?: [])).'</div>';
+
+        if ($agreement->showsItemsBelow()) {
+            $body .= '<div class="body html">'.LineItems::html($agreement).'</div>';
+        }
 
         $signed = $agreement->status === 'accepted' ? self::signingRecord($agreement, $staff) : '';
         $closing = match (true) {
@@ -123,6 +134,17 @@ h1.title { font-size: 15px; margin: 0 0 12px; }
 .body.html img { max-width: 100%; }
 .body.html table { border-collapse: collapse; max-width: 100%; }
 .body.html th, .body.html td { padding: 3px 10px 3px 0; text-align: left; vertical-align: top; }
+.body.html table.proposal-items { width: 100%; margin: 6px 0 0; }
+.body.html .proposal-items th { background: '.$color.'; color: '.PdfLayout::textOn($color).'; padding: 6px 8px; font-size: .9em; }
+.body.html .proposal-items td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; }
+.body.html .proposal-items .r { text-align: right; white-space: nowrap; }
+.body.html .proposal-items .n { width: 18px; }
+.proposal-items .details { color: #2d3748; font-size: .92em; margin-top: 2px; }
+.proposal-items .muted { color: #4a5568; font-size: .86em; margin-top: 2px; }
+.body.html table.proposal-totals { width: 46%; margin: 10px 0 14px auto; }
+.body.html .proposal-totals th { font-weight: normal; padding: 4px 8px; }
+.body.html .proposal-totals td { text-align: right; padding: 4px 8px; white-space: nowrap; }
+.body.html .proposal-totals .grand th, .body.html .proposal-totals .grand td { font-weight: bold; border-top: 1px solid #16243a; }
 .body.html h2 { font-size: 1.35em; } .body.html h3 { font-size: 1.2em; } .body.html h4 { font-size: 1.05em; }
 .signed { border: 1px solid #cbd5e0; border-left: 4px solid '.$color.'; padding: 10px 12px; margin: 14px 0 18px; page-break-inside: avoid; }
 .signed h2 { font-size: 12px; margin: 0 0 4px; }
