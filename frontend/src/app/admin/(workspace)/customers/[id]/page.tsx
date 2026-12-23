@@ -86,7 +86,7 @@ export default async function CustomerPage({ params, searchParams }: {
       </Panel>
       <RecordAgreements kind="contract" of="customer" id={id} viewer={viewer} />
       <RecordAgreements kind="proposal" of="customer" id={id} viewer={viewer} />
-      <RecordDocuments customer={id} name={account.name} viewer={viewer} />
+      <RecordDocuments id={id} viewer={viewer} />
       <RecordTags type="customer" id={id} />
       <CustomFields type="customer" id={id} />
       <NotesPanel subject={{ type: "customer", id }} notes={notes} now={now} />

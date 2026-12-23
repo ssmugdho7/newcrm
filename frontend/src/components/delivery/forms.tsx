@@ -21,15 +21,17 @@ function Feedback({ state }: { state: DeliveryState }) {
   </div>}</>;
 }
 
-/** Details a new project or task takes from the contract or proposal it is made from. */
-export type FromAgreement = { id: number; customer: number; title: string; description?: string | null; starts_on?: string | null };
+/** The record a new project or task is made from. */
+export type LinkedRecord = { field: "agreement_id" | "sales_document_id"; id: number };
+/** Details a new project takes from the contract, proposal or estimate it is made from. */
+export type ProjectSource = LinkedRecord & { customer: number; title: string; description?: string | null; starts_on?: string | null; scope?: string };
 
-export function ProjectForm({ project, staff, accounts = [], from }: { project?: Project; staff: StaffMember[]; accounts?: StaffMember[]; from?: FromAgreement }) {
+export function ProjectForm({ project, staff, accounts = [], from }: { project?: Project; staff: StaffMember[]; accounts?: StaffMember[]; from?: ProjectSource }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveProject.bind(null, project?.id ?? null), {});
   const id = useId();
   return <form className="form-stack" action={action}>
-    {from && <input type="hidden" name="agreement_id" value={from.id} />}
+    {from && <input type="hidden" name={from.field} value={from.id} />}
     {!project && <div className="field">
       <label htmlFor={id}>{t("Customer account")}</label>
       <select id={id} name="customer_account_id" required defaultValue={from?.customer ?? ""}>
@@ -42,7 +44,7 @@ export function ProjectForm({ project, staff, accounts = [], from }: { project?:
     <label className="field">{t("Start date (optional)")}<input type="date" name="starts_on" defaultValue={project?.starts_on ?? from?.starts_on ?? ""} /></label>
     <label className="field">{t("Scope of work (optional, staff only)")}
       <span className="field-hint">{t("Start a line with “Day 1:” or “Step 2 -” to plan that day. The lines under it are its details.")}</span>
-      <textarea name="scope_of_work" rows={6} maxLength={60000} defaultValue={project?.scope_of_work ?? ""} /></label>
+      <textarea name="scope_of_work" rows={6} maxLength={60000} defaultValue={project?.scope_of_work ?? from?.scope ?? ""} /></label>
     <div className="field"><label htmlFor={`${id}-status`}>{t("Project status")}</label>
       <select id={`${id}-status`} name="status" defaultValue={project?.status ?? "planning"}><Options options={projectStatuses} /></select>
     </div>
@@ -54,12 +56,12 @@ export function ProjectForm({ project, staff, accounts = [], from }: { project?:
   </form>;
 }
 
-export function TaskForm({ projectId, task, staff, agreement }: { projectId: number | null; task?: Task; staff: StaffMember[]; agreement?: number }) {
+export function TaskForm({ projectId, task, staff, from }: { projectId: number | null; task?: Task; staff: StaffMember[]; from?: LinkedRecord }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveTask.bind(null, projectId, task?.id ?? null), {});
   const statusId = useId();
   return <form className="form-stack" action={action}>
-    {agreement && <input type="hidden" name="agreement_id" value={agreement} />}
+    {from && <input type="hidden" name={from.field} value={from.id} />}
     <label className="field">{t("Task name")}<input name="name" required maxLength={180} defaultValue={task?.name} /></label>
     <label className="field">{t("Internal description")}<textarea name="description" rows={3} maxLength={5000} defaultValue={task?.description ?? ""} /></label>
     <div className="field"><label htmlFor={statusId}>{t("Task status")}</label>

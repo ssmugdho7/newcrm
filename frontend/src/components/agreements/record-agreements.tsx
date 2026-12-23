@@ -28,17 +28,19 @@ export async function RecordAgreements({ kind, of, id, customer, viewer }: { kin
   </Panel>;
 }
 
-/** A customer's estimates and invoices, latest first. */
-export async function RecordDocuments({ customer, name, viewer }: { customer: number; name: string; viewer: User }) {
+/** A customer's or project's estimates and invoices, latest first. */
+export async function RecordDocuments({ of = "customer", id, customer, viewer }: { of?: "customer" | "project"; id: number; customer?: number; viewer: User }) {
   if (!can(viewer, "sales.view")) return null;
   const t = await getT();
-  const { data, meta } = await crmApi<Page<SalesDocument>>(`/sales/documents?customer=${customer}`);
+  const { data, meta } = await crmApi<Page<SalesDocument>>(`/sales/documents?${new URLSearchParams({ [of]: String(id), per_page: String(shown) })}`);
   const editable = can(viewer, "sales.manage");
   if (!data.length && !editable) return null;
+  const create = (kind: string) => `/admin/sales/new?${new URLSearchParams({ kind, [of]: String(id), ...(customer ? { customer: String(customer) } : {}) })}`;
   return <Panel className="work-panel no-print"><header className="work-heading"><FileText size={17} aria-hidden="true" /><h2>{t("Estimates and invoices")}</h2>{meta.total > 0 && <span className="work-count">{meta.total}</span>}
-    {editable && <Link href={`/admin/sales/new?customer=${customer}`} className={buttonClass({ variant: "primary", size: "compact", className: "heading-action" })}><Plus size={15} aria-hidden="true" />{t("New estimate or invoice")}</Link>}</header>
-    {data.length ? <ul className="record-papers">{data.slice(0, shown).map((item) => <li key={item.id}><span><Link href={`/admin/sales/${item.id}`}>{item.title}</Link><small className="muted">{[item.number, item.issue_date && formatDay(item.issue_date, undefined, t.locale)].filter(Boolean).join(" · ")}</small></span>
+    {editable && <span className="heading-action heading-actions"><Link href={create("estimate")} className={buttonClass({ size: "compact" })}><Plus size={15} aria-hidden="true" />{t("New estimate")}</Link>
+      <Link href={create("invoice")} className={buttonClass({ variant: "primary", size: "compact" })}><Plus size={15} aria-hidden="true" />{t("New invoice")}</Link></span>}</header>
+    {data.length ? <ul className="record-papers">{data.map((item) => <li key={item.id}><span><Link href={`/admin/sales/${item.id}`}>{item.title}</Link><small className="muted">{[item.number, item.issue_date && formatDay(item.issue_date, undefined, t.locale)].filter(Boolean).join(" · ")}</small></span>
       <StatusPills document={item} /><strong>{usd(item.total_cents)}</strong></li>)}</ul> : <p className="work-empty">{t("No estimates or invoices yet.")}</p>}
-    {meta.total > shown && <Link href={`/admin/sales?${new URLSearchParams({ q: name })}`}>{t("Show all {count}", { count: meta.total })}</Link>}
+    {meta.total > shown && <span className="record-more"><Link href={`/admin/estimates?${of}=${id}`}>{t("All estimates")}</Link> <Link href={`/admin/invoices?${of}=${id}`}>{t("All invoices")}</Link></span>}
   </Panel>;
 }

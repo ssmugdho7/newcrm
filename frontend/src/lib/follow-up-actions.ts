@@ -17,7 +17,7 @@ function failure(error: unknown, notFound = "This record is no longer available 
 }
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
-const subjectPath = (subject: Subject) => `/admin/${{ lead: "leads", customer: "customers", project: "projects", task: "tasks", agreement: "agreements" }[subject.type]}/${subject.id}`;
+const subjectPath = (subject: Subject) => `/admin/${{ lead: "leads", customer: "customers", project: "projects", task: "tasks", agreement: "agreements", sales_document: "sales" }[subject.type]}/${subject.id}`;
 const notePath = ({ type, id }: NoteSubject) => type === "personal" ? "/admin/notes" : type === "staff" ? `/admin/team/${id}` : subjectPath({ type, id });
 
 function refreshSubject(subject: Subject) {
@@ -145,7 +145,7 @@ export async function saveNote(subject: NoteSubject, id: number | null, _: Follo
     return failure(error, "This note is no longer available to you.");
   }
   revalidatePath(notePath(subject));
-  if (subject.type === "agreement") revalidatePath("/admin", "layout");
+  if (subject.type === "agreement" || subject.type === "sales_document") revalidatePath("/admin", "layout");
   return { saved: true };
 }
 
@@ -157,7 +157,7 @@ export async function pinNote(subject: NoteSubject, id: number, pinned: boolean)
     return failure(error);
   }
   revalidatePath(notePath(subject));
-  if (subject.type === "agreement") revalidatePath("/admin", "layout");
+  if (subject.type === "agreement" || subject.type === "sales_document") revalidatePath("/admin", "layout");
   return { saved: true };
 }
 
@@ -169,7 +169,7 @@ export async function deleteNote(subject: NoteSubject, id: number, _: FollowUpSt
     return failure(error);
   }
   revalidatePath(notePath(subject));
-  if (subject.type === "agreement") revalidatePath("/admin", "layout");
+  if (subject.type === "agreement" || subject.type === "sales_document") revalidatePath("/admin", "layout");
   return { saved: true };
 }
 

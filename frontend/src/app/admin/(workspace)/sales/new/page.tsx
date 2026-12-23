@@ -1,42 +1,31 @@
 import Link from "next/link";
-import { ArrowRight, Building2, Search } from "lucide-react";
 import { notFound } from "next/navigation";
 import { SalesForm } from "@/components/sales/sales-form";
-import { ApiError, crmApi, getT, requirePermission } from "@/lib/api";
-import type { Page } from "@/lib/crm";
-import type { SalesSettings } from "@/lib/sales";
+import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { salesBase, salesKinds, type SalesOptions, type SalesSettings } from "@/lib/sales";
 
-type Account = { id: number; name: string };
-export default async function NewSalesDocument({ searchParams }: { searchParams: Promise<{ customer?: string; q?: string }> }) {
+export const generateMetadata = translatedTitle("New sales document");
+const isId = (value?: string): value is string => typeof value === "string" && /^\d{1,15}$/.test(value);
+
+/** The whole form, straight away. ?kind=, ?customer= and ?project= fill in where it was opened from. */
+export default async function NewSalesDocument({ searchParams }: { searchParams: Promise<{ customer?: string; kind?: string; project?: string }> }) {
   const t = await getT();
   await requirePermission("sales.manage");
-  const { customer, q } = await searchParams;
-  const search = typeof q === "string" ? q.slice(0, 100) : "";
-  if (typeof customer === "string" && /^\d{1,15}$/.test(customer)) {
-    const [{ data }, settings] = await Promise.all([
-      crmApi<{ data: Account }>(`/customers/${customer}`).catch((error) => {
-        if (error instanceof ApiError && error.status === 404) notFound();
-        throw error;
-      }),
-      crmApi<{ data: SalesSettings }>("/sales/settings"),
-    ]);
-    return <><div className="page-heading"><div><h1>{t("New sales document")}</h1><p>{t("Save a draft before publishing.")}</p></div></div><SalesForm customer={data} taxes={settings.data.taxes} /></>;
-  }
-  const params = new URLSearchParams({ q: search });
-  const accounts = await crmApi<Page<Account>>(`/customers?${params}`);
+  const { customer: rawCustomer, kind: rawKind, project } = await searchParams;
+  const kind = salesKinds.find((name) => name === rawKind) ?? "estimate";
+  const customer = isId(rawCustomer) ? await crmApi<{ data: { id: number; name: string } }>(`/customers/${rawCustomer}`).then(({ data }) => ({ id: data.id, name: data.name })).catch((error) => {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  }) : null;
+  const [settings, options] = await Promise.all([
+    crmApi<{ data: SalesSettings }>("/sales/settings"),
+    crmApi<{ data: SalesOptions }>(`/sales/options${customer ? `?customer=${customer.id}` : ""}`),
+  ]);
+  const titles = { estimate: t("New estimate"), invoice: t("New invoice"), credit_note: t("New credit note") };
+  const back = { estimate: t("Back to estimates"), invoice: t("Back to invoices"), credit_note: t("Back to credit notes") };
   return <>
-    <div className="page-heading"><div><h1>{t("New sales document")}</h1><p>{t("Choose a customer account to get started.")}</p></div></div>
-    <div className="panel lead-form">
-      <form className="filter-bar picker-search" action="/admin/sales/new">
-        <label className="search-field"><Search size={18} aria-hidden="true" /><span className="visually-hidden">{t("Customer name")}</span>
-          <input name="q" defaultValue={search} placeholder={t("Search customers by name…")} maxLength={100} /></label>
-        <button className="button secondary">{t("Search")}</button>
-      </form>
-      <ul className="picker-list">{accounts.data.map((account) => <li key={account.id}>
-        <Link href={`/admin/sales/new?customer=${account.id}`}><span className="metric-icon"><Building2 size={18} aria-hidden="true" /></span>
-          <span>{account.name}</span><ArrowRight size={16} aria-hidden="true" /></Link></li>)}</ul>
-      {accounts.meta.total === 0 && <p className="picker-note">{t("No matching accounts.")} <Link href="/admin/customers/new">{t("Create a customer")}</Link></p>}
-      {accounts.meta.total > 20 && <p className="picker-note">{t("Showing the first 20 matches. Refine your search to find another account.")}</p>}
-    </div>
+    <Link href={salesBase[kind]} className="back-link">{back[kind]}</Link>
+    <div className="page-heading"><div><h1>{titles[kind]}</h1><p>{t("Save a draft to check it first, or save and send it to the customer right away.")}</p></div></div>
+    <SalesForm kind={kind} customer={customer} project={isId(project) && options.data.projects.some(({ id }) => id === Number(project)) ? Number(project) : null} taxes={settings.data.taxes} options={options.data} />
   </>;
 }

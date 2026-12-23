@@ -7,7 +7,7 @@ import type { AgreementKind } from "@/lib/agreements";
 import { useT } from "@/components/i18n-provider";
 
 /** Type a few letters and choose the customer (or, for a proposal, a lead). Sent as "customer" or "lead". */
-export function PartyPicker({ kind, value, onChange, locked = false, error }: { kind: AgreementKind; value: Party | null; onChange: (party: Party | null) => void; locked?: boolean; error?: string }) {
+export function PartyPicker({ kind, value, onChange, locked = false, error, find }: { kind: AgreementKind; value: Party | null; onChange: (party: Party | null) => void; locked?: boolean; error?: string; /** Another way to look people up than the contracts one. */ find?: (query: string) => Promise<Party[] | null> }) {
   const t = useT();
   const id = useId();
   const [query, setQuery] = useState("");
@@ -21,14 +21,14 @@ export function PartyPicker({ kind, value, onChange, locked = false, error }: { 
     if (!open || value) return;
     let live = true;
     const timer = window.setTimeout(async () => {
-      const result = await findParties(kind, query);
+      const result = await (find ? find(query) : findParties(kind, query));
       if (!live) return;
       setFailed(result === null);
       setFound(result ?? []);
       setAt(0);
     }, query ? 220 : 0);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [kind, query, open, value]);
+  }, [kind, query, open, value, find]);
 
   const choose = (party: Party | undefined) => { if (!party) return; onChange(party); setOpen(false); setQuery(""); };
   function onKeyDown(event: KeyboardEvent) {

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\SalesDocumentController;
 use App\Http\Controllers\Api\V1\SalesItemController;
 use App\Http\Controllers\Api\V1\SalesItemImportController;
 use App\Http\Controllers\Api\V1\SalesSettingsController;
+use App\Http\Controllers\Api\V1\SalesWorkspaceController;
 use App\Http\Controllers\Api\V1\StoreController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,10 +23,25 @@ Route::prefix('sales/documents')->controller(SalesDocumentController::class)->gr
     Route::delete('{document}', 'destroy')->whereNumber('document');
 });
 
+// The estimate, invoice and payment pages around the documents.
+Route::prefix('sales')->controller(SalesWorkspaceController::class)->group(function (): void {
+    Route::get('summary', 'summary');
+    Route::get('options', 'options');
+    Route::get('documents/export', 'export')->middleware('throttle:20,1,sales-export');
+    Route::post('documents/{document}/copy', 'copy')->whereNumber('document');
+    Route::post('documents/{document}/answer', 'answer')->whereNumber('document');
+    Route::patch('documents/{document}/details', 'details')->whereNumber('document');
+    Route::get('documents/{document}/tasks', 'tasks')->whereNumber('document');
+    Route::get('payments', 'payments');
+    Route::get('payments/export', 'exportPayments')->middleware('throttle:20,1,payments-export');
+    Route::get('payments/{payment}/pdf', 'receipt')->whereNumber('payment')->middleware('throttle:30,1,receipt-pdf');
+});
+
 Route::prefix('portal/documents')->controller(SalesDocumentController::class)->group(function (): void {
     Route::get('/', 'portalIndex');
     Route::get('{document}', 'portalShow')->whereNumber('document')->name('portal.documents.show');
     Route::get('{document}/pdf', 'portalPdf')->whereNumber('document')->middleware('throttle:30,1');
+    Route::post('{document}/answer', 'portalAnswer')->whereNumber('document')->middleware('throttle:10,1,portal-estimate-answer')->name('portal.documents.answer');
 });
 Route::get('portal/documents/{document}/payment', [OnlinePaymentController::class, 'portalShow'])->whereNumber('document');
 Route::post('portal/documents/{document}/payment', [OnlinePaymentController::class, 'portalPay'])->whereNumber('document')->middleware('throttle:6,1');
@@ -45,6 +61,7 @@ Route::prefix('sales/settings')->controller(SalesSettingsController::class)->gro
     Route::get('/', 'show');
     Route::put('numbering', 'updateNumbering');
     Route::put('pdf-layout', 'updatePdfLayout');
+    Route::put('defaults', 'updateDefaults');
     Route::post('company', 'updateCompany');
     Route::post('taxes', 'storeTax');
     Route::patch('taxes/{tax}', 'updateTax')->whereNumber('tax');

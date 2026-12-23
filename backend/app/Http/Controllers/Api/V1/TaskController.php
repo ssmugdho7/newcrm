@@ -104,18 +104,20 @@ class TaskController extends Controller
         if ($projectId !== null) {
             Gate::authorize(Permissions::PROJECTS_MANAGE);
         }
-        // A task about a contract: whoever adds it must be able to open that contract.
+        // A task about a contract, estimate or invoice: whoever adds it must be able to open that record.
         $agreement = isset($input['agreement_id']) ? RecordSubject::resolve($request->user(), 'agreement', (int) $input['agreement_id'])->record : null;
-        $task = DB::transaction(function () use ($request, $input, $projectId, $agreement): Task {
+        $document = isset($input['sales_document_id']) ? RecordSubject::resolve($request->user(), 'sales_document', (int) $input['sales_document_id'])->record : null;
+        $task = DB::transaction(function () use ($request, $input, $projectId, $agreement, $document): Task {
             $project = $projectId === null ? null : Project::query()->lockForUpdate()->findOrFail($projectId);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
-            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id', 'agreement_id', ...self::REPEAT_FIELDS]));
+            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id', 'agreement_id', 'sales_document_id', ...self::REPEAT_FIELDS]));
             self::applyRepeat($task, $input);
             $task->forceFill([
                 'project_id' => $project?->id,
                 'created_by' => $request->user()->id,
                 'agreement_id' => $agreement?->getKey(),
+                'sales_document_id' => $document?->getKey(),
                 // A standalone task can be about a customer or a lead; a project task takes them from its project.
                 'customer_account_id' => $project === null ? ($input['customer_account_id'] ?? null) : null,
                 'lead_id' => $project === null ? ($input['lead_id'] ?? null) : null,
@@ -302,6 +304,7 @@ class TaskController extends Controller
             'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],
             'lead_id' => ['nullable', 'integer', 'exists:leads,id'],
             'agreement_id' => $creating ? ['nullable', 'integer', 'min:1'] : ['prohibited'],
+            'sales_document_id' => $creating ? ['nullable', 'integer', 'min:1'] : ['prohibited'],
             'name' => ['required', 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', Rule::in(Task::STATUSES)],

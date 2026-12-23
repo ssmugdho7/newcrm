@@ -7,6 +7,7 @@ use App\Models\Agreement;
 use App\Models\CustomerAccount;
 use App\Models\Lead;
 use App\Models\Project;
+use App\Models\SalesDocument;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
  */
 final class RecordSubject
 {
-    public const TYPES = ['lead', 'customer', 'project', 'task', 'agreement'];
+    public const TYPES = ['lead', 'customer', 'project', 'task', 'agreement', 'sales_document'];
 
     public function __construct(public string $type, public Model $record) {}
 
@@ -32,6 +33,7 @@ final class RecordSubject
             'project' => Project::query()->forStaff($user)->findOrFail($id),
             'task' => TaskWorkController::visibleTasks($user)->findOrFail($id),
             'agreement' => Gate::forUser($user)->allows(Permissions::SALES_VIEW) ? Agreement::query()->findOrFail($id) : abort(404),
+            'sales_document' => Gate::forUser($user)->allows(Permissions::SALES_VIEW) ? SalesDocument::query()->findOrFail($id) : abort(404),
             default => abort(404),
         };
 
@@ -40,7 +42,7 @@ final class RecordSubject
 
     public function label(): string
     {
-        return (string) $this->record->getAttribute($this->type === 'agreement' ? 'title' : 'name');
+        return (string) $this->record->getAttribute(self::nameColumn($this->type));
     }
 
     public function url(): string
@@ -50,7 +52,12 @@ final class RecordSubject
 
     public static function urlFor(string $type, int $id): string
     {
-        return '/admin/'.['lead' => 'leads', 'customer' => 'customers', 'project' => 'projects', 'task' => 'tasks', 'agreement' => 'agreements'][$type]."/{$id}";
+        return '/admin/'.['lead' => 'leads', 'customer' => 'customers', 'project' => 'projects', 'task' => 'tasks', 'agreement' => 'agreements', 'sales_document' => 'sales'][$type]."/{$id}";
+    }
+
+    private static function nameColumn(string $type): string
+    {
+        return in_array($type, ['agreement', 'sales_document'], true) ? 'title' : 'name';
     }
 
     /**
@@ -61,7 +68,7 @@ final class RecordSubject
      */
     public static function labels(Collection $rows): array
     {
-        $models = ['lead' => Lead::class, 'customer' => CustomerAccount::class, 'project' => Project::class, 'task' => Task::class, 'agreement' => Agreement::class];
+        $models = ['lead' => Lead::class, 'customer' => CustomerAccount::class, 'project' => Project::class, 'task' => Task::class, 'agreement' => Agreement::class, 'sales_document' => SalesDocument::class];
         $labels = [];
         foreach ($rows->groupBy('subject_type') as $type => $group) {
             $class = $models[$type] ?? null;
@@ -72,7 +79,7 @@ final class RecordSubject
             if (method_exists($class, 'bootSoftDeletes')) {
                 $query->withTrashed();
             }
-            foreach ($query->whereKey($group->pluck('subject_id')->unique()->all())->pluck($type === 'agreement' ? 'title' : 'name', 'id') as $id => $name) {
+            foreach ($query->whereKey($group->pluck('subject_id')->unique()->all())->pluck(self::nameColumn($type), 'id') as $id => $name) {
                 $labels["{$type}:{$id}"] = $name;
             }
         }

@@ -1,6 +1,13 @@
 import { intlLocale, type Locale } from "./i18n";
 export type LineTax = { name: string; rate_milli: number };
-export type SalesItem = { description: string; quantity: number; unit_cents: number; taxes?: LineTax[] };
+export type SalesItem = {
+  description: string; quantity: number; unit_cents: number; taxes?: LineTax[];
+  /** The longer text under the line's name, and what the quantity counts. */
+  details?: string; unit?: string;
+  /** Offered beside the rest. Only a selected one counts in the total. */
+  optional?: boolean; selected?: boolean;
+};
+export const leftOut = (item: { optional?: boolean; selected?: boolean }) => Boolean(item.optional) && !item.selected;
 export type TaxRow = LineTax & { cents: number };
 export type TaxRate = LineTax & { id: number; archived: boolean };
 export type NumberingFormat = "number" | "year_number" | "number_yy" | "number_mm_yy";
@@ -10,7 +17,12 @@ export type PdfLayout = {
   paper: "letter" | "a4" | "legal"; orientation: "portrait" | "landscape"; font_size: "small" | "normal" | "large";
   heading_color: string; show_status: boolean; page_numbers: boolean; footer: string; signing_record: "top" | "bottom";
 };
-export type SalesSettings = { company: CompanyProfile; pdf_layout: PdfLayout; taxes: TaxRate[]; numbering: Record<SalesKind, Numbering> };
+export type SalesSettings = { company: CompanyProfile; pdf_layout: PdfLayout; taxes: TaxRate[]; numbering: Record<SalesKind, Numbering>; defaults: SalesDefaults };
+/** The notes and terms a new document starts with. */
+export type SalesDefaults = Partial<Record<SalesKind, { notes: string | null; terms: string | null }>>;
+export type SalesContact = { id: number; name: string; email: string; usual: boolean };
+type Named = { id: number; name: string };
+export type SalesOptions = { team: Named[]; projects: Named[]; contacts: SalesContact[]; defaults: SalesDefaults };
 export const pdfPapers: Record<PdfLayout["paper"], string> = { letter: "US Letter (8.5 × 11 in)", a4: "A4 (210 × 297 mm)", legal: "US Legal (8.5 × 14 in)" };
 export const pdfFontSizes: Record<PdfLayout["font_size"], string> = { small: "Small", normal: "Normal", large: "Large" };
 export const companyLogoTypes = ["image/png", "image/jpeg"];
@@ -52,7 +64,17 @@ export type SalesDocument = {
   credit_left_cents?: number;
   applied_to?: { id: number; amount_cents: number; paid_on: string; invoice: { id: number; number: string } | null }[];
   published_at: string | null;
+  reference: string | null; terms?: string | null; billing_address?: string | null; shipping_address?: string | null;
+  /** Staff only. */
+  admin_note?: string | null; reminders_paused?: boolean; last_emailed_at?: string | null; project?: Named | null; sale_agent?: Named | null;
+  /** An estimate: what the customer answered, and whether they still can. */
+  answer?: "accepted" | "declined" | null; expired?: boolean; can_answer?: boolean;
+  signed?: { name: string | null; at: string | null; signature: string | null; email?: string | null; ip?: string | null };
 };
+export const salesKinds = ["estimate", "invoice", "credit_note"] as const;
+/** Each kind's own list. */
+export const salesBase: Record<SalesKind, string> = { estimate: "/admin/estimates", invoice: "/admin/invoices", credit_note: "/admin/credit-notes" };
+export const salesPlural: Record<SalesKind, string> = { estimate: "Estimates", invoice: "Invoices", credit_note: "Credit notes" };
 export const salesLabels = { estimate: "Estimate", invoice: "Invoice", credit_note: "Credit note", draft: "Draft", published: "Published", void: "Void" };
 export const paymentLabels: Record<PaymentStatus, string> = { unpaid: "Unpaid", partial: "Partly paid", paid: "Paid", overdue: "Overdue" };
 export const recurrenceLabels: Record<Recurrence, string> = { monthly: "Every month", quarterly: "Every 3 months", yearly: "Every year" };
@@ -87,7 +109,8 @@ export function parseCents(raw: string): number | null {
 }
 
 /** Mirrors the API's totals so the editor can preview them. Line taxes, when any line has them, replace the document rate. */
-export function previewTotals(lines: { quantity: number; unit_cents: number; taxes?: LineTax[] }[], discountCents: number, taxBasisPoints: number, adjustmentCents = 0) {
+export function previewTotals(all: { quantity: number; unit_cents: number; taxes?: LineTax[]; optional?: boolean; selected?: boolean }[], discountCents: number, taxBasisPoints: number, adjustmentCents = 0) {
+  const lines = all.filter((line) => !leftOut(line));
   const amounts = lines.map((line) => lineCents(line.quantity, line.unit_cents));
   const subtotal = amounts.reduce((sum, amount) => sum + amount, 0);
   const discount = Math.min(Math.max(discountCents, 0), subtotal);

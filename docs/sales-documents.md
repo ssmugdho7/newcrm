@@ -1,16 +1,32 @@
 # Sales and finance
 
-Everything here needs the **Manage sales and finance** grant (`sales.manage`), which administrators always hold. Customers only see their own published and void documents in the portal.
+Changing anything here needs the **Manage sales and finance** grant (`sales.manage`), which administrators always hold; **See sales and finance** (`sales.view`) reads it. Customers only see their own published and void documents in the portal.
 
 ## Estimates and invoices
 
 Staff pick a customer and save an estimate or invoice as a draft. Each line has a description, a quantity (up to two decimals, such as 2.5) and a USD unit price; the line amount is rounded to the cent. A draft can also carry an issue date, a due date ("valid until" on estimates), a discount (a fixed amount, or a percentage of the subtotal that is worked out again whenever the lines change, stored as `discount_percent_bp`), and either taxes on its lines or one tax rate for the whole document (0 to 50%, two decimals), never both. See [taxes and numbering](#taxes-and-numbering). The API calculates every amount in cents: subtotal, discount (never more than the subtotal), tax rounded half up on the discounted amount, and total. The editor shows a live preview with the same formula (`previewTotals` in `frontend/src/lib/sales.ts`). Draft edits use a revision check so two people can't overwrite each other.
 
-Publishing freezes the amounts, sets the issue date to today if it was empty, and shows the document in the customer portal. Drafts can move to Trash with typed confirmation. A published document can be voided, except an invoice that has payments: remove those first.
+A document also has a project, a reference number, a sale agent, a private admin note, a bill-to and a ship-to address (empty uses the customer's own billing address), terms, and up to 100 lines. A line can carry a long description, a unit, and be **optional**: an optional line the customer may leave out shows its price but counts only when **Count it in the total** is ticked. **Sales settings → Usual notes and terms** fills in the notes and terms of new documents, per kind.
 
-A published estimate can be **converted to an invoice** once. The new invoice is a draft with the same lines and terms, dated today, and links back to the estimate. Both documents link to each other.
+**Sending** (from the button, which emails the chosen contacts, or **More → Mark as sent**) publishes the document: it sets the issue date to today if it was empty, and shows it in the customer portal and on its link. As in the legacy CRM, a sent document **can still be edited**; the customer sees the new version on the same link and the history keeps who changed it. These limits hold in the API:
 
-The staff list has views for estimates, invoices, awaiting payment, overdue, paid and drafts, plus search by title, customer name or number (`INV-000012`, `12`). Documents can be printed or saved as PDF from the browser; the print layout hides the app chrome.
+- An estimate the customer accepted, or that became an invoice, is locked. Staff can take back an answer they recorded themselves; clearing a customer's signature is for administrators, with typed confirmation.
+- An invoice's total can't go below what is already paid or credited, and a void document never changes.
+- The project, sale agent, admin note and paused reminders are for the office only and can change at any time.
+
+Drafts can move to Trash with typed confirmation. A published document can be voided, except an invoice that has payments: remove those first. **Copy** makes a new draft with the same lines, terms, custom fields and tags, dated today.
+
+### Accepting an estimate
+
+A sent estimate that hasn't expired can be accepted or declined on its link or in the portal (contacts with the Estimates right). Accepting takes a typed name and a drawn signature, kept with the time and IP address and printed on the PDF. The answer carries the `revision` the customer read, so nobody accepts an estimate that changed meanwhile: they get 409 and see the new one. Staff with `sales.manage` are told by notice. Staff can record an answer given by phone or on paper.
+
+A published estimate can be **converted to an invoice** once. The new invoice is a draft with the same lines and terms, dated today, and links back to the estimate. Both documents link to each other. **More → Convert to project** starts a project with the customer, the title and the counted lines as its scope.
+
+### The pages
+
+**Estimates** (`/admin/estimates`), **Invoices** (`/admin/invoices`), **Credit notes** (`/admin/credit-notes`) and **Payments** (`/admin/payments`) follow the legacy pages in the new look: counters per status (and outstanding, past due and paid amounts on invoices), filters by status, year, sale agent, dates, total and tag with saved filters, sortable columns that can be hidden, a page size, a CSV export and printing, and deleting several drafts at once. `/admin/sales` redirects to the right one. The search takes a title, customer name, reference or number (`INV-000012`, `12`).
+
+A document's page has its buttons on top (Edit, View as customer, PDF, Send to email, Send overdue notice, Payment, Convert to invoice, More) and tabs under it: Details, Attachments, Tasks, Notes, Reminders, and Emails and history. **Payments** lists every payment with a PDF receipt for each.
 
 Each document has a History panel (created, published, emailed, payments, conversions and more), including the history imported from the old CRM. See [history](history.md).
 
@@ -38,8 +54,18 @@ Staff record expenses with a category, amount, date, vendor and notes, and can l
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/v1/sales/documents` | `kind`, `status`, `payment=due\|overdue\|paid`, `q`, `page` |
-| POST, PATCH | `/api/v1/sales/documents[/{id}]` | draft fields incl. `items[].taxes`, `issue_date`, `due_date`, `discount_cents` or `discount_percent_bp`, `tax_basis_points`, `recurrence`, `recurrence_ends_on`, `schedule` |
+| GET | `/api/v1/sales/documents` | `kind`, `state`, `year`, `agent`, `issued_from/to`, `due_from/to`, `value_min/max`, `project`, `customer`, `tag`, `q`, `sort`, `dir`, `page`, `per_page` |
+| GET | `/api/v1/sales/summary?kind=` | counters per status, and the money on invoices |
+| GET | `/api/v1/sales/options?customer=&kind=` | what the form offers: team, projects, contacts, usual texts (`sales.manage`) |
+| GET | `/api/v1/sales/documents/export`, `/api/v1/sales/payments/export` | CSV with the same filters |
+| POST | `/api/v1/sales/documents/{id}/copy` | a new draft |
+| POST | `/api/v1/sales/documents/{id}/answer` | staff record, take back or clear an estimate's answer |
+| PATCH | `/api/v1/sales/documents/{id}/details` | project, sale agent, admin note, `reminders_paused` |
+| GET | `/api/v1/sales/documents/{id}/tasks` | its tasks |
+| POST | `/api/v1/public/documents/estimate/{id}/{hash}/answer`, `/api/v1/portal/documents/{id}/answer` | the customer accepts (name, signature) or declines |
+| GET | `/api/v1/sales/payments`, `/api/v1/sales/payments/{id}/pdf` | every payment, and one receipt |
+| PUT | `/api/v1/sales/settings/defaults` | usual notes and terms (administrators) |
+| POST, PATCH | `/api/v1/sales/documents[/{id}]` | fields incl. `items[].taxes`, `items[].details`, `unit`, `optional`, `selected`, `terms`, `reference`, `project_id`, `sale_agent_id`, `issue_date`, `due_date`, `discount_cents` or `discount_percent_bp`, `tax_basis_points`, `recurrence`, `recurrence_ends_on`, `schedule` |
 | GET, PUT, POST, PATCH | `/api/v1/sales/settings[/numbering\|/taxes[/{id}]]` | tax rates and numbering |
 | POST | `/api/v1/sales/documents/{id}/transition` | `publish` or `void` |
 | POST | `/api/v1/sales/documents/{id}/convert` | published estimate → draft invoice |
@@ -150,7 +176,7 @@ Then run `php artisan config:cache`. Routes: `GET`/`POST /api/v1/public/document
 
 Retiring an item takes it out of the picker without deleting it.
 
-- In the estimate and invoice editor, **Add from price list** opens a search with a group filter. Each **Add** puts a new line on the document with quantity 1 and the item's price. The line text is the name, followed by the details when both fit in a line's 200 characters. A blank first line is replaced. The dialog stays open so several items can be added, up to the 40-line limit.
+- In the estimate and invoice editor, **Add from price list** opens a search with a group filter. Each **Add** puts a new line on the document with quantity 1 and the item's price. The name, details and unit go into the line's own fields. A blank first line is replaced. The dialog stays open so several items can be added, up to the 100-line limit.
 - Lines can be added at the top or the bottom, inserted below any line, and moved up or down. **Save to price list** on a line adds its text and price as a new price list item for next time.
 - An item is copied into the document, never linked. Changing or deleting it later never changes an estimate or invoice that already used it.
 - Deleting an item or a group asks for typed `DELETE`. A deleted group's items stay in the price list, with no group.
@@ -192,13 +218,19 @@ A statement shows one customer's account for a period, like the legacy CRM's cus
 - Only published invoices and credit notes count. Drafts, void documents, estimates and anything in Trash are left out. A credit note counts once, on its date, so applying it to an invoice is not counted a second time.
 - Print or save it as PDF from the page. Statements are worked out from the records each time, so nothing is imported or stored. The range can be up to ten years.
 
+## Completing imported documents
+
+The import left some details of old estimates, invoices and credit notes behind. `php artisan crm:complete-legacy-sales --uploads=/path/to/uploads --dry-run` (then without `--dry-run`) adds them from the same restored **copy** of the old database: project, sale agent, reference, addresses, admin note, terms, the answer to an estimate with its signature, and each line's full long description, unit and optional mark. It only fills in what is empty here, only rewrites lines that still read exactly as they were imported, and never changes an amount, so it is safe on the live CRM and can be repeated. It lists the invoices whose overdue reminders were off in the old CRM, for a person to decide. Test: `CompleteLegacySalesTest`.
+
+Run `php artisan test --filter=SalesWorkspaceTest` in `backend/` for the pages, answers, copies, payments and receipts.
+
 ## Still to port
 
 Refunds through Square (refund in Square, then remove the payment here), saved cards, Apple Pay and Google Pay, and multiple currencies. Contracts and proposals are in [contracts and proposals](agreements.md), email is in [email](email.md), and legacy sales history comes over with `crm:import-legacy`. See [parity status](parity-status.md).
 
 ## Customer links
 
-Every estimate and invoice has a secret link that opens it without signing in: `/invoice/{id}/{hash}` or `/estimate/{id}/{hash}` on the frontend, backed by `GET /api/v1/public/documents/{kind}/{id}/{hash}` (rate limited, 60 a minute). This is the same shape the legacy CRM used in its emails, and imported documents keep their legacy hash, so links customers already have keep working once the domain points here. Drafts never open, and a wrong hash answers 404. The public page shows the document, its status and recorded payments, but not internal notes, who recorded payments or repeat settings. Staff open it from **Customer link** on a published document. Legacy proposal and contract links show a page that sends the customer to the portal.
+Every estimate and invoice has a secret link that opens it without signing in: `/invoice/{id}/{hash}` or `/estimate/{id}/{hash}` on the frontend, backed by `GET /api/v1/public/documents/{kind}/{id}/{hash}` (rate limited, 60 a minute). This is the same shape the legacy CRM used in its emails, and imported documents keep their legacy hash, so links customers already have keep working once the domain points here. Drafts never open, and a wrong hash answers 404. The public page shows the document, its status and recorded payments, but not internal notes, who recorded payments or repeat settings. Staff open it with **View as customer** on a sent document. Legacy proposal and contract links show a page that sends the customer to the portal.
 
 Imported documents show their legacy number (for example INV-000123), and searching by that number finds them.
 
