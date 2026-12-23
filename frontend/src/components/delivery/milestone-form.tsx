@@ -12,7 +12,9 @@ export function MilestoneForm({ project, milestone }: { project: number; milesto
   const id = useId();
   return <form className="form-stack" action={action}>
     <label className="field">{t("Milestone name")}<input name="name" required maxLength={180} defaultValue={milestone?.name} /></label>
-    <label className="field">{t("Target date")}<input name="due_on" type="date" defaultValue={milestone?.due_on ?? ""} /></label>
+    <div className="form-grid"><label className="field">{t("Start date (optional)")}<input name="starts_on" type="date" defaultValue={milestone?.starts_on ?? ""} /></label>
+      <label className="field">{t("Target date")}<input name="due_on" type="date" defaultValue={milestone?.due_on ?? ""} /></label></div>
+    <label className="field">{t("Description (optional, staff only)")}<textarea name="description" rows={2} maxLength={5000} defaultValue={milestone?.description ?? ""} /></label>
     <div className="field"><label htmlFor={id}>{t("Milestone status")}</label>
       <select id={id} name="status" defaultValue={milestone?.status ?? "planned"}>
         {Object.entries(milestoneStatuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}

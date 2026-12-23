@@ -23,6 +23,7 @@ class ExpenseController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'customer' => ['nullable', 'integer', 'min:1'],
+            'project' => ['nullable', 'integer', 'min:1'],
             'paid_with' => ['nullable', 'integer', 'min:1'],
             'q' => ['nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
@@ -32,6 +33,7 @@ class ExpenseController extends Controller
             ->when($input['from'] ?? null, fn ($q, $from) => $q->where('spent_on', '>=', $from))
             ->when($input['to'] ?? null, fn ($q, $to) => $q->where('spent_on', '<=', $to))
             ->when($input['customer'] ?? null, fn ($q, $customer) => $q->where('customer_account_id', $customer))
+            ->when($input['project'] ?? null, fn ($q, $project) => $q->where('project_id', $project))
             ->when($input['paid_with'] ?? null, fn ($q, $account) => $q->where('paid_from_account_id', $account))
             ->when(filled($input['q'] ?? null), function ($q) use ($input) {
                 $term = '%'.$input['q'].'%';

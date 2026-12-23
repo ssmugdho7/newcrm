@@ -16,14 +16,14 @@ export function Status({ value }: { value: keyof typeof projectStatuses | keyof 
   return <span className={`pill pill-${value}`}>{statuses[value] ? t(statuses[value]) : value}</span>;
 }
 
-export function TaskTable({ tasks, empty }: { tasks: Task[]; empty?: string }) {
+export function TaskTable({ tasks, empty, inProject }: { tasks: Task[]; empty?: string; /** On a project's own page the milestone says more than the project. */ inProject?: boolean }) {
   const t = useT();
   if (!tasks.length) return <div className="empty-state">{empty ?? t("No tasks yet.")}</div>;
   return <DataTable label={t("Tasks")} className="rows-on-phone">
-    <thead><tr><th scope="col">{t("Task")}</th><th scope="col">{t("Project")}</th><th scope="col">{t("Status")}</th><th scope="col">{t("Due")}</th><th scope="col">{t("Assigned staff")}</th></tr></thead>
+    <thead><tr><th scope="col">{t("Task")}</th><th scope="col">{inProject ? t("Milestone") : t("Project")}</th><th scope="col">{t("Status")}</th><th scope="col">{t("Due")}</th><th scope="col">{t("Assigned staff")}</th></tr></thead>
     <tbody>{tasks.map((task) => <tr key={task.id}>
       <th scope="row"><Link href={`/admin/tasks/${task.id}`}>{task.name}</Link></th>
-      <td data-label={t("Project")}>{task.project && task.project_id ? <Link href={`/admin/projects/${task.project_id}`}>{task.project.name}</Link>
+      <td data-label={inProject ? t("Milestone") : t("Project")}>{inProject ? task.milestone?.name ?? "—" : task.project && task.project_id ? <Link href={`/admin/projects/${task.project_id}`}>{task.project.name}</Link>
         : <span className="muted">{task.customer_account ? `${t("No project")} · ${task.customer_account.name}` : task.lead ? `${t("No project")} · ${t("Lead: {name}", { name: task.lead.name })}` : t("No project")}</span>}</td>
       <td><Status value={task.status} /></td><td data-label={t("Due")}>{task.due_on ? formatDay(task.due_on.slice(0, 10), undefined, t.locale) : "—"}</td>
       <td data-label={t("Staff")}>{task.assignees.map(({ name }) => name).join(", ") || t("Unassigned")}</td>

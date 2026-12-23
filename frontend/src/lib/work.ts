@@ -8,7 +8,7 @@ export type TimeEntry = {
 };
 export type TaskWork = { checklist: ChecklistItem[]; comments: TaskComment[]; time: { total_minutes: number; entries: TimeEntry[] } };
 export type Activity = { id: number; action: string; summary: string; user: string | null; task: { id: number; name: string } | null; created_at: string };
-export type ProjectTime = { total_minutes: number; people: { name: string | null; minutes: number }[]; tasks: { id: number; name: string | null; minutes: number }[] };
+export type ProjectTime = { total_minutes: number; people: { name: string | null; minutes: number }[]; tasks: { id: number; name: string | null; minutes: number }[]; entries: TimeEntry[] };
 
 export function formatMinutes(minutes: number) {
   const hours = Math.floor(minutes / 60);

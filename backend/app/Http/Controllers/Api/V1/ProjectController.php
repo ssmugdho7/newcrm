@@ -18,6 +18,7 @@ class ProjectController extends Controller
 
         return ProjectResource::collection(Project::query()
             ->forCustomer($request->user())
+            ->withProgress()
             ->latest('updated_at')
             ->latest('id')
             ->paginate(24));
@@ -27,7 +28,7 @@ class ProjectController extends Controller
     {
         Gate::authorize('viewAny', Project::class);
         $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
-        $record = Project::query()->forCustomer($request->user())->findOrFail($project);
+        $record = Project::query()->forCustomer($request->user())->withProgress()->findOrFail($project);
         $tasks = $record->tasks()->where('client_visible', true)->orderBy('id')->paginate(25);
         $record->setRelation('tasks', $tasks->getCollection());
 

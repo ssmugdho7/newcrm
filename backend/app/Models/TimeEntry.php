@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Support\HasCrmTrash;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -36,5 +38,18 @@ class TimeEntry extends Model
     public function isRunning(): bool
     {
         return $this->ended_at === null;
+    }
+
+    /** The invoice that charged for it. */
+    public function billedDocument(): BelongsTo
+    {
+        return $this->belongsTo(SalesDocument::class, 'billed_document_id');
+    }
+
+    /** Not on an invoice yet. One that was withdrawn or deleted doesn't count. */
+    #[Scope]
+    protected function unbilled(Builder $query): void
+    {
+        $query->whereDoesntHave('billedDocument', fn (Builder $invoice) => $invoice->where('status', '!=', 'void'));
     }
 }

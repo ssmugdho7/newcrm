@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
 use App\Models\Project;
 use App\Models\ProjectActivity;
+use App\Models\ProjectMilestone;
 use App\Models\RecordTag;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
@@ -42,6 +43,7 @@ class TaskController extends Controller
             // Unfinished tasks whose due date has passed, or falls within the next seven days.
             'due' => ['nullable', Rule::in(['overdue', 'week'])],
             'customer' => ['nullable', 'integer', 'min:1'],
+            'milestone' => ['nullable', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = $this->forStaff($request->user())->with(self::RELATIONS);
@@ -49,6 +51,9 @@ class TaskController extends Controller
             if (isset($input[$field])) {
                 $query->where($field, $input[$field]);
             }
+        }
+        if (isset($input['milestone'])) {
+            $query->where('project_milestone_id', $input['milestone']);
         }
         if ($request->boolean('standalone')) {
             $query->whereNull('project_id');
@@ -74,7 +79,10 @@ class TaskController extends Controller
         }
         RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'task');
 
-        return response()->json($query->latest('id')->paginate(24));
+        $page = $query->latest('id')->paginate(24);
+        $page->getCollection()->each(fn (Task $row) => self::dress($row, $request->user()));
+
+        return response()->json($page);
     }
 
     public function show(Request $request, int $task): JsonResponse
@@ -86,7 +94,7 @@ class TaskController extends Controller
         $time = $record->timeEntries()->with(['task:id,name', 'project:id,name', 'user:id,name'])->latest('started_at')->get();
         $timer = new TimeEntryController;
 
-        return response()->json(['data' => $record->load(self::RELATIONS)->toArray() + [
+        return response()->json(['data' => self::dress($record->load(self::RELATIONS), $viewer)->toArray() + [
             'checklist' => $record->checklistItems()->with('completer:id,name')->get()->map(fn (TaskChecklistItem $item): array => TaskWorkController::presentItem($item)),
             'comments' => $record->comments()->with('author:id,name')->latest()->latest('id')->limit(200)->get()->reverse()->values()->map(fn (TaskComment $comment): array => TaskWorkController::presentComment($comment, $viewer)),
             'time' => [
@@ -115,6 +123,7 @@ class TaskController extends Controller
             $project = $projectId === null ? null : Project::query()->lockForUpdate()->findOrFail($projectId);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
+            $this->validateMilestone($project, $input['project_milestone_id'] ?? null);
             $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id', 'agreement_id', 'sales_document_id', ...self::REPEAT_FIELDS]));
             self::applyRepeat($task, $input);
             $task->forceFill([
@@ -152,6 +161,7 @@ class TaskController extends Controller
             $record = Task::query()->lockForUpdate()->findOrFail($task);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
+            $this->validateMilestone($project, $input['project_milestone_id'] ?? null);
             $before = $record->status;
             $values = Arr::except($input, ['assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id', ...self::REPEAT_FIELDS]);
             if (array_key_exists('repeat_every', $input)) {
@@ -289,7 +299,13 @@ class TaskController extends Controller
         }
     }
 
-    private const RELATIONS = ['assignees:id,name', 'followers:id,name', 'project:id,name', 'customerAccount:id,name', 'lead:id,name', 'creator:id,name'];
+    private const RELATIONS = ['assignees:id,name', 'followers:id,name', 'project:id,name', 'customerAccount:id,name', 'lead:id,name', 'creator:id,name', 'milestone:id,name'];
+
+    /** What an hour is billed at isn't for everybody on the crew. */
+    private static function dress(Task $task, User $viewer): Task
+    {
+        return Project::showsMoney($viewer) ? $task : $task->makeHidden('hourly_rate_cents');
+    }
 
     private function forStaff(User $user): Builder
     {
@@ -298,7 +314,7 @@ class TaskController extends Controller
 
     private function response(Task $task, int $status = 200): JsonResponse
     {
-        return response()->json(['data' => $task->load(self::RELATIONS)], $status);
+        return response()->json(['data' => self::dress($task->load(self::RELATIONS), request()->user())], $status);
     }
 
     private function validateTask(Request $request, bool $creating): array
@@ -312,7 +328,12 @@ class TaskController extends Controller
             'name' => ['required', 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', Rule::in(Task::STATUSES)],
-            'due_on' => ['nullable', 'date_format:Y-m-d'],
+            'priority' => ['sometimes', Rule::in(Task::PRIORITIES)],
+            'starts_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'due_on' => ['nullable', 'date_format:Y-m-d', ...($request->filled('starts_on') ? ['after_or_equal:starts_on'] : [])],
+            'project_milestone_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'billable' => ['sometimes', 'boolean'],
+            'hourly_rate_cents' => ['sometimes', 'nullable', 'integer', 'between:0,100000000'],
             'client_visible' => ['required', 'boolean'],
             'assignee_ids' => ['sometimes', 'array', 'list', 'max:50'],
             'assignee_ids.*' => ['integer', 'min:1', 'distinct'],
@@ -323,6 +344,13 @@ class TaskController extends Controller
             'follower_ids' => ['sometimes', 'array', 'list', 'max:50'],
             'follower_ids.*' => ['integer', 'min:1', 'distinct'],
         ]);
+    }
+
+    private function validateMilestone(?Project $project, ?int $milestone): void
+    {
+        if ($milestone !== null && ! ProjectMilestone::query()->whereKey($milestone)->where('project_id', $project->id ?? 0)->exists()) {
+            throw ValidationException::withMessages(['project_milestone_id' => 'Choose a milestone of this project.']);
+        }
     }
 
     private function validateAssignees(?Project $project, array $ids, string $field = 'assignee_ids'): void

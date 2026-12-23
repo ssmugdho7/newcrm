@@ -13,16 +13,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'description', 'status', 'due_on', 'client_visible'])]
+#[Fillable(['name', 'description', 'status', 'priority', 'starts_on', 'due_on', 'client_visible', 'project_milestone_id', 'billable', 'hourly_rate_cents'])]
 class Task extends Model
 {
     use HasCrmTrash;
 
     public const STATUSES = ['not_started', 'in_progress', 'review', 'completed'];
 
+    public const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
+
     protected function casts(): array
     {
-        return ['due_on' => 'date', 'client_visible' => 'boolean', 'next_repeat_on' => 'immutable_date',
+        return ['starts_on' => 'date:Y-m-d', 'due_on' => 'date', 'billable' => 'boolean', 'hourly_rate_cents' => 'integer', 'client_visible' => 'boolean', 'next_repeat_on' => 'immutable_date',
             'repeat_every' => 'integer', 'repeat_cycles' => 'integer', 'repeat_count' => 'integer'];
     }
 
@@ -55,6 +57,7 @@ class Task extends Model
         $copy = new self;
         $copy->forceFill([
             'name' => $this->name, 'description' => $this->description, 'status' => 'not_started', 'due_on' => $on->toDateString(),
+            'priority' => $this->priority, 'project_milestone_id' => $this->project_milestone_id, 'billable' => $this->billable, 'hourly_rate_cents' => $this->hourly_rate_cents,
             'client_visible' => $this->client_visible, 'project_id' => $this->project_id, 'customer_account_id' => $this->customer_account_id,
             'lead_id' => $this->lead_id, 'created_by' => $this->created_by, 'recurring_parent_id' => $this->id,
         ])->save();
@@ -65,6 +68,11 @@ class Task extends Model
         }
 
         return $copy;
+    }
+
+    public function milestone(): BelongsTo
+    {
+        return $this->belongsTo(ProjectMilestone::class, 'project_milestone_id');
     }
 
     public function project(): BelongsTo

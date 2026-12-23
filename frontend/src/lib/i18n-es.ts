@@ -566,4 +566,9 @@ export const es: Record<string, string> = {
   "Photos": "Fotos",
   "Permit": "Permiso",
   "Other document": "Otro documento",
+  "Start date": "Fecha de inicio",
+  "Cancelled": "Cancelada",
+  "Progress": "Avance",
+  "Where it stands": "Cómo va",
+  "Expected to finish": "Fin previsto",
 };

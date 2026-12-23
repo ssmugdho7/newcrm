@@ -2,6 +2,7 @@ import { PortalCustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeliveryPagination, DeliveryPanel, Status } from "@/components/delivery/list";
+import { ProgressBar } from "@/components/projects/status-pill";
 import { DataTable, Panel } from "@/components/ui";
 import { ApiError, crmApi, getT, requirePortal, translatedTitle } from "@/lib/api";
 import { recordId } from "@/lib/delivery-api";
@@ -36,6 +37,11 @@ export default async function PortalProjectPage({ params, searchParams }: {
   ]);
   return <div className="delivery-stack"><Link href="/portal" className="back-link">{t("Back to your projects")}</Link>
       <div className="page-heading"><div><h1>{project.name}</h1><p><Status value={project.status} /></p></div></div>
+      <section className="project-glance" aria-label={t("Where it stands")}>
+        <Panel><h2>{t("Progress")}</h2><ProgressBar percent={project.percent} label={t("Progress")} /></Panel>
+        {project.starts_on && <Panel><h2>{t("Start date")}</h2><p className="glance-number">{formatDay(project.starts_on, undefined, t.locale)}</p></Panel>}
+        {project.deadline_on && <Panel><h2>{t("Expected to finish")}</h2><p className="glance-number">{formatDay(project.deadline_on, undefined, t.locale)}</p></Panel>}
+      </section>
       <DeliveryPanel><h2>{t("Project summary")}</h2><p className="delivery-text">{project.summary}</p></DeliveryPanel>
       <PortalCustomFields type="project" id={id} />
       <Panel><div className="panel-heading"><h2>{t("Project updates")}</h2></div>

@@ -6,7 +6,7 @@ import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signI
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
-  "/admin", "/admin/settings", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
+  "/admin", "/admin/settings", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects?view=timeline", "/admin/projects/new", "/admin/project-statuses",
   "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/customers/contacts", "/admin/customers/import", "/admin/estimates", "/admin/invoices", "/admin/payments", "/admin/credit-notes",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
@@ -18,6 +18,9 @@ const adminPages = [
   "/admin/phone", "/admin/phone/settings", "/admin/telegram", "/admin/alarms", "/admin/solar", "/admin/solar/settings",
 ];
 const portalPages = ["/portal", "/portal/documents", "/portal/statement", "/portal/agreements", "/portal/files", "/portal/support", "/portal/support/new", "/portal/profile", "/portal/help", "/portal/announcements"];
+
+/** One page of a project's record, from the list at its side. */
+const openProjectTab = (page: Page, name: string) => page.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: new RegExp(`^${name}`) }).click();
 
 test("every administrator page renders", async ({ page }) => {
   // Over a hundred pages in one test: the default 30 s budget is per test, not per page, and the list keeps growing.
@@ -649,6 +652,7 @@ test("staff put two subcontractors on a project at once, then take them off", as
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/projects");
   await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  await openProjectTab(page, "Subcontractors");
   await expect(page.getByRole("heading", { name: "Subcontractors" })).toBeVisible();
   await page.getByText("Add a subcontractor or supplier").click();
   const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add to project" }) });
@@ -675,6 +679,7 @@ test("staff share a site photo and the customer signs off the project", async ({
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/projects");
   await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  await openProjectTab(page, "Files and photos");
   await expect(page.getByRole("heading", { name: "Site photos and sign-offs" })).toBeVisible();
   await page.getByText("Add a photo").click();
   // A 1x1 PNG is enough for the server's image check.
@@ -1905,6 +1910,8 @@ test("a project that needs a permit can't be finished until its final inspection
   await page.locator('input[name="permit_required"]').check();
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("heading", { name: "E2E permit reroof" })).toBeVisible();
+  const project = page.url().match(/projects\/(\d+)/)![1];
+  await openProjectTab(page, "Permits");
 
   const permits = page.locator("section").filter({ has: page.getByRole("heading", { name: "Permits and inspections" }) });
   await expect(permits.getByText(/can't be finished until each permit/)).toBeVisible();
@@ -1915,13 +1922,12 @@ test("a project that needs a permit can't be finished until its final inspection
   await permits.getByRole("button", { name: "Add permit" }).click();
   await expect(permits.locator(".pill").filter({ hasText: "Permit issued" })).toBeVisible();
 
-  // The button at the top opens the form at the bottom of the page.
-  const edit = page.locator("details#edit-project");
-  await page.getByRole("link", { name: "Edit project" }).click();
-  await expect(edit.locator('input[name="name"]')).toBeFocused();
-  await edit.locator('select[name="status"]').selectOption("completed");
-  await edit.getByRole("button", { name: "Update project" }).click();
-  await expect(edit.getByText("Record a passed final inspection for each required permit before finishing this project.")).toBeVisible();
+  const mark = async () => {
+    await page.getByRole("button", { name: "Mark as" }).click();
+    await page.getByRole("button", { name: "Completed", exact: true }).click();
+  };
+  await mark();
+  await expect(page.getByText("Record a passed final inspection for each required permit before finishing this project.")).toBeVisible();
 
   await permits.getByText("Roofing").click();
   const card = permits.locator("li").filter({ hasText: "Roofing" });
@@ -1929,12 +1935,9 @@ test("a project that needs a permit can't be finished until its final inspection
   await card.getByRole("button", { name: "Save permit" }).click();
   await expect(permits.getByText("Every permit has passed final inspection.")).toBeVisible();
 
-  await page.reload();
-  const form = page.locator("details#edit-project");
-  await form.locator("summary").click();
-  await form.locator('select[name="status"]').selectOption("completed");
-  await form.getByRole("button", { name: "Update project" }).click();
-  await expect(form.getByText("Project updated.")).toBeVisible();
+  await page.goto(`/admin/projects/${project}`);
+  await mark();
+  await expect(page.locator(".record-header .pill").filter({ hasText: "Completed" })).toBeVisible();
   await crashes.assertHealthy();
 });
 
@@ -1963,6 +1966,7 @@ test("a project manager drafts and approves a change order, then downloads the c
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/projects");
   await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  await openProjectTab(page, "Change orders");
   const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Change orders" }) });
   await panel.getByText("Draft a change order").click();
   await panel.locator('input[name="title"]').fill("E2E add pantry shelving");
@@ -2069,14 +2073,13 @@ test("a project manager plans days in the scope of work and turns them into task
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/projects");
   await page.getByRole("link", { name: "Covered Patio Planning" }).first().click();
-  // The button at the top opens the form at the bottom of the page.
-  const edit = page.locator("details#edit-project");
-  await page.getByRole("link", { name: "Edit project" }).click();
-  await expect(edit.locator('input[name="name"]')).toBeFocused();
+  await page.getByRole("link", { name: "Edit project" }).first().click();
+  await expect(page).toHaveURL(/\/edit$/);
+  const edit = page.locator("form").filter({ has: page.locator('textarea[name="scope_of_work"]') });
   await edit.locator('input[name="starts_on"]').fill("2027-03-01");
   await edit.locator('textarea[name="scope_of_work"]').fill("Patio for the Morgans.\nDay 1: Layout and footings\nMark posts with the customer\nDay 3 - Set posts\nDay 8: Roof panels");
   await edit.getByRole("button", { name: "Update project" }).click();
-  await expect(edit.getByText("Project updated.")).toBeVisible();
+  await expect(page.getByText("Project updated.")).toBeVisible();
 
   const schedule = page.locator("section").filter({ has: page.getByRole("heading", { name: "Execution schedule" }) });
   await expect(schedule.getByText("Day 1 is Mon, Mar 1, 2027.")).toBeVisible();
@@ -2086,6 +2089,7 @@ test("a project manager plans days in the scope of work and turns them into task
   await expect(schedule.getByText("Created 3 tasks.")).toBeVisible();
   await expect(schedule.getByRole("button", { name: "All days have tasks" })).toBeDisabled();
   await expect(schedule.getByRole("link", { name: "Set posts" })).toBeVisible();
+  await openProjectTab(page, "Tasks");
   await expect(page.getByRole("link", { name: "Day 8: Roof panels" }).first()).toBeVisible();
   await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
@@ -2220,6 +2224,7 @@ test("staff pin a shared note on a project, keep a private one, and delete it", 
   const title = `Gate code ${Date.now()}`;
   await page.goto("/admin/projects");
   await page.getByRole("link", { name: "Morgan Kitchen Renovation" }).first().click();
+  await openProjectTab(page, "Notes");
   const panel = page.getByRole("region", { name: "Notes" });
   const add = async (heading: string, body: string, onlyMe: boolean) => {
     await panel.getByRole("button", { name: "Add a note" }).click();
@@ -2583,7 +2588,7 @@ test("staff tag a project on a phone and filter the project list by that tag", a
   await panel.getByRole("link", { name: tag, exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/projects\?tag=/);
   await expect(page.locator('select[name="tag"]')).toHaveValue(tag);
-  await expect(page.getByRole("link", { name: "Morgan Kitchen Renovation" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Morgan Kitchen Renovation", exact: true })).toBeVisible();
   await expect(page.getByRole("row")).toHaveCount(2);
   await assertNoHorizontalScroll(page);
   await crashes.assertHealthy();
@@ -3917,5 +3922,78 @@ test("lists people check on a phone show their amounts and dates without sideway
   expect(second.y - (first.y + first.height)).toBeGreaterThanOrEqual(12);
   await page.goto("/admin/files");
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("a project manager copies a project, moves its dates, invoices it and sees it on the timeline, on a phone", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const name = `E2E job ${Date.now() % 100000}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/projects?q=Morgan+Kitchen");
+  await page.getByRole("link", { name: "Copy Morgan Kitchen Renovation" }).click();
+  await page.locator('input[name="name"]').fill(name);
+  await page.locator('input[name="starts_on"]').fill("2027-03-01");
+  await page.getByRole("button", { name: "Copy project" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  const project = page.url().match(/projects\/(\d+)/)![1];
+
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Adjust timeline" }).click();
+  const dates = page.getByRole("dialog");
+  await dates.locator('input[name="deadline_on"]').fill("2027-02-01");
+  await dates.getByRole("button", { name: "Save" }).click();
+  await expect(dates.getByRole("alert")).toBeVisible();
+  await dates.locator('input[name="deadline_on"]').fill("2027-05-01");
+  await dates.locator('input[name="reason"]').fill("Cabinets arrive late");
+  await dates.getByRole("button", { name: "Save" }).click();
+  await expect(dates).toHaveCount(0);
+  await expect(page.locator(".record-facts").getByText("May 1, 2027")).toBeVisible();
+  await openProjectTab(page, "Activity");
+  await expect(page.getByText("noted a delay: Cabinets arrive late")).toBeVisible();
+  await openProjectTab(page, "Timeline");
+  await expect(page.getByRole("region", { name: "Timeline of the project" }).getByRole("link", { name: "Cabinet installation" })).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  await page.goto(`/admin/projects/${project}/edit`);
+  await page.locator('input[name="cost"]').fill("4,500");
+  await page.getByRole("button", { name: "Update project" }).click();
+  await expect(page.getByText("Project updated.")).toBeVisible();
+  await page.getByRole("link", { name: "Invoice project" }).click();
+  await page.locator('input[name="amount"]').fill("1500");
+  await page.getByRole("button", { name: "Create draft invoice" }).click();
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+/);
+  await expect(page.getByText("$1,500.00").filter({ visible: true }).first()).toBeVisible();
+
+  await page.goto("/admin/projects?view=timeline");
+  await expect(page.getByRole("region", { name: "Timeline of all projects" }).getByRole("link", { name })).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await page.goto(`/admin/projects/${project}`);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Delete project" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Project moved to Trash.")).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("an administrator adds a project status, uses it on many projects and sees it counted", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const status = `E2E punch list ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/project-statuses");
+  await page.getByLabel("Name for new status").fill(status);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByLabel(`Name for ${status}`)).toBeVisible();
+  await page.goto("/admin/projects?q=Parker");
+  await page.getByLabel("Select all").check();
+  await page.getByRole("button", { name: /Change selected/ }).click();
+  await page.getByRole("button", { name: status }).click();
+  const chip = page.getByRole("navigation", { name: "Show" }).getByRole("link", { name: status });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page.getByRole("link", { name: "Parker Exterior Refresh", exact: true })).toBeVisible();
   await crashes.assertHealthy();
 });

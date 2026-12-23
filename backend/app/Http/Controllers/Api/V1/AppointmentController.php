@@ -34,7 +34,8 @@ class AppointmentController extends Controller
         $input = $request->validate([
             // Every appointment of one customer, or everyone's in a range of days.
             'customer' => ['sometimes', 'integer', 'min:1'],
-            'from' => ['required_without:customer', 'date_format:Y-m-d'],
+            'project' => ['sometimes', 'integer', 'min:1'],
+            'from' => ['required_without_all:customer,project', 'date_format:Y-m-d'],
             'to' => ['required_with:from', 'date_format:Y-m-d', 'after_or_equal:from'],
             'mine' => ['sometimes', 'boolean'],
         ]);
@@ -45,6 +46,9 @@ class AppointmentController extends Controller
             $to = CarbonImmutable::parse($input['to'])->addDay()->startOfDay();
             abort_if($from->diffInDays($to) > 62, 422, 'Choose a range of up to 62 days.');
             $query->where('starts_at', '<', $to)->where('ends_at', '>', $from);
+        }
+        if (isset($input['project'])) {
+            $query->where('project_id', $input['project']);
         }
         if (isset($input['customer'])) {
             $query->where('customer_account_id', $input['customer']);
@@ -65,7 +69,7 @@ class AppointmentController extends Controller
         abort_unless($user->isStaff(), 403);
 
         return response()->json(['data' => [
-            'projects' => Project::query()->forStaff($user)->whereNotIn('status', ['completed'])->orderBy('name')->limit(300)->get(['id', 'name', 'customer_account_id']),
+            'projects' => Project::query()->forStaff($user)->whereNotIn('status', Project::CLOSED)->orderBy('name')->limit(300)->get(['id', 'name', 'customer_account_id']),
             'leads' => Lead::query()->visibleTo($user)->whereNotIn('status', LeadStatus::keysFor('won', 'lost'))->orderBy('name')->limit(300)->get(['id', 'name']),
             'customers' => Gate::forUser($user)->allows('pick-customers') ? CustomerAccount::query()->orderBy('name')->limit(500)->get(['id', 'name']) : [],
             'staff' => User::query()->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')->orderBy('name')->get(['id', 'name']),

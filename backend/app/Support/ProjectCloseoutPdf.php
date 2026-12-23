@@ -43,7 +43,7 @@ class ProjectCloseoutPdf
         $money = fn (int $cents): string => ($cents < 0 ? '−' : '').'$'.number_format(abs($cents) / 100, 2);
         $day = fn ($date): string => $date ? $date->format('M j, Y') : '—';
         $account = $project->customerAccount;
-        $status = ['planning' => 'Planning', 'in_progress' => 'In progress', 'completed' => 'Completed'][$project->status] ?? $project->status;
+        $status = $project->statusName();
 
         $permits = ProjectPermit::query()->where('project_id', $project->id)->orderBy('id')->get();
         $permitRows = $permits->map(fn (ProjectPermit $p): string => '<tr><td>'.e($p->permit_type).($p->jurisdiction ? '<div class="muted">'.e($p->jurisdiction).'</div>' : '').'</td><td>'.e($p->permit_number ?? '—').'</td>'

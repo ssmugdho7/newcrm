@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Enums\UserRole;
 use App\Models\CustomerAccount;
+use App\Models\Project;
+use App\Models\ProjectMilestone;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -36,6 +39,33 @@ class CompleteLegacyRecordsTest extends TestCase
         $schema->create('tblstaff', function (Blueprint $table): void {
             $table->increments('staffid');
             $table->string('last_login')->nullable();
+        });
+        $schema->create('tblprojects', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('status');
+            $table->integer('billing_type')->default(1);
+            $table->integer('progress_from_tasks')->default(1);
+            $table->integer('progress')->default(0);
+            foreach (['deadline', 'date_finished', 'project_cost', 'project_rate_per_hour', 'estimated_hours'] as $text) {
+                $table->string($text)->nullable();
+            }
+        });
+        $schema->create('tblsi_custom_status', function (Blueprint $table): void {
+            $table->integer('id');
+            $table->string('relto');
+            $table->string('name');
+        });
+        $schema->create('tblmilestones', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->text('description')->nullable();
+        });
+        $schema->create('tbltasks', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('priority')->default(2);
+            $table->integer('milestone')->default(0);
+            $table->integer('billable')->default(1);
+            $table->string('startdate')->nullable();
+            $table->string('hourly_rate')->nullable();
         });
     }
 
@@ -78,5 +108,47 @@ class CompleteLegacyRecordsTest extends TestCase
         $this->artisan('crm:complete-legacy-records')->assertSuccessful();
         $this->assertNull($bay->refresh()->disabled_at);
         $this->assertNull($bay->website);
+    }
+
+    public function test_projects_get_their_own_status_dates_and_price_once(): void
+    {
+        $account = CustomerAccount::factory()->create();
+        $make = fn (string $status): Project => Project::factory()->for($account)->create(['status' => $status]);
+        // The import took "Drawings Pending" (4) for finished and "Cancelled" for completed.
+        [$drawings, $cancelled, $moved] = [$make('completed'), $make('completed'), $make('completed')];
+        $legacy = DB::connection('legacy');
+        $legacy->table('tblsi_custom_status')->insert([['id' => 4, 'relto' => 'projects', 'name' => 'Estimate Approved / Contract Signed'], ['id' => 18, 'relto' => 'projects', 'name' => 'Cancelled'], ['id' => 13, 'relto' => 'projects', 'name' => 'On Hold']]);
+        $legacy->table('tblprojects')->insert([
+            ['id' => 1, 'status' => 4, 'progress_from_tasks' => 0, 'progress' => 30, 'deadline' => '2026-12-31', 'project_cost' => '45000.50', 'estimated_hours' => '12.00'],
+            ['id' => 2, 'status' => 18, 'progress_from_tasks' => 1, 'progress' => 0, 'deadline' => null, 'project_cost' => '0.00', 'estimated_hours' => null],
+            ['id' => 3, 'status' => 13, 'progress_from_tasks' => 1, 'progress' => 0, 'deadline' => null, 'project_cost' => null, 'estimated_hours' => null],
+        ]);
+        foreach ([$drawings, $cancelled, $moved] as $index => $project) {
+            $this->remember('projects', $index + 1, 'projects', $project->id);
+        }
+        $step = new ProjectMilestone(['name' => 'Framing', 'status' => 'planned', 'client_visible' => true]);
+        $step->project_id = $drawings->id;
+        $step->save();
+        $task = new Task(['name' => 'Order windows', 'status' => 'not_started', 'due_on' => '2026-10-20', 'client_visible' => false]);
+        $task->project_id = $drawings->id;
+        $task->save();
+        $legacy->table('tblmilestones')->insert(['id' => 7, 'description' => '<p>Walls &amp; roof</p>']);
+        $legacy->table('tbltasks')->insert(['id' => 5, 'priority' => 4, 'milestone' => 7, 'startdate' => '2026-10-01', 'hourly_rate' => '0.00']);
+        $this->remember('milestones', 7, 'project_milestones', $step->id);
+        $this->remember('tasks', 5, 'tasks', $task->id);
+
+        $this->artisan('crm:complete-legacy-records')->assertSuccessful();
+        $drawings->refresh();
+        $this->assertSame(['planning', 'Drawings Pending', '2026-12-31', 4500050, 12.0, 30], [$drawings->status, $drawings->statusName(), $drawings->deadline_on->toDateString(), $drawings->cost_cents, $drawings->estimated_hours, $drawings->progress]);
+        $this->assertSame(['cancelled', 'Cancelled', null], [$cancelled->refresh()->status, $cancelled->statusName(), $cancelled->cost_cents]);
+        // "On Hold" came over as under way, so somebody finished this one here.
+        $this->assertSame(['completed', null], [$moved->refresh()->status, $moved->project_status_id]);
+        $task->refresh();
+        $this->assertSame(['urgent', '2026-10-01', $step->id, false], [$task->priority, $task->starts_on->toDateString(), $task->project_milestone_id, $task->billable]);
+        $this->assertSame('Walls & roof', $step->refresh()->description);
+
+        $drawings->forceFill(['deadline_on' => null])->save();
+        $this->artisan('crm:complete-legacy-records')->assertSuccessful();
+        $this->assertNull($drawings->refresh()->deadline_on);
     }
 }

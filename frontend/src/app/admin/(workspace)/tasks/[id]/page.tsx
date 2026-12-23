@@ -13,7 +13,7 @@ import type { Reminder } from "@/lib/follow-up";
 import { can, initials, type StaffMember } from "@/lib/crm";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
 import { deleteDeliveryRecord } from "@/lib/delivery-actions";
-import { repeatSummary, type Project, type Task } from "@/lib/delivery";
+import { repeatSummary, taskPriorities, type Project, type Task } from "@/lib/delivery";
 import { formatDay } from "@/lib/sales";
 import { requestTime, type TaskWork, type TimeEntry } from "@/lib/work";
 
@@ -34,6 +34,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   // The creator of a standalone to-do can edit it; project tasks need projects.manage.
   const canEdit = canManage || (standalone && task.created_by === user.id);
   const staffOptions = standalone && canEdit ? (await crmApi<{ data: StaffMember[] }>("/staff")).data : project?.members ?? [];
+  const milestones = project ? (await crmApi<{ data: { milestones: { id: number; name: string }[] } }>(`/projects/${project.id}/gantt`)).data.milestones : [];
   const assigned = task.assignees.some(({ id: assignee }) => assignee === user.id);
   const followers = task.followers ?? [];
   const following = followers.some(({ id: follower }) => follower === user.id);
@@ -41,7 +42,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   return <div className="delivery-stack">
     {task.project ? <Link href={`/admin/projects/${task.project_id}`} className="back-link">{t("Back to {name}", { name: task.project.name })}</Link>
       : <Link href="/admin/tasks" className="back-link">{t("Back to tasks")}</Link>}
-    <div className="page-heading"><div><p className="eyebrow">{t("Task")}</p><h1>{task.name}</h1><p><Status value={task.status} /></p></div>
+    <div className="page-heading"><div><p className="eyebrow">{t("Task")}</p><h1>{task.name}</h1><p className="pill-row"><Status value={task.status} />{task.priority && task.priority !== "medium" && <span className={`pill priority-${task.priority}`}>{t(taskPriorities[task.priority])}</span>}</p></div>
       {canEdit && <DeleteDialog label={t("Delete task")} title={t("Move this task to Trash?")}
         description={t("The task will disappear from staff and customer views until it is restored.")}
         action={deleteDeliveryRecord.bind(null, "tasks", id)} />}</div>
@@ -60,6 +61,8 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             {task.customer_account && <div><dt>{t("Customer")}</dt><dd><Link href={`/admin/customers/${task.customer_account.id}`}>{task.customer_account.name}</Link></dd></div>}
             {task.lead && <div><dt>{t("Lead")}</dt><dd><Link href={`/admin/leads/${task.lead.id}`}>{task.lead.name}</Link></dd></div>}
             {task.creator && <div><dt>{t("Created by")}</dt><dd>{task.creator.name}</dd></div>}
+            {task.milestone && <div><dt>{t("Milestone")}</dt><dd><Link href={`/admin/projects/${task.project_id}?tab=milestones`}>{task.milestone.name}</Link></dd></div>}
+            {task.starts_on && <div><dt>{t("Start date")}</dt><dd>{formatDay(task.starts_on.slice(0, 10), undefined, t.locale)}</dd></div>}
             <div><dt><CalendarDays size={15} aria-hidden="true" />{t("Due")}</dt><dd>{task.due_on ? formatDay(task.due_on.slice(0, 10), undefined, t.locale) : t("Not scheduled")}</dd></div>
             <div><dt><UsersRound size={15} aria-hidden="true" />{t("Assigned")}</dt><dd>{task.assignees.length ? <span className="avatar-stack">{task.assignees.map((person) =>
               <span key={person.id} className={`avatar tone-${person.id % 5}`} title={person.name}>{initials(person.name)}</span>)}</span> : t("Unassigned")}
@@ -77,6 +80,6 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
         <RemindersPanel subject={{ type: "task", id }} reminders={reminders} staff={task.assignees} viewerId={user.id} now={now} />
       </aside>
     </div>
-    {canEdit && (project || standalone) && <DeliveryPanel><details><summary>{t("Edit task")}</summary><TaskForm task={task} projectId={project?.id ?? null} staff={staffOptions} /></details></DeliveryPanel>}
+    {canEdit && (project || standalone) && <DeliveryPanel><details><summary>{t("Edit task")}</summary><TaskForm task={task} projectId={project?.id ?? null} staff={staffOptions} milestones={milestones} money={canManage || can(user, "sales.view")} /></details></DeliveryPanel>}
   </div>;
 }

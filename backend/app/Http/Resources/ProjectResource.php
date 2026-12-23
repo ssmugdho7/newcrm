@@ -17,6 +17,9 @@ class ProjectResource extends JsonResource
             'name' => $this->name,
             'status' => $this->status,
             'summary' => $this->summary,
+            'starts_on' => $this->starts_on?->toDateString(),
+            'deadline_on' => $this->deadline_on?->toDateString(),
+            'percent' => $this->progressPercent(),
             'tasks' => $this->whenLoaded('tasks', fn () => $this->tasks->map(fn ($task) => [
                 'id' => $task->id,
                 'name' => $task->name,

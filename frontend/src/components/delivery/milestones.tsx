@@ -18,7 +18,7 @@ export function ProjectMilestones({ result, project, canManage, href, query }: {
       {result.data.length ? <DataTable label={t("Milestones")}>
         <thead><tr><th scope="col">{t("Milestone")}</th><th scope="col">{t("Target date")}</th><th scope="col">{t("Status")}</th>{canManage && <th scope="col">{t("Actions")}</th>}</tr></thead>
         <tbody>{result.data.map((item) => <tr key={item.id}>
-          <th scope="row">{item.name}</th><td>{item.due_on ? (canManage ? item.due_on : formatDay(item.due_on.slice(0, 10), undefined, t.locale)) : "—"}</td><td>{t(milestoneStatuses[item.status])}</td>
+          <th scope="row">{item.name}{canManage && item.description && <small className="muted cell-note">{item.description}</small>}</th><td>{item.due_on ? `${item.starts_on ? `${formatDay(item.starts_on.slice(0, 10), undefined, t.locale)} – ` : ""}${formatDay(item.due_on.slice(0, 10), undefined, t.locale)}` : "—"}</td><td>{t(milestoneStatuses[item.status])}</td>
           {canManage && <td>
             <details><summary>{t("Edit milestone")}</summary><MilestoneForm project={project} milestone={item as Milestone} /></details>
             <DeleteDialog label={t("Delete milestone")} title={t("Move this milestone to Trash?")}

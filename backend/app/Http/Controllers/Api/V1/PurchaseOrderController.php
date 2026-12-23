@@ -61,7 +61,7 @@ class PurchaseOrderController extends Controller
 
         return response()->json(['data' => [
             'vendors' => Vendor::query()->where('active', true)->orderBy('name')->limit(1000)->get(['id', 'name', 'type']),
-            'projects' => Project::query()->where('status', '!=', 'completed')->orderBy('name')->limit(1000)->get(['id', 'name']),
+            'projects' => Project::query()->whereNotIn('status', Project::CLOSED)->orderBy('name')->limit(1000)->get(['id', 'name']),
             'items' => PurchasingItem::query()->where('active', true)->orderBy('name')->limit(1000)->get(['id', 'code', 'name', 'unit', 'cost_cents', 'vendor_id']),
         ]]);
     }
