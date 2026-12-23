@@ -114,3 +114,5 @@ The `agreements` step of `crm:import-legacy` brings over contracts and proposals
   - `{proposal_items}` is replaced with the proposal's line items.
 - **Both:** the legacy `hash` is kept, so emailed links still open. Signature images are copied from `uploads/contracts/{id}/` and `uploads/proposals/{id}/` when the uploads copy has them.
 - **Comments:** `tblcontract_comments` and `tblproposal_comments` come across with their date. A staff id of 0 was the customer. A comment by staff who were not imported shows as "Former staff". Comments on contracts or proposals that were skipped are skipped too.
+
+The import did not bring the contract type, project, private description, "marked as signed" or the contract fields nobody had filled in. `crm:complete-legacy-contracts` adds them from the same restored copy (`--dry-run` first). It only fills in what is empty here and leaves everything staff changed alone, so unlike the import it is safe on the live CRM and can be repeated.

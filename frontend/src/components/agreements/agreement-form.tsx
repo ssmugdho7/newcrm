@@ -227,7 +227,7 @@ function CompanyFields({ fields, errors, onFill }: { fields: CustomFieldValue[];
     if (address) window.open(`https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: address })}`, "_blank", "noopener");
   };
   return <fieldset className="company-fields" ref={box}><legend>{t("More details")}</legend>
-    {parts[0] && <div className="address-tools"><label className="field">{t("Paste a full address to fill in the property's")}<input autoComplete="off" maxLength={250} placeholder={t("123 Main St, Tampa, FL 33602")} onChange={(event) => { event.stopPropagation(); if (/\d{5}(-\d{4})?\s*(,.*)?$/.test(event.target.value)) fill(event.target.value); }}
+    {parts[0] && <div className="address-tools"><label className="field">{t("Paste a full address to fill in the fields below")}<input autoComplete="off" maxLength={250} placeholder={t("123 Main St, Tampa, FL 33602")} onChange={(event) => { event.stopPropagation(); if (/\d{5}(-\d{4})?\s*(,.*)?$/.test(event.target.value)) fill(event.target.value); }}
       onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); fill(event.currentTarget.value); } }} /></label>
       <Button type="button" onClick={openMap}><MapPin size={16} aria-hidden="true" />{t("Open in Google Maps")}</Button>{map && <small className="field-error" role="alert">{t(map)}</small>}</div>}
     <div className="form-grid">{fields.map((field) => field.editable ? <FieldInput key={field.id} field={field} error={errors?.[`values.${field.id}`]?.[0]} />

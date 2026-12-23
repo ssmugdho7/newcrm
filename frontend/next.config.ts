@@ -73,12 +73,12 @@ const nextConfig: NextConfig = {
       // The old online store pages.
       { source: "/products/client", destination: "/store", permanent: false },
       { source: "/products/client/:path*", destination: "/store", permanent: false },
-      // Staff bookmarks of the old contract and proposal pages.
+      // Staff bookmarks of the old contract and proposal pages. Records have new numbers here, so theirs open the list.
       { source: "/admin/contracts/contract", destination: "/admin/contracts/new", permanent: false },
-      { source: "/admin/contracts/contract/:id(\\d+)", destination: "/admin/contracts/:id", permanent: false },
+      { source: "/admin/contracts/contract/:id(\\d+)", destination: "/admin/contracts", permanent: false },
       { source: "/admin/proposals/proposal", destination: "/admin/proposals/new", permanent: false },
-      { source: "/admin/proposals/proposal/:id(\\d+)", destination: "/admin/proposals/:id", permanent: false },
-      { source: "/admin/proposals/list_proposals/:id(\\d+)", destination: "/admin/proposals/:id", permanent: false },
+      { source: "/admin/proposals/proposal/:id(\\d+)", destination: "/admin/proposals", permanent: false },
+      { source: "/admin/proposals/list_proposals/:id(\\d+)", destination: "/admin/proposals", permanent: false },
       // The old customer sign-up page.
       { source: "/authentication/register", destination: "/register", permanent: false },
     ];

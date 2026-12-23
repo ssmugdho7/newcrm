@@ -4221,7 +4221,7 @@ export const esStaff: Record<string, string> = {
   "Save proposal": "Guardar propuesta",
   "Insert a template and its fields are filled in with this customer's details. Add or change templates on the": "Inserte una plantilla y sus campos se completan con los datos de este cliente. Agregue o cambie plantillas en la",
   "Templates page": "página de Plantillas",
-  "Paste a full address to fill in the property's": "Pegue una dirección completa para llenar la de la propiedad",
+  "Paste a full address to fill in the fields below": "Pegue una dirección completa para llenar los campos de abajo",
   "Open in Google Maps": "Abrir en Google Maps",
   "Fill in the property address first.": "Complete primero la dirección de la propiedad.",
   "Renewal history": "Historial de renovaciones",
