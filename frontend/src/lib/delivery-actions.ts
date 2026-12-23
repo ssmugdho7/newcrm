@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, getT, requirePermission, requireUser } from "./api";
+import { parseCents } from "./sales";
 
 export type DeliveryState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };
 
@@ -29,6 +30,15 @@ function refresh() {
 
 export async function saveProject(id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
   await requirePermission("projects.manage");
+  const billing = text(form, "billing_type") || "fixed";
+  const [cost, rate] = ["cost", "rate"].map((name) => text(form, name).trim() ? parseCents(text(form, name)) : null);
+  const hours = text(form, "estimated_hours").trim() ? Number(text(form, "estimated_hours")) : null;
+  const wrong = {
+    ...(billing === "fixed" && text(form, "cost").trim() && cost === null ? { cost: ["Enter an amount in dollars, like 12500."] } : {}),
+    ...(billing === "project_hours" && text(form, "rate").trim() && rate === null ? { rate: ["Enter an amount in dollars, like 85."] } : {}),
+    ...(hours !== null && !(hours >= 0) ? { hours: ["Enter the hours as a number, like 120.5."] } : {}),
+  };
+  if (Object.keys(wrong).length) return { message: "Check the highlighted fields.", fields: wrong };
   let response: { data: { id: number } };
   try {
     response = await crmApi(id ? `/projects/${id}` : "/projects", {
@@ -37,10 +47,16 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
         ...(id ? {} : { customer_account_id: Number(form.get("customer_account_id")), ...linkedRecord(form) }),
         name: text(form, "name"),
         summary: text(form, "summary"),
-        status: text(form, "status"),
+        ...(Number(form.get("project_status_id")) ? { project_status_id: Number(form.get("project_status_id")) } : { status: text(form, "status") }),
         client_visible: form.has("client_visible"),
         permit_required: form.has("permit_required"),
         starts_on: text(form, "starts_on") || null,
+        deadline_on: text(form, "deadline_on") || null,
+        billing_type: billing,
+        cost_cents: billing === "fixed" ? cost : null,
+        rate_cents: billing === "project_hours" ? rate : null,
+        estimated_hours: hours,
+        progress: form.has("progress_from_tasks") ? null : Number(text(form, "progress")) || 0,
         scope_of_work: text(form, "scope_of_work").trim() || null,
         member_ids: form.getAll("member_ids").map(Number),
       },
@@ -51,8 +67,7 @@ export async function saveProject(id: number | null, _: DeliveryState, form: For
     return errorState(error);
   }
   refresh();
-  if (!id) redirect(`/admin/projects/${response.data.id}`);
-  return { saved: true, message: "Project updated." };
+  redirect(`/admin/projects/${response.data.id}?saved=${id ? "changes" : "new"}`);
 }
 
 /** "Repeat every N unit" from the task form; an empty number means the task doesn't repeat. */
@@ -67,6 +82,8 @@ function repeatRule(form: FormData) {
 export async function saveTask(projectId: number | null, id: number | null, _: DeliveryState, form: FormData): Promise<DeliveryState> {
   if (projectId === null) await requireUser("staff");
   else await requirePermission("projects.manage");
+  const rate = text(form, "hourly_rate").trim() ? parseCents(text(form, "hourly_rate")) : null;
+  if (rate === null && text(form, "hourly_rate").trim()) return { message: "Check the highlighted fields.", fields: { rate: ["Enter an amount in dollars, like 85."] } };
   let response: { data: { id: number } };
   try {
     response = await crmApi(id ? `/tasks/${id}` : "/tasks", {
@@ -77,6 +94,10 @@ export async function saveTask(projectId: number | null, id: number | null, _: D
         description: text(form, "description"),
         status: text(form, "status"),
         due_on: text(form, "due_on"),
+        starts_on: text(form, "starts_on") || null,
+        ...(text(form, "priority") ? { priority: text(form, "priority") } : {}),
+        ...(form.has("project_milestone_id") ? { project_milestone_id: Number(form.get("project_milestone_id")) || null } : {}),
+        ...(form.has("billing_shown") ? { billable: form.has("billable"), hourly_rate_cents: rate } : {}),
         client_visible: form.has("client_visible"),
         assignee_ids: form.getAll("assignee_ids").map(Number),
         follower_ids: form.getAll("follower_ids").map(Number),

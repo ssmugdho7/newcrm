@@ -101,6 +101,7 @@ const settings: { title: string; links: (SettingLink & Need)[] }[] = [
     { href: "/admin/lead-forms", label: "Lead forms", icon: FileInput, access: "admin", description: "Forms for your website and Facebook ads that create leads.", keywords: "web to lead website facebook embed capture" },
     { href: "/admin/customers/groups", label: "Customer groups", icon: UsersRound, access: "customers.manage", description: "Sort customers into groups to filter the list.", keywords: "category segment" },
     { href: "/admin/calendar/booking", label: "Booking page", icon: CalendarClock, access: "appointments.manage", description: "Online booking: services, company hours and staff hours.", keywords: "appointment schedule working hours availability" },
+    { href: "/admin/project-statuses", label: "Project statuses", icon: FolderOpen, access: "admin", description: "The steps projects go through, their colors and their order.", keywords: "stage phase job progress workflow" },
   ] },
   { title: "Sales and money", links: [
     { href: "/admin/sales/settings", label: "Sales settings", icon: ReceiptText, access: "sales.manage", description: "Company details, how PDFs look, tax rates and document numbers.", keywords: "invoice estimate tax address numbering prefix pdf logo" },

@@ -10,6 +10,26 @@ An administrator enters `DELETE` to trash a project or task. Trashing a project 
 
 Project milestones have a target date and a status. Administrators can add, edit, publish or trash milestones. The portal lists only published milestones for the account’s visible projects.
 
+## The Projects page and a project's page
+
+Rebuilt to work like the legacy pages (`/admin/projects`), with these parts:
+
+- **List**: counters (active / all, overdue, contract value, billed, permitted), the statuses in use with their counts, then the legacy columns: #, name, customer, tags, start date, deadline, members, status, progress. Contract value, billing type, estimated hours, tasks and the company's own fields can be added under **Columns**. Filters, sort, CSV export, and changing the status of or trashing many at once. **Show as a timeline** draws them all.
+- **Statuses**: the 23 legacy statuses are seeded, and administrators edit them under **Settings > Project statuses** (`project_statuses`). Each stands for a phase (`planning`, `in_progress`, `completed`, `cancelled`), kept in `projects.status`. Rules, the portal and older records use the phase. A status in use can't be removed or change its phase. Finishing a project still needs its permits to have passed final inspection, one by one or in bulk.
+- **Project page**: money on top, then one tab at a time (overview, tasks, timesheets, milestones, timeline, permits, change orders, files, subcontractors, proposals, estimates, invoices, expenses, credit notes, contracts, appointments, reminders, notes, activity). Only the open tab is read.
+- **Dates**: a deadline, and **Adjust timeline** with a reason. The change or delay note goes into the activity log.
+- **Progress** follows the finished tasks, or is set by hand.
+- **Copy project** takes the description, price, tags and own fields, and what is ticked of the team, milestones and tasks (with checklists, assignees, followers). Dates keep their distance from the start. Permits, money and files don't come along.
+- **Invoice project** (`sales.manage`) starts a draft from an amount of the price, or the logged hours that aren't on an invoice yet (one line, a line per task or per timesheet), and billable expenses. `billed_document_id` on `time_entries` and `expenses` keeps them from being billed twice; trashing the invoice frees them.
+
+Access: staff see the projects they are on; `projects.manage` sees and changes all. Contract value and hourly rates need `projects.manage` or `sales.view`; invoiced, paid, expenses and margin need `sales.view`; a pin belongs to one person. New team members get a notification.
+
+Evidence from the legacy database: `php artisan crm:complete-legacy-records` (from a restored **copy**, `--dry-run` first) fills in each project's own status, deadline, price, hours and progress, each task's start, priority, milestone and rate, and milestone descriptions. It only fills what is empty and leaves a status changed here alone.
+
+Left out: project discussions as a separate tab (four in the legacy data, imported as notes), the "project created" email to customers, and "export project data" (the closeout PDF and the CSV cover it). Support tickets linked to a project come with the tickets page.
+
+Run `php artisan test --filter=ProjectWorkspaceTest` in `backend/`.
+
 ## Standalone to-dos
 
 A task doesn't need a project. Any staff member can add a to-do from **Tasks → New to-do** (`/admin/tasks/new`), optionally linked to a customer account or a lead, and assign it to active staff. The creator, its assignees and staff with **Manage projects** can see it. The creator and project managers can edit or trash it; assignees can update its status. A standalone to-do is never shown in the customer portal. Its checklist, discussion and timer work as on a project task; time logged on it has no project. The task list's "Only tasks without a project" filter shows just these. Legacy tasks that weren't on a project import as standalone to-dos (see [importing the legacy CRM](legacy-import.md)).
@@ -48,7 +68,7 @@ Project pages show an activity timeline (task changes, status moves, checklist t
 
 This ports the legacy scope converter (`sc_admin_fixes`, "Convert Scope to Tasks" and the overview's execution schedule).
 
-- The project form has a **Start date** and a staff-only **Scope of work**. Customers never see the scope; the portal shows only the summary.
+- The project form has a start date and a staff-only **Scope of work**. Customers never see the scope; the portal shows only the summary.
 - A line that starts with `Day N:` or `Step N -` (also `–`, `—` or `:`, any case) begins a day; the lines under it are its details. Text before the first heading is ignored. "Step 3" is the same as "Day 3". The schedule reads the scope of work, or the summary when the scope is empty.
 - Day N falls on start date + (N − 1) days. N must be 1 to 366, and a scope can have at most 100 days.
 - The **Execution schedule** panel lists each day with its date, details and the status of its task, or "Not scheduled". Anyone who can see the project sees it.

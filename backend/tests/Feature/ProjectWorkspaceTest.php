@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\Appointment;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\Expense;
@@ -263,5 +264,21 @@ class ProjectWorkspaceTest extends TestCase
         $project->members()->attach($this->crew);
         $this->as($this->crew)->getJson("/api/v1/tasks/{$id}")->assertOk()->assertJsonMissingPath('data.hourly_rate_cents');
         $this->getJson("/api/v1/projects/{$other->id}/gantt")->assertNotFound();
+    }
+
+    public function test_a_projects_expenses_appointments_and_timesheets_are_its_own(): void
+    {
+        [$project, $other] = [$this->project(), $this->project()];
+        $task = $this->task($project, 'Demo');
+        (new TimeEntry)->forceFill(['task_id' => $task->id, 'project_id' => $project->id, 'user_id' => $this->crew->id, 'started_at' => '2026-12-01 14:00:00', 'ended_at' => '2026-12-01 15:00:00', 'minutes' => 60, 'note' => 'Demo'])->save();
+        foreach ([$project, $other] as $job) {
+            (new Expense)->forceFill(['title' => "For {$job->id}", 'category' => 'materials', 'amount_cents' => 500, 'spent_on' => '2026-12-01', 'project_id' => $job->id, 'recorded_by' => $this->admin->id])->save();
+            (new Appointment)->forceFill(['title' => "At {$job->id}", 'status' => 'scheduled', 'starts_at' => '2026-12-02 14:00:00', 'ends_at' => '2026-12-02 15:00:00', 'project_id' => $job->id, 'customer_account_id' => $job->customer_account_id, 'created_by' => $this->admin->id])->save();
+        }
+        $this->as($this->admin)->getJson("/api/v1/expenses?project={$project->id}")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', "For {$project->id}")->assertJsonPath('meta.total_cents', 500);
+        $this->getJson("/api/v1/appointments?project={$project->id}")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', "At {$project->id}");
+        $this->getJson('/api/v1/appointments')->assertUnprocessable();
+        $this->getJson("/api/v1/projects/{$project->id}/time")->assertOk()->assertJsonCount(1, 'data.entries')->assertJsonPath('data.entries.0.user', $this->crew->name)->assertJsonPath('data.entries.0.note', 'Demo');
+        $this->as($this->crew)->getJson("/api/v1/projects/{$other->id}/time")->assertNotFound();
     }
 }

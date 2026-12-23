@@ -5,7 +5,10 @@ export const projectStatuses = {
   planning: "Planning",
   in_progress: "In progress",
   completed: "Completed",
+  cancelled: "Cancelled",
 };
+export const taskPriorities = { low: "Low", medium: "Medium", high: "High", urgent: "Urgent" };
+export type TaskPriority = keyof typeof taskPriorities;
 export const taskStatuses = {
   not_started: "Not started",
   in_progress: "In progress",
@@ -19,8 +22,11 @@ export type Project = {
   id: number; name: string; status: ProjectStatus; summary: string; client_visible: boolean; permit_required?: boolean;
   starts_on?: string | null; scope_of_work?: string | null;
   customer_account: StaffMember; members?: StaffMember[]; tasks_count: number;
+  project_status_id: number | null; project_status: { id: number; name: string; phase: ProjectStatus; color: string } | null; percent: number;
+  deadline_on: string | null; finished_on: string | null; billing_type: "fixed" | "project_hours" | "task_hours"; cost_cents?: number | null; rate_cents?: number | null;
+  estimated_hours: number | null; progress: number | null; created_at: string; creator?: StaffMember | null;
 };
-export type PortalProject = Pick<Project, "id" | "name" | "status" | "summary"> & {
+export type PortalProject = Pick<Project, "id" | "name" | "status" | "summary" | "percent" | "deadline_on" | "starts_on"> & {
   tasks: Pick<Task, "id" | "name" | "status" | "due_on">[];
 };
 export type RepeatUnit = "day" | "week" | "month" | "year";
@@ -40,6 +46,7 @@ export function repeatSummary(task: Pick<Task, "repeat_every" | "repeat_unit" | 
 
 export type Task = {
   id: number; name: string; description: string | null; status: TaskStatus; due_on: string | null;
+  starts_on?: string | null; priority?: TaskPriority; project_milestone_id?: number | null; milestone?: StaffMember | null; billable?: boolean; hourly_rate_cents?: number | null;
   client_visible: boolean; project_id: number | null; project: StaffMember | null; assignees: StaffMember[]; followers?: StaffMember[];
   created_by?: number | null; creator?: StaffMember | null;
   repeat_every?: number | null; repeat_unit?: RepeatUnit | null; repeat_cycles?: number | null; repeat_count?: number; next_repeat_on?: string | null;

@@ -84,13 +84,13 @@ export async function sendPasswordLink(customer: number, contact: number): Promi
 }
 
 /** Administrators only: opens the portal as this contact sees it. The administrator's own session waits. */
-export async function visitPortal(customer: number, contact: number): Promise<CustomerActionState> {
+export async function visitPortal(customer: number, contact: number, page = "/portal"): Promise<CustomerActionState> {
   await requireAdmin();
   try {
     const { data } = await crmApi<{ data: { token: string; expires_in: number } }>(`/customers/${customer}/contacts/${contact}/visit`, { method: "POST" });
     await startPortalVisit(data, `/admin/customers/${customer}`);
   } catch (error) { return failure(error); }
-  redirect("/portal");
+  redirect(/^\/portal(\/projects\/\d{1,15})?$/.test(page) ? page : "/portal");
 }
 
 export async function leavePortal() {

@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useId, useState } from "react";
 import type { StaffMember } from "@/lib/crm";
-import { projectStatuses, repeatUnits, taskStatuses, type Project, type Task } from "@/lib/delivery";
+import { repeatUnits, taskPriorities, taskStatuses, type Project, type Task } from "@/lib/delivery";
 import { saveProject, saveTask, setTaskStatus, type DeliveryState } from "@/lib/delivery-actions";
+import { billingTypes, projectPhases, type ProjectStatusOption } from "@/lib/project-list";
 import { PeoplePicker } from "@/components/people-picker";
 import { Button } from "@/components/ui";
 import { useT } from "@/components/i18n-provider";
@@ -17,20 +18,25 @@ function Feedback({ state }: { state: DeliveryState }) {
   const t = useT();
   return <>{state.message && <div className={`notice ${state.saved ? "success" : "error"}`} role={state.saved ? "status" : "alert"}>
     {t(state.message)}
-    {state.fields && <ul>{Object.values(state.fields).flat().map((error, index) => <li key={index}>{error}</li>)}</ul>}
+    {state.fields && <ul>{Object.values(state.fields).flat().map((error, index) => <li key={index}>{t(error)}</li>)}</ul>}
   </div>}</>;
 }
 
 /** The record a new project or task is made from. */
 export type LinkedRecord = { field: "agreement_id" | "sales_document_id" | "customer_account_id"; id: number };
 /** Details a new project takes from the contract, proposal or estimate it is made from. */
-export type ProjectSource = LinkedRecord & { customer: number; title: string; description?: string | null; starts_on?: string | null; scope?: string };
+export type ProjectSource = LinkedRecord & { customer: number; title: string; description?: string | null; starts_on?: string | null; scope?: string; value_cents?: number };
 
-export function ProjectForm({ project, staff, accounts = [], from, customer }: { project?: Project; staff: StaffMember[]; accounts?: StaffMember[]; from?: ProjectSource; /** Chosen when the page was opened from a customer. */ customer?: number }) {
+export function ProjectForm({ project, staff, statuses, accounts = [], from, customer }: { project?: Project; staff: StaffMember[]; statuses: ProjectStatusOption[]; accounts?: StaffMember[]; from?: ProjectSource; /** Chosen when the page was opened from a customer. */ customer?: number }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveProject.bind(null, project?.id ?? null), {});
+  const [billing, setBilling] = useState(project?.billing_type ?? "fixed");
+  const [fromTasks, setFromTasks] = useState((project?.progress ?? null) === null);
+  const [progress, setProgress] = useState(project?.progress ?? project?.percent ?? 0);
   const id = useId();
-  return <form className="form-stack" action={action}>
+  const dollars = (cents?: number | null) => cents == null ? "" : (cents / 100).toFixed(2);
+  const chosen = project ? project.project_status_id ?? "" : statuses.find(({ phase }) => phase === "planning")?.id ?? "";
+  return <form className="form-stack" action={action} onReset={(event) => event.preventDefault()}>
     {from && <input type="hidden" name={from.field} value={from.id} />}
     {!project && <div className="field">
       <label htmlFor={id}>{t("Customer account")}</label>
@@ -40,14 +46,27 @@ export function ProjectForm({ project, staff, accounts = [], from, customer }: {
       </select>
     </div>}
     <label className="field">{t("Project name")}<input name="name" required maxLength={180} defaultValue={project?.name ?? from?.title} /></label>
-    <label className="field">{t("Project summary")}<textarea name="summary" rows={4} required maxLength={5000} defaultValue={project?.summary ?? from?.description?.slice(0, 5000) ?? ""} /></label>
-    <label className="field">{t("Start date (optional)")}<input type="date" name="starts_on" defaultValue={project?.starts_on ?? from?.starts_on ?? ""} /></label>
+    <div className="form-grid">
+      <div className="field"><label htmlFor={`${id}-status`}>{t("Project status")}</label>
+        <input type="hidden" name="status" value={project?.status ?? "planning"} />
+        <select id={`${id}-status`} name="project_status_id" defaultValue={chosen}>
+          {chosen === "" && <option value="">{t(projectPhases[project?.status ?? "planning"])}</option>}
+          {statuses.map((status) => <option key={status.id} value={status.id}>{t(status.name)}</option>)}</select></div>
+      <label className="field">{t("Start date (optional)")}<input type="date" name="starts_on" defaultValue={project?.starts_on ?? from?.starts_on ?? ""} /></label>
+      <label className="field">{t("Deadline (optional)")}<input type="date" name="deadline_on" defaultValue={project?.deadline_on ?? ""} /></label>
+    </div>
+    <div className="form-grid">
+      <label className="field">{t("Billing type")}<select name="billing_type" value={billing} onChange={(event) => setBilling(event.target.value as typeof billing)}>{Object.entries(billingTypes).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
+      {billing === "fixed" && <label className="field">{t("Contract value ($)")}<input name="cost" inputMode="decimal" defaultValue={dollars(project?.cost_cents ?? from?.value_cents)} placeholder="12500.00" /></label>}
+      {billing === "project_hours" && <label className="field">{t("Rate per hour ($)")}<input name="rate" inputMode="decimal" defaultValue={dollars(project?.rate_cents)} placeholder="85.00" /></label>}
+      <label className="field">{t("Estimated hours")}<input name="estimated_hours" inputMode="decimal" defaultValue={project?.estimated_hours ?? ""} /></label>
+    </div>
+    <div className="field"><label className="checkbox-row"><input type="checkbox" name="progress_from_tasks" checked={fromTasks} onChange={(event) => setFromTasks(event.target.checked)} /> {t("Work out the progress from the finished tasks")}</label>
+      {!fromTasks && <label className="range-field"><span>{t("Progress {count}%", { count: progress })}</span><input type="range" name="progress" min={0} max={100} step={5} value={progress} onChange={(event) => setProgress(Number(event.target.value))} /></label>}</div>
+    <label className="field">{t("Project summary")}<span className="field-hint">{t("Customers read this when the project is shown in their portal.")}</span><textarea name="summary" rows={5} maxLength={60000} defaultValue={project?.summary ?? from?.description?.slice(0, 5000) ?? ""} /></label>
     <label className="field">{t("Scope of work (optional, staff only)")}
       <span className="field-hint">{t("Start a line with “Day 1:” or “Step 2 -” to plan that day. The lines under it are its details.")}</span>
       <textarea name="scope_of_work" rows={6} maxLength={60000} defaultValue={project?.scope_of_work ?? from?.scope ?? ""} /></label>
-    <div className="field"><label htmlFor={`${id}-status`}>{t("Project status")}</label>
-      <select id={`${id}-status`} name="status" defaultValue={project?.status ?? "planning"}><Options options={projectStatuses} /></select>
-    </div>
     <label className="staff-option"><input type="checkbox" name="client_visible" defaultChecked={project?.client_visible ?? false} /> {t("Show project and summary in customer portal")}</label>
     <label className="staff-option"><input type="checkbox" name="permit_required" defaultChecked={project?.permit_required ?? false} /> {t("Permit needed: the project can't be finished until every permit passes final inspection")}</label>
     <PeoplePicker name="member_ids" legend={t("Project team")} options={staff} selected={project?.members?.map(({ id }) => id) ?? []} />
@@ -56,7 +75,7 @@ export function ProjectForm({ project, staff, accounts = [], from, customer }: {
   </form>;
 }
 
-export function TaskForm({ projectId, task, staff, from }: { projectId: number | null; task?: Task; staff: StaffMember[]; from?: LinkedRecord }) {
+export function TaskForm({ projectId, task, staff, from, milestones = [], money }: { milestones?: { id: number; name: string }[]; /** This person may set what the work is billed at. */ money?: boolean; projectId: number | null; task?: Task; staff: StaffMember[]; from?: LinkedRecord }) {
   const t = useT();
   const [state, action, busy] = useActionState(saveTask.bind(null, projectId, task?.id ?? null), {});
   const statusId = useId();
@@ -67,7 +86,14 @@ export function TaskForm({ projectId, task, staff, from }: { projectId: number |
     <div className="field"><label htmlFor={statusId}>{t("Task status")}</label>
       <select id={statusId} name="status" defaultValue={task?.status ?? "not_started"}><Options options={taskStatuses} /></select>
     </div>
-    <label className="field">{t("Due date")}<input name="due_on" type="date" defaultValue={task?.due_on?.slice(0, 10)} /></label>
+    <div className="form-grid">
+      <label className="field">{t("Priority")}<select name="priority" defaultValue={task?.priority ?? "medium"}><Options options={taskPriorities} /></select></label>
+      <label className="field">{t("Start date")}<input name="starts_on" type="date" defaultValue={task?.starts_on?.slice(0, 10) ?? ""} /></label>
+      <label className="field">{t("Due date")}<input name="due_on" type="date" defaultValue={task?.due_on?.slice(0, 10)} /></label>
+      {milestones.length > 0 && <label className="field">{t("Milestone")}<select name="project_milestone_id" defaultValue={task?.project_milestone_id ?? ""}><option value="">{t("No milestone")}</option>{milestones.map((step) => <option key={step.id} value={step.id}>{step.name}</option>)}</select></label>}
+      {money && <label className="field">{t("Rate per hour ($)")}<input name="hourly_rate" inputMode="decimal" defaultValue={task?.hourly_rate_cents == null ? "" : (task.hourly_rate_cents / 100).toFixed(2)} placeholder={t("The project's rate")} /></label>}
+    </div>
+    {money && <label className="staff-option"><input type="hidden" name="billing_shown" value="1" /><input type="checkbox" name="billable" defaultChecked={task?.billable ?? true} /> {t("Billable: its hours can go on an invoice")}</label>}
     <fieldset className="repeat-fields"><legend>{t("Repeat (optional)")}</legend>
       <p className="muted">{t("A fresh copy, with the same people and an unticked checklist, is created each cycle after the due date.")}</p>
       <div className="form-grid">

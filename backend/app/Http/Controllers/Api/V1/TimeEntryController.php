@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\DB;
  */
 class TimeEntryController extends Controller
 {
+    private const TIMESHEETS = 300;
+
     public function index(Request $request): JsonResponse
     {
         $viewer = $request->user();
@@ -140,7 +142,9 @@ class TimeEntryController extends Controller
         $tasks = $entries->groupBy('task_id')->map(fn ($rows): array => ['id' => $rows->first()->task_id, 'name' => $rows->first()->task?->name, 'minutes' => $rows->sum(fn (TimeEntry $entry): int => $this->minutes($entry))])
             ->sortByDesc('minutes')->values();
 
-        return response()->json(['data' => ['total_minutes' => $people->sum('minutes'), 'people' => $people, 'tasks' => $tasks->take(10)]]);
+        return response()->json(['data' => ['total_minutes' => $people->sum('minutes'), 'people' => $people, 'tasks' => $tasks->take(10),
+            // The timesheets themselves, newest first.
+            'entries' => $entries->sortByDesc('started_at')->take(self::TIMESHEETS)->values()->map(fn (TimeEntry $entry): array => $this->present($entry->setRelation('project', $record), $user) + ['user' => $entry->user?->name])]]);
     }
 
     /** @return array<string, mixed> */

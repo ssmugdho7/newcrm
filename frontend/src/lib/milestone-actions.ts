@@ -16,6 +16,8 @@ export async function saveMilestone(project: number, milestone: number | null, _
       body: {
         name: form.get("name"),
         due_on: form.get("due_on"),
+        starts_on: form.get("starts_on") || null,
+        description: form.get("description") || null,
         status: form.get("status"),
         client_visible: form.has("client_visible"),
       },

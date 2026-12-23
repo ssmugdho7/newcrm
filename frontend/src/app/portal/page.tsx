@@ -15,7 +15,7 @@ const dayLabel = (iso: string, t: T) => new Intl.DateTimeFormat(intlLocale(t.loc
 const dayNumber = (iso: string) => new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: businessZone }).format(new Date(iso));
 
 export const generateMetadata = translatedTitle("Customer portal");
-const projectStatuses: Record<string, string> = { planning: "Planning", in_progress: "In progress", completed: "Completed" };
+const projectStatuses: Record<string, string> = { planning: "Planning", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
 
 export default async function Portal({ searchParams }: { searchParams: Promise<{ page?: string; unavailable?: string }> }) {
   const [user, t] = await Promise.all([requireUser("customer"), getT()]);
