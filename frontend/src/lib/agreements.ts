@@ -1,4 +1,5 @@
 import { intlLocale, type Locale } from "./i18n";
+import type { SalesItem, TaxRow } from "./sales";
 export type AgreementKind = "contract" | "proposal";
 /** "text": paragraphs of plain text. "html": formatted, cleaned by the API before it is stored. */
 export type ContentFormat = "text" | "html";
@@ -17,7 +18,18 @@ export type Agreement = {
   hidden_from_customer?: boolean; marked_signed_at?: string | null; marked_signed_by?: string | null;
   /** Values of the company's own fields, by field id, when the list shows them as columns. */
   fields?: Record<string, string>;
+  tags?: string[]; created_at?: string;
+  /** Proposals only. With items, value_cents is what they come to. */
+  items?: SalesItem[] | null; subtotal_cents?: number; discount_cents?: number; discount_percent_bp?: number | null; tax_basis_points?: number; tax_cents?: number; taxes?: TaxRow[]; adjustment_cents?: number;
+  /** The text doesn't show the items itself, so they go under it. */
+  items_below?: boolean;
+  proposal_date?: string | null; to?: Recipient; to_name?: string | null; allow_comments?: boolean;
+  /** Where a sent proposal stands. Only staff get it. */
+  stage?: "open" | "revised" | null; assigned_to?: { id: number; name: string } | null;
+  /** The estimate or invoice it became. */
+  document?: { id: number; kind: "estimate" | "invoice"; number: string } | null;
 };
+export type Recipient = { name: string | null; email: string | null; phone: string | null; address: string | null };
 
 /** Where staff open contracts and proposals. */
 export const agreementBase: Record<AgreementKind, string> = { contract: "/admin/contracts", proposal: "/admin/proposals" };
@@ -25,7 +37,7 @@ export const agreementHref = (agreement: { kind: AgreementKind; id: number }) =>
 
 export type NamedRef = { id: number; name: string };
 export type AgreementContact = { id: number; name: string; email: string; usual: boolean };
-export type AgreementOptions = { types: NamedRef[]; projects: NamedRef[]; contacts: AgreementContact[] };
+export type AgreementOptions = { types: NamedRef[]; projects: NamedRef[]; contacts: AgreementContact[]; /** Proposals: who can be in charge, and the customer's or lead's own details. */ team?: NamedRef[]; recipient?: Recipient | null };
 /** What a field in the text says right now, and where that comes from. */
 export type LiveField = { label: string; value: string; field: number | null; on: "contract" | "proposal" | "customer" | null };
 export type LiveFields = Record<string, LiveField>;

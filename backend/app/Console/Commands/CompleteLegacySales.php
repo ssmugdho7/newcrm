@@ -5,7 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Project;
 use App\Models\SalesDocument;
 use App\Support\Legacy\LegacyImporter;
-use App\Support\SafeHtml;
+use App\Support\Legacy\ReadsLegacyLines;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -13,7 +13,6 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -30,6 +29,8 @@ use Throwable;
 #[Description('Fill in the details of estimates, invoices and credit notes imported from the legacy CRM, where they are empty')]
 class CompleteLegacySales extends Command
 {
+    use ReadsLegacyLines;
+
     private const SOURCES = ['estimates' => 'estimate', 'invoices' => 'invoice', 'creditnotes' => 'credit_note'];
 
     private const ACCEPTED = 4;
@@ -149,8 +150,8 @@ class CompleteLegacySales extends Command
     }
 
     /**
-     * The import joined a line's name and long description and cut both at 200 characters. Lines that still read
-     * exactly like that get their own fields back; a document whose lines someone changed stays as it is.
+     * Lines that still read exactly as the import wrote them get their own fields back; a document whose lines
+     * someone changed stays as it is.
      */
     private function lines(Connection $legacy, SalesDocument $document, string $kind, int $id): void
     {
@@ -163,36 +164,10 @@ class CompleteLegacySales extends Command
         $new = [];
         foreach ($rows as $index => $row) {
             $item = $items[$index];
-            $name = trim((string) ($row->description ?? ''));
-            $details = $this->text($row->long_description ?? null, 5000);
-            $joined = Str::limit(trim($name.(filled($row->long_description ?? null) ? ' — '.$this->asImported($row->long_description) : '')) ?: 'Item', 200, '…');
-            $quantity = (float) ($row->qty ?? 1);
-            // A quantity the new CRM can't hold was written into the text by the import.
-            $odd = abs($quantity * 100 - round($quantity * 100)) >= 0.0001 || $quantity < 0.01 || $quantity > 100000;
-            $label = $odd ? ' ('.rtrim(rtrim(number_format($quantity, 4, '.', ''), '0'), '.').' × '.number_format((float) ($row->rate ?? 0), 2).')' : '';
-            $imported = $odd ? Str::limit($joined, 160, '…').$label : $joined;
-            if (($item['description'] ?? null) !== $imported || isset($item['details']) || isset($item['unit']) || isset($item['optional'])) {
+            if (($item['description'] ?? null) !== $this->importedDescription($row) || isset($item['details']) || isset($item['unit']) || isset($item['optional'])) {
                 return;
             }
-            if ($name === '') {
-                [$name, $details] = [Str::before((string) $details, "\n") ?: 'Item', str_contains((string) $details, "\n") ? trim(Str::after((string) $details, "\n")) : null];
-            }
-            $room = 200 - mb_strlen($label);
-            if (mb_strlen($name) > $room) {
-                $details = Str::limit(trim($name."\n".$details), 5000, '');
-                $name = Str::limit($name, $room - 1, '…');
-            }
-            $item['description'] = $name.$label;
-            if (filled($details)) {
-                $item['details'] = $details;
-            }
-            if (($unit = $this->text($row->unit ?? null, 20)) !== null) {
-                $item['unit'] = $unit;
-            }
-            if ((int) ($row->is_optional ?? 0) === 1) {
-                $item['optional'] = true;
-                $item['selected'] = (int) ($row->is_selected ?? 1) === 1;
-            }
+            $item = $this->lineTexts($row) + $item;
             $new[] = $item;
         }
         if ($new !== $items) {
@@ -221,19 +196,6 @@ class CompleteLegacySales extends Command
         $town = trim(implode(', ', array_filter([$part('city'), trim($part('state').' '.$part('zip'))])));
 
         return $this->text(implode("\n", array_filter([$part('street'), $town])), 500);
-    }
-
-    /** A long description the way the import wrote it into the line. */
-    private function asImported(mixed $html): string
-    {
-        return trim(html_entity_decode(strip_tags((string) preg_replace('/<br\s*\/?>|<\/p>/i', "\n", (string) $html)), ENT_QUOTES | ENT_HTML5));
-    }
-
-    private function text(mixed $value, int $max): ?string
-    {
-        $text = trim(SafeHtml::typed((string) $value));
-
-        return $text === '' ? null : Str::limit($text, $max, '');
     }
 
     /** Legacy times are the office's own; ours are UTC. */

@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError, crmApi, getT, requirePermission, requirePortal } from "./api";
 import { readMailForm } from "./mail-form";
-import { parseCents } from "./sales";
+import { linesTotal, readLines } from "./line-items";
+import type { BoardState } from "./proposal-list";
+import { parseCents, salesBase } from "./sales";
 import type { Page } from "./crm";
 import { agreementBase, type Agreement, type AgreementKind, type AgreementOptions, type LiveFields, type NamedRef } from "./agreements";
 
@@ -33,6 +35,15 @@ function refresh(id?: number) {
   }
 }
 
+/** The private description's box. The lines of a proposal use "description" for what each one is. */
+const privateText: Record<AgreementKind, string> = { contract: "description", proposal: "about" };
+
+/** What only a proposal has: its lines, its date and who it is written to. */
+const proposalValues = (data: FormData) => ({
+  proposal_date: day(data, "proposal_date"), assigned_to: Number(text(data, "assigned_to")) || null,
+  to_name: text(data, "to_name") || null, to_email: text(data, "to_email") || null, to_phone: text(data, "to_phone") || null, to_address: text(data, "to_address") || null,
+});
+
 const fieldValues = (data: FormData): Record<string, string | string[]> => {
   try {
     const parsed: unknown = JSON.parse(text(data, "custom_fields") || "{}");
@@ -50,8 +61,8 @@ export async function saveAgreement(kind: AgreementKind, agreement: { id: number
   const lead = Number(text(data, "lead")) || null;
   if (!customer && !(lead && kind === "proposal") && agreement?.editable !== false) return { message: kind === "contract" ? "Choose the customer." : "Choose a customer or a lead.", fields: { customer_account_id: ["Choose who it is for."] } };
   const inside = {
-    project_id: Number(text(data, "project")) || null, description: text(data, "description") || null, hidden_from_customer: data.get("hidden_from_customer") === "on",
-    ...(kind === "contract" ? { contract_type_id: Number(text(data, "type")) || null } : {}),
+    project_id: Number(text(data, "project")) || null, description: text(data, privateText[kind]) || null, hidden_from_customer: data.get("hidden_from_customer") === "on",
+    ...(kind === "contract" ? { contract_type_id: Number(text(data, "type")) || null } : { assigned_to: Number(text(data, "assigned_to")) || null, allow_comments: data.get("allow_comments") === "on" }),
   };
   const custom = fieldValues(data);
   try {
@@ -61,12 +72,15 @@ export async function saveAgreement(kind: AgreementKind, agreement: { id: number
       refresh(agreement.id);
       return { saved: true, id: agreement.id, message: "Saved." };
     }
+    const lines = kind === "proposal" ? readLines(data) : null;
+    if (lines && "message" in lines) return lines;
     const result = await crmApi<{ data: Agreement }>(agreement ? `/agreements/${agreement.id}` : "/agreements", {
       method: agreement ? "PATCH" : "POST",
       body: {
         ...inside, title: text(data, "title"), content: data.get("content") ?? "", content_format: data.get("content_format") === "text" ? "text" : "html", value_cents: value,
         customer_account_id: customer, lead_id: customer ? null : lead,
         starts_on: day(data, "starts_on"), ends_on: day(data, "ends_on"), valid_until: day(data, "valid_until"),
+        ...(lines ? { ...lines, ...proposalValues(data) } : {}),
         ...(Object.keys(custom).length ? { custom_fields: custom } : {}),
         ...(agreement ? { revision: Number(data.get("revision")) } : { kind }),
       },
@@ -79,10 +93,13 @@ export async function saveAgreement(kind: AgreementKind, agreement: { id: number
 /** What the fields in the text say with the form as it stands, before anything is saved. */
 export async function liveFields(kind: AgreementKind, id: number | null, data: FormData): Promise<LiveFields | null> {
   await requirePermission("sales.manage");
+  const lines = kind === "proposal" ? readLines(data) : null;
+  const totals = lines && !("message" in lines) && lines.items.length ? linesTotal(lines) : null;
   try {
     const result = await crmApi<{ data: LiveFields }>("/contracts/live-fields", { method: "POST", body: {
       id, kind, customer_account_id: Number(text(data, "customer")) || null, lead_id: Number(text(data, "lead")) || null,
-      title: text(data, "title").slice(0, 180), description: text(data, "description").slice(0, 10000) || null, value_cents: parseCents(text(data, "value") || "0") ?? 0,
+      title: text(data, "title").slice(0, 180), description: text(data, privateText[kind]).slice(0, 10000) || null, value_cents: totals?.total ?? parseCents(text(data, "value") || "0") ?? 0,
+      ...(kind === "proposal" ? { ...proposalValues(data), item_count: lines && "items" in lines ? lines.items.length : 0, subtotal_cents: totals?.subtotal ?? 0 } : {}),
       contract_type_id: Number(text(data, "type")) || null, project_id: Number(text(data, "project")) || null,
       starts_on: day(data, "starts_on"), ends_on: day(data, "ends_on"), valid_until: day(data, "valid_until"), custom_fields: fieldValues(data),
     } });
@@ -108,9 +125,9 @@ export async function findParties(kind: AgreementKind, query: string): Promise<P
 }
 
 /** The contract types, and the projects and contacts of one customer. */
-export async function agreementOptions(kind: AgreementKind, customer: number | null): Promise<AgreementOptions> {
+export async function agreementOptions(kind: AgreementKind, party: Pick<Party, "type" | "id"> | null): Promise<AgreementOptions> {
   await requirePermission("sales.manage");
-  const params = new URLSearchParams({ kind, ...(customer ? { customer: String(customer) } : {}) });
+  const params = new URLSearchParams({ kind, ...(party ? { [party.type]: String(party.id) } : {}) });
   return crmApi<{ data: AgreementOptions }>(`/contracts/options?${params}`).then((result) => result.data).catch(() => ({ types: [], projects: [], contacts: [] }));
 }
 
@@ -141,6 +158,27 @@ export async function moveAgreement(id: number, revision: number, action: "send"
   } catch (error) { return failure(error); }
   refresh(id);
   return { saved: true };
+}
+
+/** Moves a proposal between the columns of the board, without an email. */
+export async function moveProposal(id: number, revision: number, state: BoardState): Promise<AgreementState & { revision?: number }> {
+  await requirePermission("sales.manage");
+  try {
+    const { data } = await crmApi<{ data: { revision: number } }>(`/proposals/${id}/state`, { method: "POST", body: { revision, state } });
+    refresh(id);
+    return { saved: true, revision: data.revision };
+  } catch (error) { return failure(error); }
+}
+
+/** Makes a draft estimate or invoice with the proposal's lines, and says where it is. */
+export async function convertProposal(id: number, to: "estimate" | "invoice"): Promise<AgreementState & { document?: number }> {
+  await requirePermission("sales.manage");
+  try {
+    const { data } = await crmApi<{ data: { id: number } }>(`/proposals/${id}/convert`, { method: "POST", body: { to } });
+    refresh(id);
+    revalidatePath(salesBase[to]);
+    return { saved: true, document: data.id };
+  } catch (error) { return failure(error); }
 }
 
 export async function markAgreementSigned(id: number, revision: number, signed: boolean): Promise<AgreementState> {

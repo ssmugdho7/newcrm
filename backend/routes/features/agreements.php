@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AgreementCommentController;
 use App\Http\Controllers\Api\V1\AgreementController;
 use App\Http\Controllers\Api\V1\ContractController;
+use App\Http\Controllers\Api\V1\ProposalController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('agreements')->controller(AgreementController::class)->group(function (): void {
@@ -35,6 +36,16 @@ Route::controller(ContractController::class)->group(function (): void {
     Route::get('agreements/{agreement}/renewals', 'renewals')->whereNumber('agreement');
     Route::post('agreements/{agreement}/renewals', 'renew')->whereNumber('agreement');
     Route::delete('agreements/{agreement}/renewals/{renewal}', 'undoRenewal')->whereNumber(['agreement', 'renewal']);
+});
+
+// The proposals page: list, counters, board, file, moving between states, and turning one into an estimate or invoice.
+Route::prefix('proposals')->controller(ProposalController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::get('summary', 'summary');
+    Route::get('board', 'board');
+    Route::get('export', 'export')->middleware('throttle:20,1,proposal-export');
+    Route::post('{agreement}/state', 'move')->whereNumber('agreement');
+    Route::post('{agreement}/convert', 'convert')->whereNumber('agreement')->middleware('throttle:20,1,proposal-convert');
 });
 
 Route::prefix('portal/agreements')->controller(AgreementController::class)->group(function (): void {

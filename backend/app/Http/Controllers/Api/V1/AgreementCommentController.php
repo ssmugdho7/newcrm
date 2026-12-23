@@ -27,6 +27,8 @@ use Illuminate\Validation\Rule;
  */
 class AgreementCommentController extends Controller
 {
+    private const CLOSED = 'Comments are off for this one. Call or email us instead.';
+
     public function index(int $agreement): JsonResponse
     {
         Gate::authorize(Permissions::SALES_VIEW);
@@ -65,6 +67,7 @@ class AgreementCommentController extends Controller
     public function portalStore(Request $request, int $agreement): JsonResponse
     {
         $record = $this->portalRecord($request->user(), $agreement);
+        abort_unless($record->allow_comments, 409, self::CLOSED);
         $comment = $this->add($record, $this->body($request), $request->user(), null, true);
         $this->notifyStaff($record, $comment);
 
@@ -79,6 +82,7 @@ class AgreementCommentController extends Controller
     public function publicStore(Request $request, string $kind, int $agreement, string $hash): JsonResponse
     {
         $record = $this->publicRecord($kind, $agreement, $hash);
+        abort_unless($record->allow_comments, 409, self::CLOSED);
         $name = $request->validate(['name' => ['nullable', 'string', 'max:120']])['name'] ?? null;
         $fallback = $record->customer_account_id ? null : $record->lead?->name;
         $comment = $this->add($record, $this->body($request), null, filled($name) ? trim($name) : ($fallback ?? 'Customer'), true);
@@ -127,7 +131,7 @@ class AgreementCommentController extends Controller
 
     private function notifyStaff(Agreement $record, AgreementComment $comment): void
     {
-        CrmNotification::send([$record->created_by], null, 'agreement.comment',
+        CrmNotification::send(array_filter([$record->created_by, $record->assigned_to]), null, 'agreement.comment',
             "{$comment->present()['author']} commented on {$record->kind} {$record->number()}", Str::limit($comment->body, 200), "/admin/agreements/{$record->id}");
     }
 
@@ -135,8 +139,8 @@ class AgreementCommentController extends Controller
     {
         if ($record->customer_account_id !== null) {
             Notification::send(CustomerMail::recipients($record->customer_account_id, Agreement::RIGHTS[$record->kind]), new AgreementCommentMail($comment));
-        } elseif (is_string($email = $record->lead?->email) && $email !== '') {
-            Notification::route('mail', [$email => $record->lead->name])->notify((new AgreementCommentMail($comment))->locale(User::languageOfEmail($email)));
+        } elseif (is_string($email = $record->to_email ?: $record->lead?->email) && $email !== '') {
+            Notification::route('mail', [$email => $record->to_name ?: $record->lead?->name])->notify((new AgreementCommentMail($comment))->locale(User::languageOfEmail($email)));
         }
     }
 }

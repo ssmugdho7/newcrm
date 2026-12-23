@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { CalendarClock, Repeat } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
-import { formatDay, formatQuantity, formatRate, leftOut, lineCents, paymentLabels, recurrenceLabels, taxLabel, usd, type SalesDocument } from "@/lib/sales";
+import { PricedLines } from "./priced-lines";
+import { formatDay, paymentLabels, recurrenceLabels, usd, type SalesDocument } from "@/lib/sales";
 import { documentState, salesStates, type SalesStateName } from "@/lib/sales-list";
 import { formatDate, type Page } from "@/lib/crm";
 import { useT } from "#use-t";
@@ -65,21 +66,11 @@ export function SalesDetail({ document }: { document: SalesDocument }) {
     {(document.billing_address || document.shipping_address) && <dl className="sales-parties">
       {document.billing_address && <div><dt>{t("Bill to")}</dt><dd>{document.billing_address}</dd></div>}
       {document.shipping_address && <div><dt>{t("Ship to")}</dt><dd>{document.shipping_address}</dd></div>}</dl>}
-    <DataTable label={t("Document line items")}><thead><tr><th>{t("Description")}</th><th className="numeric">{t("Qty")}</th><th className="numeric">{t("Unit price")}</th><th className="numeric">{t("Amount")}</th></tr></thead>
-      <tbody>{document.items?.map((item, index) => <tr key={index} className={leftOut(item) ? "left-out" : undefined}><th scope="row">{item.description}{item.optional && <span className="pill optional-pill">{leftOut(item) ? t("Optional, not in the total") : t("Optional")}</span>}{item.details && <small className="line-details">{item.details}</small>}{item.taxes?.length ? <small className="muted line-taxes">{item.taxes.map(taxLabel).join(" · ")}</small> : null}</th>
-        <td className="numeric">{formatQuantity(item.quantity)}{item.unit && ` ${item.unit}`}</td><td className="numeric">{usd(item.unit_cents)}</td><td className="numeric">{usd(lineCents(item.quantity, item.unit_cents))}</td></tr>)}</tbody>
-    </DataTable>
-    <dl className="sales-totals sheet">
-      {(document.discount_cents > 0 || document.tax_cents > 0) && <div><dt>{t("Subtotal")}</dt><dd>{usd(document.subtotal_cents)}</dd></div>}
-      {document.discount_cents > 0 && <div><dt>{t("Discount")}</dt><dd>−{usd(document.discount_cents)}</dd></div>}
-      {(document.tax_breakdown ?? (document.tax_cents > 0 ? [{ name: t("Tax"), rate_milli: document.tax_basis_points * 10, cents: document.tax_cents }] : []))
-        .map((row) => <div key={`${row.name}|${row.rate_milli}`}><dt>{row.name} ({formatRate(row.rate_milli)})</dt><dd>{usd(row.cents)}</dd></div>)}
-      {(document.adjustment_cents ?? 0) !== 0 && <div><dt>{t("Adjustment")}</dt><dd>{(document.adjustment_cents ?? 0) < 0 ? "−" : ""}{usd(Math.abs(document.adjustment_cents ?? 0))}</dd></div>}
-      <div className="grand"><dt>{t("Total")}</dt><dd>{usd(document.total_cents)}</dd></div>
+    <PricedLines items={document.items ?? []} totals={{ ...document, taxes: document.tax_breakdown ?? (document.tax_cents > 0 ? [{ name: t("Tax"), rate_milli: document.tax_basis_points * 10, cents: document.tax_cents }] : []) }}>
       {invoice && document.paid_cents > 0 && <div><dt>{t("Paid")}</dt><dd>−{usd(document.paid_cents)}</dd></div>}
       {invoice && <div className="due"><dt>{t("Balance due")}</dt><dd>{usd(document.balance_cents)}</dd></div>}
       {invoice && (document.due_now_cents ?? 0) > 0 && (document.due_now_cents ?? 0) < document.balance_cents && <div className="due"><dt>{t("Due now")}</dt><dd>{usd(document.due_now_cents ?? 0)}</dd></div>}
-    </dl>
+    </PricedLines>
     {invoice && document.total_cents > 0 && <div className="paid-meter" role="img" aria-label={t("{percent}% paid", { percent: Math.round(document.paid_cents / document.total_cents * 100) })}>
       <span style={{ width: `${Math.min(100, document.paid_cents / document.total_cents * 100)}%` }} /></div>}
     {document.schedule && document.schedule.length > 0 && <section className="sales-schedule" aria-labelledby={`schedule-${document.id}`}>

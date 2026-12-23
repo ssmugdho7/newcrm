@@ -69,6 +69,7 @@ class SalesDocumentResource extends JsonResource
                 'id' => $this->customerAccount->id,
                 'name' => $this->customerAccount->name,
             ]),
+            'proposal' => $this->when($staff && $this->relationLoaded('proposal') && $this->proposal !== null, fn () => ['id' => $this->proposal->id, 'number' => $this->proposal->number(), 'title' => $this->proposal->title]),
             'source' => $this->when($staff && $this->relationLoaded('source') && $this->source !== null, fn () => [
                 'id' => $this->source->id, 'number' => $this->source->number(), 'kind' => $this->source->kind,
             ]),

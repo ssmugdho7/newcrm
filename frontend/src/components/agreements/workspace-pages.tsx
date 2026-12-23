@@ -20,7 +20,7 @@ import { ApiError, crmApi, getT, requirePermission } from "@/lib/api";
 import { can, formatDate, type StaffMember } from "@/lib/crm";
 import type { CustomFieldValue } from "@/lib/custom-fields";
 import type { RecordNote, Reminder } from "@/lib/follow-up";
-import { todayInNewYork } from "@/lib/sales";
+import { todayInNewYork, type SalesSettings } from "@/lib/sales";
 import { requestTime } from "@/lib/work";
 
 const noOptions: AgreementOptions = { types: [], projects: [], contacts: [] };
@@ -38,17 +38,20 @@ export async function NewAgreementPage({ kind, searchParams }: { kind: Agreement
   const load = (path: string) => crmApi<{ data: NamedRef }>(path).then((result) => result.data).catch(orMissing);
   const party: Party | null = isId(customer) ? { type: "customer", ...pick(await load(`/customers/${customer}`)) }
     : kind === "proposal" && isId(lead) ? { type: "lead", ...pick(await load(`/leads/${lead}`)) } : null;
-  const [options, fields] = await Promise.all([
-    crmApi<{ data: AgreementOptions }>(`/contracts/options?${new URLSearchParams({ kind, ...(party?.type === "customer" ? { customer: String(party.id) } : {}) })}`).then((result) => result.data),
+  const [options, fields, taxes] = await Promise.all([
+    crmApi<{ data: AgreementOptions }>(`/contracts/options?${new URLSearchParams({ kind, ...(party ? { [party.type]: String(party.id) } : {}) })}`).then((result) => result.data),
     crmApi<{ data: CustomFieldValue[] }>(`/custom-field-values?record_type=${kind}`).then((result) => result.data),
+    taxRates(kind),
   ]);
   const contract = kind === "contract";
   return <>
     <Link href={agreementBase[kind]} className="back-link">{contract ? t("Back to contracts") : t("Back to proposals")}</Link>
     <div className="page-heading"><div><h1>{contract ? t("New contract") : t("New proposal")}</h1><p>{t("Fill in the details, then insert a template or write the text. The details appear in the text as you type.")}</p></div></div>
-    <AgreementForm kind={kind} party={party} project={isId(project) && options.projects.some(({ id }) => id === Number(project)) ? Number(project) : null} options={options} fields={fields} editable today={todayInNewYork()} letterhead={<AgreementLogo />} />
+    <AgreementForm kind={kind} party={party} project={isId(project) && options.projects.some(({ id }) => id === Number(project)) ? Number(project) : null} options={options} fields={fields} taxes={taxes} editable today={todayInNewYork()} letterhead={<AgreementLogo />} />
   </>;
 }
+/** The tax rates for a proposal's lines. */
+const taxRates = async (kind: AgreementKind) => kind === "proposal" ? (await crmApi<{ data: SalesSettings }>("/sales/settings")).data.taxes : [];
 const pick = ({ id, name }: NamedRef) => ({ id, name });
 
 /** One contract or proposal: its form with everything about it in tabs. */
@@ -63,8 +66,8 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
   if (data.kind !== kind) redirect(`${agreementBase[data.kind]}/${data.id}`);
   const contract = kind === "contract";
   const about = `subject_type=agreement&subject_id=${data.id}`;
-  const [options, fields, comments, files, renewals, tasks, notes, reminders, staff, used] = await Promise.all([
-    editable ? crmApi<{ data: AgreementOptions }>(`/contracts/options?${new URLSearchParams({ kind, ...(data.customer ? { customer: String(data.customer.id) } : {}) })}`).then((result) => result.data)
+  const [options, fields, comments, files, renewals, tasks, notes, reminders, staff, used, taxes] = await Promise.all([
+    editable ? crmApi<{ data: AgreementOptions }>(`/contracts/options?${new URLSearchParams({ kind, ...(data.customer ? { customer: String(data.customer.id) } : data.lead ? { lead: String(data.lead.id) } : {}) })}`).then((result) => result.data)
       : { ...noOptions, types: data.type ? [data.type] : [], projects: data.project ? [data.project] : [] },
     crmApi<{ data: CustomFieldValue[] }>(`/custom-field-values?record_type=${kind}&record_id=${data.id}`).then((result) => result.data),
     crmApi<{ data: AgreementComment[] }>(`/agreements/${data.id}/comments`).then((result) => result.data),
@@ -75,6 +78,7 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
     crmApi<{ data: Reminder[] }>(`/reminders?${about}`).then((result) => result.data),
     crmApi<{ data: StaffMember[] }>("/staff").then((result) => result.data).catch(() => []),
     editable && data.editable ? crmApi<{ data: { label: string; value: string }[]; meta: { unknown: string[]; outdated: boolean } }>(`/agreements/${data.id}/fields`) : null,
+    editable && data.editable ? taxRates(kind) : [],
   ]);
   const now = requestTime();
   const party: Party | null = data.customer ? { type: "customer", ...data.customer } : data.lead ? { type: "lead", ...data.lead } : null;
@@ -98,10 +102,11 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
       <div><p className="eyebrow">{contract ? t("Contract") : t("Proposal")} {data.number}</p><h1>{data.title}</h1>
         <p className="contract-meta"><AgreementStatusPill agreement={data} />{data.hidden_from_customer && <span className="pill pill-closed">{t("Hidden from the customer")}</span>}
           {data.customer ? <Link href={`/admin/customers/${data.customer.id}`}>{data.customer.name}</Link> : data.lead && <span><Link href={`/admin/leads/${data.lead.id}`}>{data.lead.name}</Link> {t("(lead)")}</span>}
-          {data.project && <Link href={`/admin/projects/${data.project.id}`}>{data.project.name}</Link>}</p></div>
+          {data.project && <Link href={`/admin/projects/${data.project.id}`}>{data.project.name}</Link>}
+          {data.document && <Link href={`/admin/sales/${data.document.id}`}>{data.document.kind === "estimate" ? t("Estimate {number}", { number: data.document.number }) : t("Invoice {number}", { number: data.document.number })}</Link>}</p></div>
       <AgreementActions agreement={data} contacts={options.contacts} editable={editable} admin={user.role === "admin"} canMakeProject={can(user, "projects.manage")} gaps={[...(used?.data ?? []).filter(({ value }) => !value).map(({ label }) => t(label)), ...(used?.meta.unknown ?? []).map((name) => `{${name}}`)]} />
     </div>
-    <AgreementForm kind={kind} agreement={data} party={party} options={options} fields={fields} editable={editable} today={todayInNewYork()} tabs={tabs} startTab={tab}
+    <AgreementForm kind={kind} agreement={data} party={party} options={options} fields={fields} taxes={taxes} editable={editable} today={todayInNewYork()} tabs={tabs} startTab={tab}
       letterhead={<AgreementLogo />} signedText={<AgreementBody agreement={data} />}
       notice={signed ? <p className="notice info no-print"><Lock size={16} aria-hidden="true" /> {contract ? t("This contract is signed, so not everything can be edited until the signature is removed.") : t("This proposal is signed, so not everything can be edited until the signature is removed.")}</p> : used?.meta.outdated ? <p className="notice warning no-print">{t("The customer's details changed after this was sent. Save it to show them the new ones.")}</p> : null} />
     <RecordTags type={kind} id={data.id} />

@@ -29,6 +29,6 @@ export default async function PortalAgreement({ params }: { params: Promise<{ id
     <AgreementBody agreement={data} />
     <PortalCustomFields type={data.kind} id={data.id} />
     {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askInitials={data.asks_initials} version={data.version} askEmail={false} defaultName={user.name} action={answerPortalAgreement.bind(null, data.id)} /></div>}
-    <AgreementComments comments={comments} audience="customer" action={addPortalAgreementComment.bind(null, data.id)} />
+    {(data.allow_comments !== false || comments.length > 0) && <AgreementComments comments={comments} audience="customer" action={data.allow_comments === false ? undefined : addPortalAgreementComment.bind(null, data.id)} />}
   </>;
 }

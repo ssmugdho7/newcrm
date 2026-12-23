@@ -31,7 +31,7 @@ export async function PublicAgreement({ kind, params }: { kind: AgreementKind; p
         {data.customer && <p>For {data.customer.name}</p>}</div><div className="heading-actions"><PdfButton href={`/agreement-pdf/link/${kind}/${id}/${hash}`} variant="primary" /><PrintButton label="Print" /></div></div>
       <AgreementBody agreement={data} />
       {data.can_answer && <div className="no-print"><SignForm kind={data.kind} askInitials={data.asks_initials} version={data.version} askEmail action={answerPublicAgreement.bind(null, data.kind, data.id, hash)} /></div>}
-      <AgreementComments comments={comments} audience="customer" askName action={addPublicAgreementComment.bind(null, data.kind, data.id, hash)} />
+      {(data.allow_comments !== false || comments.length > 0) && <AgreementComments comments={comments} audience="customer" askName action={data.allow_comments === false ? undefined : addPublicAgreementComment.bind(null, data.kind, data.id, hash)} />}
     </main>
   </div>;
 }
