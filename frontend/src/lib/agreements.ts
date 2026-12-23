@@ -1,4 +1,5 @@
 import { intlLocale, type Locale } from "./i18n";
+import type { SalesKind } from "./sales";
 export type AgreementKind = "contract" | "proposal";
 /** "text": paragraphs of plain text. "html": formatted, cleaned by the API before it is stored. */
 export type ContentFormat = "text" | "html";
@@ -15,6 +16,10 @@ export type Agreement = {
   source?: string; version?: string; editable?: boolean; asks_initials?: boolean; initials_image?: string | null;
   type?: { id: number; name: string } | null; project?: { id: number; name: string } | null; description?: string | null;
   hidden_from_customer?: boolean; marked_signed_at?: string | null; marked_signed_by?: string | null;
+  /** Who works on it, and whether only they (and administrators) may open it. */
+  assignees?: NamedRef[]; restricted?: boolean;
+  /** Attachments the customer reads with the text. */
+  exhibits?: Exhibit[];
   /** Values of the company's own fields, by field id, when the list shows them as columns. */
   fields?: Record<string, string>;
 };
@@ -25,7 +30,14 @@ export const agreementHref = (agreement: { kind: AgreementKind; id: number }) =>
 
 export type NamedRef = { id: number; name: string };
 export type AgreementContact = { id: number; name: string; email: string; usual: boolean };
-export type AgreementOptions = { types: NamedRef[]; projects: NamedRef[]; contacts: AgreementContact[] };
+export type AgreementOptions = { types: NamedRef[]; projects: NamedRef[]; contacts: AgreementContact[]; staff?: NamedRef[] };
+export type Exhibit = { id: number; name: string; label: FileLabel; size: number; link_url: string | null };
+export type Milestone = { id: number; name: string; due_on: string | null; amount_cents: number | null; notes: string | null; completed_at: string | null; completed_by: string | null };
+export type ContractDocument = { id: number; kind: SalesKind; number: string; title: string; status: "draft" | "published" | "void"; total_cents: number; paid_cents: number; issue_date: string | null; due_date: string | null };
+export type ContractDocuments = { data: ContractDocument[]; meta: { value_cents: number; invoiced_cents: number; paid_cents: number; left_cents: number; others: ContractDocument[] } };
+/** What an attachment of a contract or proposal is. */
+export const fileLabels = { exhibit: "Exhibit", warranty: "Warranty", photos: "Photos", insurance: "Insurance", permit: "Permit", other: "Other document" } as const;
+export type FileLabel = keyof typeof fileLabels;
 /** What a field in the text says right now, and where that comes from. */
 export type LiveField = { label: string; value: string; field: number | null; on: "contract" | "proposal" | "customer" | null };
 export type LiveFields = Record<string, LiveField>;

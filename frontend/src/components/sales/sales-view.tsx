@@ -50,6 +50,7 @@ export function SalesFacts({ document }: { document: SalesDocument }) {
   if (document.due_date) facts.push([document.kind === "invoice" ? t("Due") : t("Valid until"), day(document.due_date)]);
   if (document.reference) facts.push([t("Reference #"), document.reference]);
   if (document.project) facts.push([t("Project"), <Link key="project" href={`/admin/projects/${document.project.id}`}>{document.project.name}</Link>]);
+  if (document.contract) facts.push([t("Contract"), <Link key="contract" href={`/admin/contracts/${document.contract.id}?tab=invoices`}>{document.contract.number}</Link>]);
   if (document.sale_agent) facts.push([t("Sale agent"), document.sale_agent.name]);
   if (document.recurrence) facts.push([t("Repeats"), t(recurrenceLabels[document.recurrence]) + (document.recurrence_ends_on ? ` ${t("until {date}", { date: day(document.recurrence_ends_on) })}` : "")]);
   if (document.kind === "invoice" && document.status === "published") facts.push([t("Balance due"), usd(document.balance_cents)]);

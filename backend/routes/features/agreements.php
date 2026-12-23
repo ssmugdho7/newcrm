@@ -53,6 +53,7 @@ Route::prefix('portal/agreements')->controller(AgreementController::class)->grou
     Route::get('/', 'portalIndex');
     Route::get('{agreement}', 'portalShow')->whereNumber('agreement')->name('portal.agreements.show');
     Route::get('{agreement}/pdf', 'portalPdf')->whereNumber('agreement')->middleware('throttle:30,1,portal-agreement-pdf');
+    Route::get('{agreement}/files/{file}', 'portalFile')->whereNumber(['agreement', 'file'])->middleware('throttle:30,1,portal-agreement-files');
     Route::post('{agreement}/answer', 'portalAnswer')->whereNumber('agreement')->middleware('throttle:10,1')->name('portal.agreements.answer');
 });
 

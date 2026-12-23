@@ -7,6 +7,7 @@ import { AgreementEditorTools, TemplatePicker } from "./agreement-editor-tools";
 import { ContractTextEditor, type ContractEditorApi } from "./contract-text-editor";
 import { AddContractType } from "./contract-types";
 import { PartyPicker } from "./party-picker";
+import { listError, PeoplePicker } from "../people-picker";
 import { changes, FieldInput, inputName } from "../custom-fields/panel";
 import { Button, Panel } from "../ui";
 import { agreementOptions, liveFields, saveAgreement, type AgreementState, type Party } from "@/lib/agreement-actions";
@@ -127,7 +128,7 @@ export function AgreementForm({ kind, agreement, party: startParty, project: sta
     setProject("");
     touched();
     const loaded = await agreementOptions(kind, next?.type === "customer" ? next.id : null);
-    setOptions((now) => ({ ...loaded, types: loaded.types.length ? loaded.types : now.types }));
+    setOptions((now) => ({ ...loaded, types: loaded.types.length ? loaded.types : now.types, staff: loaded.staff ?? now.staff }));
   };
   const goTo = (name: string) => {
     show("info");
@@ -177,6 +178,9 @@ export function AgreementForm({ kind, agreement, party: startParty, project: sta
             </>}
           </div>
           <label className="field">{t("Description")}<textarea name="description" rows={5} maxLength={10000} defaultValue={agreement?.description ?? ""} /><small className="field-hint">{t("Staff only, unless the text uses the description field.")}</small></label>
+          {contract && editable && options.staff && <div className="contract-team"><input type="hidden" name="team" value="1" />
+            <PeoplePicker name="assignee_ids" legend={t("Assigned staff")} options={options.staff} current={agreement?.assignees} hint={t("They get a notification, and hear when the customer signs, declines or comments.")} error={listError(state.fields, "assignee_ids")} onChange={touched} />
+            <label className="checkbox-row"><input type="checkbox" name="restricted" defaultChecked={agreement?.restricted ?? false} /> {t("Only the assigned staff, whoever wrote it and administrators can open this contract")}</label></div>}
           {fields.length > 0 && <CompanyFields fields={fields} errors={state.fields} onFill={() => { touched(); refreshLive(); }} />}
         </fieldset>
       </Panel>

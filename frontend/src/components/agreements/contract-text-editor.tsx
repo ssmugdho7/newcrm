@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, useTransition, type Ref } from "react";
-import { Code2, ImagePlus } from "lucide-react";
+import { Code2, ImagePlus, Video } from "lucide-react";
 import { EditorToolbar, type TableChange } from "./editor-toolbar";
 import { uploadContractImage } from "@/lib/agreement-template-actions";
-import { hideFields, htmlToText, refreshFields, scrubHtml, showFields, textToHtml, type FieldTexts } from "@/lib/document-html";
+import { hideFields, htmlToText, refreshFields, scrubHtml, showFields, textToHtml, videoEmbed, type FieldTexts } from "@/lib/document-html";
 import type { ContentFormat, LiveFields } from "@/lib/agreements";
 import { useT } from "@/components/i18n-provider";
 
@@ -43,6 +43,7 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
   const [uploading, startUpload] = useTransition();
   const area = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const sourceBox = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const range = useRef<Range | null>(null);
   const seed = useRef<string | null>(defaultFormat === "html" ? defaultValue : null);
@@ -136,6 +137,15 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
     target.focus();
   };
 
+  /** The same while Edit HTML is open: at its cursor, or instead of everything. */
+  const insertSource = (text: string, replace: boolean) => {
+    const target = sourceBox.current;
+    const now = source ?? "", from = replace ? 0 : target?.selectionStart ?? now.length, to = replace ? now.length : target?.selectionEnd ?? now.length;
+    setSource(now.slice(0, from) + text + now.slice(to));
+    onChange?.();
+    window.setTimeout(() => { target?.focus(); target?.setSelectionRange(from + text.length, from + text.length); }, 0);
+  };
+
   /** Switches between plain and formatted text, converting what is written. */
   const switchTo = (next: ContentFormat, then?: () => void) => {
     if (next === format) { then?.(); return; }
@@ -163,13 +173,14 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
   useImperativeHandle(api, () => ({
     insertField: (key) => {
       if (format === "text") insertPlain(`{${key}}`, false);
-      else if (source !== null) setSource((value) => `${value ?? ""}{${key}}`);
+      else if (source !== null) insertSource(`{${key}}`, false);
       else if (live) exec("insertHTML", `${shown(`{${key}}`)}\u200B`);
       else exec("insertText", `{${key}}`);
     },
     insertTemplate: (content, templateFormat, replace) => {
       if (templateFormat === "text" && format === "text") { insertPlain(content, replace); return; }
       const asHtml = templateFormat === "html" ? scrubHtml(content) : textToHtml(content);
+      if (source !== null) { insertSource(asHtml, replace); return; }
       switchTo("html", () => {
         if (replace && area.current) { area.current.innerHTML = shown(asHtml) || "<p><br></p>"; sync(); return; }
         exec("insertHTML", shown(asHtml));
@@ -178,6 +189,14 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
     value: () => format === "html" ? { content: source ?? written(), format } : { content: box.current?.value ?? "", format },
   }));
 
+  const addVideo = () => {
+    const address = window.prompt(t("Paste the address of a YouTube or Vimeo video"));
+    if (!address?.trim()) return;
+    const embed = videoEmbed(address);
+    if (!embed) { setNote("Use the address of a YouTube or Vimeo video."); return; }
+    setNote(null);
+    exec("insertHTML", `${scrubHtml(`<iframe src="${embed}"></iframe>`)}<p><br></p>`);
+  };
   const upload = (file: File | undefined) => {
     if (!file) return;
     const form = new FormData();
@@ -205,12 +224,14 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
         <EditorToolbar label={label} disabled={source !== null} exec={exec} size={setSize} table={changeTable}>
           <button type="button" className="icon-button" title={t("Insert image")} aria-label={t("Insert image")} disabled={source !== null || uploading}
             onMouseDown={(event) => event.preventDefault()} onClick={() => picker.current?.click()}><ImagePlus size={16} aria-hidden="true" /></button>
+          <button type="button" className="icon-button" title={t("Insert video")} aria-label={t("Insert video")} disabled={source !== null}
+            onMouseDown={(event) => event.preventDefault()} onClick={addVideo}><Video size={16} aria-hidden="true" /></button>
           <button type="button" className={source !== null ? "icon-button active" : "icon-button"} title={t("Edit HTML")} aria-label={t("Edit HTML")} aria-pressed={source !== null}
             onMouseDown={(event) => event.preventDefault()} onClick={showSource}><Code2 size={16} aria-hidden="true" /></button>
           <input ref={picker} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={(event) => { event.stopPropagation(); upload(event.target.files?.[0]); }} />
         </EditorToolbar>
         {source !== null
-          ? <textarea className="contract-source" aria-label={t("{label} HTML", { label })} rows={18} value={source} spellCheck={false} onChange={(event) => { setSource(event.target.value); onChange?.(); }} />
+          ? <textarea ref={sourceBox} className="contract-source" aria-label={t("{label} HTML", { label })} rows={18} value={source} spellCheck={false} onChange={(event) => { setSource(event.target.value); onChange?.(); }} />
           : <div ref={area} id={id} className="rich-text-area agreement-html" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
             aria-labelledby={`${id}-label`} aria-invalid={invalid || undefined} aria-describedby={describedBy} tabIndex={0}
             onInput={sync}

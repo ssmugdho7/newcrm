@@ -6,7 +6,11 @@ export type ExpenseCategory = keyof typeof expenseCategories;
 export type Expense = {
   id: number; category: ExpenseCategory; title: string; vendor: string | null; amount_cents: number; spent_on: string;
   billable: boolean; notes: string | null; customer: { id: number; name: string } | null; project: { id: number; name: string } | null; recorded_by: string | null;
+  /** The company card or account it was paid with. */
+  paid_from: PaidWith | null;
 };
+export type PaidWith = { id: number; name: string; type: string };
+export const paidWithTypes: Record<string, string> = { credit_card: "Credit cards", bank: "Bank accounts", cash: "Cash accounts" };
 export type FinanceSummary = {
   year: number;
   totals: { invoiced_cents: number; collected_cents: number; expenses_cents: number; net_cents: number; outstanding_cents: number; overdue_cents: number; overdue_count: number };

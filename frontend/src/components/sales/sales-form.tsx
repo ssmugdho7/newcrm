@@ -70,9 +70,11 @@ function ScheduleEditor({ document, total, error }: { document?: SalesDocument; 
 type FormProps = {
   document?: SalesDocument; customer?: { id: number; name: string } | null; kind?: SalesKind; project?: number | null;
   taxes?: TaxRate[]; options: SalesOptions;
+  /** The contract it is made from, with the milestone being billed as its first line. */
+  contract?: { id: number; number: string; title: string; line?: { description: string; cents: number } };
 };
 
-export function SalesForm({ document, customer: startCustomer = null, kind: startKind = "invoice", project: startProject = null, taxes = [], options: startOptions }: FormProps) {
+export function SalesForm({ document, customer: startCustomer = null, kind: startKind = "invoice", project: startProject = null, taxes = [], options: startOptions, contract }: FormProps) {
   const t = useT();
   const [state, action, pending] = useActionState(saveSalesDocument.bind(null, document?.id ?? null), {});
   const [customer, setCustomer] = useState(document?.customer ?? startCustomer);
@@ -94,7 +96,7 @@ export function SalesForm({ document, customer: startCustomer = null, kind: star
   const [taxRate, setTaxRate] = useState(document?.tax_basis_points ? String(document.tax_basis_points / 100) : "");
   const [recurrence, setRecurrence] = useState(document?.recurrence ?? "");
   const [endsOn, setEndsOn] = useState(document?.recurrence_ends_on ?? "");
-  const [items, setItems] = useState<Line[]>(() => (document?.items ?? [{ description: "", quantity: 1, unit_cents: 0 }])
+  const [items, setItems] = useState<Line[]>(() => (document?.items ?? [{ description: contract?.line?.description ?? "", quantity: 1, unit_cents: contract?.line?.cents ?? 0 }])
     .map((item, id) => ({ id, description: item.description, details: item.details ?? "", unit: item.unit ?? "", quantity: formatQuantity(item.quantity), price: document || item.unit_cents ? (item.unit_cents / 100).toFixed(2) : "", taxes: item.taxes ?? [], choice: item.optional ? item.selected ? "selected" : "left_out" : "" })));
   // Taxes staff can pick: the active list, plus any already on this document's lines.
   const choices = [...new Map([...taxes.filter((tax) => !tax.archived), ...items.flatMap((item) => item.taxes)].map((tax) => [taxKey(tax), { name: tax.name, rate_milli: tax.rate_milli }])).values()];
@@ -154,11 +156,12 @@ export function SalesForm({ document, customer: startCustomer = null, kind: star
       {salesKinds.map((value) => <label key={value} className={kind === value ? "selected" : ""}>
         <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => chooseKind(value)} />{t(salesLabels[value])}</label>)}
     </fieldset>}
+    {contract && customer?.id === startCustomer?.id && <p className="notice info">{t("For contract {number}: {title}", { number: contract.number, title: contract.title })}<input type="hidden" name="agreement" value={contract.id} /></p>}
     <div className="form-grid">
       <PartyPicker kind="contract" value={customer && { type: "customer", ...customer }} onChange={chooseCustomer} find={findCustomers} locked={Boolean(document?.paid_cents)} error={state.fields?.customer_account_id?.[0]} />
       <label className="field">{t("Project")}<select name="project" value={project} disabled={!customer} onChange={(event) => setProject(event.target.value)}>
         <option value="">{customer ? t("No project") : t("Choose the customer first")}</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{fieldError("project_id")}</label>
-      <label className="field">{t("Title")}<input name="title" maxLength={180} required defaultValue={document?.title} placeholder={kind === "invoice" ? t("Kitchen remodel, final payment") : kind === "credit_note" ? t("Credit for delayed start") : t("Kitchen remodel estimate")} /></label>
+      <label className="field">{t("Title")}<input name="title" maxLength={180} required defaultValue={document?.title ?? (contract ? (contract.line ? `${contract.title}: ${contract.line.description}` : contract.title).slice(0, 180) : undefined)} placeholder={kind === "invoice" ? t("Kitchen remodel, final payment") : kind === "credit_note" ? t("Credit for delayed start") : t("Kitchen remodel estimate")} /></label>
       <label className="field">{t("Reference #")}<input name="reference" maxLength={100} defaultValue={document?.reference ?? ""} placeholder={t("Purchase order or claim number")} /></label>
       <label className="field">{kind === "estimate" ? t("Estimate date") : kind === "invoice" ? t("Invoice date") : t("Issue date")}<input type="date" name="issue_date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
       {kind !== "credit_note" && <div className="field">

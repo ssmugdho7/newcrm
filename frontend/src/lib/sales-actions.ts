@@ -103,7 +103,7 @@ export async function saveSalesDocument(id: number | null, _: SalesState, data: 
         issue_date: day(data, "issue_date"), due_date: day(data, "due_date"),
         discount_cents: discount, discount_percent_bp: Math.round(discountPercent * 100), adjustment_cents: adjustment, tax_basis_points: Math.round(taxRate * 100),
         recurrence, recurrence_ends_on: recurrence ? day(data, "recurrence_ends_on") : null, schedule,
-        ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind") }),
+        ...(id ? { revision: Number(data.get("revision")) } : { kind: data.get("kind"), agreement_id: Number(text(data, "agreement")) || null }),
       },
     });
   } catch (error) { return salesError(error); }

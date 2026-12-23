@@ -52,6 +52,7 @@ export async function saveAgreement(kind: AgreementKind, agreement: { id: number
   const inside = {
     project_id: Number(text(data, "project")) || null, description: text(data, "description") || null, hidden_from_customer: data.get("hidden_from_customer") === "on",
     ...(kind === "contract" ? { contract_type_id: Number(text(data, "type")) || null } : {}),
+    ...(data.has("team") ? { assignee_ids: data.getAll("assignee_ids").map(Number).filter(Boolean), restricted: data.get("restricted") === "on" } : {}),
   };
   const custom = fieldValues(data);
   try {
@@ -159,6 +160,11 @@ export async function copyAgreement(id: number): Promise<AgreementState & { id?:
     refresh(data.id);
     return { saved: true, id: data.id };
   } catch (error) { return failure(error); }
+}
+
+/** The signing form on the preview for staff: nothing is signed or saved there. */
+export async function previewAnswer(): Promise<AnswerState> {
+  return { message: "This is a preview. Send it to the customer to have it signed." };
 }
 
 /** Sends it to the chosen people. A draft becomes "awaiting signature" first. */

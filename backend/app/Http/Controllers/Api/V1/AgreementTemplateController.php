@@ -92,7 +92,7 @@ class AgreementTemplateController extends Controller
         Gate::authorize(Permissions::SALES_VIEW);
         $input = $request->validate(['kind' => ['required', Rule::in(Agreement::KINDS)]]);
 
-        return response()->json(['data' => AgreementMerge::catalog($input['kind'])]);
+        return response()->json(['data' => AgreementMerge::catalog($input['kind']), 'can_add' => $request->user()->isAdmin()]);
     }
 
     /**

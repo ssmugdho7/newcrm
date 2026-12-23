@@ -119,6 +119,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/portal/custom-fields',
         'GET api/v1/portal/agreements/{agreement}',
         'GET api/v1/portal/agreements/{agreement}/pdf',
+        'GET api/v1/portal/agreements/{agreement}/files/{file}',
         'POST api/v1/portal/agreements/{agreement}/answer',
         'GET api/v1/portal/statement',
         'GET api/v1/portal/agreements/{agreement}/comments',

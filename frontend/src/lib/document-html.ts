@@ -3,11 +3,34 @@
  * (SafeHtml::document), so these only keep the editor itself safe and tidy: pasted or typed HTML
  * is parsed in an inert document and scrubbed before it is shown in the editor.
  */
-const dropped = "script,style,iframe,object,embed,link,meta,base,form,input,button,select,textarea,noscript,template,svg,math,video,audio";
+const embeds = /^https:\/\/(?:(?:www\.)?youtube\.com|www\.youtube-nocookie\.com|player\.vimeo\.com)\//i;
+
+/** The player's address for a YouTube or Vimeo page, or null for anything else. */
+export function videoEmbed(address: string): string | null {
+  let url: URL;
+  try { url = new URL(address.trim().replace(/^(?!https?:\/\/)/i, "https://")); } catch { return null; }
+  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, "");
+  const path = url.pathname.split("/").filter(Boolean);
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const id = path.find((part) => /^\d+$/.test(part));
+    return id ? `https://player.vimeo.com/video/${id}` : null;
+  }
+  const id = host === "youtu.be" ? path[0] : host === "youtube.com" || host === "youtube-nocookie.com" ? url.searchParams.get("v") ?? (["embed", "shorts", "live"].includes(path[0]) ? path[1] : null) : null;
+  return id && /^[\w-]{6,20}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+}
+
+const dropped = "script,style,object,embed,link,meta,base,form,input,button,select,textarea,noscript,template,svg,math,video,audio";
 
 export function scrubHtml(html: string): string {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
   doc.querySelectorAll(dropped).forEach((node) => node.remove());
+  // Only a YouTube or Vimeo player stays, with nothing on it but its address and the limits the API gives it too.
+  doc.querySelectorAll("iframe").forEach((frame) => {
+    const src = frame.getAttribute("src") ?? "";
+    if (!embeds.test(src)) { frame.remove(); return; }
+    for (const attribute of [...frame.attributes]) frame.removeAttribute(attribute.name);
+    for (const [name, value] of Object.entries({ src, title: "Embedded video", loading: "lazy", allowfullscreen: "", referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups" })) frame.setAttribute(name, value);
+  });
   doc.body.querySelectorAll("*").forEach((element) => {
     for (const attribute of [...element.attributes]) {
       const name = attribute.name.toLowerCase();

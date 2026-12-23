@@ -236,6 +236,13 @@ class ContractTeamTest extends TestCase
         $this->get('/api/v1/public/agreements/contract/'.$contract->id.'/'.str_repeat('a', 32)."/files/{$exhibit}")->assertNotFound();
         $this->assertStringContainsString('exhibit-a.pdf', AgreementPdf::html($contract->refresh(), false));
 
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => $this->account->id, 'portal_permissions' => [PortalPermissions::CONTRACTS]]));
+        $this->get("/api/v1/portal/agreements/{$contract->id}/files/{$exhibit}")->assertOk()->assertDownload('exhibit-a.pdf');
+        $this->get("/api/v1/portal/agreements/{$contract->id}/files/{$private}")->assertNotFound();
+        Sanctum::actingAs(User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => CustomerAccount::factory()->create()->id, 'portal_permissions' => [PortalPermissions::CONTRACTS]]));
+        $this->get("/api/v1/portal/agreements/{$contract->id}/files/{$exhibit}")->assertNotFound();
+        Sanctum::actingAs($this->seller);
+
         // Someone who opened it before the exhibit was added reads it again first.
         $sign = ['decision' => 'accept', 'name' => 'Jamie', 'agree' => true, 'signature' => $this->signature()];
         $this->postJson("{$public}/answer", $sign + ['version' => $read])->assertConflict();

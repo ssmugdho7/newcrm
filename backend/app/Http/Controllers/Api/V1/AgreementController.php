@@ -121,7 +121,18 @@ class AgreementController extends Controller
     /** An attachment on the page behind the emailed link. */
     public function publicFile(string $kind, int $agreement, string $hash, int $file): StreamedResponse
     {
-        $item = $this->publicRecord($kind, $agreement, $hash)->exhibits()->whereNull('link_url')->findOrFail($file);
+        return $this->exhibit($this->publicRecord($kind, $agreement, $hash), $file);
+    }
+
+    /** The same attachment for the signed-in customer. The right to see contracts is enough: it is part of one. */
+    public function portalFile(Request $request, int $agreement, int $file): StreamedResponse
+    {
+        return $this->exhibit($this->customerScope(Agreement::query(), $request->user())->findOrFail($agreement), $file);
+    }
+
+    private function exhibit(Agreement $record, int $file): StreamedResponse
+    {
+        $item = $record->exhibits()->whereNull('link_url')->findOrFail($file);
         $disk = Storage::disk('local');
         abort_unless($disk->exists($item->storagePath()), 404);
 

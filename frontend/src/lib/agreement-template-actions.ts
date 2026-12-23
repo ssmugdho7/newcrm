@@ -66,6 +66,19 @@ export async function deleteTemplate(id: number, _state: TemplateState, form: Fo
   redirect("/admin/agreements/templates?done=deleted");
 }
 
+/** The same from the picker in the contract editor, which stays open. */
+export async function removeTemplate(id: number, _state: TemplateState, form: FormData): Promise<TemplateState> {
+  await requirePermission("sales.manage");
+  if (form.get("confirmation") !== "DELETE") return { message: "Type DELETE exactly to continue." };
+  try {
+    await crmApi(`/agreement-templates/${id}`, { method: "DELETE", body: { confirmation: "DELETE" } });
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/agreements/templates", "layout");
+  return { saved: true };
+}
+
 /** Templates whose name or text matches, for the picker in the contract editor. */
 export async function searchTemplates(kind: AgreementKind, query: string): Promise<{ data: AgreementTemplate[]; canManage: boolean } | { error: string }> {
   await requirePermission("sales.view");
@@ -79,10 +92,10 @@ export async function searchTemplates(kind: AgreementKind, query: string): Promi
 }
 
 /** The merge fields that can go in a contract or proposal, such as {client_company}. */
-export async function mergeFields(kind: AgreementKind): Promise<{ data: MergeField[] } | { error: string }> {
+export async function mergeFields(kind: AgreementKind): Promise<{ data: MergeField[]; can_add: boolean } | { error: string }> {
   await requirePermission("sales.view");
   try {
-    return await crmApi<{ data: MergeField[] }>(`/agreement-templates/fields?kind=${kindOf(kind)}`);
+    return await crmApi<{ data: MergeField[]; can_add: boolean }>(`/agreement-templates/fields?kind=${kindOf(kind)}`);
   } catch {
     return { error: "Fields could not be loaded. Try again." };
   }
