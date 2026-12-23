@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CrmNotification;
+use App\Models\Expense;
+use App\Models\Lead;
 use App\Models\Project;
 use App\Models\ProjectActivity;
 use App\Models\ProjectMilestone;
 use App\Models\RecordTag;
+use App\Models\SupportTicket;
 use App\Models\Task;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
@@ -17,6 +20,7 @@ use App\Models\User;
 use App\Support\BusinessDay;
 use App\Support\Permissions;
 use App\Support\RecordSubject;
+use App\Support\TaskList;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -33,54 +37,14 @@ class TaskController extends Controller
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->isStaff(), 403);
-        $input = $request->validate([
-            'project_id' => ['sometimes', 'integer', 'min:1'],
-            'standalone' => ['sometimes', 'boolean'],
-            'status' => ['nullable', Rule::in(Task::STATUSES)],
-            'tag' => ['nullable', 'string', 'max:40'],
-            'q' => ['nullable', 'string', 'max:100'],
-            'mine' => ['sometimes', 'boolean'],
-            // Unfinished tasks whose due date has passed, or falls within the next seven days.
-            'due' => ['nullable', Rule::in(['overdue', 'week'])],
-            'customer' => ['nullable', 'integer', 'min:1'],
-            'milestone' => ['nullable', 'integer', 'min:1'],
-            'page' => ['sometimes', 'integer', 'min:1'],
-        ]);
-        $query = $this->forStaff($request->user())->with(self::RELATIONS);
-        foreach (['project_id', 'status'] as $field) {
-            if (isset($input[$field])) {
-                $query->where($field, $input[$field]);
-            }
-        }
-        if (isset($input['milestone'])) {
-            $query->where('project_milestone_id', $input['milestone']);
-        }
-        if ($request->boolean('standalone')) {
-            $query->whereNull('project_id');
-        }
-        if (filled($input['q'] ?? null)) {
-            $match = '%'.$input['q'].'%';
-            $query->where(fn (Builder $any) => $any->whereLike('name', $match)
-                ->orWhereHas('project', fn (Builder $project) => $project->whereLike('name', $match)));
-        }
-        if (isset($input['customer'])) {
-            $query->forCustomer((int) $input['customer']);
-        }
-        if ($request->boolean('mine')) {
-            $query->whereHas('assignees', fn (Builder $staff) => $staff->whereKey($request->user()->id));
-        }
-        if (isset($input['due'])) {
-            $today = BusinessDay::today();
-            $query->where('status', '!=', 'completed');
-            $input['due'] === 'overdue'
-                ? $query->where('due_on', '<', $today->toDateString())
-                : $query->where('due_on', '>=', $today->toDateString())->where('due_on', '<', $today->addDays(8)->toDateString());
-            $query->orderBy('due_on');
-        }
-        RecordTag::filter($query, $request->user(), $input['tag'] ?? null, 'task');
+        $input = $request->validate(TaskList::rules() + ['page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'between:1,500']]);
+        $query = $this->forStaff($request->user())->with(self::RELATIONS)->withCount(self::counts());
+        TaskList::apply($query, $input, $request->user());
+        TaskList::sort($query, $input);
 
-        $page = $query->latest('id')->paginate(24);
-        $page->getCollection()->each(fn (Task $row) => self::dress($row, $request->user()));
+        $page = $query->paginate($input['per_page'] ?? 24);
+        $tags = RecordTag::namesFor('task', $page->getCollection()->pluck('id')->all());
+        $page->getCollection()->each(fn (Task $row) => self::dress($row, $request->user())->setAttribute('tag_names', $tags[$row->id] ?? []));
 
         return response()->json($page);
     }
@@ -94,8 +58,8 @@ class TaskController extends Controller
         $time = $record->timeEntries()->with(['task:id,name', 'project:id,name', 'user:id,name'])->latest('started_at')->get();
         $timer = new TimeEntryController;
 
-        return response()->json(['data' => self::dress($record->load(self::RELATIONS), $viewer)->toArray() + [
-            'checklist' => $record->checklistItems()->with('completer:id,name')->get()->map(fn (TaskChecklistItem $item): array => TaskWorkController::presentItem($item)),
+        return response()->json(['data' => self::dress($record->load(self::RELATIONS)->loadCount(self::counts()), $viewer)->toArray() + [
+            'checklist' => $record->checklistItems()->with(['completer:id,name', 'assignee:id,name'])->get()->map(fn (TaskChecklistItem $item): array => TaskWorkController::presentItem($item)),
             'comments' => $record->comments()->with('author:id,name')->latest()->latest('id')->limit(200)->get()->reverse()->values()->map(fn (TaskComment $comment): array => TaskWorkController::presentComment($comment, $viewer)),
             'time' => [
                 'total_minutes' => (int) $time->sum(fn (TimeEntry $entry): int => $timer->present($entry, $viewer)['minutes']),
@@ -116,21 +80,21 @@ class TaskController extends Controller
         if ($projectId !== null) {
             Gate::authorize(Permissions::PROJECTS_MANAGE);
         }
-        // A task about a contract, estimate or invoice: whoever adds it must be able to open that record.
-        $agreement = isset($input['agreement_id']) ? RecordSubject::resolve($request->user(), 'agreement', (int) $input['agreement_id'])->record : null;
-        $document = isset($input['sales_document_id']) ? RecordSubject::resolve($request->user(), 'sales_document', (int) $input['sales_document_id'])->record : null;
-        $task = DB::transaction(function () use ($request, $input, $projectId, $agreement, $document): Task {
+        $this->ensureLinksCanBeOpened($request->user(), $input);
+        $task = DB::transaction(function () use ($request, $input, $projectId): Task {
             $project = $projectId === null ? null : Project::query()->lockForUpdate()->findOrFail($projectId);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
             $this->validateMilestone($project, $input['project_milestone_id'] ?? null);
-            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id', 'agreement_id', 'sales_document_id', ...self::REPEAT_FIELDS]));
+            $task = new Task(Arr::except($input, ['project_id', 'assignee_ids', 'follower_ids', 'checklist', ...self::LINKS, ...self::REPEAT_FIELDS]));
             self::applyRepeat($task, $input);
             $task->forceFill([
                 'project_id' => $project?->id,
                 'created_by' => $request->user()->id,
-                'agreement_id' => $agreement?->getKey(),
-                'sales_document_id' => $document?->getKey(),
+                'agreement_id' => $input['agreement_id'] ?? null,
+                'sales_document_id' => $input['sales_document_id'] ?? null,
+                'support_ticket_id' => $input['support_ticket_id'] ?? null,
+                'expense_id' => $input['expense_id'] ?? null,
                 // A standalone task can be about a customer or a lead; a project task takes them from its project.
                 'customer_account_id' => $project === null ? ($input['customer_account_id'] ?? null) : null,
                 'lead_id' => $project === null ? ($input['lead_id'] ?? null) : null,
@@ -138,6 +102,9 @@ class TaskController extends Controller
             ])->save();
             $task->assignees()->sync($input['assignee_ids'] ?? []);
             $task->followers()->sync(collect($input['follower_ids'] ?? [])->mapWithKeys(fn (int $id): array => [$id => ['created_at' => now()]])->all());
+            foreach (array_values($input['checklist'] ?? []) as $position => $body) {
+                (new TaskChecklistItem)->forceFill(['task_id' => $task->id, 'body' => $body, 'position' => $position + 1, 'created_by' => $request->user()->id])->save();
+            }
             ProjectActivity::record($project?->id, $request->user(), 'task.created', "added task {$task->name}", $task->id);
             self::notifyAssigned($input['assignee_ids'] ?? [], $request->user(), $task, $project?->name ?? 'Standalone task');
 
@@ -153,26 +120,26 @@ class TaskController extends Controller
         $input = $this->validateTask($request, creating: false);
         $record = DB::transaction(function () use ($request, $task, $input): Task {
             $record = $this->forStaff($request->user())->findOrFail($task);
+            $this->ensureLinksCanBeOpened($request->user(), $input, $record);
             // Project tasks need the projects grant; the creator of a standalone task may edit it too.
-            if (! ($record->project_id === null && $record->created_by === $request->user()->id)) {
-                Gate::authorize(Permissions::PROJECTS_MANAGE);
-            }
+            abort_unless(self::canEdit($record, $request->user()), 403);
             $project = $record->project_id === null ? null : Project::query()->lockForUpdate()->findOrFail($record->project_id);
             $record = Task::query()->lockForUpdate()->findOrFail($task);
             $this->validateAssignees($project, $input['assignee_ids'] ?? []);
             $this->validateAssignees($project, $input['follower_ids'] ?? [], 'follower_ids');
             $this->validateMilestone($project, $input['project_milestone_id'] ?? null);
             $before = $record->status;
-            $values = Arr::except($input, ['assignee_ids', 'follower_ids', 'customer_account_id', 'lead_id', ...self::REPEAT_FIELDS]);
+            $values = Arr::except($input, ['assignee_ids', 'follower_ids', ...self::LINKS, ...self::REPEAT_FIELDS]);
             if (array_key_exists('repeat_every', $input)) {
                 self::applyRepeat($record, $input + ['due_on' => $values['due_on'] ?? null]);
             }
             if ($project === null) {
                 $values['client_visible'] = false;
-                foreach (['customer_account_id', 'lead_id'] as $link) {
-                    if (array_key_exists($link, $input)) {
-                        $record->forceFill([$link => $input[$link]]);
-                    }
+            }
+            // On a project the customer comes from the project.
+            foreach ($project === null ? self::LINKS : array_diff(self::LINKS, ['customer_account_id', 'lead_id']) as $link) {
+                if (array_key_exists($link, $input)) {
+                    $record->forceFill([$link => $input[$link]]);
                 }
             }
             $record->update($values);
@@ -224,9 +191,7 @@ class TaskController extends Controller
         $request->validate(['confirmation' => ['required', 'string', Rule::in(['DELETE'])]]);
         DB::transaction(function () use ($request, $task): void {
             $record = $this->forStaff($request->user())->lockForUpdate()->findOrFail($task);
-            if (! ($record->project_id === null && $record->created_by === $request->user()->id)) {
-                Gate::authorize(Permissions::PROJECTS_MANAGE);
-            }
+            abort_unless(self::canEdit($record, $request->user()), 403);
             $record->moveToTrash($request->user());
             ProjectActivity::record($record->project_id, $request->user(), 'task.trashed', "moved {$record->name} to Trash");
         });
@@ -235,13 +200,13 @@ class TaskController extends Controller
     }
 
     /** @param  array<int>  $userIds */
-    private static function notifyAssigned(array $userIds, User $actor, Task $task, string $projectName): void
+    public static function notifyAssigned(array $userIds, User $actor, Task $task, string $projectName): void
     {
         CrmNotification::send($userIds, $actor, 'task.assigned', "{$actor->name} assigned you {$task->name}", $projectName, "/admin/tasks/{$task->id}");
     }
 
     /** Assignees and followers hear about a status change, except whoever made it. */
-    private static function notifyStatus(Task $task, User $actor, string $before): void
+    public static function notifyStatus(Task $task, User $actor, string $before): void
     {
         CrmNotification::send($task->watcherIds(), $actor, 'task.status',
             "{$actor->name} moved {$task->name} to ".self::statusLabel($task->status), 'From '.self::statusLabel($before), "/admin/tasks/{$task->id}");
@@ -267,9 +232,9 @@ class TaskController extends Controller
         return response()->json(['data' => ['id' => $record->id, 'following' => false]]);
     }
 
-    private static function statusLabel(string $status): string
+    public static function statusLabel(string $status): string
     {
-        return ['not_started' => 'Not started', 'in_progress' => 'In progress', 'review' => 'Review', 'completed' => 'Completed'][$status] ?? $status;
+        return Task::STATUS_LABELS[$status] ?? $status;
     }
 
     private const REPEAT_FIELDS = ['repeat_every', 'repeat_unit', 'repeat_cycles'];
@@ -299,12 +264,73 @@ class TaskController extends Controller
         }
     }
 
-    private const RELATIONS = ['assignees:id,name', 'followers:id,name', 'project:id,name', 'customerAccount:id,name', 'lead:id,name', 'creator:id,name', 'milestone:id,name'];
+    /** What a task can be about besides its project. */
+    private const LINKS = ['customer_account_id', 'lead_id', 'agreement_id', 'sales_document_id', 'support_ticket_id', 'expense_id'];
 
-    /** What an hour is billed at isn't for everybody on the crew. */
-    private static function dress(Task $task, User $viewer): Task
+    public const RELATIONS = ['assignees:id,name', 'followers:id,name', 'project:id,name', 'customerAccount:id,name', 'lead:id,name', 'creator:id,name', 'milestone:id,name',
+        'agreement:id,kind,title', 'salesDocument:id,kind,number,title', 'supportTicket:id,subject', 'expense:id,title'];
+
+    /** @return array<int|string, mixed> */
+    public static function counts(): array
     {
+        return ['comments', 'files', 'checklistItems', 'checklistItems as checklist_done_count' => fn (Builder $done) => $done->whereNotNull('done_at')];
+    }
+
+    /** Adds what this person may do with the task and what it is about. What an hour is billed at isn't for everybody on the crew. */
+    public static function dress(Task $task, User $viewer): Task
+    {
+        $task->setAttribute('can_edit', self::canEdit($task, $viewer));
+        $task->setAttribute('can_move', $task->can_edit || $task->assignees->contains('id', $viewer->id));
+        $task->setAttribute('about', self::about($task, $viewer));
+        $task->makeHidden(['agreement', 'salesDocument', 'supportTicket', 'expense']);
+
         return Project::showsMoney($viewer) ? $task : $task->makeHidden('hourly_rate_cents');
+    }
+
+    /** Project tasks need the projects grant; whoever made a standalone task may edit it too. */
+    public static function canEdit(Task $task, User $user): bool
+    {
+        return $user->hasPermission(Permissions::PROJECTS_MANAGE) || ($task->project_id === null && $task->created_by === $user->id);
+    }
+
+    /** The record under the task's name. One this person can't open isn't named. @return array{kind: string, id: int, name: string}|null */
+    private static function about(Task $task, User $viewer): ?array
+    {
+        $sales = $viewer->hasPermission(Permissions::SALES_VIEW);
+
+        return match (true) {
+            $task->agreement !== null && $sales => ['kind' => $task->agreement->kind, 'id' => $task->agreement->id, 'name' => $task->agreement->title],
+            $task->salesDocument !== null && $sales => ['kind' => $task->salesDocument->kind, 'id' => $task->salesDocument->id, 'name' => $task->salesDocument->number()],
+            $task->supportTicket !== null && $viewer->hasPermission(Permissions::SUPPORT_MANAGE) => ['kind' => 'ticket', 'id' => $task->supportTicket->id, 'name' => $task->supportTicket->subject],
+            $task->expense !== null && $sales => ['kind' => 'expense', 'id' => $task->expense->id, 'name' => $task->expense->title],
+            $task->project !== null => ['kind' => 'project', 'id' => $task->project->id, 'name' => $task->project->name],
+            $task->lead !== null => ['kind' => 'lead', 'id' => $task->lead->id, 'name' => $task->lead->name],
+            $task->customerAccount !== null => ['kind' => 'customer', 'id' => $task->customerAccount->id, 'name' => $task->customerAccount->name],
+            default => null,
+        };
+    }
+
+    /**
+     * Whoever ties a task to a record must be able to open that record. One that is already on the task may stay.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function ensureLinksCanBeOpened(User $user, array $input, ?Task $task = null): void
+    {
+        foreach (self::LINKS as $link) {
+            $id = $input[$link] ?? null;
+            if ($id === null || ($task !== null && (int) $task->getAttribute($link) === (int) $id)) {
+                continue;
+            }
+            match ($link) {
+                'agreement_id' => RecordSubject::resolve($user, 'agreement', (int) $id),
+                'sales_document_id' => RecordSubject::resolve($user, 'sales_document', (int) $id),
+                'support_ticket_id' => SupportTicket::query()->visibleTo($user)->findOrFail($id),
+                'expense_id' => $user->hasPermission(Permissions::SALES_VIEW) ? Expense::query()->findOrFail($id) : abort(404),
+                'lead_id' => Lead::query()->visibleTo($user)->findOrFail($id),
+                'customer_account_id' => null,
+            };
+        }
     }
 
     private function forStaff(User $user): Builder
@@ -323,8 +349,15 @@ class TaskController extends Controller
             'project_id' => $creating ? ['nullable', 'integer', 'min:1'] : ['prohibited'],
             'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],
             'lead_id' => ['nullable', 'integer', 'exists:leads,id'],
-            'agreement_id' => $creating ? ['nullable', 'integer', 'min:1'] : ['prohibited'],
-            'sales_document_id' => $creating ? ['nullable', 'integer', 'min:1'] : ['prohibited'],
+            'agreement_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'sales_document_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'support_ticket_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'expense_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            // Every staff member sees it, whoever is on it.
+            'is_public' => ['sometimes', 'boolean'],
+            // Saved checklist items picked on the new-task form.
+            'checklist' => $creating ? ['sometimes', 'array', 'list', 'max:100'] : ['prohibited'],
+            'checklist.*' => ['string', 'max:200'],
             'name' => ['required', 'string', 'max:180'],
             'description' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', Rule::in(Task::STATUSES)],

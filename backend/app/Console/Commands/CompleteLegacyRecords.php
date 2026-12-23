@@ -8,6 +8,7 @@ use App\Models\ProjectMilestone;
 use App\Models\ProjectStatus;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\Legacy\CompletesLeadsAndTasks;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -19,16 +20,19 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Brings over what the import left behind on customers, projects and tasks, because this CRM had no place for it then. It only fills in
+ * Brings over what the import left behind on customers, projects, leads and tasks, because this CRM had no place for it then. It only fills in
  * what is empty here, so it is safe on the live CRM and a repeat changes nothing.
  */
 #[Signature('crm:complete-legacy-records
     {--connection=legacy : Database connection holding a restored COPY of the legacy database}
     {--prefix=tbl : Legacy table prefix}
+    {--uploads= : Path to a copy of the legacy "uploads" folder, for files of leads and to-dos}
     {--dry-run : Show what would change and save nothing}')]
-#[Description('Fill in details of customers, contacts, projects and tasks imported from the legacy CRM, where they are empty')]
+#[Description('Fill in details of customers, contacts, projects, leads and tasks imported from the legacy CRM, where they are empty')]
 class CompleteLegacyRecords extends Command
 {
+    use CompletesLeadsAndTasks;
+
     private const TIMEZONE = 'America/New_York';
 
     /** @var array<string, int> */
@@ -44,6 +48,11 @@ class CompleteLegacyRecords extends Command
 
             return self::FAILURE;
         }
+        if ($this->option('uploads') !== null && ! is_dir((string) $this->option('uploads'))) {
+            $this->error('That uploads folder does not exist.');
+
+            return self::FAILURE;
+        }
         $this->legacy = DB::connection($name);
         DB::beginTransaction();
         try {
@@ -52,6 +61,11 @@ class CompleteLegacyRecords extends Command
             $this->projects();
             $this->tasks();
             $this->milestones();
+            $this->leads();
+            $this->leadFields();
+            $this->taskLinks();
+            $this->checklists();
+            $this->workFiles();
             $this->option('dry-run') ? DB::rollBack() : DB::commit();
         } catch (Throwable $error) {
             DB::rollBack();
@@ -197,6 +211,13 @@ class CompleteLegacyRecords extends Command
             if ($task->priority === 'medium') {
                 $task->priority = [1 => 'low', 2 => 'medium', 3 => 'high', 4 => 'urgent'][(int) ($row->priority ?? 2)] ?? 'medium';
             }
+            if ((int) ($row->is_public ?? 0) === 1) {
+                $task->is_public = true;
+            }
+            // The import had one status for "Testing" and "Awaiting Feedback".
+            if ((int) ($row->status ?? 0) === 3 && $task->status === 'review') {
+                $task->status = 'testing';
+            }
             $milestone = $milestones[(int) ($row->milestone ?? 0)] ?? null;
             if ($task->project_milestone_id === null && $milestone !== null && ProjectMilestone::query()->whereKey($milestone)->where('project_id', $task->project_id)->exists()) {
                 $task->project_milestone_id = $milestone;
@@ -236,9 +257,9 @@ class CompleteLegacyRecords extends Command
     }
 
     /** The records here, by their number in the legacy CRM. @return Collection<int, int> */
-    private function targets(string $source): Collection
+    private function targets(string $source, ?string $table = null): Collection
     {
-        return DB::table('legacy_records')->where('source', $source)->pluck('target_id', 'source_id');
+        return DB::table('legacy_records')->where('source', $source)->when($table, fn ($records) => $records->where('target', $table))->pluck('target_id', 'source_id');
     }
 
     private function address(object $row): ?string

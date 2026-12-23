@@ -91,6 +91,7 @@ class ImportFacebookLead implements ShouldQueue
                 $lead->external_id = $externalId;
                 $lead->save();
                 $lead->assignees()->attach($assigned);
+                $lead->forceFill(['assigned_at' => $assigned ? now() : null])->save();
 
                 return $lead;
             });

@@ -8,6 +8,7 @@ use App\Models\Agreement;
 use App\Models\CustomerAccount;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
+use App\Models\Lead;
 use App\Models\Project;
 use App\Models\SalesDocument;
 use App\Models\User;
@@ -107,6 +108,7 @@ final class CustomFieldRecord
         abort_unless($user->isStaff(), 403);
 
         return match ($type) {
+            'lead' => self::lead($user, $id),
             'customer' => self::gated('pick-customers', Permissions::CUSTOMERS_MANAGE, fn () => CustomerAccount::findOrFail($id)->id),
             'contact' => self::gated(Permissions::CUSTOMERS_MANAGE, Permissions::CUSTOMERS_MANAGE,
                 fn () => User::query()->where('role', UserRole::Customer)->whereNotNull('customer_account_id')->findOrFail($id)->id),
@@ -140,6 +142,14 @@ final class CustomFieldRecord
         Gate::authorize($see);
 
         return new self($id(), Gate::allows($change));
+    }
+
+    /** Whoever sees the lead reads them; its team changes them. */
+    private static function lead(User $user, int $id): self
+    {
+        $lead = Lead::query()->visibleTo($user)->findOrFail($id);
+
+        return new self($lead->id, $user->can('update', $lead));
     }
 
     /** Project tasks need the projects grant; the creator of a standalone task may change it too. */

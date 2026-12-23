@@ -20,7 +20,7 @@ class CustomerFile extends Model
     use HasCrmTrash;
 
     /** Record types a file can be attached to, with their link column. */
-    public const RECORD_COLUMNS = ['agreement' => 'agreement_id', 'sales-document' => 'sales_document_id', 'expense' => 'expense_id'];
+    public const RECORD_COLUMNS = ['agreement' => 'agreement_id', 'sales-document' => 'sales_document_id', 'expense' => 'expense_id', 'lead' => 'lead_id', 'task' => 'task_id'];
 
     /** What an attachment of a contract or proposal is. With a label, and shared, the customer sees it on the page where they sign. */
     public const LABELS = ['exhibit', 'warranty', 'photos', 'insurance', 'permit', 'other'];
@@ -50,7 +50,7 @@ class CustomerFile extends Model
                 ->orWhereHas('contacts', fn (Builder $contact) => $contact->whereKey($user->id)));
     }
 
-    /** Without the attachments of contracts this person may not open. */
+    /** Without the attachments of contracts and to-dos this person may not open. */
     #[Scope]
     protected function forStaff(Builder $query, User $user): void
     {
@@ -58,7 +58,9 @@ class CustomerFile extends Model
             return;
         }
         // Whether they may open the contract, not whether it is in Trash.
-        $query->where(fn (Builder $any) => $any->whereNull('agreement_id')->orWhereHas('agreement', fn (Builder $contract) => $contract->withTrashed()));
+        $query->where(fn (Builder $any) => $any->whereNull('agreement_id')->orWhereHas('agreement', fn (Builder $contract) => $contract->withTrashed()))
+            // A to-do without a project is between the people on it.
+            ->where(fn (Builder $any) => $any->whereNull('task_id')->orWhereNotNull('project_id')->orWhereHas('task', fn (Builder $task) => $task->withTrashed()->visibleToStaff($user)));
     }
 
     #[Scope]
@@ -88,6 +90,16 @@ class CustomerFile extends Model
     public function agreement(): BelongsTo
     {
         return $this->belongsTo(Agreement::class);
+    }
+
+    public function uploader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    public function task(): BelongsTo
+    {
+        return $this->belongsTo(Task::class);
     }
 
     public function account(): BelongsTo

@@ -86,6 +86,7 @@ class LeadImportController extends Controller
                     $lead->created_by = $user->id;
                     $lead->save();
                     $lead->assignees()->attach($assigned);
+                    $lead->forceFill(['assigned_at' => $assigned ? now() : null])->save();
                     $created++;
                 }
             });

@@ -17,6 +17,11 @@ class TaskChecklistItem extends Model
         return $this->belongsTo(Task::class);
     }
 
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
+    }
+
     public function completer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'done_by');

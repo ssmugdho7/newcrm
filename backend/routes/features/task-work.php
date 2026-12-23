@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Route;
 Route::post('tasks/{task}/checklist', [TaskWorkController::class, 'addChecklistItem'])->whereNumber('task');
 Route::patch('task-checklist/{item}', [TaskWorkController::class, 'updateChecklistItem'])->whereNumber('item');
 Route::delete('task-checklist/{item}', [TaskWorkController::class, 'deleteChecklistItem'])->whereNumber('item');
+Route::get('checklist-templates', [TaskWorkController::class, 'templates']);
+Route::post('checklist-templates', [TaskWorkController::class, 'addTemplate']);
+Route::delete('checklist-templates/{template}', [TaskWorkController::class, 'deleteTemplate'])->whereNumber('template');
 Route::post('tasks/{task}/comments', [TaskWorkController::class, 'addComment'])->whereNumber('task');
 Route::delete('task-comments/{comment}', [TaskWorkController::class, 'deleteComment'])->whereNumber('comment');
 

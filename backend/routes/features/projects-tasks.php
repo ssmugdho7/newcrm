@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\ProjectStatusController;
 use App\Http\Controllers\Api\V1\ProjectWorkspaceController;
 use App\Http\Controllers\Api\V1\StaffProjectController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TaskWorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('portal/projects/{project}', [ProjectController::class, 'show'])->whereNumber('project');
@@ -33,6 +34,11 @@ Route::put('projects/{project}', [StaffProjectController::class, 'update'])->whe
 Route::delete('projects/{project}', [StaffProjectController::class, 'destroy'])->whereNumber('project');
 Route::get('tasks', [TaskController::class, 'index']);
 Route::post('tasks', [TaskController::class, 'store']);
+Route::get('tasks/summary', [TaskWorkspaceController::class, 'summary']);
+Route::get('tasks/export', [TaskWorkspaceController::class, 'export']);
+Route::get('tasks/overview', [TaskWorkspaceController::class, 'overview']);
+Route::post('tasks/bulk', [TaskWorkspaceController::class, 'bulk']);
+Route::post('tasks/{task}/copy', [TaskWorkspaceController::class, 'copy'])->whereNumber('task');
 Route::get('tasks/{task}', [TaskController::class, 'show'])->whereNumber('task');
 Route::put('tasks/{task}', [TaskController::class, 'update'])->whereNumber('task');
 Route::patch('tasks/{task}/status', [TaskController::class, 'updateStatus'])->whereNumber('task');

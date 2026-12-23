@@ -3,15 +3,23 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\ChecklistTemplate;
 use App\Models\CustomerAccount;
+use App\Models\CustomerFile;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
+use App\Models\Expense;
+use App\Models\Lead;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\Task;
+use App\Models\TaskChecklistItem;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class CompleteLegacyRecordsTest extends TestCase
@@ -66,6 +74,45 @@ class CompleteLegacyRecordsTest extends TestCase
             $table->integer('billable')->default(1);
             $table->string('startdate')->nullable();
             $table->string('hourly_rate')->nullable();
+            foreach (['status', 'is_public', 'rel_id'] as $name) {
+                $table->integer($name)->nullable();
+            }
+            $table->string('rel_type')->nullable();
+            $table->string('datefinished')->nullable();
+        });
+        $schema->create('tblleads', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->string('dateassigned')->nullable();
+        });
+        $schema->create('tblnotes', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->string('rel_type');
+            $table->string('date_contacted')->nullable();
+        });
+        $schema->create('tblcustomfields', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->string('fieldto');
+            $table->string('name');
+            $table->string('type');
+            $table->text('options')->nullable();
+            $table->integer('field_order')->default(0);
+            $table->integer('active')->default(1);
+        });
+        $schema->create('tbltask_checklist_items', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('assigned')->nullable();
+        });
+        $schema->create('tbltasks_checklist_templates', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->text('description')->nullable();
+        });
+        $schema->create('tblfiles', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('rel_id');
+            $table->string('rel_type');
+            $table->string('file_name');
+            $table->integer('staffid')->nullable();
+            $table->string('dateadded')->nullable();
         });
     }
 
@@ -150,5 +197,70 @@ class CompleteLegacyRecordsTest extends TestCase
         $drawings->forceFill(['deadline_on' => null])->save();
         $this->artisan('crm:complete-legacy-records')->assertSuccessful();
         $this->assertNull($drawings->refresh()->deadline_on);
+    }
+
+    public function test_leads_and_tasks_get_their_fields_links_people_and_files_once(): void
+    {
+        Storage::fake('local');
+        $legacy = DB::connection('legacy');
+        $staff = User::factory()->create(['role' => UserRole::Admin]);
+        $this->remember('staff', 3, 'users', $staff->id);
+        $lead = Lead::factory()->create(['last_contacted_at' => null]);
+        $lead->forceFill(['custom_fields' => ['APN' => '30-1234', 'Work wanted' => 'Roof, Doors', 'From a web form' => 'Yes']])->save();
+        $this->remember('leads', 1, 'leads', $lead->id);
+        $legacy->table('tblleads')->insert(['id' => 1, 'dateassigned' => '2026-07-01 09:00:00']);
+        $legacy->table('tblcustomfields')->insert([['fieldto' => 'leads', 'name' => 'APN', 'type' => 'input', 'options' => null], ['fieldto' => 'leads', 'name' => 'Work wanted', 'type' => 'checkbox', 'options' => 'Roof, Doors,Windows'], ['fieldto' => 'leads', 'name' => 'Never used', 'type' => 'input', 'options' => null]]);
+        $note = $lead->notes()->create(['body' => 'Called']);
+        $this->remember('notes', 4, 'lead_notes', $note->id);
+        $legacy->table('tblnotes')->insert(['id' => 4, 'rel_type' => 'lead', 'date_contacted' => '2026-07-02 10:00:00']);
+
+        $expense = new Expense;
+        $expense->forceFill(['title' => 'Crane', 'amount_cents' => 100, 'spent_on' => '2026-07-01', 'category' => 'equipment', 'recorded_by' => $staff->id])->save();
+        $this->remember('expenses', 8, 'expenses', $expense->id);
+        $task = new Task;
+        $task->forceFill(['name' => 'Return the crane', 'status' => 'review', 'client_visible' => false, 'description' => "Before noon\n\nFrom the legacy CRM: this task was about expense #8."])->save();
+        $done = new Task;
+        $done->forceFill(['name' => 'Pay', 'status' => 'completed', 'client_visible' => false])->save();
+        Task::query()->whereKey($done->id)->toBase()->update(['completed_at' => null]);
+        $legacy->table('tbltasks')->insert([['id' => 5, 'status' => 3, 'is_public' => 1, 'rel_type' => 'expense', 'rel_id' => 8, 'startdate' => '2026-07-01', 'datefinished' => null], ['id' => 6, 'status' => 5, 'is_public' => 0, 'rel_type' => null, 'rel_id' => null, 'startdate' => '2026-07-01', 'datefinished' => '2026-07-03 12:00:00']]);
+        $this->remember('tasks', 5, 'tasks', $task->id);
+        $this->remember('tasks', 6, 'tasks', $done->id);
+        $item = new TaskChecklistItem;
+        $item->forceFill(['task_id' => $task->id, 'body' => 'Fuel', 'position' => 1, 'created_by' => $staff->id])->save();
+        $this->remember('task_checklist_items', 2, 'task_checklist_items', $item->id);
+        $legacy->table('tbltask_checklist_items')->insert(['id' => 2, 'assigned' => 3]);
+        $legacy->table('tbltasks_checklist_templates')->insert([['description' => 'Take photos'], ['description' => 'Take  photos']]);
+
+        $uploads = sys_get_temp_dir().'/legacy-'.uniqid();
+        mkdir("{$uploads}/leads/1", 0777, true);
+        file_put_contents("{$uploads}/leads/1/plan.pdf", 'plan');
+        $file = (new CustomerFile(['name' => 'photo.jpg', 'blob_id' => 'b-1', 'size' => 5, 'uploaded_by' => $staff->id, 'customer_visible' => false, 'customer_upload' => false]));
+        $file->save();
+        $this->remember('files', 10, 'customer_files', $file->id);
+        $legacy->table('tblfiles')->insert([['id' => 10, 'rel_id' => 5, 'rel_type' => 'task', 'file_name' => 'photo.jpg', 'staffid' => 3, 'dateadded' => null], ['id' => 11, 'rel_id' => 1, 'rel_type' => 'lead', 'file_name' => 'plan.pdf', 'staffid' => 3, 'dateadded' => '2026-07-04 08:00:00'],
+            ['id' => 12, 'rel_id' => 1, 'rel_type' => 'lead', 'file_name' => 'gone.pdf', 'staffid' => 3, 'dateadded' => null]]);
+
+        $this->artisan('crm:complete-legacy-records', ['--uploads' => $uploads, '--dry-run' => true])->assertSuccessful();
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        $this->assertSame(0, CustomField::query()->where('record_type', 'lead')->count());
+        $this->artisan('crm:complete-legacy-records', ['--uploads' => "{$uploads}/nowhere"])->assertFailed();
+        foreach ([1, 2] as $run) {
+            $this->artisan('crm:complete-legacy-records', ['--uploads' => $uploads])->assertSuccessful();
+            $lead->refresh();
+            $this->assertSame(['2026-07-01 13:00:00', ['From a web form' => 'Yes']], [$lead->assigned_at->toDateTimeString(), $lead->custom_fields]);
+            $this->assertSame('2026-07-02 14:00:00', $note->refresh()->contacted_at->toDateTimeString());
+            $fields = CustomField::query()->where('record_type', 'lead')->orderBy('position')->get();
+            $this->assertSame([['APN', 'text'], ['Work wanted', 'multiselect']], $fields->map(fn (CustomField $field): array => [$field->name, $field->type])->all());
+            $this->assertSame(['Roof', 'Doors', 'Windows'], $fields[1]->options);
+            $this->assertSame(['30-1234', "Roof\nDoors"], CustomFieldValue::query()->where('record_id', $lead->id)->orderBy('custom_field_id')->get()->pluck('value')->all());
+            $task->refresh();
+            $this->assertSame(['testing', true, $expense->id, 'Before noon'], [$task->status, $task->is_public, $task->expense_id, $task->description]);
+            $this->assertSame('2026-07-03 16:00:00', $done->refresh()->completed_at->toDateTimeString());
+            $this->assertSame($staff->id, $item->refresh()->assigned_to);
+            $this->assertSame(['Take photos'], ChecklistTemplate::query()->pluck('body')->all());
+            $this->assertSame($task->id, $file->refresh()->task_id);
+            $brought = CustomerFile::query()->where('lead_id', $lead->id)->sole();
+            $this->assertSame(['plan.pdf', 'plan', '2026-07-04 12:00:00'], [$brought->name, Storage::disk('local')->get($brought->storagePath()), $brought->created_at->toDateTimeString()]);
+        }
     }
 }

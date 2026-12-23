@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\LeadCatalogController;
 use App\Http\Controllers\Api\V1\LeadController;
 use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\LeadImportController;
+use App\Http\Controllers\Api\V1\LeadWorkspaceController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\StaffMemberController;
 use App\Http\Controllers\Api\V1\TrashController;
@@ -52,6 +53,12 @@ Route::prefix('v1')->group(function (): void {
         Route::get('leads', [LeadController::class, 'index']);
         Route::post('leads', [LeadController::class, 'store']);
         Route::post('leads/import', [LeadImportController::class, 'store']);
+        Route::get('leads/summary', [LeadWorkspaceController::class, 'summary']);
+        Route::get('leads/export', [LeadWorkspaceController::class, 'export']);
+        Route::post('leads/bulk', [LeadWorkspaceController::class, 'bulk']);
+        Route::post('leads/{lead}/activity', [LeadWorkspaceController::class, 'activity'])->whereNumber('lead');
+        Route::patch('lead-notes/{note}', [LeadController::class, 'updateNote'])->whereNumber('note');
+        Route::delete('lead-notes/{note}', [LeadController::class, 'deleteNote'])->whereNumber('note');
         Route::get('leads/{lead}', [LeadController::class, 'show'])->whereNumber('lead');
         Route::patch('leads/{lead}', [LeadController::class, 'update'])->whereNumber('lead');
 
