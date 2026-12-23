@@ -2,6 +2,8 @@ export type StatementLine = { date: string; id: number; type: "invoice" | "payme
 export type Statement = {
   customer: { id: number; name: string }; from: string; to: string;
   opening_balance_cents: number; invoiced_cents: number; paid_cents: number; credited_cents: number; balance_due_cents: number;
+  /** What is still unpaid today, by how late it is. */
+  aging?: { current: number; days_30: number; days_60: number; older: number };
   lines: StatementLine[];
 };
 

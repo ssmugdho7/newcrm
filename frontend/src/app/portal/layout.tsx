@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { CircleHelp, LogOut } from "lucide-react";
+import { ArrowLeft, CircleHelp, Eye, LogOut } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { PortalNav, type PortalLink } from "@/components/shell/portal-nav";
+import { Button } from "@/components/ui";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { crmApi, requireUser } from "@/lib/api";
 import { I18nProvider } from "@/components/i18n-provider";
 import { translatorFor } from "@/lib/i18n-dictionary";
 import { signOut } from "@/lib/actions";
+import { leavePortal } from "@/lib/customer-actions";
 import { initials, portalCan } from "@/lib/crm";
 import { currentTheme } from "@/lib/theme-server";
 import { UploadTypesProvider } from "@/components/upload-types-context";
@@ -24,6 +26,8 @@ export default async function PortalLayout({ children }: { children: React.React
   if (portalCan(user, "invoices") && await crmApi("/public/store?summary=1", { authenticated: false }).then(() => true, () => false)) allowed.push("/portal/store");
   allowed.push("/portal/help");
   return <I18nProvider locale={locale}><div className="portal" lang={locale}>
+    {user.portal_visit && <div className="portal-visit" role="status"><Eye size={17} aria-hidden="true" /><span>{t("You see the portal as {name} does. You can look around, but nothing can be changed or signed.", { name: user.name })}</span>
+      <form action={leavePortal}><Button size="compact"><ArrowLeft size={15} aria-hidden="true" />{t("Back to the CRM")}</Button></form></div>}
     <header className="portal-header">
       <Link href="/portal" aria-label={t("Customer portal home")}><Brand /></Link>
       <PortalNav variant="header" allowed={allowed} />
@@ -31,9 +35,9 @@ export default async function PortalLayout({ children }: { children: React.React
         <Link className="icon-button portal-help-link" href="/portal/help" title={t("Help")} aria-label={t("Help")}><CircleHelp size={17} /></Link>
         <ThemeToggle initial={theme} />
         <Link className="portal-user" href="/portal/profile" title={t("Your profile")}><span className="avatar" aria-hidden="true">{initials(user.name)}</span><strong>{user.name}</strong></Link>
-        <form action={signOut.bind(null, "customer")}>
+        {!user.portal_visit && <form action={signOut.bind(null, "customer")}>
           <button className="icon-button" title={t("Sign out")} aria-label={t("Sign out")}><LogOut size={17} /></button>
-        </form>
+        </form>}
       </div>
     </header>
     <main className="portal-main" id="main-content"><UploadTypesProvider value={uploads}>{children}</UploadTypesProvider></main>

@@ -7,7 +7,7 @@ import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signI
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
   "/admin", "/admin/settings", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads/new", "/admin/projects", "/admin/projects/new",
-  "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/estimates", "/admin/invoices", "/admin/payments", "/admin/credit-notes",
+  "/admin/tasks", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/customers/contacts", "/admin/customers/import", "/admin/estimates", "/admin/invoices", "/admin/payments", "/admin/credit-notes",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/reports", "/admin/staff", "/admin/profile",
   "/admin/time", "/admin/calendar", "/admin/calendar/new", "/admin/calendar/events/new", "/admin/calendar/booking", "/admin/my-jobs", "/admin/reminders", "/admin/lead-settings",
@@ -1958,7 +1958,7 @@ test("an administrator groups a customer, becomes its account manager and filter
   await expect(page.getByText(`Group "${group}" added.`)).toBeVisible();
 
   await page.goto("/admin/customers");
-  await page.getByRole("link", { name: "Parker Household (Demo)" }).click();
+  await page.getByRole("link", { name: "Parker Household (Demo)", exact: true }).click();
   const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Account managers and groups" }) });
   await panel.getByText("Change account managers and groups").click();
   await panel.getByLabel("Avery Bennett").check();
@@ -1969,13 +1969,103 @@ test("an administrator groups a customer, becomes its account manager and filter
 
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/admin/customers?manager=me");
-  await expect(page.getByRole("link", { name: "Parker Household (Demo)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Parker Household (Demo)", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Morgan Household (Demo)" })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.locator('select[name="group"]').selectOption({ label: group });
-  await page.locator("form.filter-bar").getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL(/group=\d+/);
-  await expect(page.getByRole("link", { name: "Parker Household (Demo)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Parker Household (Demo)", exact: true })).toBeVisible();
   await assertNoHorizontalScroll(page);
+  await crashes.assertHealthy();
+});
+
+test("a customer is added with a contact, switched off, imported next to others and deleted", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  const stamp = Date.now() % 1000000, name = `Bayside Homes ${stamp}`, imported = `Imported Homes ${stamp}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/customers");
+  await page.getByRole("link", { name: "New customer" }).click();
+  await page.locator('input[name="name"]').fill(name);
+  await page.locator('input[name="website"]').fill("bayside.example.com");
+  await page.locator('select[name="kind"]').selectOption("business");
+  await page.locator('textarea[name="service_address"]').fill("12 Bay St\nTampa, FL 33601");
+  await page.getByRole("button", { name: "Create customer" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.getByRole("link", { name: "bayside.example.com" })).toHaveAttribute("href", "https://bayside.example.com");
+
+  const tabs = page.getByRole("navigation", { name: "Customer pages" });
+  await tabs.getByRole("link", { name: "Contacts" }).click();
+  await page.getByRole("link", { name: "Add contact" }).click();
+  await page.locator('input[name="name"]').fill("Dana Bay");
+  await page.locator('input[name="email"]').fill(`dana.${stamp}@example.com`);
+  await page.locator('input[name="phone"]').fill("(813) 555-0144");
+  await page.getByLabel("Email a link so they choose their own password").check();
+  await expect(page.locator('input[name="password"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Add contact" }).click();
+  await expect(page.getByText("Contact saved.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Customer contacts" }).getByText("Primary")).toBeVisible();
+  for (const [tab, heading] of [["Invoices", "Invoices"], ["Projects", "Projects"], ["Tasks", "Tasks"], ["Files", "Add a file or link"], ["Appointments", "Appointments"], ["Map", "Map"]]) {
+    await tabs.getByRole("link", { name: tab }).click();
+    await expect(page.getByRole("heading", { level: 2, name: heading })).toBeVisible();
+  }
+
+  // The list finds it by its contact and has the legacy switch.
+  await page.goto(`/admin/customers?q=dana.${stamp}`);
+  const row = page.getByRole("row").filter({ hasText: name });
+  await expect(row.getByRole("link", { name: "Dana Bay" })).toBeVisible();
+  await row.getByRole("switch").uncheck();
+  await expect(row).toHaveClass(/row-off/);
+  await page.goto("/admin/customers?state=inactive");
+  await expect(row).toBeVisible();
+  await page.goto(`/admin/customers/contacts?q=dana.${stamp}`);
+  await expect(page.getByRole("row").filter({ hasText: "Dana Bay" }).getByText("Off")).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/admin/customers");
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("link", { name: "Import customers" }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "customers.csv", mimeType: "text/csv", buffer: Buffer.from(`Company,Contact name,Email\n${imported},Kim Import,kim.${stamp}@example.com\n${name},Twice,twice.${stamp}@example.com\n`) });
+  await page.getByRole("button", { name: "Check file" }).click();
+  await expect(page.getByText("1 customer is ready to import.")).toBeVisible();
+  await expect(page.getByText(/already exists/)).toBeVisible();
+  await page.getByRole("button", { name: "Import customers" }).click();
+  await expect(page.getByText("Imported 1 customer.")).toBeVisible();
+  await assertNoHorizontalScroll(page);
+
+  await page.goto(`/admin/customers?q=${stamp}`);
+  await page.getByLabel("Select all").check();
+  await page.getByRole("button", { name: "Change selected" }).click();
+  await page.getByRole("button", { name: "Delete selected" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Nothing matches")).toBeVisible();
+  await crashes.assertHealthy();
+});
+
+test("an administrator looks at the portal as a customer, can't change anything there, and comes back", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/customers");
+  await page.getByRole("link", { name: "Morgan Household (Demo)", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "See the portal as this customer" }).click();
+  await expect(page).toHaveURL(/\/portal$/);
+  await expect(page.getByText(/You see the portal as Jamie Morgan does/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  await page.goto("/portal/documents");
+  await page.setViewportSize({ width: 375, height: 800 });
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Back to the CRM" }).click();
+  await expect(page).toHaveURL(/\/admin\/customers\/\d+$/);
+  // Opening a staff page in the middle of a visit also ends it.
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "See the portal as this customer" }).click();
+  await expect(page).toHaveURL(/\/portal$/);
+  await page.goto("/admin/customers");
+  await expect(page).toHaveURL(/\/admin\/customers\/\d+$/);
   await crashes.assertHealthy();
 });
 
@@ -2549,14 +2639,14 @@ test("staff and the customer read an account statement for a chosen period", asy
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/customers");
-  await page.getByRole("link", { name: "Parker Household (Demo)" }).click();
-  await page.getByRole("link", { name: "Statement" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Account statement");
+  await page.getByRole("link", { name: "Parker Household (Demo)", exact: true }).click();
+  await page.getByRole("navigation", { name: "Customer pages" }).getByRole("link", { name: "Statement" }).click();
+  await expect(page.getByRole("heading", { name: "Statement for Parker Household (Demo)" })).toBeVisible();
   const from = new Date();
   from.setUTCFullYear(from.getUTCFullYear() - 1);
   await page.locator('input[name="from"]').fill(from.toISOString().slice(0, 10));
   await page.getByRole("button", { name: "Show" }).click();
-  await expect(page).toHaveURL(/\/statement\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
+  await expect(page).toHaveURL(/\?tab=statement&from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
   const table = page.getByRole("region", { name: /Statement lines/ });
   await expect(table.getByRole("link", { name: /Exterior paint|Invoice/ }).first()).toBeVisible();
   await expect(page.getByText(/Balance due on/)).toBeVisible();

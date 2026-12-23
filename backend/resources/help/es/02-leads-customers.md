@@ -64,30 +64,64 @@ Also: formulario web insertar contacto captar facebook anuncios lead ads
 
 Cada envío se convierte en un prospecto. Desmarque **Aceptar envíos** para pausar un formulario. Los anuncios de Facebook también necesitan Facebook conectado en **Configuración > Complementos y conexiones**.
 
+## Conocer la página de clientes
+Page: /admin/customers
+Needs: customers.manage
+Also: lista contadores saldo vip atrasados hogares empresas filtro columnas exportar excel csv varios contacto principal
+Las tarjetas de arriba cuentan los clientes activos, lo facturado, lo que todavía se debe, los proyectos activos y los contactos que entraron hoy. Presione una para ver esos clientes. Los botones de abajo muestran **Hogares**, **Empresas**, **Atrasado**, **VIP** (con $25,000 o más facturados) e **Inactivo**.
+- **Filtros** busca clientes por grupo, responsable, ciudad o código postal, fecha, o por lo que tienen, como una factura sin pagar.
+- **Columnas** agrega saldos, direcciones, responsables, etiquetas y sus propios campos personalizados. El CRM recuerda su elección.
+- **Exportar** guarda la lista para Excel o Google Sheets.
+- Marque varios clientes y presione **Cambiar los seleccionados** para marcarlos como activos o inactivos, elegir sus grupos, exportarlos o eliminarlos.
+- **Contactos** muestra a todas las personas de todos los clientes, con su último acceso.
+
 ## Agregar un cliente
 Page: /admin/customers/new
 Needs: customers.manage
-Also: cliente nuevo cuenta crear
+Also: cliente nuevo cuenta crear sitio web hogar empresa
 1. Abra **Clientes** y presione **Nuevo cliente**.
-2. Escriba el nombre, el teléfono principal, la dirección de facturación y la dirección del servicio, y guarde.
-3. En la página del cliente, presione **Agregar contacto** para agregar a las personas.
+2. Escriba el nombre. El teléfono, el sitio web, hogar o empresa, la dirección de facturación y la dirección del servicio son opcionales. Guarde.
+3. En la página del cliente, abra **Contactos** y presione **Agregar contacto** para agregar a las personas. La primera es el contacto principal, que aparece en la lista.
+
+## Importar clientes desde una hoja de cálculo
+Page: /admin/customers/import
+Needs: customers.manage
+Also: csv excel subir muchos clientes agregar lista
+1. Abra **Clientes** y presione **Importar clientes**.
+2. Guarde su hoja de cálculo como CSV. Necesita una columna Name o Company. **Descargar una plantilla** muestra las columnas.
+3. Elija el archivo y presione **Revisar archivo**. El CRM dice cuántos están listos y por qué se omiten filas.
+4. Presione **Importar clientes**. Los contactos llegan sin acceso al portal y nadie recibe un correo.
+
+## Qué hay en la página de un cliente
+Page: /admin/customers
+Needs: customers.manage
+Also: perfil del cliente pestañas facturas pagos presupuestos propuestas contratos proyectos tareas archivos tickets mapa notas recordatorios llamadas
+Abra un cliente. Arriba se ve lo facturado, lo pagado y lo que todavía se debe, con **Nueva factura**, **Nuevo presupuesto** y **Estado de cuenta**. La lista del lado (una fila en el teléfono) abre el perfil, los contactos, las notas, las facturas, los pagos, las propuestas, los presupuestos, los gastos, los contratos, los proyectos, las tareas, los tickets, los archivos, las citas, los recordatorios, las llamadas y mensajes, y un mapa de la dirección. Cada una tiene un botón para agregar lo siguiente.
 
 ## Dar a un cliente acceso al portal
 Page: /admin/customers
 Needs: customers.manage
-Also: portal acceso entrar bloqueado contacto contraseña cliente iniciar sesión derechos invitar idioma español
-1. Abra el cliente y presione **Agregar contacto**, o **Editar** junto a un contacto.
-2. Escriba su nombre y correo, ponga una contraseña de al menos 12 caracteres y marque **Permitir acceso al portal de clientes**.
-3. Marque lo que puede ver: Proyectos, Facturas, Presupuestos, Soporte, Contratos, Propuestas.
-4. Guarde y dígale usted mismo la contraseña. El CRM no la envía por correo. También puede usar **Forgot password?** en la página de inicio de sesión de clientes.
+Also: portal acceso entrar bloqueado contacto contraseña cliente iniciar sesión derechos invitar idioma español enlace correo
+1. Abra el cliente y luego **Contactos**. Presione **Agregar contacto**, o **Editar** en el menú junto a un contacto.
+2. Escriba su nombre y correo y marque **Permitir acceso al portal de clientes**.
+3. Para un contacto nuevo, marque **Enviar un enlace por correo para que elija su contraseña**. O escriba una contraseña de al menos 12 caracteres y dígasela usted mismo: el CRM no la envía por correo.
+4. Marque lo que puede ver: Proyectos, Facturas, Presupuestos, Soporte, Contratos, Propuestas. Guarde.
 
-**Idioma del portal** cambia su portal y sus correos al español.
+Para un contacto que ya existe, el menú junto a su nombre tiene **Enviar un enlace de contraseña**. También puede usar **Forgot password?** en la página de inicio de sesión de clientes. **Idioma del portal** cambia su portal y sus correos al español.
 
-## Editar un cliente o quitar el acceso de un contacto
+## Ver el portal como lo ve un cliente
+Page: /admin/customers
+Needs: admin
+Also: entrar como cliente ver como cliente vista previa portal revisar
+Abra el cliente y presione **Más**, luego **Ver el portal como este cliente**. O elija a una persona en **Contactos**. Puede mirar todo, pero no se puede cambiar, firmar ni enviar nada. Presione **Volver al CRM** cuando termine. Se cierra solo después de 30 minutos.
+
+## Editar un cliente, desactivarlo o eliminarlo
 Page: /admin/customers
 Needs: customers.manage
-Also: cambiar dirección teléfono correo bloquear contacto desactivar portal
-Abra el cliente. **Editar cliente** cambia los datos de la cuenta. **Editar** junto a un contacto cambia a esa persona. Desmarque **Permitir acceso al portal de clientes** para cerrar su sesión y bloquear el acceso de inmediato.
+Also: cambiar dirección teléfono correo bloquear contacto desactivar portal inactivo quitar cliente
+Abra el cliente. **Editar cliente** cambia los datos de la cuenta. En **Contactos**, **Editar** cambia a una persona y **Eliminar** la quita. Desmarque **Permitir acceso al portal de clientes** para cerrar la sesión de alguien y bloquear su acceso de inmediato.
+- **Marcar como inactivo** (en **Más**, o el interruptor de la lista) conserva todos los registros, pero ningún contacto del cliente puede entrar.
+- **Eliminar** solo funciona con un cliente sin proyectos, documentos ni otros registros. Marque los demás como inactivos.
 
 ## Organizar clientes en grupos y asignar responsables de cuenta
 Page: /admin/customers/groups
@@ -96,13 +130,13 @@ Also: grupos de clientes segmento categoría responsable gerente de cuenta encar
 1. Abra **Configuración > Grupos de clientes** (o **Clientes > Grupos**) y agregue el grupo.
 2. Abra un cliente, busque **Encargados y grupos de la cuenta**, elija y presione **Guardar encargados y grupos**.
 
-La página de clientes se puede filtrar por grupo o con **Solo los clientes que administro**.
+**Filtros** en la página de clientes busca por grupo o responsable. Para elegir los grupos de muchos clientes a la vez, márquelos y presione **Cambiar los seleccionados**.
 
 ## Ver o imprimir el estado de cuenta de un cliente
 Page: /admin/customers
 Needs: sales.view
-Also: saldo deuda historial estado de cuenta pdf
-Abra el cliente y presione **Estado de cuenta**. Elija las fechas y luego imprímalo o guárdelo como PDF desde la ventana de impresión. No incluye borradores ni documentos anulados.
+Also: saldo deuda historial estado de cuenta pdf correo enviar atraso
+Abra el cliente y presione **Estado de cuenta**. Elija las fechas y presione **Mostrar**. Luego presione **Imprimir**, guarde el **PDF** o presione **Correo electrónico** para enviarlo con el PDF a los contactos que elija. También muestra cuánto atraso tienen las facturas abiertas. No incluye borradores ni documentos anulados.
 
 ## Permitir que los clientes se registren solos
 Page: /admin/addons

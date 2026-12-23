@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, sessionCookie } from "./api";
+import { ApiError, crmApi, sessionCookie, visitCookie } from "./api";
 import { storeSession, storeTwoFactorChallenge, twoFactorCookie, type SessionResponse } from "./session";
 import { isLeadStatus, type Area, type User } from "./crm";
 import { leadDetails } from "./lead-form";
@@ -122,7 +122,9 @@ export async function signOut(area: Area) {
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 401)) throw error;
   }
-  (await cookies()).delete(sessionCookie);
+  const jar = await cookies();
+  jar.delete(sessionCookie);
+  jar.delete(visitCookie);
   redirect(area === "customer" ? "/sign-in" : "/admin/sign-in");
 }
 

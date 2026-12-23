@@ -99,7 +99,7 @@ Page: /admin
 Also: borrar quitar papelera cancelar registro eliminar
 Abra el registro, o su fila en la lista, y presione **Eliminar**. Escriba DELETE cuando el cuadro lo pida. El botón solo aparece si su cuenta puede eliminarlo: los prospectos necesitan el permiso "Eliminar prospectos", y los proyectos y tareas necesitan "Administrar proyectos".
 - Las facturas publicadas no se pueden eliminar. Use **Anular documento**.
-- Las cuentas de clientes no se pueden eliminar. Para que alguien deje de entrar, abra el cliente, presione **Editar** junto al contacto y desmarque **Permitir acceso al portal de clientes**.
+- Un cliente solo se puede eliminar mientras no tenga proyectos, documentos ni otros registros. Marque los demás como inactivos: abra el cliente, presione **Más** y luego **Marcar como inactivo**.
 
 ## Restaurar algo que se eliminó
 Page: /admin/trash

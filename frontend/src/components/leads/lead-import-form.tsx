@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { FileField } from "@/components/file-field";
 import { Button } from "@/components/ui";
+import { ImportResultNotice } from "./import-result";
 import { PeoplePicker } from "@/components/people-picker";
 import { megabytes } from "@/lib/files";
 import { importLeads } from "@/lib/lead-import-actions";
@@ -29,12 +30,7 @@ export function LeadImportForm({ catalog, staff }: { catalog: LeadCatalog; staff
     <PeoplePicker name="assignee_ids" legend={t("Assign to")} options={staff} hint={t("Everyone chosen gets every lead in the file.")} />
     <label className="checkbox-row"><input type="checkbox" name="skip_duplicates" defaultChecked /> {t("Skip rows whose email is already a lead")}</label>
     {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}
-    {result && <div className={result.dry_run ? "notice" : "notice success"} role="status">
-      <p><strong>{result.dry_run ? result.ready === 1 ? t("{ready} lead is ready to import.", { ready: result.ready }) : t("{ready} leads are ready to import.", { ready: result.ready }) : result.created === 1 ? t("Imported {created} lead.", { created: result.created }) : t("Imported {created} leads.", { created: result.created })}</strong>
-        {result.skipped_count > 0 && ` ${result.skipped_count === 1 ? t("{skipped_count} row is skipped.", { skipped_count: result.skipped_count }) : t("{skipped_count} rows are skipped.", { skipped_count: result.skipped_count })}`}</p>
-      <p>{result.columns.length ? t("Columns used: {columns}.", { columns: result.columns.join(", ") }) : t("Columns used: none.")}</p>
-      {result.skipped.length > 0 && <ul className="import-skips">{result.skipped.map((skip) => <li key={skip.row}>{skip.name ? t("Row {row} ({name}): {reason}", { row: skip.row, name: skip.name, reason: skip.reason }) : t("Row {row}: {reason}", { row: skip.row, reason: skip.reason })}</li>)}</ul>}
-    </div>}
+    {result && <ImportResultNotice result={result}>{result.dry_run ? result.ready === 1 ? t("{ready} lead is ready to import.", { ready: result.ready }) : t("{ready} leads are ready to import.", { ready: result.ready }) : result.created === 1 ? t("Imported {created} lead.", { created: result.created }) : t("Imported {created} leads.", { created: result.created })}</ImportResultNotice>}
     <div className="form-actions">
       <Button name="intent" value="check" disabled={pending}>{pending ? t("Working…") : t("Check file")}</Button>
       <Button variant="primary" name="intent" value="import" disabled={pending}>{t("Import leads")}</Button>

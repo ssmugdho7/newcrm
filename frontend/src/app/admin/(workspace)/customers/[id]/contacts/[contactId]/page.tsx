@@ -13,9 +13,9 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   const customerId = validId(id);
   const [account, contact] = await Promise.all([fetchAccount(customerId), fetchContact(customerId, validId(contactId))]);
   return <>
-    <Link className="back-link" href={`/admin/customers/${customerId}`}><ArrowLeft size={16} /> {t("Back to customer")}</Link>
+    <Link className="back-link" href={`/admin/customers/${customerId}?tab=contacts`}><ArrowLeft size={16} /> {t("Back to customer")}</Link>
     <div className="page-heading"><div><h1>{t("Edit contact")}</h1><p>{account.name}</p></div></div>
-    <ContactForm customerId={customerId} contact={contact} />
+    <ContactForm customerId={customerId} contact={contact} primary={account.primary_contact?.id === contact.id} />
     <CustomFields type="contact" id={contact.id} />
   </>;
 }

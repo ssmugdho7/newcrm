@@ -206,7 +206,7 @@ Legacy item taxes aren't copied; only 2 of the 255 items had one. Pick taxes on 
 
 ## Account statements
 
-A statement shows one customer's account for a period, like the legacy CRM's customer statement. Staff open **Statement** on a customer (`/admin/customers/{id}/statement`); customers open **Account statement** on their Documents page (`/portal/statement`). The period defaults to this year so far.
+A statement shows one customer's account for a period, like the legacy CRM's customer statement. Staff open **Statement** on a customer (`/admin/customers/{id}?tab=statement`); customers open **Account statement** on their Documents page (`/portal/statement`). The period defaults to this year so far.
 
 | Who | What |
 | --- | --- |
@@ -216,7 +216,8 @@ A statement shows one customer's account for a period, like the legacy CRM's cus
 - **Balance carried in** is everything invoiced before the period, less payments and credit notes before it.
 - The lines are the period's invoices (amount owed), payments and credit notes (paid), by date, with a running balance. The last balance is the **balance due**.
 - Only published invoices and credit notes count. Drafts, void documents, estimates and anything in Trash are left out. A credit note counts once, on its date, so applying it to an invoice is not counted a second time.
-- Print or save it as PDF from the page. Statements are worked out from the records each time, so nothing is imported or stored. The range can be up to ten years.
+- **What is still open today** splits the unpaid balance by how late it is.
+- Staff print it, download the PDF (`GET …/statement/pdf`) or email it with the PDF to chosen contacts, with a copy for others and a message (`POST …/statement/send`, `sales.manage`; wording "Account statement"). Customers print it. Statements are worked out from the records each time, so nothing is imported or stored. The range can be up to ten years.
 
 ## Completing imported documents
 

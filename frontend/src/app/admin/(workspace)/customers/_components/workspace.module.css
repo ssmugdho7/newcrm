@@ -4,7 +4,8 @@
 .check { display: flex; gap: 9px; align-items: center; font-weight: 650; }
 .hint { color: var(--muted); font-size: 13px; }
 .sections { display: grid; gap: 18px; }
-.detail { padding: 16px 19px; }
+.detail { padding: 0 0 16px; }
+.detail .definition { padding: 14px 19px 0; }
 .definition { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .definition dt { font-size: 12px; font-weight: 750; color: var(--muted); }
 .definition dd { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

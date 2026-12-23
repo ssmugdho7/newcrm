@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Button, buttonClass, Panel } from "@/components/ui";
 import { convertLead, saveAccount, saveContact, type CustomerFormState } from "./actions";
 import { portalPermissions } from "@/lib/crm";
+import { customerKinds } from "@/lib/customer-list";
 import type { Account, Contact, Conversion } from "./types";
 import styles from "./workspace.module.css";
 import { useT } from "@/components/i18n-provider";
@@ -32,16 +33,19 @@ function AccountFields({ account, state }: { account?: Partial<Account>; state: 
   return <>
     <TextField name="name" label={t("Customer name")} max={200} required initial={account?.name} error={state.fields?.name?.[0]} />
     <TextField name="phone" label={t("Main phone")} type="tel" max={50} initial={account?.phone ?? ""} error={state.fields?.phone?.[0]} />
+    <TextField name="website" label={t("Website")} max={255} initial={account?.website ?? ""} error={state.fields?.website?.[0]} />
+    <label className="field">{t("Home or business")}<select name="kind" defaultValue={account?.kind ?? ""}><option value="">{t("Not set")}</option>{Object.entries(customerKinds).map(([kind, label]) => <option key={kind} value={kind}>{t(label)}</option>)}</select></label>
     <TextField name="billing_address" label={t("Billing address")} max={1000} multiline initial={account?.billing_address ?? ""} error={state.fields?.billing_address?.[0]} />
     <TextField name="service_address" label={t("Service address")} max={1000} multiline initial={account?.service_address ?? ""} error={state.fields?.service_address?.[0]} />
   </>;
 }
 
-function ContactFields({ contact, state, prefix = "", editing = false }: {
-  contact?: Partial<Contact>; state: CustomerFormState; prefix?: string; editing?: boolean;
+function ContactFields({ contact, state, prefix = "", editing = false, primary }: {
+  contact?: Partial<Contact>; primary?: boolean; state: CustomerFormState; prefix?: string; editing?: boolean;
 }) {
   const t = useT();
   const [enabled, setEnabled] = useState(contact?.portal_enabled ?? true);
+  const [invite, setInvite] = useState(false);
   // New contacts start with every right, as in the legacy CRM. Files and visits stay account-wide.
   const granted: readonly string[] = contact?.portal_permissions ?? Object.keys(portalPermissions);
   const fieldError = (key: string) => state.fields?.[prefix + key]?.[0];
@@ -50,13 +54,17 @@ function ContactFields({ contact, state, prefix = "", editing = false }: {
     <TextField name={prefix + "email"} label={t("Email address")} type="email" max={254} required initial={contact?.email ?? undefined} error={fieldError("email")} />
     <TextField name={prefix + "phone"} label={t("Contact phone")} type="tel" max={50} initial={contact?.phone ?? ""} error={fieldError("phone")} />
     <TextField name={prefix + "title"} label={t("Job title")} max={100} initial={contact?.title ?? ""} error={fieldError("title")} />
-    <TextField name={prefix + "password"} label={editing ? t("New password (optional)") : t("Password")}
-      type="password" max={72} min={12} required={!editing} error={fieldError("password")} />
+    {/* The contact made with a converted lead is the only one, so it is the primary one anyway. */}
+    {!prefix && <><input type="hidden" name="has_primary" value="1" />
+      <label className={styles.check}><input type="checkbox" name="primary" defaultChecked={primary} /> {t("Primary contact: shown on the customers list and called first")}</label></>}
     <label className="field">{t("Portal language")}<select name={prefix + "locale"} defaultValue={contact?.locale ?? "en"}>
       {(Object.keys(localeNames) as Locale[]).map((key) => <option key={key} value={key} lang={key}>{t(localeNames[key])}</option>)}
     </select><small className="field-hint">{t("The customer portal shows in this language. The contact can change it on their profile.")}</small>{fieldError("locale") && <small className="field-error">{t(fieldError("locale"))}</small>}</label>
     <label className={styles.check}><input type="checkbox" name={prefix + "portal_enabled"} checked={enabled}
       onChange={(event) => setEnabled(event.target.checked)} /> {t("Allow customer portal access")}</label>
+    {!editing && enabled && <label className={styles.check}><input type="checkbox" name={prefix + "send_invite"} checked={invite} onChange={(event) => setInvite(event.target.checked)} /> {t("Email a link so they choose their own password")}</label>}
+    {!invite && (enabled || editing) && <TextField name={prefix + "password"} label={editing ? t("New password (optional)") : t("Password")}
+      type="password" max={72} min={12} required={!editing} error={fieldError("password")} />}
     {fieldError("portal_enabled") && <small className="field-error">{t(fieldError("portal_enabled"))}</small>}
     <fieldset className="permission-grid">
       <legend>{t("What this contact can see in the portal")}</legend>
@@ -95,11 +103,11 @@ export function AccountForm({ account }: { account?: Account }) {
   </FormShell>;
 }
 
-export function ContactForm({ customerId, contact }: { customerId: number; contact?: Contact }) {
+export function ContactForm({ customerId, contact, primary }: { customerId: number; contact?: Contact; /** The one to call first. */ primary: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState(saveContact.bind(null, customerId, contact?.id ?? null), {});
-  return <FormShell action={action} pending={pending} state={state} cancel={`/admin/customers/${customerId}`} button={contact ? t("Save contact") : t("Add contact")}>
-    <ContactFields contact={contact} state={state} editing={Boolean(contact)} />
+  return <FormShell action={action} pending={pending} state={state} cancel={`/admin/customers/${customerId}?tab=contacts`} button={contact ? t("Save contact") : t("Add contact")}>
+    <ContactFields contact={contact} state={state} editing={Boolean(contact)} primary={primary} />
   </FormShell>;
 }
 

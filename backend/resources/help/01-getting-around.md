@@ -99,7 +99,7 @@ Page: /admin
 Also: remove erase trash get rid of cancel record
 Open the record, or its row in the list, and press **Delete**. Type DELETE when the box asks. The button shows only if your account may delete it: leads need the "Delete leads" permission, and projects and tasks need "Manage projects".
 - Published invoices can't be deleted. Use **Void document**.
-- Customer accounts can't be deleted. To stop someone signing in, open the customer, press **Edit** next to the contact and untick **Allow customer portal access**.
+- A customer can be deleted only while it has no projects, documents or other records. Make the others inactive: open the customer, press **More**, then **Make inactive**.
 
 ## Restore something that was deleted
 Page: /admin/trash

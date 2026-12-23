@@ -20,8 +20,8 @@ function text(form: FormData, key: string) {
   return typeof value === "string" ? value : "";
 }
 
-/** The contract, proposal, estimate or invoice a new project or task is made from. */
-const linkedRecord = (form: FormData) => Object.fromEntries(["agreement_id", "sales_document_id"].flatMap((name) => Number(form.get(name)) ? [[name, Number(form.get(name))]] : []));
+/** The contract, proposal, estimate or invoice a new project or task is made from, or the customer a task is about. */
+const linkedRecord = (form: FormData) => Object.fromEntries(["agreement_id", "sales_document_id", "customer_account_id"].flatMap((name) => Number(form.get(name)) ? [[name, Number(form.get(name))]] : []));
 
 function refresh() {
   for (const path of ["/admin/projects", "/admin/tasks", "/admin/trash", "/portal"]) revalidatePath(path, "layout");
