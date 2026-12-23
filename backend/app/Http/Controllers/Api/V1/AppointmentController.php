@@ -65,7 +65,7 @@ class AppointmentController extends Controller
         abort_unless($user->isStaff(), 403);
 
         return response()->json(['data' => [
-            'projects' => Project::query()->forStaff($user)->whereNotIn('status', ['completed'])->orderBy('name')->limit(300)->get(['id', 'name', 'customer_account_id']),
+            'projects' => Project::query()->forStaff($user)->whereNotIn('status', Project::CLOSED)->orderBy('name')->limit(300)->get(['id', 'name', 'customer_account_id']),
             'leads' => Lead::query()->visibleTo($user)->whereNotIn('status', LeadStatus::keysFor('won', 'lost'))->orderBy('name')->limit(300)->get(['id', 'name']),
             'customers' => Gate::forUser($user)->allows('pick-customers') ? CustomerAccount::query()->orderBy('name')->limit(500)->get(['id', 'name']) : [],
             'staff' => User::query()->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')->orderBy('name')->get(['id', 'name']),

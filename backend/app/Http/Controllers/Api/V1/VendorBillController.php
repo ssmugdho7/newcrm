@@ -70,7 +70,7 @@ class VendorBillController extends Controller
 
         return response()->json(['data' => [
             'vendors' => Vendor::query()->where('active', true)->orderBy('name')->limit(1000)->get(['id', 'name', 'type']),
-            'projects' => Project::query()->where('status', '!=', 'completed')->orderBy('name')->limit(1000)->get(['id', 'name']),
+            'projects' => Project::query()->whereNotIn('status', Project::CLOSED)->orderBy('name')->limit(1000)->get(['id', 'name']),
             'orders' => PurchaseOrder::query()->whereIn('status', ['sent', 'received'])->latest('id')->limit(300)->get(['id', 'number', 'title', 'vendor_id', 'project_id', 'total_cents'])
                 ->map(fn (PurchaseOrder $order) => ['id' => $order->id, 'number' => $order->number(), 'title' => $order->title, 'vendor_id' => $order->vendor_id, 'project_id' => $order->project_id, 'total_cents' => $order->total_cents]),
             'methods' => VendorBillPayment::METHODS,

@@ -94,6 +94,8 @@ class MilestoneController extends Controller
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:180'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
+            'starts_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'due_on' => ['nullable', 'date_format:Y-m-d'],
             'status' => ['required', Rule::in(ProjectMilestone::STATUSES)],
             'client_visible' => ['required', 'boolean'],

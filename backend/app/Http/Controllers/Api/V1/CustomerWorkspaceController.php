@@ -64,7 +64,7 @@ class CustomerWorkspaceController extends Controller
             'contacts' => (clone $contacts)->count(),
             'contacts_with_portal' => (clone $contacts)->whereNull('portal_access_disabled_at')->count(),
             'signed_in_today' => (clone $contacts)->where('last_login_at', '>=', BusinessDay::startOf(BusinessDay::date()))->count(),
-            'active_projects' => Project::query()->forStaff($request->user())->where('status', 'in_progress')->count(),
+            'active_projects' => Project::query()->forStaff($request->user())->whereNotIn('status', Project::CLOSED)->count(),
             'money' => $money ? [
                 'billed_cents' => (int) (clone $invoices)->sum('total_cents'),
                 'balance_cents' => (int) SalesDocument::query()->receivable()->sum(DB::raw('total_cents - paid_cents')),
@@ -185,7 +185,7 @@ class CustomerWorkspaceController extends Controller
             ];
         }
 
-        return response()->json(['data' => ['counts' => $counts, 'money' => $money, 'active_projects' => $projects->where('customer_account_id', $id)->where('status', 'in_progress')->count()]]);
+        return response()->json(['data' => ['counts' => $counts, 'money' => $money, 'active_projects' => $projects->where('customer_account_id', $id)->whereNotIn('status', Project::CLOSED)->count()]]);
     }
 
     private function delete(CustomerAccount $account): bool

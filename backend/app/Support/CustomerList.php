@@ -107,7 +107,7 @@ final class CustomerList
     {
         $ids = match ($what) {
             'project', 'no_project' => Project::query(),
-            'active_project' => Project::query()->where('status', '!=', 'completed'),
+            'active_project' => Project::query()->whereNotIn('status', Project::CLOSED),
             'ticket' => SupportTicket::query(),
             'estimate', 'invoice' => SalesDocument::query()->where('kind', $what),
             'open_estimate' => SalesDocument::query()->where('kind', 'estimate')->where('status', 'published')->whereNull('answer')->whereDoesntHave('convertedInvoice'),
