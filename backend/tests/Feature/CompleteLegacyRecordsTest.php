@@ -210,7 +210,7 @@ class CompleteLegacyRecordsTest extends TestCase
         $lead = Lead::factory()->create(['last_contacted_at' => null]);
         $lead->forceFill(['custom_fields' => ['APN' => '30-1234', 'Work wanted' => 'Roof, Doors', 'From a web form' => 'Yes']])->save();
         $this->remember('leads', 1, 'leads', $lead->id);
-        $legacy->table('tblleads')->insert(['id' => 1, 'dateassigned' => '2026-07-01 09:00:00']);
+        $legacy->table('tblleads')->insert(['id' => 1, 'dateassigned' => '2026-07-01']);
         $legacy->table('tblcustomfields')->insert([['fieldto' => 'leads', 'name' => 'APN', 'type' => 'input', 'options' => null], ['fieldto' => 'leads', 'name' => 'Work wanted', 'type' => 'checkbox', 'options' => 'Roof, Doors,Windows'], ['fieldto' => 'leads', 'name' => 'Never used', 'type' => 'input', 'options' => null]]);
         $note = $lead->notes()->create(['body' => 'Called']);
         $this->remember('notes', 4, 'lead_notes', $note->id);

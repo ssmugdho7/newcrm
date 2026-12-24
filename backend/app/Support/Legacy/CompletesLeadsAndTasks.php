@@ -29,7 +29,9 @@ trait CompletesLeadsAndTasks
         $this->done += ['Leads with the day they were assigned' => 0, 'Lead notes that were contacts' => 0];
         $leads = $this->targets('leads');
         foreach ($this->rows('leads', 'id') as $row) {
-            if ($at = $this->moment($row->dateassigned ?? null)) {
+            // The legacy column holds a day without a time.
+            $assigned = (string) ($row->dateassigned ?? '');
+            if ($at = $this->moment(strlen($assigned) === 10 ? "{$assigned} 09:00:00" : $assigned)) {
                 $this->done['Leads with the day they were assigned'] += Lead::query()->whereKey($leads[$row->id] ?? 0)->whereNull('assigned_at')->toBase()->update(['assigned_at' => $at]);
             }
         }
