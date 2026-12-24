@@ -2256,7 +2256,7 @@ class LegacyImportTest extends TestCase
     {
         $db = DB::connection('legacy');
         Schema::connection('legacy')->table('tblproposals', function (Blueprint $t): void {
-            foreach (['subtotal', 'total_tax', 'discount_percent', 'discount_total', 'adjustment'] as $amount) {
+            foreach (['subtotal', 'total_tax', 'discount_percent', 'discount_total', 'adjustment', 'sc_contract_total'] as $amount) {
                 $t->decimal($amount, 15, 2)->nullable();
             }
             $t->date('date')->nullable();
@@ -2274,8 +2274,16 @@ class LegacyImportTest extends TestCase
             // Its lines and its total disagree.
             ['id' => 12, 'subject' => 'Odd', 'content' => '{proposal_items}', 'status' => 1, 'subtotal' => 10, 'discount_percent' => 0, 'discount_total' => 0, 'total_tax' => 0, 'adjustment' => 0, 'total' => 99, 'allow_comments' => 1] + $row,
         ]);
+        $half = ['content' => '{proposal_items}', 'status' => 1, 'discount_percent' => 0, 'discount_total' => 0, 'total_tax' => 0, 'adjustment' => 0, 'allow_comments' => 1] + $row;
+        $db->table('tblproposals')->insert([
+            // Half of the price was due first, and the legacy CRM kept that half in "total".
+            ['id' => 13, 'subject' => 'Windows', 'subtotal' => 2000, 'total' => 1000, 'sc_contract_total' => 2000] + $half,
+            ['id' => 14, 'subject' => 'Priced again here', 'subtotal' => 2000, 'total' => 1000, 'sc_contract_total' => 2000] + $half,
+            ['id' => 15, 'subject' => 'Amounts disagree', 'subtotal' => 1500, 'total' => 1000, 'sc_contract_total' => 2000] + $half,
+        ]);
         $db->table('tblitemable')->insert([
             ['rel_id' => 11, 'rel_type' => 'proposal', 'description' => 'Cedar deck', 'qty' => 1, 'rate' => 1000],
+            ['rel_id' => 13, 'rel_type' => 'proposal', 'description' => 'Impact windows', 'qty' => 4, 'rate' => 500],
             ['rel_id' => 12, 'rel_type' => 'proposal', 'description' => 'Gate', 'qty' => 1, 'rate' => 10],
         ]);
         $line = $db->table('tblitemable')->where('rel_id', 11)->where('rel_type', 'proposal')->value('id');
@@ -2284,8 +2292,12 @@ class LegacyImportTest extends TestCase
         $find = fn (int $id): Agreement => Agreement::findOrFail(DB::table('legacy_records')->where('source', 'proposals')->where('source_id', $id)->value('target_id'));
         $this->assertStringContainsString('- Gutters (3 × 150.00)', $find(3)->content);
 
+        $this->assertSame(100000, $find(13)->value_cents);
+        $find(14)->forceFill(['value_cents' => 180000])->save();
+
         $this->artisan('crm:complete-legacy-proposals', ['--dry-run' => true])->assertSuccessful();
         $this->assertNull($find(3)->items);
+        $this->assertSame(100000, $find(13)->value_cents);
         $this->artisan('crm:complete-legacy-proposals')->expectsOutputToContain("don't add up")->assertSuccessful();
 
         $gutters = $find(3);
@@ -2303,11 +2315,16 @@ class LegacyImportTest extends TestCase
         $this->assertSame([null, 'open', 9900], [$odd->items, $odd->stage, $odd->value_cents]);
         $this->assertStringContainsString('- Gate', $odd->content);
 
+        $windows = $find(13);
+        $this->assertSame([200000, 200000, 4, 50000], [$windows->value_cents, $windows->subtotal_cents, $windows->items[0]['quantity'], $windows->items[0]['unit_cents']]);
+        $this->assertStringContainsString('$2,000.00', $windows->content);
+        $this->assertSame([180000, 100000], [$find(14)->value_cents, $find(15)->value_cents], 'A value changed here, or one the old amounts do not back up, stays.');
+
         // A change made here stays, and a repeat changes nothing.
         $gutters->forceFill(['stage' => null, 'revision' => 2, 'to_name' => 'Ana'])->save();
-        $before = [$find(3)->toArray(), $find(11)->toArray()];
+        $before = [$find(3)->toArray(), $find(11)->toArray(), $windows->fresh()->toArray()];
         $this->artisan('crm:complete-legacy-proposals')->assertSuccessful();
-        $this->assertSame($before, [$find(3)->toArray(), $find(11)->toArray()]);
+        $this->assertSame($before, [$find(3)->toArray(), $find(11)->toArray(), $find(13)->toArray()]);
     }
 
     public function test_custom_field_values_come_across_and_unplaced_ones_are_listed(): void

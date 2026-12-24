@@ -19,7 +19,8 @@ use Throwable;
 /**
  * Brings over what the import left behind on proposals: the priced lines (it wrote them into the text as a list),
  * the date, who it is assigned to and written to, whether comments are on, and "open" or "revised". It only fills in
- * what is empty here and never changes a total, so it is safe on the live CRM and a repeat changes nothing.
+ * what is empty here and corrects a value only where the import took the down payment for it, so it is safe on the
+ * live CRM and a repeat changes nothing.
  */
 #[Signature('crm:complete-legacy-proposals
     {--connection=legacy : Database connection holding a restored COPY of the legacy database}
@@ -33,7 +34,7 @@ class CompleteLegacyProposals extends Command
     private const STAGES = [1 => 'open', 5 => 'revised'];
 
     /** @var array<string, int> */
-    private array $done = ['Proposals with their lines' => 0, 'Dates filled in' => 0, 'People assigned' => 0, 'Written-to details filled in' => 0, 'Marked open or revised' => 0, 'Comments turned off' => 0];
+    private array $done = ['Values corrected' => 0, 'Proposals with their lines' => 0, 'Dates filled in' => 0, 'People assigned' => 0, 'Written-to details filled in' => 0, 'Marked open or revised' => 0, 'Comments turned off' => 0];
 
     public function handle(): int
     {
@@ -86,11 +87,46 @@ class CompleteLegacyProposals extends Command
                 $this->done['Comments turned off']++;
             }
             $this->recipient($proposal, $row);
+            $this->value($proposal, $row);
             if ($proposal->items === null && $proposal->revision === 1) {
                 $this->lines($legacy, $proposal, $row);
             }
             $proposal->isDirty() && $proposal->saveQuietly();
         }
+    }
+
+    /**
+     * With a down payment, the legacy CRM kept that in "total" and the price in "sc_contract_total". The import read
+     * "total". Its value is corrected as long as nobody changed it here and the old amounts add up to the price.
+     */
+    private function value(Agreement $proposal, object $row): void
+    {
+        $price = $this->cents($row->sc_contract_total ?? 0);
+        $downPayment = $this->cents($row->total ?? 0);
+        if ($price <= 0 || $price === $downPayment || $proposal->revision !== 1 || $proposal->value_cents !== $downPayment || $price !== $this->sum($this->totals($row))) {
+            return;
+        }
+        $proposal->value_cents = $price;
+        $this->done['Values corrected']++;
+        $this->line("{$proposal->number()}: value corrected from ".LineItems::money($downPayment).' to '.LineItems::money($price).'.');
+    }
+
+    /** @return array{subtotal_cents: int, discount_cents: int, tax_cents: int, adjustment_cents: int} */
+    private function totals(object $row): array
+    {
+        return ['subtotal_cents' => $this->cents($row->subtotal ?? 0), 'discount_cents' => $this->cents($row->discount_total ?? 0),
+            'tax_cents' => $this->cents($row->total_tax ?? 0), 'adjustment_cents' => $this->cents($row->adjustment ?? 0)];
+    }
+
+    /** @param  array{subtotal_cents: int, discount_cents: int, tax_cents: int, adjustment_cents: int}  $totals */
+    private function sum(array $totals): int
+    {
+        return $totals['subtotal_cents'] - $totals['discount_cents'] + $totals['tax_cents'] + $totals['adjustment_cents'];
+    }
+
+    private function cents(mixed $amount): int
+    {
+        return (int) round((float) $amount * 100);
     }
 
     /** Only what differs from the customer's (or lead's) own details, which the proposal uses by itself. */
@@ -130,10 +166,8 @@ class CompleteLegacyProposals extends Command
             $items[] = $this->lineTexts($line) + ['quantity' => $quantity == floor($quantity) ? (int) $quantity : $quantity, 'unit_cents' => $cents] + ($taxes === [] ? [] : ['taxes' => $taxes]);
             $listed[] = "- {$this->importedDescription($line)} (".end($items)['quantity'].' × '.number_format($cents / 100, 2).')';
         }
-        $cents = fn (string $name): int => (int) round(((float) ($row->{$name} ?? 0)) * 100);
-        $totals = ['subtotal_cents' => $cents('subtotal'), 'discount_cents' => $cents('discount_total'), 'tax_cents' => $cents('total_tax'), 'adjustment_cents' => $cents('adjustment')];
-        $total = $totals['subtotal_cents'] - $totals['discount_cents'] + $totals['tax_cents'] + $totals['adjustment_cents'];
-        if ($total !== $proposal->value_cents || SalesDocument::totals($items, 0, 0)['subtotal_cents'] !== $totals['subtotal_cents'] || min(array_column($items, 'unit_cents')) < 0) {
+        $totals = $this->totals($row);
+        if ($this->sum($totals) !== $proposal->value_cents || SalesDocument::totals($items, 0, 0)['subtotal_cents'] !== $totals['subtotal_cents'] || min(array_column($items, 'unit_cents')) < 0) {
             $this->warn("{$proposal->number()}: its old lines don't add up to its total, so they stay in its text.");
 
             return;
