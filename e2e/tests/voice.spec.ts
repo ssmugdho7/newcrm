@@ -31,6 +31,7 @@ async function fakeSpeech(page: Page) {
     };
     class Utterance { lang = ""; onstart?: () => void; onend?: () => void; onboundary?: (event: { name: string; charIndex: number }) => void; onerror?: (event: { error: string }) => void; constructor(public text: string) {} }
     const spoken: string[] = [];
+    const interruptions: { during: string; language: string; words: string }[] = [];
     let now: Utterance | null = null, timers: number[] = [];
     const synthesis = {
       getVoices: () => ["en-US", "es-MX"].map((lang) => ({ name: lang, lang, localService: true, default: lang === "en-US" })),
@@ -47,11 +48,14 @@ async function fakeSpeech(page: Page) {
         now = utterance;
         spoken.push(`${utterance.lang.slice(0, 2)}: ${utterance.text}`);
         const words = [...utterance.text.matchAll(/\S+/g)];
+        const over = interruptions.findIndex((one) => utterance.text.startsWith(one.during));
+        let cut = over < 0 ? null : interruptions.splice(over, 1)[0]!;
         const at = (time: number, act: () => void) => timers.push(window.setTimeout(() => { if (now === utterance) act(); }, time));
         at(20, () => utterance.onstart?.());
         words.forEach((word, index) => at(40 + index * 40, () => {
           utterance.onboundary?.({ name: "word", charIndex: word.index });
           into(utterance.lang.slice(0, 2), word[0].toLowerCase().replace(/[.,?!()“”$]/g, ""));
+          if (cut && index > 1 && into(cut.language, cut.words)) cut = null;
         }));
         at(80 + words.length * 40, () => { now = null; utterance.onend?.(); });
       },
@@ -64,7 +68,7 @@ async function fakeSpeech(page: Page) {
       spoken,
       // Not while someone is in the middle of a sentence, or while the CRM is answering.
       hear: (language: string, words: string) => (now || [...listening].some((ear) => ear.words) ? 0 : into(language, words)),
-      cutIn: (language: string, words: string) => (now ? into(language, words) : 0),
+      interruptions,
     });
     // No sound device is needed: the loudness meter reads silence.
     class Audio {
@@ -82,6 +86,11 @@ async function fakeSpeech(page: Page) {
 async function say(page: Page, language: "en" | "es", words: string) {
   // The next sentence is listened to as soon as the last one ended.
   await expect.poll(() => page.evaluate(([lang, text]) => (window as unknown as { hear: (lang: string, text: string) => number }).hear(lang, text), [language, words] as const)).toBeGreaterThan(0);
+}
+
+/** Somebody talks over the next answer that starts with these words, from its third word on. */
+async function talkOver(page: Page, during: string, words: string) {
+  await page.evaluate(([start, text]) => { (window as unknown as { interruptions: object[] }).interruptions.push({ during: start, language: "en", words: text }); }, [during, words] as const);
 }
 
 /** What the CRM said out loud so far, with the language in front. */
@@ -177,8 +186,8 @@ test("answers are spoken, can be cut short and turned off, and are not taken for
   await expect(page).toHaveURL(/\/admin\/invoices\?state=overdue$/);
 
   // Speaking while it answers: the new command counts.
+  await talkOver(page, "", "open the calendar");
   await say(page, "en", "what can I say");
-  await expect.poll(() => page.evaluate(() => (window as unknown as { cutIn: (lang: string, text: string) => number }).cutIn("en", "open the calendar"))).toBeGreaterThan(0);
   await expect(page).toHaveURL(/\/admin\/calendar$/);
 
   await say(page, "en", "be quiet");
@@ -219,15 +228,12 @@ test("questions about the business are answered with numbers, cards and follow-u
   await expect(page).toHaveURL(/\/admin\/customers\/\d+$/);
 
   // Talking over the answer, with words it is saying itself.
-  const cutIn = (words: string) => expect.poll(() => page.evaluate((text) => (window as unknown as { cutIn: (lang: string, text: string) => number }).cutIn("en", text), words)).toBeGreaterThan(0);
+  await talkOver(page, "Customers owe you", "open the invoices");
   await say(page, "en", "who owes me money");
-  await expect.poll(async () => (await spoken(page)).at(-1)).toMatch(/^en: Customers owe you/);
-  await cutIn("open the invoices");
   await expect(page).toHaveURL(/\/admin\/invoices$/);
   // Two fit, and the name is said before the voice gets there.
+  await talkOver(page, "2 matches for household", "Parker");
   await say(page, "en", "open customer household");
-  await expect.poll(async () => (await spoken(page)).at(-1)).toMatch(/^en: 2 matches for household/);
-  await cutIn("Parker");
   await expect(page.getByRole("heading", { name: /^Parker Household/ })).toBeVisible();
 
   // About the voice itself: the answer before stays the one to repeat.
@@ -252,6 +258,28 @@ test("questions about the business are answered with numbers, cards and follow-u
   await say(page, "en", "goodbye");
   await expect(bar).toHaveCount(0);
   await crashes.assertHealthy();
+});
+
+test("an answer that takes long begins with a word that is not taken for a command", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+  const line = await page.context().newCDPSession(page);
+  await line.send("Network.enable");
+  await line.send("Network.emulateNetworkConditions", { offline: false, latency: 1800, downloadThroughput: -1, uploadThroughput: -1 });
+  // "One second" is heard by the microphone too: "one" is not the first choice of a list.
+  for (const [language, words, answer] of [["en", "who owes me money", /^en: Customers owe you \$[\d,]+/], ["es", "cuánto entró este año", /^es: Entraron [\d,]+ dólares/], ["en", "how many leads came in this month", /^en: .*new leads? this month/]] as const) {
+    const before = (await spoken(page)).length;
+    await say(page, language, words);
+    await expect.poll(async () => (await spoken(page)).length, { timeout: 10_000 }).toBe(before + 2);
+    const [first, second] = (await spoken(page)).slice(before);
+    expect(first).toMatch(language === "es" ? /^es: (Déjame ver|Un segundo|Voy a revisar)\./ : /^en: (Let me check|One second|Let me look)\./);
+    expect(second).toMatch(answer);
+    await expect(status).toContainText(words);
+  }
 });
 
 test("the voice fits on a phone, stays small over a form and keeps its settings", async ({ page }) => {

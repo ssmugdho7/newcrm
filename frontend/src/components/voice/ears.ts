@@ -44,12 +44,13 @@ export type Take = {
   /** The CRM said these very words itself a moment ago, and this computer hears itself. */ mine?: boolean;
 };
 export type Trouble = "denied" | "no-mic" | "offline" | "unsupported";
+/** `of`: the sentence these words belong to. The next one can begin before the last one is over. */
 export type EarEvents = {
   /** Which take is the right one, and how long to wait after a pause (see `sounds` in understand.ts). */
-  judge: (takes: Take[]) => { at: number; sounds: "half" | "open" | "whole" };
+  judge: (takes: Take[], of: object) => { at: number; sounds: "half" | "open" | "whole" };
   /** Words so far. `quiet` 1: a breath, it may already be the whole sentence; 2: most likely it is. */
-  onWords: (take: Take, quiet: 0 | 1 | 2) => void;
-  onSentence: (takes: Take[]) => void;
+  onWords: (take: Take, quiet: 0 | 1 | 2, of: object) => void;
+  onSentence: (takes: Take[], of: object) => void;
   /** Is this really a command? `strict`: it may also be the CRM's own voice, misheard. */
   real: (text: string, lang: Lang, strict: boolean) => boolean;
   /** Somebody speaks up while the CRM is speaking. */
@@ -299,8 +300,8 @@ export class Ears {
       const takes = this.takes(turn);
       if (!takes.some((t) => t.texts.length)) return;
       if (this.echo.now) this.on.onSpeakUp();
-      const at = this.on.judge(takes).at;
-      if (!turn.ending && turn.ears[at] === ear) this.on.onWords(takes[at]!, 0);
+      const at = this.on.judge(takes, turn).at;
+      if (!turn.ending && turn.ears[at] === ear) this.on.onWords(takes[at]!, 0, turn);
     };
     rec.onerror = (e) => {
       if (turn.done || !this.open) return;
@@ -366,7 +367,7 @@ export class Ears {
     drop(turn);
     this.closing.delete(turn);
     if (!this.turn) this.listen();
-    if (takes.some((t) => t.texts.length)) this.on.onSentence(takes);
+    if (takes.some((t) => t.texts.length)) this.on.onSentence(takes, turn);
   }
 
   private watch = () => {
@@ -384,7 +385,7 @@ export class Ears {
     }
     for (const turn of this.closing) {
       // One is ready and right: do not wait long for the other. And some browsers never answer stop().
-      const right = turn.ears[this.on.judge(this.takes(turn)).at];
+      const right = turn.ears[this.on.judge(this.takes(turn), turn).at];
       if (now - turn.ending > (right?.over ? 200 : 2500)) this.deliver(turn);
     }
     const turn = this.turn;
@@ -403,7 +404,7 @@ export class Ears {
       drop(turn);
       return this.listen();
     }
-    const { at, sounds } = this.on.judge(takes);
+    const { at, sounds } = this.on.judge(takes, turn);
     const ear = turn.ears[at]!;
     if (!takes[at]!.texts.length) return;
     const pause = this.meter ? PAUSE.meter : PAUSE.words;
@@ -412,11 +413,11 @@ export class Ears {
     const more = this.meter && ear.changedAt < this.loudAt && now - this.loudAt < LATE;
     if (quiet >= pause.peek && !more && turn.peeked !== ear.words) {
       turn.peeked = ear.words;
-      this.on.onWords(takes[at]!, 1);
+      this.on.onWords(takes[at]!, 1, turn);
     }
     if (sounds === "open" && quiet >= pause.rest && turn.rested !== ear.words) {
       turn.rested = ear.words;
-      this.on.onWords(takes[at]!, 2);
+      this.on.onWords(takes[at]!, 2, turn);
     }
     // Without the meter, the same words coming in again are the only sign that somebody still speaks.
     if (quiet >= pause[sounds] && (this.meter || now - ear.heardAt >= pause.peek)) this.finish(turn);

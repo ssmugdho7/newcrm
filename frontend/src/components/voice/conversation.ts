@@ -39,7 +39,7 @@ const FADES = 10_000;
 let learned: Lang | null = null;
 const languages = (choice: Choice, speak: Lang): Lang[] => (choice !== "auto" ? [choice] : (learned ?? speak) === "es" ? ["es", "en"] : ["en", "es"]);
 
-const page: Omit<Screen, "offered" | "asked" | "behind"> = {
+const page: Omit<Screen, "offered" | "asked" | "behind" | "here"> = {
   labels,
   buttons: () => buttons(reach()).map((b) => words(b.text)),
   submits: () =>
@@ -49,7 +49,6 @@ const page: Omit<Screen, "offered" | "asked" | "behind"> = {
   last: () => (lastSpot().length ? lastSpot() : null),
   form: readScreen,
   menu: readMenu,
-  here: () => location.pathname,
 };
 
 /** The names in a command: what goes in a name's box, and in an e-mail address. */
@@ -130,9 +129,10 @@ export class Conversation {
   private halts = 0;
   /** The last command. */
   private lately = "";
-  /** Carried out before the sentence was over, and the form opened for it. */
-  private early?: string;
-  private form?: string;
+  /** What was done before a sentence was over: its first command, and the form that was opened for it. `from`: the page it was said on. */
+  private readonly did = new WeakMap<object, { early?: string; form?: string; from?: string }>();
+  /** That page, while the sentence is read: "open the invoices" means only the open ones once the invoices are there. */
+  private from?: string;
   /** Counts the answers: one that comes late is not said over a newer one. */
   private answers = 0;
   /** How much of what is said is on the screen: choices are read out too. */
@@ -168,9 +168,10 @@ export class Conversation {
         this.set({ speaking: saying !== null });
         if (!saying) this.fade();
       },
-      read: (part, sure) => {
+      read: (part, sure, first) => {
+        // Its own voice is heard by the microphone, also when it only says "one second".
         this.ears?.reached(part, sure);
-        this.set({ read: Math.min(1, part / this.shown) });
+        if (!first) this.set({ read: Math.min(1, part / this.shown) });
       },
       beat: (loud) => this.events.beat(loud),
     });
@@ -195,6 +196,7 @@ export class Conversation {
     };
     this.screen = {
       ...page,
+      here: () => this.from ?? location.pathname,
       offered: () => (this.choices ?? []).map((c) => words(c.title)),
       asked: () => (this.asked && Date.now() - this.asked.at < RECENT ? this.asked.ask : null),
       behind: () => this.all !== undefined,
@@ -223,9 +225,9 @@ export class Conversation {
 
   start() {
     this.ears = new Ears(languages(this.view.choice, this.speak), {
-      judge: (takes) => this.judged(takes),
-      onWords: (take, quiet) => this.onWords(take, quiet),
-      onSentence: (takes) => this.onSentence(takes),
+      judge: (takes, of) => this.judged(takes, of),
+      onWords: (take, quiet, of) => this.onWords(take, quiet, of),
+      onSentence: (takes, of) => this.onSentence(takes, of),
       onLevel: (loud) => this.events.level(loud),
       real: (said, lang, strict) => {
         const h = strict ? this.knowStrictly(said, lang) : this.know(said, lang);
@@ -603,10 +605,13 @@ export class Conversation {
     });
     return best;
   }
-  private judged(takes: Take[]) {
-    const of = JSON.stringify(takes);
+  private judged(takes: Take[], sentence?: object) {
+    const from = sentence && this.did.get(sentence)?.from;
+    const of = JSON.stringify([takes, from]);
     if (this.judgedLast?.of !== of) {
+      this.from = from;
       const best = this.judge(takes);
+      this.from = undefined;
       const said = takes[best.at]?.texts[0] ?? "";
       const c = best.h?.command;
       this.judgedLast = {
@@ -621,8 +626,9 @@ export class Conversation {
     return h?.command.do === "press" && h.command.verb && page.buttons().some((b) => b.join(" ") === (h.command as { words: string[] }).words.join(" "));
   }
 
-  private onWords(take: Take, quiet: 0 | 1 | 2) {
+  private onWords(take: Take, quiet: 0 | 1 | 2, sentence: object) {
     const said = take.texts[0]!;
+    const did = this.did.get(sentence) ?? {};
     // Two people talking to each other do not keep it awake.
     if (!this.aside) this.alive = Date.now();
     this.never("fade");
@@ -632,7 +638,7 @@ export class Conversation {
     // The numbers can be on their way before the sentence is over.
     if (h?.command.do === "answer" && h.sure) void this.app.figures?.(h.command.ask).catch(() => null);
     // While a form is opening its boxes are not known yet.
-    if (this.busy || (this.early && quiet === 1)) return;
+    if (this.busy || (did.early && quiet === 1)) return;
     // Opening a page or scrolling is harmless: do it at the first short pause.
     // A guess waits for the whole sentence, and "no, I said…" too.
     if (!h || !h.sure || h.weak || h.undo || h.drop || isHush(said)) return;
@@ -641,25 +647,24 @@ export class Conversation {
     // Boxes can be filled again when more words come.
     const typing = h.command.do === "fill" || (h.command.do === "create" && h.command.lead.length + h.command.parts.length > 0);
     if (quiet === 2) {
-      if (!typing || keyOf(h) === this.early) return;
-      this.early = keyOf(h);
+      if (!typing || keyOf(h) === did.early) return;
+      this.did.set(sentence, { ...did, early: keyOf(h) });
       this.run({ ...h, then: undefined });
     } else if (h.quick) {
-      this.early = keyOf(h);
+      this.did.set(sentence, { ...did, early: keyOf(h), from: location.pathname });
       this.run(h);
-    } else if (h.command.do === "create" && h.free && this.form !== h.command.what.id) {
+    } else if (h.command.do === "create" && h.free && did.form !== h.command.what.id) {
       // The form can open while the rest is still being said.
-      this.form = h.command.what.id;
+      this.did.set(sentence, { ...did, form: h.command.what.id });
       this.run({ ...h, then: undefined, command: { ...h.command, lead: [], parts: h.command.parts.filter((p) => p.kind === "customer" && isPronoun(p.value.map((w) => w.n))) } });
     }
   }
 
-  private onSentence(takes: Take[]) {
+  private onSentence(takes: Take[], sentence: object) {
     this.never("words");
     this.set({ hearing: false });
-    const { early, form } = this;
-    this.early = this.form = undefined;
-    const { h } = this.judged(takes);
+    const { early, form } = this.did.get(sentence) ?? {};
+    const { h } = this.judged(takes, sentence);
     // "Stop" is for what is at work now, so it does not wait for that.
     if (h?.command.do === "halt" && this.halt(h.lang)) return;
     // Said while the last command is still at work, like "first name John" before the form is there.
@@ -669,11 +674,13 @@ export class Conversation {
         this.judgedLast = null;
         if (halts === this.halts) this.sentence(takes);
       });
-    } else this.sentence(takes, early, form);
+    } else this.sentence(takes, sentence);
   }
 
-  private sentence(takes: Take[], early?: string, formed?: string) {
-    const { at, h: alone } = this.judged(takes);
+  /** `sentence`: not given when it had to wait for the command before it. */
+  private sentence(takes: Take[], sentence?: object) {
+    const { early, form: formed } = (sentence && this.did.get(sentence)) ?? {};
+    const { at, h: alone } = this.judged(takes, sentence);
     const said = takes[at]!.texts[0]!;
     // "Okay", "um", "well": they are thinking.
     if (isHush(said) && !this.rest) return this.forget();

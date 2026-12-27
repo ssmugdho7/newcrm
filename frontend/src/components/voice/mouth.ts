@@ -116,7 +116,7 @@ export type Saying = { text: string; lang: Lang };
 export type MouthEvents = {
   /** Nobody is speaking. */ calm: () => boolean;
   /** It starts to say this, or is done (null). */ on: (saying: Saying | null) => void;
-  /** How much has been said, 0 to 1. `sure`: the voice tells it word by word. */ read?: (part: number, sure?: boolean) => void;
+  /** How much has been said, 0 to 1. `sure`: the voice tells it word by word. `first`: only of a word before the answer. */ read?: (part: number, sure?: boolean, first?: boolean) => void;
   /** One word more: the light moves with it. */ beat?: (strength: number) => void;
 };
 type Job = Saying & { /** "Let me check": the answer waits until this is said. */ first: boolean };
@@ -213,7 +213,7 @@ export class Mouth {
     this.job = job;
     for (const s of sentencesOf(job.text)) this.said.set(s, Date.now());
     this.events.on({ text: job.text, lang: job.lang });
-    if (!job.first) this.events.read?.(0);
+    this.events.read?.(0, false, job.first);
     this.piece(job, pieces, 0, 0, voice);
   }
 
@@ -227,7 +227,7 @@ export class Mouth {
     let begun = 0;
     /** When the voice last told which word it is at. Some never do. */
     let told = 0;
-    const read = (letters: number) => job.first || this.events.read?.(Math.min(1, (before + letters) / Math.max(1, job.text.length)), told > 0);
+    const read = (letters: number) => this.events.read?.(Math.min(1, (before + letters) / Math.max(1, job.text.length)), told > 0, job.first);
     const over = () => {
       if (this.now !== line) return;
       this.quietDown();
@@ -284,7 +284,7 @@ export class Mouth {
   }
   private done() {
     this.quietDown();
-    if (!this.job?.first) this.events.read?.(1);
+    this.events.read?.(1, false, this.job?.first);
     this.job = null;
     this.events.on(null);
     const next = this.after;
