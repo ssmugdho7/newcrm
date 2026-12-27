@@ -1,47 +1,33 @@
-/* The voice bar and its button. The button stands above the Help button, which moves up for the browser phone's bar. */
-.root { --v-paper: var(--paper); --v-soft: var(--surface-3); --v-ink: var(--ink); --v-muted: var(--muted); --v-line: var(--line-strong); --v-accent: var(--accent); --v-accent-ink: var(--accent-ink); --v-good: var(--green-ink); --v-warn: var(--gold-ink); --v-bottom: 74px; }
+/* The colours of the voice, for the button here and for the stage (stage.module.css), and the button itself. */
+.root {
+  --v-paper: var(--paper); --v-soft: var(--surface-3); --v-ink: var(--ink); --v-muted: var(--muted); --v-line: var(--line-strong); --v-accent: var(--accent); --v-accent-ink: var(--accent-ink); --v-ground: var(--page);
+  --v-glow-tone: var(--accent); --v-glow-deep: color-mix(in srgb, var(--accent), black 34%); --v-glow-pale: color-mix(in srgb, var(--accent), white 88%);
+  --v-ask-tone: #e9a13b; --v-ask-deep: #b7690f; --v-ask-pale: #fff4dd;
+  --v-done-tone: #2fa67a; --v-done-deep: #1b6f50; --v-done-pale: #e6fbf2;
+  --v-off-tone: #9aa3b2; --v-off-deep: #6d7686; --v-off-pale: #eef0f4;
+  --v-bottom: 74px;
+}
+/* A livelier version of the company's colour, light enough to glow. */
+@supports (color: oklch(from red l c h)) {
+  .root { --v-light: var(--brand-accent, #245ba0); --v-glow-tone: oklch(from var(--v-light) max(l, .6) calc(c * 1.3) h); --v-glow-deep: oklch(from var(--v-light) min(l, .47) calc(c * 1.2) h); --v-glow-pale: oklch(from var(--v-light) .97 calc(c * .2) h); }
+}
+/* The button stands above the Help button, which moves up for the browser phone's bar. */
 :global(body:has(aside[data-browser-phone])) .root { --v-bottom: 132px; }
-.bar { position: fixed; inset: auto auto auto 50%; margin: 0; overflow: visible; box-sizing: border-box; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 90; width: min(560px, calc(100vw - 24px)); transform: translateX(-50%); display: grid; gap: 8px; padding: 10px 10px 10px 12px; border: 1px solid var(--v-line); border-radius: 18px; background: var(--v-paper); color: var(--v-ink); box-shadow: var(--shadow-lg); font-size: 14px; line-height: 1.35; animation: rise .16s ease-out; pointer-events: auto; }
-.row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.dot { --level: 0; position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 38px; margin-right: 5px; border-radius: 50%; background: var(--v-accent); color: var(--v-accent-ink); }
-.dot::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--v-accent); opacity: .28; transform: scale(calc(1 + var(--level) * .7)); transition: transform 80ms linear; }
-.dot[data-state="off"] { background: var(--v-muted); }
-.dot[data-state="working"], .dot[data-state="starting"] { animation: think .8s ease-in-out infinite alternate; }
-.dot[data-state="speaking"] { background: var(--v-good); }
-.dot[data-state="speaking"]::before { background: var(--v-good); animation: speak .7s ease-in-out infinite alternate; }
-.words { flex: 1; min-width: 0; }
-.heard { margin: 0; overflow: hidden; color: var(--v-ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.line { margin: 1px 0 0; color: var(--v-muted); font-size: 13px; }
-.line[data-tone="ok"] { color: var(--v-good); }
-.line[data-tone="care"], .line[data-tone="miss"] { color: var(--v-warn); }
-.small { flex: none; display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; color: var(--v-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.small:hover { background: var(--v-soft); color: var(--v-ink); }
-.small:focus-visible, .choices button:focus-visible, .type button:focus-visible, .launcher:focus-visible { outline: 3px solid var(--v-accent); outline-offset: 2px; }
-.examples { padding: 4px 4px 8px; border-bottom: 1px solid var(--v-line); }
-.examples ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
-.examples p { margin: 8px 0 0; color: var(--v-muted); font-size: 12px; }
-.choices { display: grid; gap: 4px; max-height: 40vh; margin: 0; padding: 0 0 8px; border-bottom: 1px solid var(--v-line); overflow-y: auto; list-style: none; }
-.choices button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.choices button:hover { background: var(--v-soft); }
-.choices b { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: var(--v-soft); font-size: 12.5px; }
-.choices small { display: block; color: var(--v-muted); font-size: 12px; }
-.type { display: flex; gap: 6px; }
-.type input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--v-line); border-radius: 10px; background: var(--v-paper); color: var(--v-ink); font: inherit; font-size: 16px; }
-.type button { height: 38px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--v-accent); color: var(--v-accent-ink); font: inherit; font-weight: 650; cursor: pointer; }
-.launcher { position: fixed; right: var(--v-right, 16px); bottom: var(--v-bottom, 72px); z-index: 24; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--v-line); border-radius: 50%; background: var(--v-paper); color: var(--v-accent); box-shadow: var(--shadow-md); cursor: pointer; transition: transform .14s ease; }
+.launcher { position: fixed; right: var(--v-right, 16px); bottom: var(--v-bottom, 72px); z-index: 24; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 34% 26%, var(--v-glow-pale), transparent 42%), radial-gradient(circle at 50% 42%, var(--v-glow-tone) 24%, var(--v-glow-deep) 92%); color: #fff; box-shadow: 0 0 0 1px rgb(255 255 255 / .22) inset, 0 6px 20px -5px var(--v-glow-tone), 0 2px 7px rgb(16 24 40 / .2); cursor: pointer; transition: transform .16s ease, box-shadow .16s ease; }
+.launcher svg { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .38)); }
+.launcher:hover { transform: scale(1.06); box-shadow: 0 0 0 1px rgb(255 255 255 / .22) inset, 0 8px 28px -4px var(--v-glow-tone), 0 2px 7px rgb(16 24 40 / .2); }
+.launcher:active { transform: scale(.95); }
+.launcher:focus-visible, .updated button:focus-visible { outline: 3px solid var(--v-accent); outline-offset: 2px; }
+.launcher[data-waiting] { animation: wait .7s ease-in-out infinite alternate; }
 /* The help chat is open: beside it, not behind it. */
 @media (min-width: 641px) { :global(body:has(section[data-beside])) .launcher { right: 432px; bottom: 16px; } }
-@media (min-width: 1100px) { :global(body:has(section[data-beside])) .bar { left: calc(50% - 90px); } }
-.launcher:hover { transform: translateY(-1px); }
-.launcher:active { transform: scale(.95); }
+/* After an update of the CRM. */
+.updated { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; z-index: 90; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border: 1px solid var(--v-line); border-radius: 16px; background: var(--v-paper); color: var(--v-ink); box-shadow: var(--shadow-lg); font-size: 14px; transform: translateX(-50%); }
+.updated p { margin: 0; }
+.updated button { flex: none; height: 38px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--v-accent); color: var(--v-accent-ink); font: inherit; font-weight: 650; cursor: pointer; }
+/* What a person has to press: voice shows where it is. */
 :global([data-voice-point]) { outline: 3px solid var(--hue-gold) !important; outline-offset: 3px; animation: point 1s ease-in-out infinite alternate; }
-@keyframes rise { from { opacity: 0; transform: translate(-50%, 10px); } }
-@keyframes think { from { opacity: 1; } to { opacity: .55; } }
-@keyframes speak { from { transform: scale(1.05); } to { transform: scale(1.35); } }
+@keyframes wait { to { transform: scale(1.1); } }
 @keyframes point { to { outline-color: transparent; } }
-@media (max-width: 480px) {
-  .row { flex-wrap: wrap; justify-content: flex-end; }
-  .words { flex: 1 1 calc(100% - 60px); }
-}
-@media print { .bar, .launcher { display: none; } }
-@media (prefers-reduced-motion: reduce) { .bar, .dot, .dot::before, .launcher, :global([data-voice-point]) { animation: none !important; transition: none; } }
+@media print { .launcher, .updated { display: none; } }
+@media (prefers-reduced-motion: reduce) { .launcher, :global([data-voice-point]) { animation: none !important; transition: none; } }

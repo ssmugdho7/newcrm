@@ -164,6 +164,7 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
   // A question from elsewhere, such as a voice command, which says the answer out loud.
   const askFromOutside = useEffectEvent(async (question: string) => {
     show();
+    if (!question) return;
     const answer = await ask(question, messages.length ? messages : readChat(storageKey));
     window.dispatchEvent(new CustomEvent(helpAnswerEvent, { detail: answer ?? "" }));
   });

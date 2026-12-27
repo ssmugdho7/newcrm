@@ -1,13 +1,20 @@
-/** Everything the voice bar says. It answers in the language that was spoken. */
+/** Everything the voice says and shows. It answers in the language that was spoken. */
+import { pageAt } from "./questions";
+import type { Catalog } from "./understand";
 import type { Lang } from "./words";
 
 const TEXT = {
   start: { en: "Speak a command", es: "Dar una orden por voz" },
   stopMic: { en: "Turn the microphone off", es: "Apagar el micrófono" },
   bar: { en: "Voice commands", es: "Órdenes por voz" },
-  listening: { en: "Listening… say what you want to do", es: "Escuchando… di lo que quieres hacer" },
+  listening: { en: "Listening. Tell me what you need.", es: "Te escucho. Dime qué necesitas." },
+  hearing: { en: "I hear you…", es: "Te oigo…" },
+  speaking: { en: "Speaking. Talk over me any time, or say “stop”.", es: "Hablando. Interrúmpeme cuando quieras, o di «para»." },
   starting: { en: "Turning the microphone on…", es: "Encendiendo el micrófono…" },
-  working: { en: "Working on it…", es: "En eso estoy…" },
+  working: { en: "On it… say “stop” to end it.", es: "En eso estoy… di «para» si ya no." },
+  paused: { en: "Paused, the microphone is off. Press the ball to go on.", es: "En pausa, el micrófono está apagado. Toca la esfera para seguir." },
+  asleep: { en: "I'm resting, the microphone is off. Press the ball to talk.", es: "Estoy descansando, el micrófono está apagado. Toca la esfera para hablar." },
+  halted: { en: "Stopped.", es: "Listo, paré." },
   thinking: { en: "Thinking…", es: "Pensando…" },
   goOn: { en: "Go on, I'm listening…", es: "Sigue, te escucho…" },
   didYouMean: { en: "Did you mean one of these? Say “the first one”, or tap it.", es: "¿Quisiste decir una de estas? Di «la primera», o tócala." },
@@ -17,13 +24,46 @@ const TEXT = {
   undone: { en: "I put it back.", es: "Lo dejé como estaba." },
   noUndo: { en: "There is nothing I can put back.", es: "No hay nada que pueda deshacer." },
   again: { en: "Please say it again.", es: "Dilo otra vez, por favor." },
+  pause: { en: "Pause", es: "Pausar" },
+  resume: { en: "Go on listening", es: "Seguir escuchando" },
+  skip: { en: "Stop speaking", es: "Dejar de hablar" },
+  halt: { en: "Stop this", es: "Detener esto" },
+  retry: { en: "Try the microphone again", es: "Probar el micrófono otra vez" },
+  fold: { en: "Make it small", es: "Hacerlo pequeño" },
+  unfold: { en: "Make it large", es: "Hacerlo grande" },
+  closeCard: { en: "Close", es: "Cerrar" },
+  keys: { en: "Type instead", es: "Escribir" },
+  settings: { en: "Speed, volume and voice", es: "Velocidad, volumen y voz" },
+  speed: { en: "Speed", es: "Velocidad" },
+  volume: { en: "Volume", es: "Volumen" },
+  voice: { en: "Voice", es: "Voz" },
+  bestVoice: { en: "The best one here", es: "La mejor que hay aquí" },
+  online: { en: "online", es: "en línea" },
+  iSpeak: { en: "I speak", es: "Yo hablo" },
+  both: { en: "Both", es: "Los dos" },
+  aloud: { en: "Say answers out loud", es: "Decir las respuestas en voz alta" },
+  settingsHint: { en: "You can also say “faster”, “slower”, “louder” or “be quiet”.", es: "También puedes decir «más rápido», «más despacio», «más alto» o «silencio»." },
+  sample: { en: "This is how I sound now.", es: "Así sueno ahora." },
+  faster: { en: "Faster now.", es: "Ahora más rápido." },
+  slower: { en: "Slower now.", es: "Ahora más despacio." },
+  normal: { en: "Back to normal speed.", es: "Velocidad normal otra vez." },
+  fastest: { en: "I can't go any faster.", es: "Más rápido no puedo." },
+  slowest: { en: "I can't go any slower.", es: "Más despacio no puedo." },
+  louder: { en: "Louder now.", es: "Ahora más alto." },
+  softer: { en: "Softer now.", es: "Ahora más bajo." },
+  loudest: { en: "This is my loudest. Your computer's own volume may be low.", es: "Más alto no puedo. Tal vez el volumen de tu computadora está bajo." },
+  softest: { en: "Any softer and you can't hear me.", es: "Más bajo ya no me oyes." },
+  aside: { en: "Sounds like you are talking to someone else. I'll wait.", es: "Parece que hablas con otra persona. Aquí espero." },
+  notForYou: { en: "Your account can't see this. An administrator can change that.", es: "Tu cuenta no puede ver esto. Un administrador puede cambiarlo." },
+  noNumbers: { en: "I could not get the numbers. Please try again.", es: "No pude traer los números. Inténtalo otra vez, por favor." },
   soundOn: { en: "Answers are spoken. Turn the voice off", es: "Las respuestas se oyen. Apagar la voz" },
   soundOff: { en: "Answers are only written. Turn the voice on", es: "Las respuestas solo se leen. Encender la voz" },
   spoken: { en: "I will answer out loud.", es: "Voy a contestar en voz alta." },
   welcome: { en: "You're welcome.", es: "De nada." },
-  hello: { en: "Hello! What shall I do?", es: "¡Hola! ¿Qué hago?" },
+  hello: { en: "What can I do for you?", es: "¿En qué te ayudo?" },
   silent: { en: "I will only write the answers.", es: "Solo voy a escribir las respuestas." },
   hereExamples: { en: "Here are some things you can say.", es: "Estas son algunas cosas que puedes decir." },
+  helpChat: { en: "the help chat", es: "el chat de ayuda" },
   rest: { en: "The rest is in the help chat.", es: "Lo demás está en el chat de ayuda." },
   auto: { en: "English or Spanish, by itself", es: "Inglés o español, solo" },
   language: { en: "Language you speak", es: "Idioma en que hablas" },
@@ -52,7 +92,8 @@ const TEXT = {
   noDropdown: { en: "I don't see a dropdown called “{name}” here.", es: "No veo una lista llamada «{name}» aquí." },
   noDropdowns: { en: "There is no dropdown here.", es: "Aquí no hay ninguna lista." },
   leaveLook: { en: "Look for “{name}”? That closes this form. Say “yes”, or go on filling in.", es: "¿Busco «{name}»? Eso cierra este formulario. Di «sí», o sigue llenando." },
-  matches: { en: "{count} matches for “{name}”. Say “open the first one”.", es: "{count} resultados de «{name}». Di «abre el primero»." },
+  onceMore: { en: "Please say that once more, so I know it was you.", es: "Dilo una vez más, para saber que fuiste tú." },
+  matches: { en: "{count} matches for “{name}”. Which one?", es: "{count} resultados de «{name}». ¿Cuál?" },
   searched: { en: "Looked in {list} for “{name}”", es: "Busqué «{name}» en {list}" },
   several: { en: "Which one? Say “the first one”, or tap it.", es: "¿Cuál? Di «el primero», o tócalo." },
   noAccess: { en: "Your account can't open {name}. An administrator can change that.", es: "Tu cuenta no puede abrir {name}. Un administrador puede cambiarlo." },
@@ -61,6 +102,10 @@ const TEXT = {
   noneHere: { en: "I see no {name} on this page.", es: "No veo {name} en esta página." },
   phone: { en: "phone number", es: "un teléfono" },
   email: { en: "e-mail address", es: "un correo" },
+  address: { en: "address", es: "una dirección" },
+  whose: { en: "Whose? Say the name with it, like “Parker’s phone number”.", es: "¿De quién? Dilo con el nombre, como «el teléfono de Parker»." },
+  dial: { en: "Opening your phone app.", es: "Abriendo tu aplicación de teléfono." },
+  write: { en: "Opening your e-mail program.", es: "Abriendo tu programa de correo." },
   notFound: { en: "I found nothing for “{name}”.", es: "No encontré nada de «{name}»." },
   noSearch: { en: "The search did not work. Try again.", es: "La búsqueda no funcionó. Inténtalo otra vez." },
   newRecord: { en: "New: {name}. Say what to fill in.", es: "Registro nuevo: {name}. Di qué datos poner." },
@@ -137,9 +182,14 @@ export function text(lang: Lang, key: TextKey, vars?: Record<string, string | nu
 
 export const EXAMPLES: Record<Lang, string[]> = {
   en: [
+    "How is my day?",
     "Open the calendar",
+    "How much came in this month?",
+    "And last month?",
+    "Who owes me money?",
+    "How many leads came in this week?",
+    "What is Morgan’s phone number?",
     "Show me unpaid invoices",
-    "How many leads do I have?",
     "Open the customer dropdown",
     "The second one",
     "Remind me to call Peter tomorrow",
@@ -158,9 +208,14 @@ export const EXAMPLES: Record<Lang, string[]> = {
     "Undo that",
   ],
   es: [
+    "¿Cómo va mi día?",
     "Abre el calendario",
+    "¿Cuánto dinero entró este mes?",
+    "¿Y el mes pasado?",
+    "¿Quién me debe dinero?",
+    "¿Cuántos prospectos llegaron esta semana?",
+    "¿Cuál es el teléfono de Morgan?",
     "Muéstrame las facturas sin pagar",
-    "¿Cuántos prospectos tengo?",
     "Abre la lista de clientes",
     "El segundo",
     "Recuérdame llamar a Pedro mañana",
@@ -179,3 +234,63 @@ export const EXAMPLES: Record<Lang, string[]> = {
     "Deshaz eso",
   ],
 };
+
+type Idea = [en: string, es: string];
+const HOME: Idea[] = [
+  ["How is my day?", "¿Cómo va mi día?"],
+  ["Who owes me money?", "¿Quién me debe dinero?"],
+  ["New lead", "Nuevo prospecto"],
+];
+/** What people ask on a page, by the page's id. */
+const IDEAS: Record<string, Idea[]> = {
+  leads: [
+    ["How many leads came in this week?", "¿Cuántos prospectos llegaron esta semana?"],
+    ["New lead", "Nuevo prospecto"],
+    ["Open the first one", "Abre el primero"],
+  ],
+  customers: [
+    ["New customer", "Nuevo cliente"],
+    ["Who is my best customer?", "¿Quién es mi mejor cliente?"],
+    ["Open the first one", "Abre el primero"],
+  ],
+  invoices: [
+    ["Who owes me money?", "¿Quién me debe dinero?"],
+    ["How much came in this month?", "¿Cuánto dinero entró este mes?"],
+    ["Only the unpaid ones", "Solo las que están sin pagar"],
+  ],
+  expenses: [
+    ["How much did we spend this month?", "¿Cuánto gastamos este mes?"],
+    ["Add an expense of 50 dollars for gas", "Agrega un gasto de 50 dólares de gasolina"],
+    ["What is our profit this year?", "¿Cuál es la ganancia de este año?"],
+  ],
+  calendar: [
+    ["What do I have tomorrow?", "¿Qué tengo mañana?"],
+    ["When is my next appointment?", "¿Cuál es mi próxima cita?"],
+    ["New appointment", "Nueva cita"],
+  ],
+  tasks: [
+    ["What tasks are due today?", "¿Qué tareas hay para hoy?"],
+    ["Remind me to call Peter tomorrow", "Recuérdame llamar a Pedro mañana"],
+    ["New task", "Nueva tarea"],
+  ],
+  projects: [
+    ["How many projects do we have?", "¿Cuántos proyectos tenemos?"],
+    ["Which projects are late?", "¿Qué proyectos están atrasados?"],
+    ["Open the first one", "Abre el primero"],
+  ],
+};
+const MONEY = /owe|came in|profit|spend|best customer/;
+/** Three things to say that fit this page, for who has not used the voice much. */
+export function ideas(path: string, catalog: Catalog, lang: Lang): string[] {
+  const page = pageAt(path, catalog);
+  const record = page && path !== page.href.split("?")[0];
+  const money = catalog.pages.some((p) => p.id === "invoices");
+  const all: Idea[] =
+    record && page.id === "customers"
+      ? [["What is their phone number?", "¿Cuál es su teléfono?"], ["New invoice for this customer", "Nueva factura para este cliente"], ...HOME]
+      : [...((page && IDEAS[page.id]) || []), ...HOME, ["Open the calendar", "Abre el calendario"]];
+  return all
+    .filter(([en]) => money || !MONEY.test(en))
+    .slice(0, 3)
+    .map(([en, es]) => (lang === "es" ? es : en));
+}

@@ -2,11 +2,14 @@
  * Voice commands, part 5: from words to one command. Pure code: the same words always give the
  * same command, nothing on the screen is touched here. Both languages are always understood.
  */
+import { readQuestion, sameFor, type Ask } from "./answers";
 import { cutParts, kindOf, labelWords, LONG, type Part } from "./fields";
 import { deal, everyday, from, hereOf, isPronoun, LINES } from "./everyday";
 import { count, madeOn, menuOption, oneMore, pageAt, type Menu } from "./questions";
 import { bareValue, itemsOf, readChoices, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
+import type { Reach } from "./reach";
 import { readAdd, readRecord, type Kinds, type RecordCommand } from "./records";
+import { readChat, readTone, type Chat } from "./talk";
 import { alike, endDate, isSmall, matchName, ordinal, plain, readNumber, say, strip, tidy, toWords, words, type Lang, type Word } from "./words";
 
 export type FilterId =
@@ -97,14 +100,29 @@ export type Command =
   /** The list, by one of its columns. */
   | { do: "sort"; by: string[]; said: string }
   | { do: "scroll"; to: "down" | "up" | "top" | "bottom" }
-  | { do: "back" | "forward" | "reload" | "close" | "next" | "previous" | "save" | "cancel" | "yes" | "no" | "stop" | "help" | "dark" | "light" | "clear" | "undo" }
+  | { do: "back" | "forward" | "reload" | "close" | "next" | "previous" | "save" | "cancel" | "yes" | "no" | "stop" | "help" | "helper" | "dark" | "light" | "clear" | "undo" }
   | { do: "language"; lang: Lang }
   /** Answer out loud, or only in writing. */
   | { do: "sound"; on: boolean }
   /** Say the last answer again. */
   | { do: "repeat" }
+  /** Only stop what is going on: speaking, or a long piece of work. */
+  | { do: "halt" }
+  /** Speak faster (1), slower (-1), or as always (0). And louder or softer. */
+  | { do: "speed"; by: -1 | 0 | 1 }
+  | { do: "volume"; by: -1 | 1 }
+  /** Turn the microphone off for a while. */
+  | { do: "pause" }
+  /** Out of the way, or large again. */
+  | { do: "size"; small: boolean }
+  /** "How much came in this month?": said here, with a small table; no page opens. `or`: when there are no numbers to be had. */
+  | { do: "answer"; ask: Ask; or?: Command }
+  /** Open the list behind the answer. */
+  | { do: "all" }
+  /** "How are you?" */
+  | { do: "chat"; chat: Chat }
   /** "What is his phone number?", on a customer's page. */
-  | { do: "tell"; what: "phone" | "email" }
+  | { do: "tell"; what: Reach }
   /** "Hello", "thank you": a short word back. */
   | { do: "greet"; thanks: boolean }
   | { do: "ask"; question: string }
@@ -137,6 +155,9 @@ export type Screen = {
   /** The list of choices that is open. */ menu?: () => Menu | null;
   /** The address: "create one" is about this page. */ here?: () => string;
   /** The answers that were just offered: "leave without saving". */ offered?: () => string[][];
+  /** The last question about the business, for "and yesterday?". */ asked?: () => Ask | null;
+  /** One record is open, not a list of them. */ record?: () => boolean;
+  /** The answer has a list behind it: "show them all". */ behind?: () => boolean;
 };
 
 /* ------------------------------------------------------------------ whole sentences */
@@ -145,9 +166,50 @@ export type Screen = {
 const WHOLE: Array<[Command, string, string]> = [
   [
     { do: "stop" },
-    "stop listening, stop, turn off, turn off the mic, turn off the microphone, mic off, microphone off, goodbye, bye, that is all, that's all",
-    "deja de escuchar, deja de oir, para, detente, apagate, apaga el microfono, apaga el micro, eso es todo, adios, ya no escuches",
+    "stop listening, turn off, turn off the mic, turn off the microphone, mic off, microphone off, goodbye, good bye, bye, bye bye, see you, see you later, good night, that is all, that's all, thats it for today, turn yourself off, close the voice",
+    "deja de escuchar, deja de oir, apagate, apaga el microfono, apaga el micro, eso es todo, adios, hasta luego, nos vemos, chao, ya no escuches, cierra la voz",
   ],
+  [
+    { do: "halt" },
+    "stop, stop it, stop that, stop please, ok stop, stop now, enough, thats enough, that is enough, quit it",
+    "para, detente, alto, basta, ya basta, para ya, ya para, parale, ya estuvo, suficiente",
+  ],
+  [
+    { do: "speed", by: 1 },
+    "faster, talk faster, speak faster, go faster, speed up, a little faster, a bit faster, can you talk faster, can you speak faster, talk a little faster, speak a little faster, too slow, you are too slow, youre too slow, you talk too slow, you speak too slow, just say it faster",
+    "mas rapido, habla mas rapido, un poco mas rapido, habla un poco mas rapido, acelera, puedes hablar mas rapido, muy lento, hablas muy lento, vas muy lento, mas aprisa",
+  ],
+  [
+    { do: "speed", by: -1 },
+    "slower, talk slower, speak slower, slow down, a little slower, a bit slower, can you talk slower, can you speak slower, talk a little slower, speak a little slower, too fast, you are too fast, youre too fast, you talk too fast, you speak too fast, speak more slowly, talk more slowly, more slowly",
+    "mas lento, mas despacio, habla mas despacio, habla mas lento, un poco mas despacio, un poco mas lento, despacio, muy rapido, hablas muy rapido, vas muy rapido, puedes hablar mas despacio, puedes hablar mas lento",
+  ],
+  [
+    { do: "speed", by: 0 },
+    "normal speed, talk normally, speak normally, regular speed, talk normal, speak normal, back to normal speed",
+    "velocidad normal, habla normal, a velocidad normal, habla como antes",
+  ],
+  [
+    { do: "volume", by: 1 },
+    "louder, talk louder, speak louder, speak up, turn it up, turn up the volume, volume up, a little louder, a bit louder, i cant hear you, i can not hear you, i cannot hear you, i can barely hear you, too quiet, you are too quiet, youre too quiet",
+    "mas alto, habla mas alto, habla mas fuerte, mas fuerte, sube el volumen, subele, subele al volumen, no te oigo, no te escucho, un poco mas alto, un poco mas fuerte, muy bajo, hablas muy bajo",
+  ],
+  [
+    { do: "volume", by: -1 },
+    "quieter, softer, talk softer, speak softer, talk quieter, speak quieter, lower your voice, turn it down, turn down the volume, volume down, too loud, you are too loud, youre too loud, you talk too loud, a little quieter, a little softer, a bit quieter, not so loud",
+    "mas bajo, habla mas bajo, baja la voz, baja el volumen, bajale, bajale al volumen, un poco mas bajo, muy alto, hablas muy alto, no tan alto, mas bajito, habla mas bajito",
+  ],
+  [
+    { do: "pause" },
+    "pause, take a break, go to sleep, sleep, pause the microphone, pause the voice, pause listening",
+    "pausa, descansa, duermete, haz una pausa, pausa el microfono, tomate un descanso",
+  ],
+  [
+    { do: "size", small: true },
+    "minimize, make it small, make it smaller, make yourself small, get out of the way, move out of the way, step aside, get smaller, hide yourself",
+    "minimiza, minimizar, hazte chico, hazte chica, hazte pequeno, hazte pequena, hazlo pequeno, hazlo mas pequeno, hazte a un lado, quitate de en medio, escondete",
+  ],
+  [{ do: "size", small: false }, "maximize, make it big, make it bigger, make it large, make yourself big, get bigger", "maximiza, maximizar, hazte grande, hazlo grande, hazlo mas grande"],
   [
     { do: "sound", on: false },
     "be quiet, quiet, mute, mute it, mute yourself, mute the voice, stop talking, stop speaking, silence, dont talk, dont speak, do not talk, do not speak, no talking, no voice, turn off the sound, turn off the voice, turn the sound off, turn the voice off, sound off, voice off, shut up, hush",
@@ -193,8 +255,13 @@ const WHOLE: Array<[Command, string, string]> = [
   [{ do: "cancel" }, "cancel, cancel it, cancel that, cancel this, never mind, nevermind, forget it", "cancelar, cancela, cancelalo, cancela eso, cancela esto, olvidalo, dejalo"],
   [
     { do: "close" },
-    "close, close it, close this, close that, close the window, close window, close the dialog, close the menu, exit",
-    "cierra, sierra, cerrar, cierralo, cierra esto, cierra eso, cierra la ventana, cerrar ventana, cierra el menu, sal, salir de aqui",
+    "close, close it, close this, close that, close the window, close window, close this window, close the dialog, close the menu, close the page, close this page, close the card, close the answer, close the form, close this form, close the chat, close chat, close the help chat, close help chat, close the help, exit",
+    "cierra, sierra, cerrar, cierralo, cierra esto, cierra eso, cierra la ventana, cerrar ventana, cierra esta ventana, cierra el menu, cierra la pagina, cierra esta pagina, cierra la tarjeta, cierra la respuesta, cierra el formulario, cierra el chat, cierra el chat de ayuda, cierra la ayuda, sal, salir de aqui",
+  ],
+  [
+    { do: "helper" },
+    "open the help chat, open help chat, help chat, show the help chat, show me the help chat, open the helper, open the help, open the chat bot, open the chatbot, open the assistant, ask the helper",
+    "abre el chat de ayuda, chat de ayuda, muestra el chat de ayuda, muestrame el chat de ayuda, abre la ayuda, abre el asistente, abre el chatbot",
   ],
   [
     { do: "back" },
@@ -282,6 +349,20 @@ const SENTENCES = new Map(
 SENTENCES.set("no", { command: { do: "no" }, lang: "en" });
 // Not in the list above: its words count as commands, and "a new leave" is a misheard lead.
 for (const p of LEAVE) if (/sav|discard|guard|descart/.test(p)) SENTENCES.set(p, { command: { do: "cancel" }, lang: /guard|descart/.test(p) ? "es" : "en" });
+/** How those begin: "abre el chat" may go on with "de ayuda", so it waits for the end of the sentence. */
+const BEGUN = new Set([...SENTENCES.keys()].flatMap((s) => s.split(" ").map((_, i, all) => all.slice(0, i).join(" "))));
+/** With the table of an answer on the screen: the page it is from. */
+const ALL = new Set(
+  "see all,see them all,see all of them,show all,show them all,show me all of them,show me them all,show me all,open all,open them,open them all,open the list,open the full list,show me the list,show the list,show me the full list,show the full list,see the list,see the full list,open the table,show me the table,show the table,see the table,see the full table,show me the full table,show everything,show me everything,open it,open that,open this,the full list,the list,ver todo,ver todos,ver todas,muestrame todo,muestrame todos,muestrame todas,muestra todo,muestra todos,muestra todas,abre la lista,abre la lista completa,ver la lista,ver la lista completa,muestrame la lista,muestrame la lista completa,abre la tabla,ver la tabla,muestrame la tabla,abrelo,abrela,abrelos,abrelas,abre todo,abre todos,la lista completa,open the record,open their record,open the customer,open the lead,open the vendor,open their page,open their profile,open the profile,show me the record,go to the record,go to their page,go there,take me there,abre la ficha,abre su ficha,abre el registro,abre el cliente,abre el prospecto,abre el proveedor,abre su pagina,muestrame la ficha,ver la ficha,ve a la ficha,ve a su ficha,ve alla,llevame alla".split(
+    ",",
+  ),
+);
+/** Not a ticket or a task: those are finished by it (see records.ts). */
+const SHUTS = new Set(["close", "shut", "cierra", "cerrar", "cierre"]);
+const SHUT =
+  /^(?:close|shut|cierra|cerrar|cierre) (?!.*\b(?:date|time|fecha|hora|out|sesion|first|second|third|last|primer[oa]?|segund[oa]|tercer[oa]?|ultim[oa]|tickets?|tasks?|projects?|jobs?|deals?|opportunit\w+|claims?|leads?|permits?|tareas?|proyectos?|trabajos?|negocios?|oportunidad\w*|reclamos?|prospectos?|permisos?|casos?)\b)\S+(?: \S+){0,3}$/;
+/** To a page, and not to what was just talked about. */
+const GO = /^(open|go|take|bring|abre|abrir|abreme|ve|vamos|ir|llevame)$/;
 const QUICK = new Set(["back", "forward", "close", "next", "previous", "scroll", "dark", "light", "help"]);
 
 /* ------------------------------------------------------------------ verbs */
@@ -558,7 +639,7 @@ export function once(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen =
     !form.chosen!.soft &&
     raw.length > 3 &&
     !SENTENCES.has(raw.map((w) => w.n).join(" ")) &&
-    !(c && (["go", "fill", "focus", "step", "empty", "ask"].includes(c.do) || (c.do === "list" && !c.q)));
+    !(c && (["go", "fill", "focus", "step", "empty", "ask", "speed", "volume"].includes(c.do) || (c.do === "list" && !c.q)));
   const parts = text || !h || (!h.sure && !h.weak) || (box.type === "long" && h.command.do === "greet") ? bareValue(clean(raw), form, common) : null;
   return parts ? { command: { do: "fill", parts }, lang, quick: false, free: true, sure: true, weak: true } : h;
 }
@@ -571,7 +652,9 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   const list = tidy(raw);
   const n = list.map((w) => w.n);
   const said = languageOf(n, lang);
-  const done = (command: Command, l: Lang = said, free = false): Heard => ({ command, lang: l, quick: QUICK.has(command.do), free, sure: certain(command) });
+  // "Close" may go on with "the task", "help" with "chat".
+  const half = (n.length === 1 || SHUTS.has(n[0]!)) && BEGUN.has(n.join(" "));
+  const done = (command: Command, l: Lang = said, free = false): Heard => ({ command, lang: l, quick: QUICK.has(command.do) && !half, free, sure: certain(command) });
 
   const fixed = whole(raw) ?? whole(list) ?? whole(strip(raw));
   // A list of choices is open: "the second one", "Northstar".
@@ -580,21 +663,18 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   if (choice) return done(choice, said, true);
   const offered = screen.offered?.() ?? [];
   if (offered.length && (LEAVE.has(n.join(" ")) || !(fixed && ["yes", "no", "save", "cancel", "close", "stop", "undo", "agree"].includes(fixed.command.do)))) {
-    const near = offered
-      .map((o, i) => ({
-        i,
-        s:
-          LEAVE.has(n.join(" ")) && LEAVE.has(o.join(" "))
-            ? 1
-            : matchName(
-                trimSmall(list.slice(verb("press", n)?.used ?? verb("open", n)?.used ?? 0)).map((w) => w.n),
-                o,
-              ),
-      }))
-      .sort((a, b) => b.s - a.s);
-    if (near[0]!.s >= 0.75 && near[0]!.s > (near[1]?.s ?? 0) + 0.02) return done({ do: "pick", n: near[0]!.i + 1 });
+    const name = trimSmall(list.slice(verb("press", n)?.used ?? verb("open", n)?.used ?? 0)).map((w) => w.n);
+    const near = offered.map((o, i) => ({ i, s: LEAVE.has(n.join(" ")) && LEAVE.has(o.join(" ")) ? 1 : matchName(name, o) })).sort((a, b) => b.s - a.s);
+    // "3 invoices are overdue." "Show me the invoices" are those three, but "open the invoices" is the page with that name.
+    const page = near[0]!.s < 0.95 && GO.test(n[0]!) && catalog.pages.some((p) => namesOf(p).some(({ w }) => w.join(" ") === name.join(" ")));
+    if (!page && near[0]!.s >= 0.75 && near[0]!.s > (near[1]?.s ?? 0) + 0.02) return done({ do: "pick", n: near[0]!.i + 1 });
   }
+  if (screen.behind?.() && [raw, list, strip(raw)].some((x) => ALL.has(x.map((w) => w.n).join(" ")))) return done({ do: "all" });
   if (fixed) return done(fixed.command, raw.length === 1 && raw[0]!.n === "no" ? lang : fixed.lang);
+  const chat = readChat(raw) ?? readChat(strip(raw));
+  if (chat) return done({ do: "chat", chat: chat.chat }, chat.lang);
+  const tone = readTone(raw);
+  if (tone) return done({ do: tone.do, by: tone.by }, tone.lang);
 
   // "Save the lead"
   if (/^(save|guarda|guardar|guardame)$/.test(n[0]!) && n.length < 6) {
@@ -604,14 +684,25 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
 
   const labels = screen.labels();
   const form = labels.length ? formOf(screen) : null;
+  // "Close the calendar" shuts what is open, and never opens it. "Close date Friday" is a box.
+  if (SHUT.test(n.join(" ")) && !(form && startsWithBox(list, form))) return { ...done({ do: "close" }), quick: false };
   // "How many leads do I have?" And "how many are there?", about the list on the screen.
   const at0 = form?.busy ? null : hereOf(screen, catalog);
   const many = form && startsWithBox(list, form) ? null : count(list, catalog, at0?.list && !at0.record ? at0.page : null);
+  const usual = many || readChoices(list, form) ? null : everyday(list, catalog, screen, form?.busy ?? false);
+  // "How much came in this month?", "and last month?": about the business, answered on the spot. In a form it has to be clear.
+  const before = screen.asked?.() ?? null;
+  const question = readQuestion(list, said, before);
+  // "Their phone number" is about the record that is open, "and their phone number" about whoever was asked about.
+  const here = usual?.command.do === "tell" && screen.record?.() && !(question && /^(?:and|y|also|(?:and )?(?:what|how) about|que hay de) /.test(raw.map((w) => w.n).join(" ")));
+  if (question && !here && usual?.command.do !== "create" && !(form?.busy && (!question.clear || startsWithBox(list, form)))) {
+    const or = many ?? (usual?.command.do === "list" || usual?.command.do === "go" ? usual.command : undefined);
+    return done({ do: "answer", ask: question.ask, ...(or ? { or } : {}) }, question.lang);
+  }
   if (many) return done(many);
   // "Open the customer dropdown"
   const drop = readChoices(list, form);
   if (drop) return done(drop);
-  const usual = everyday(list, catalog, screen, form?.busy ?? false);
   if (usual) return done(usual.command, usual.lang, usual.free);
 
   // A question about the CRM goes to the help guide.
@@ -883,7 +974,7 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
         // Half a word can sound like another page: only a clear name opens before the sentence is over.
         const clear =
           hit.score >= 0.95 && !form?.busy && (!open || namesOf(page).some((x) => x.lang === open.lang && x.w.length === hit.used && x.w.every((w, i) => alike(body[hit.at + i]!.n, w) >= 0.95)));
-        if (open || hit.score >= 0.95) return { ...done(l && filter ? { do: "list", page, list: l, filter } : { do: "go", page }, open?.lang ?? hit.lang), quick: clear };
+        if (open || hit.score >= 0.95) return { ...done(l && filter ? { do: "list", page, list: l, filter } : { do: "go", page }, open?.lang ?? hit.lang), quick: clear && !BEGUN.has(n.join(" ")) };
       } else if (open && l?.search && q.length <= 5) return done({ do: "list", page, list: l, q: say(q), filter: filter && l.filters?.[filter] ? filter : undefined, open: true }, open.lang, true);
     }
     if (open) {
@@ -900,6 +991,9 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   if (bare.length && bare.length <= 5 && screen.buttons().some((b) => matchName(bare, b) >= 0.93)) return done({ do: "press", words: bare, said: say(list), verb: true });
   // Only a value: "John Smith", "305 555 0147".
   const parts = form?.fields.length && !make && !open && !find && !press && !guard ? bareValue(clean(raw), form, common) : null;
+  // "And Parker?", after "how much does Morgan owe me?"
+  const same = parts ? null : sameFor(raw, said, before);
+  if (same) return done({ do: "answer", ask: same.ask }, same.lang);
   return parts ? { ...done({ do: "fill", parts }, lang, true), sure: true, weak: true } : null;
 }
 /** "Martinez's invoices" → Martinez. */

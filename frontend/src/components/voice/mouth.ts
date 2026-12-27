@@ -1,48 +1,76 @@
 /**
  * Voice commands, part 12: the mouth. It says every answer out loud, with a voice the computer or
  * phone already has: free, and without a key. The microphone stays open meanwhile and hears that
- * voice too, so this file also tells the CRM's own words from what the person says.
+ * voice too: echo.ts takes it out again.
  */
-import { alike, plain, type Lang } from "./words";
+import type { Lang } from "./words";
 
-const SAVED = "voice:quiet";
-const savedQuiet = () => {
+const KEEP = { quiet: "voice:quiet", speed: "voice:speed", volume: "voice:volume", voice: (lang: Lang) => `voice:voice:${lang}` };
+export const kept = (key: string) => {
   try {
-    return localStorage.getItem(SAVED) === "1";
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
+  }
+};
+export const store = (key: string, value: string | null) => {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    /* only for this visit then */
   }
 };
 export const canSpeak = () => typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+
+export const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+/** What the browsers call "1" is a little slow for an answer. */
+const PACE = 1.05;
 
 /** Toys and very old voices that come with a Mac. */
 const TOYS =
   /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
 const PLEASANT = /samantha|ava|allison|susan|zoe|evan|nathan|joelle|noelle|aria|jenny|guy|paulina|angelica|juan|monica|mónica|marisol|paloma|dalia|google/i;
+/** Voices made with a neural network: these sound like a person. */
+const NATURAL = /premium|enhanced|natural|neural|siri/i;
+/** The ones that come with Windows sound like a machine; the browser's own online voice is much better. */
+const OLD = /microsoft (?!.*natural)|espeak/i;
 const PLACE: Record<Lang, RegExp[]> = { en: [/^en[-_]US/i, /^en/i], es: [/^es[-_](US|MX|419)/i, /^es/i] };
-/** The best voice for a language. One on the device itself comes first: it starts at once, and what it says goes nowhere. */
-export function bestVoice<V extends Pick<SpeechSynthesisVoice, "lang" | "name" | "localService" | "default">>(all: V[], lang: Lang): V | null {
+type VoiceLike = Pick<SpeechSynthesisVoice, "lang" | "name" | "localService" | "default">;
+/** The voices for a language, the best first. One on the device itself starts at once, and what it says goes nowhere: that counts, too. */
+export function voicesFor<V extends VoiceLike>(all: V[], lang: Lang): V[] {
   const score = (v: V) =>
     (PLACE[lang][0]!.test(v.lang) ? 3 : 0) +
     (v.localService ? 6 : 0) +
     (TOYS.test(v.name) ? -20 : 0) +
-    (/premium|enhanced|natural|siri/i.test(v.name) ? 4 : 0) +
+    (NATURAL.test(v.name) ? 9 : 0) +
+    (OLD.test(v.name) ? -6 : 0) +
     (PLEASANT.test(v.name) ? 2 : 0) +
     (v.default ? 1 : 0);
-  return all.filter((v) => PLACE[lang][1]!.test(v.lang)).sort((a, b) => score(b) - score(a))[0] ?? null;
+  return all.filter((v) => PLACE[lang][1]!.test(v.lang) && !TOYS.test(v.name)).sort((a, b) => score(b) - score(a));
 }
+export const bestVoice = <V extends VoiceLike>(all: V[], lang: Lang): V | null => voicesFor(all, lang)[0] ?? all.find((v) => PLACE[lang][1]!.test(v.lang)) ?? null;
 
 const digits = (text: string) => text.split("").join(" ");
+/** Spanish voices read "$" as pesos and the comma as a decimal point. */
+const dollars = (line: string) =>
+  line.replace(/(-?)\$\s?(\d[\d,]*)(?:\.(\d\d))?/g, (_, minus: string, whole: string, cents?: string) => {
+    const n = whole.replace(/,/g, "");
+    const few = Number(cents ?? 0);
+    return `${minus ? "menos " : ""}${n} ${n === "1" ? "dólar" : "dólares"}${few ? ` con ${few} ${few === 1 ? "centavo" : "centavos"}` : ""}`;
+  });
 /** The line on the screen, the way a person would say it. */
-export function aloud(line: string): string {
+export function aloud(line: string, lang: Lang = "en"): string {
   return (
-    line
+    (lang === "es" ? dollars(line) : line)
       .replace(/[“”"«»…✓✗]/g, " ")
+      .replace(/\s·\s(?=\p{Ll})/gu, ", ")
       .replace(/\s·\s/g, ". ")
       .replace(/^New: /, "New ")
       .replace(/:(?=\s)/g, ",")
       // A phone number digit by digit, not "three hundred and five".
       .replace(/(?:\+?1[ -]?)?\(?\b(\d{3})\)?[ -.]?(\d{3})[ -.]?(\d{4})\b/g, (_, a: string, b: string, c: string) => [a, b, c].map(digits).join(", "))
+      .replace(/\b(ending in|terminado en) (\d{4})\b/g, (_, before: string, end: string) => `${before} ${digits(end)}`)
       .replace(/\s+([.,?!])/g, "$1")
       .replace(/[,.]*([.?!])/g, "$1")
       .replace(/\s+/g, " ")
@@ -50,11 +78,16 @@ export function aloud(line: string): string {
   );
 }
 const LONGEST = 300;
-const sentencesOf = (text: string) =>
-  text
-    .match(/[^.?!]+(?:[.?!]+(?=\s|$)|[.?!](?=\S)[^.?!]*)*[.?!]*/g)
-    ?.map((s) => s.trim())
-    .filter(Boolean) ?? [];
+const sentencesOf = (text: string) => {
+  const all: string[] = [];
+  for (const part of text.match(/[^.?!]+(?:[.?!]+(?=\s|$)|[.?!](?=\S)[^.?!]*)*[.?!]*/g) ?? []) {
+    const s = part.trim();
+    // The "2." of a list belongs to what comes after it.
+    if (/^\d+\.$/.test(all.at(-1) ?? "")) all[all.length - 1] += ` ${s}`;
+    else if (s) all.push(s);
+  }
+  return all;
+};
 /** An answer of the help chat: its first sentences, without the marks for links and bold. */
 export function firstPart(answer: string, longest = LONGEST): { text: string; all: boolean } {
   const clean = answer
@@ -78,149 +111,196 @@ export function firstPart(answer: string, longest = LONGEST): { text: string; al
 
 /** What was just said ("Say “save it” when it is right") is not said again right away. */
 const FRESH = 60_000;
+/** Letters a voice says in a second at normal speed: for voices that do not tell which word they are at. */
+const LETTERS = 14.5;
 export type Saying = { text: string; lang: Lang };
+export type MouthEvents = {
+  /** Nobody is speaking. */ calm: () => boolean;
+  /** It starts to say this, or is done (null). */ on: (saying: Saying | null) => void;
+  /** How much has been said, 0 to 1. `sure`: the voice tells it word by word. `first`: only of a word before the answer. */ read?: (part: number, sure?: boolean, first?: boolean) => void;
+  /** One word more: the light moves with it. */ beat?: (strength: number) => void;
+};
+type Job = Saying & { /** "Let me check": the answer waits until this is said. */ first: boolean };
 
 export class Mouth {
   /** Kept, because Chrome forgets to say that it is done when nobody holds on to it. */
   private now: SpeechSynthesisUtterance | null = null;
+  private job: Job | null = null;
+  private after: Job | null = null;
   private next = 0;
   private guard = 0;
+  private pulse = 0;
   private said = new Map<string, number>();
-  private last: Saying | null = null;
-  quiet = savedQuiet();
+  /** Online voices that did not answer: not again in this visit. */
+  private deaf = new Set<string>();
+  quiet = kept(KEEP.quiet) === "1";
+  speed = SPEEDS.find((s) => String(s) === kept(KEEP.speed)) ?? 1;
+  volume = Math.min(1, Math.max(0, Number(kept(KEEP.volume) ?? 1) || 0));
 
-  /** `calm`: nobody is speaking. `on` hears when it starts and stops. */
-  constructor(
-    private calm: () => boolean,
-    private on: (saying: Saying | null) => void,
-  ) {
+  constructor(private events: MouthEvents) {
     // Chrome loads its voices only when they are asked for.
     if (canSpeak()) speechSynthesis.getVoices();
   }
 
   get speaking() {
-    return this.now !== null;
+    return this.job !== null;
   }
 
   mute(quiet: boolean) {
     this.quiet = quiet;
     if (quiet) this.hush();
-    try {
-      if (quiet) localStorage.setItem(SAVED, "1");
-      else localStorage.removeItem(SAVED);
-    } catch {
-      /* only for this visit then */
-    }
+    store(KEEP.quiet, quiet ? "1" : null);
+  }
+  setSpeed(speed: number) {
+    this.speed = speed as (typeof SPEEDS)[number];
+    store(KEEP.speed, speed === 1 ? null : String(speed));
+  }
+  setVolume(volume: number) {
+    this.volume = Math.min(1, Math.max(0, volume));
+    store(KEEP.volume, this.volume === 1 ? null : String(this.volume));
+  }
+  /** The voices people can choose from. */
+  voices(lang: Lang) {
+    return canSpeak() ? voicesFor(speechSynthesis.getVoices(), lang) : [];
+  }
+  voice(lang: Lang): SpeechSynthesisVoice | null {
+    const all = canSpeak() ? speechSynthesis.getVoices().filter((v) => !this.deaf.has(v.voiceURI)) : [];
+    const own = kept(KEEP.voice(lang));
+    return all.find((v) => v.voiceURI === own) ?? bestVoice(all, lang);
+  }
+  /** The one somebody picked, if it is still there. */
+  chosen(lang: Lang): string | null {
+    const own = kept(KEEP.voice(lang));
+    return this.voices(lang).some((v) => v.voiceURI === own) ? own : null;
+  }
+  setVoice(lang: Lang, uri: string | null) {
+    store(KEEP.voice(lang), uri);
+    if (uri) this.deaf.delete(uri);
   }
 
-  /** Say this as soon as nobody is speaking. The newest answer replaces the one before. */
-  say(line: string, lang: Lang) {
-    this.hush();
-    const all = sentencesOf(aloud(line));
-    if (!all.length || this.quiet || !canSpeak()) return;
+  /**
+   * Say this as soon as nobody is speaking. The newest answer replaces the one before. False: it will not be said.
+   * `first`: only a word before the answer. `whole`: also what was said a moment ago.
+   */
+  say(line: string, lang: Lang, { first = false, whole = false } = {}): boolean {
+    const wait = this.job?.first && !first;
+    if (!wait) this.hush();
+    const all = sentencesOf(aloud(line, lang));
+    if (!all.length || this.quiet || !canSpeak()) return false;
     const now = Date.now();
-    const fresh = all.filter((s, i) => i === 0 || now - (this.said.get(s) ?? 0) > FRESH);
-    this.wait({ text: fresh.join(" "), lang });
-  }
-  again() {
-    this.hush();
-    if (this.last && canSpeak()) this.wait(this.last);
-    return this.last !== null;
+    const fresh = whole ? all : all.filter((s, i) => i === 0 || now - (this.said.get(s) ?? 0) > FRESH);
+    const job = { text: fresh.join(" "), lang, first };
+    if (wait) this.after = job;
+    else this.wait(job);
+    return true;
   }
 
-  private wait(what: Saying) {
+  private wait(job: Job) {
     const since = performance.now();
     const look = () => {
       // Whoever goes on speaking for so long does not wait for this answer any more.
-      if (performance.now() - since > 5000) return;
-      if (!this.calm()) return void (this.next = window.setTimeout(look, 50));
-      this.start(what);
+      if (performance.now() - since > 5000) return this.events.read?.(1);
+      if (!this.events.calm()) return void (this.next = window.setTimeout(look, 50));
+      this.start(job);
     };
     // Chrome loses a line that follows a cut-off one at once. And a second answer may come right after the first.
     this.next = window.setTimeout(look, 80);
   }
 
-  private start(what: Saying) {
-    const line = new SpeechSynthesisUtterance(what.text);
-    const voice = bestVoice(speechSynthesis.getVoices(), what.lang);
-    line.lang = voice?.lang ?? (what.lang === "es" ? "es-US" : "en-US");
+  private start(job: Job) {
+    const voice = this.voice(job.lang);
+    // Online voices stop by themselves after a quarter of a minute: they get one sentence at a time.
+    const pieces = voice && !voice.localService ? sentencesOf(job.text) : [job.text];
+    this.job = job;
+    for (const s of sentencesOf(job.text)) this.said.set(s, Date.now());
+    this.events.on({ text: job.text, lang: job.lang });
+    this.events.read?.(0, false, job.first);
+    this.piece(job, pieces, 0, 0, voice);
+  }
+
+  private piece(job: Job, pieces: string[], at: number, before: number, voice: SpeechSynthesisVoice | null) {
+    const text = pieces[at]!;
+    const line = new SpeechSynthesisUtterance(text);
+    line.lang = voice?.lang ?? (job.lang === "es" ? "es-US" : "en-US");
     if (voice) line.voice = voice;
-    line.rate = 1.08;
+    line.rate = PACE * this.speed;
+    line.volume = this.volume;
+    let begun = 0;
+    /** When the voice last told which word it is at. Some never do. */
+    let told = 0;
+    const read = (letters: number) => this.events.read?.(Math.min(1, (before + letters) / Math.max(1, job.text.length)), told > 0, job.first);
     const over = () => {
       if (this.now !== line) return;
-      window.clearTimeout(this.guard);
-      this.now = null;
-      this.on(null);
+      this.quietDown();
+      if (at + 1 < pieces.length) return this.piece(job, pieces, at + 1, before + text.length + 1, voice);
+      this.done();
     };
-    line.onend = line.onerror = over;
-    this.now = line;
-    this.last = what;
-    for (const s of sentencesOf(what.text)) this.said.set(s, Date.now());
-    this.on(what);
-    speechSynthesis.speak(line);
     // Some browsers have no voice at all and never say so, and some forget to say that it is over.
     const cut = (ms: number) => {
       window.clearTimeout(this.guard);
       this.guard = window.setTimeout(() => {
         if (this.now !== line) return;
+        const online = voice && !voice.localService && !begun;
+        this.now = null;
+        window.clearInterval(this.pulse);
         speechSynthesis.cancel();
-        over();
+        if (!online) return this.done();
+        // This voice comes over the internet and does not answer: one of the device's own takes over.
+        this.deaf.add(voice.voiceURI);
+        this.next = window.setTimeout(() => this.job === job && this.piece(job, pieces, at, before, this.voice(job.lang)), 80);
       }, ms);
     };
-    cut(3000);
-    line.onstart = () => cut(4000 + what.text.length * 110);
+    line.onend = over;
+    line.onerror = (e) => {
+      if (this.now === line && voice && !voice.localService && /network|synthesis/.test(e.error)) return cut(0);
+      over();
+    };
+    line.onboundary = (e) => {
+      if (this.now !== line || (e.name && e.name !== "word")) return;
+      told = performance.now();
+      const word = /^\S*/.exec(text.slice(e.charIndex))![0].length;
+      read(e.charIndex + word);
+      this.events.beat?.(0.45 + Math.min(0.45, word * 0.06));
+    };
+    line.onstart = () => {
+      begun = performance.now();
+      cut(4000 + (text.length * 110) / this.speed);
+      let beats = 0;
+      window.clearInterval(this.pulse);
+      this.pulse = window.setInterval(() => {
+        if (this.now !== line || performance.now() - told < 1500) return;
+        read(((performance.now() - begun) / 1000) * LETTERS * PACE * this.speed);
+        if (beats++ % 2 === 0) this.events.beat?.(0.4 + 0.4 * Math.abs(Math.sin(beats * 1.9)));
+      }, 95);
+    };
+    this.now = line;
+    cut(voice && !voice.localService ? 2200 : 3000);
+    speechSynthesis.speak(line);
+  }
+
+  private quietDown() {
+    window.clearTimeout(this.guard);
+    window.clearInterval(this.pulse);
+    this.now = null;
+  }
+  private done() {
+    this.quietDown();
+    this.events.read?.(1, false, this.job?.first);
+    this.job = null;
+    this.events.on(null);
+    const next = this.after;
+    this.after = null;
+    if (next) this.wait(next);
   }
 
   /** Stop speaking, also what was about to be said. */
   hush() {
     window.clearTimeout(this.next);
-    if (!this.now) return;
-    window.clearTimeout(this.guard);
-    this.now = null;
+    this.after = null;
+    if (!this.job) return;
+    this.quietDown();
+    this.job = null;
     speechSynthesis.cancel();
-    this.on(null);
+    this.events.on(null);
   }
-}
-
-/* ------------------------------------------------------------------ its own words in the microphone */
-
-/** "305-555" is heard for "3 0 5, 5 5 5": numbers are compared digit by digit. `at`: which word of the text it is from. */
-const pieces = (text: string) =>
-  text.split(/\s+/).flatMap((word, at) =>
-    plain(word)
-      .split(" ")
-      .filter(Boolean)
-      .flatMap((w) => (/^\D?[\d.,-]+$/.test(w) ? (w.match(/\d/g) ?? []) : [w]))
-      .map((w) => ({ w, at })),
-  );
-const same = (a: string, b: string) => a === b || alike(a, b) >= 0.75;
-
-/**
- * What is left of the words that were heard after taking out what the CRM itself was saying.
- * `doubt`: it can still be a misheard end of that: "…when it is bright" for "…when it is right".
- */
-export function withoutEcho(heard: string, spoken: string): { rest: string; doubt: boolean } {
-  const h = pieces(heard);
-  const s = pieces(spoken);
-  // The best way to lay the first words that were heard along the first words that were spoken.
-  type Way = { score: number; hits: number };
-  const more = (way: Way, score: number, hits = 0): Way => ({ score: way.score + score, hits: way.hits + hits });
-  let row: Way[] = Array.from({ length: s.length + 1 }, (_, i) => ({ score: i * -0.05, hits: 0 }));
-  let best = { score: 0, hits: 0, j: 0, i: 0 };
-  for (let j = 1; j <= h.length; j++) {
-    const now: Way[] = [more(row[0]!, -0.6)];
-    for (let i = 1; i <= s.length; i++) {
-      const hit = same(h[j - 1]!.w, s[i - 1]!.w);
-      const ways = [more(row[i - 1]!, hit ? 1 : -0.4, hit ? 1 : 0), more(row[i]!, -0.6), more(now[i - 1]!, -0.05)];
-      now[i] = ways.reduce((a, b) => (b.score > a.score ? b : a));
-      if (hit && now[i]!.score >= best.score) best = { ...now[i]!, j, i };
-    }
-    row = now;
-  }
-  const texts = heard.split(/\s+/);
-  // "Last name Smith" shares a word with "First name, John": that is a person, not an echo.
-  if (best.hits < best.j * 0.6 || !best.j) return { rest: heard, doubt: false };
-  const from = h[best.j - 1]!.at + 1;
-  const rest = texts.slice(from);
-  return { rest: rest.join(" "), doubt: rest.length > 0 && h.length - best.j <= s.length - best.i };
 }

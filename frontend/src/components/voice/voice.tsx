@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useMemo, useState, type ComponentProps, type ComponentType } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type RefObject } from "react";
 import { Mic } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 import type { AddonLink } from "@/components/shell/nav";
@@ -17,9 +17,9 @@ const Panel = lazy(() => load().then((module) => ({ default: module.default as C
 /** After an update of the CRM the old files are gone; a reload brings the new ones. The person decides when: they may be typing. */
 function Updated({ onClose }: PanelProps) {
   const t = useT();
-  return <section role="alertdialog" aria-label={t("Voice commands")} className={styles.bar} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
-    <div className={styles.row}><p className={styles.words}>{t("The CRM was updated. Reload the page to use voice.")}</p>
-      <button type="button" className={styles.small} onClick={() => window.location.reload()}>{t("Reload")}</button></div>
+  return <section role="alertdialog" aria-label={t("Voice commands")} className={styles.updated} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
+    <p>{t("The CRM was updated. Reload the page to use voice.")}</p>
+    <button type="button" onClick={() => window.location.reload()}>{t("Reload")}</button>
   </section>;
 }
 
@@ -50,11 +50,21 @@ function loadStaffRules() {
   } catch { /* no storage: the bar still takes typed commands */ }
 }
 
-/** The microphone button on every staff page (Alt+V), and the bar it opens. */
-export function Voice({ locale, isAdmin, permissions, addons }: { locale: Locale; isAdmin: boolean; permissions: Permission[]; addons: AddonLink[] }) {
+/** A small ball of light. The large one comes out of it. */
+function Launcher({ button, waiting, onPress }: { button?: RefObject<HTMLButtonElement | null>; waiting?: boolean; onPress?: () => void }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  return <button ref={button} type="button" data-voice="" data-waiting={waiting || undefined} className={styles.launcher} onClick={onPress} onPointerEnter={() => void load().catch(() => undefined)} aria-busy={waiting} aria-label={t("Speak a command")} title={t("Speak a command (Alt+V)")}>
+    <Mic size={20} aria-hidden="true" /></button>;
+}
+
+/** The microphone button on every staff page (Alt+V), and the voice it opens. */
+export function Voice({ locale, isAdmin, permissions, addons }: { locale: Locale; isAdmin: boolean; permissions: Permission[]; addons: AddonLink[] }) {
+  /** Where the button was when it was pressed. */
+  const [open, setOpen] = useState<{ from: DOMRect | null } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const access = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
+  const start = useCallback(() => setOpen(onCall() ? null : { from: button.current?.getBoundingClientRect() ?? null }), []);
+  const close = useCallback(() => setOpen(null), []);
 
   useEffect(loadStaffRules, []);
 
@@ -62,21 +72,21 @@ export function Voice({ locale, isAdmin, permissions, addons }: { locale: Locale
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.code !== "KeyV") return;
       event.preventDefault();
-      setOpen((value) => !value && !onCall());
+      if (open) close();
+      else start();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [open, start, close]);
 
   useEffect(() => {
     if (!open) return;
-    const timer = window.setInterval(() => { if (onCall()) setOpen(false); }, 300);
+    const timer = window.setInterval(() => { if (onCall()) close(); }, 300);
     return () => window.clearInterval(timer);
-  }, [open]);
+  }, [open, close]);
 
   return <div className={styles.root}>
-    {open ? <Suspense fallback={null}><Panel locale={locale} access={access} addons={addons} onClose={() => setOpen(false)} /></Suspense>
-      : <button type="button" data-voice="" className={styles.launcher} onClick={() => { unlockVoice(); setOpen(!onCall()); }} onPointerEnter={() => void load().catch(() => undefined)} aria-label={t("Speak a command")} title={t("Speak a command (Alt+V)")}>
-        <Mic size={21} aria-hidden="true" /></button>}
+    {open ? <Suspense fallback={<Launcher waiting />}><Panel locale={locale} access={access} addons={addons} from={open.from} onClose={close} /></Suspense>
+      : <Launcher button={button} onPress={() => { unlockVoice(); start(); }} />}
   </div>;
 }

@@ -339,15 +339,24 @@ export function readScreen(): Form {
 }
 export const lastSpot = () => (lastBox?.isConnected ? labelWords(boxes().find((b) => b.el === lastBox)?.label ?? "") : []);
 export const wroteIn = (box: Box | null) => {
+  if (box) follow(box.el);
   lastBox = box?.el ?? null;
   wroteAt = performance.now();
   // Notes are often said in pieces: they stay the place to write in.
   if (chosen && !(box?.el === chosen && typeOf(box) === "long")) chosen = null;
 };
 
+/** A long form moves along with what is said: the filled box is on the screen, and not under the voice bar. */
+function follow(el: HTMLElement) {
+  const { top, bottom } = el.getBoundingClientRect();
+  if (top > 90 && bottom < window.innerHeight - 150) return;
+  el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
 /** Go to a box; the next words go in there. */
 export function goTo(box: Box) {
   chosen = box.el;
+  touch(box.el);
   box.el.scrollIntoView({ block: "center", behavior: "smooth" });
   (box.el.matches(PEOPLE) ? names(box.el)[0] : box.el)?.focus({ preventScroll: true });
 }
@@ -405,6 +414,12 @@ export function findBox(part: Part, all: Box[]): Box | null {
 
 /* ------------------------------------------------------------------ writing */
 
+let touch: (el: HTMLElement) => void = () => {};
+/** The light goes to whatever is filled in or pressed, so that people see what happens. */
+export const onTouch = (then: typeof touch) => {
+  touch = then;
+};
+
 export function write(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : el instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
   // React keeps its own copy of the value: set it the way typing does.
@@ -448,6 +463,7 @@ const NAMES = new Set<FieldKind | undefined>(["name", "first", "last", "city", "
 /** Put the spoken value in the box, in the form the box wants. Returns what was written. */
 export async function fill(box: Box, spoken: Word[], exact?: string, more = false): Promise<string | null> {
   const { el } = box;
+  touch(el);
   const person = !exact && el instanceof HTMLInputElement;
   const value =
     person && ["first", "last"].includes(box.kind ?? "")
@@ -770,6 +786,7 @@ export function guarded(press: Press): boolean {
 export function pressIt(el: HTMLElement) {
   if (el.getAttribute("role") === "option") return pressOption(el);
   el.scrollIntoView({ block: "nearest" });
+  touch(el);
   el.click();
 }
 
@@ -883,6 +900,15 @@ export function lines(): Row[] {
 }
 /** Rows with something to open or press. */
 export const rows = (): Row[] => lines().filter((r) => r.link || r.menu || buttons(r.el).length > 0);
+/** What tells two records with the same name apart: the next thing in the row. */
+export function besides(row: Row): string | undefined {
+  const cells = row.el instanceof HTMLTableRowElement ? [...row.el.cells] : [];
+  const own = cells.findIndex((cell) => cell.contains(row.link));
+  return cells
+    .slice(own + 1)
+    .map((cell) => cell.innerText.replace(/\s+/g, " ").trim())
+    .find((text) => /[\p{L}\d]{2}/u.test(text));
+}
 /** Open the record of a row, the way the list itself does it. */
 export async function openLine(row: Row): Promise<boolean> {
   const el = row.link ?? (await inRowMenu(row, (t) => /^(open|view|abrir|ver)\b/.test(t)))?.el;
@@ -1004,7 +1030,15 @@ export function unsaved(): boolean {
   const layer = windowOnTop();
   return layer ? written.has(layer) : [...written].some((el) => shown(el) && !el.matches("dialog,[role=dialog]"));
 }
-export const forgetWork = () => written.clear();
+/** They said to leave it. A form that is still there a moment later was not left: it counts again. */
+export function forgetWork() {
+  const [old, at] = [[...written], location.href];
+  written.clear();
+  window.setTimeout(() => location.href === at && old.forEach((el) => el.isConnected && shown(el) && written.add(el)), 2500);
+}
+
+/** The help chat, which stands beside the page. */
+export const chatBeside = () => [...document.querySelectorAll<HTMLElement>("[data-beside]")].find(shown) ?? null;
 
 /** Close what is on top. */
 export function closeTop(): boolean {
@@ -1019,8 +1053,7 @@ export function closeTop(): boolean {
   }
   const layer = top();
   if (layer === main()) {
-    // The help chat stands beside the page.
-    const chat = document.querySelector<HTMLElement>("[data-beside]");
+    const chat = chatBeside();
     const cross = chat && buttons(chat).find((b) => /^(close|cerrar)\b/.test(plain(b.text)));
     cross?.el.click();
     return Boolean(cross);

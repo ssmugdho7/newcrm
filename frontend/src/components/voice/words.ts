@@ -65,6 +65,8 @@ const MISHEARD: Array<[string, string]> = [
 ];
 const FIXES = MISHEARD.map(([from, to]) => [from.split(" "), to] as const);
 const MAKE_EN = new Set(["create", "add", "new", "make", "a", "an", "handle"]);
+/** "New leads today": those that came in, not one to make. */
+const SINCE = new Set(["today", "yesterday", "this", "last", "so"]);
 
 /** Put misheard words right, and drop "please", "can you", "por favor"… */
 export function tidy(list: Word[]): Word[] {
@@ -88,7 +90,8 @@ export function tidy(list: Word[]): Word[] {
     const before = out.at(-1)?.n ?? "";
     // "Add an expensive 250" and "new lid": only right after a word like "new".
     if (w.n === "expensive" && MAKE_EN.has(before)) out.push({ o: "expense", n: "expense" });
-    else if (["lid", "lied", "leed", "led", "leads"].includes(w.n) && ["new", "a"].includes(before) && i <= 3) out.push({ o: "lead", n: "lead" });
+    else if (["lid", "lied", "leed", "led", "leads"].includes(w.n) && ["new", "a"].includes(before) && i <= 3 && !(w.n === "leads" && SINCE.has(list[i + 1]?.n ?? "")))
+      out.push({ o: "lead", n: "lead" });
     else if (w.n === "test" && before === "a" && ["create", "add", "new", "make"].includes(out.at(-2)?.n ?? "")) out.push({ o: "task", n: "task" });
     else out.push(w);
     i++;

@@ -88,6 +88,17 @@ const isTime = (words: Word[]) => readTime(words.map((w) => w.n))?.used === word
 const isDate = (words: Word[]) => readDate(words.map((w) => w.n))?.used === words.length;
 const isNumber = (words: Word[]) => words.length > 0 && words.every((w) => /^[$+]?[\d-]+$/.test(w.n) || readNumber([w.n]) !== null);
 
+/** "Call it order shingles", "ponle de nombre…": the words after it are the name. On an open form that is its name box. */
+const CALL_IT = /(^| )(?:(?:call|name|title) (?:it|this)|ponle (?:de|por|como) (?:nombre|titulo)|llamal[oa]|nombral[oa]|que se llame) (?=\S)/;
+const NEW = /^(?:(?:please|can you|could you|quiero|por favor) )*(?:new|create|add|make|start|nuev[oa]|crea|crear|agrega|agregar|haz|anade)\b/;
+function named(said: Word[], form: () => boolean): Word[] {
+  const hit = CALL_IT.exec(said.map((w) => w.n).join(" "));
+  if (!hit) return said;
+  const many = (text: string) => text.split(" ").filter(Boolean).length;
+  const from = many(hit.input.slice(0, hit.index));
+  return [...said.slice(0, from), ...toWords(!NEW.test(hit.input) && form() ? "name is" : "named"), ...said.slice(from + many(hit[0]))];
+}
+
 export function understand(text: string, catalog: Catalog, lang: Lang, screen: Screen = NONE): Heard | null {
   // What is on the screen is read once for all the tries below.
   let boxes: string[][] | undefined;
@@ -96,14 +107,17 @@ export function understand(text: string, catalog: Catalog, lang: Lang, screen: S
   const still: Screen = {
     last: screen.last,
     here: screen.here,
+    record: screen.record,
     menu: screen.menu,
     offered: screen.offered,
+    asked: screen.asked,
+    behind: screen.behind,
     submits: screen.submits,
     ...(screen.form ? { form: () => (form ??= screen.form!()) } : {}),
     labels: () => (boxes ??= screen.labels()),
     buttons: () => (presses ??= screen.buttons()),
   };
-  const said = toWords(text);
+  const said = named(toWords(text), () => (still.form?.().fields.length ?? 0) > 0);
   if (!said.length || said.length > 80) return null;
   return new Reader(
     catalog,
@@ -140,7 +154,14 @@ class Reader {
     if (wrong && words.length > wrong.length) {
       const next = this.solid(this.read(words.slice(wrong.length), depth + 1));
       // "No, no, go back" is one step back, not two.
-      if (next) return { ...next, undo: next.undo || !["fill", "back", "undo", "close", "cancel", "no", "option", "choices", "focus", "step", "empty"].includes(next.command.do), quick: false };
+      if (next)
+        return {
+          ...next,
+          undo:
+            next.undo ||
+            !["fill", "back", "undo", "close", "cancel", "no", "option", "choices", "focus", "step", "empty", "answer", "chat", "halt", "stop", "speed", "volume"].includes(next.command.do),
+          quick: false,
+        };
       const value = words.slice(wrong.length);
       // "No, Tampa", but not "no problem"
       const same = (wrong.join(" ") !== "no" || (value.length < 4 && value.every((w) => /^[\p{Lu}\d]/u.test(w.o) && !common(w.n)))) && this.sameBox(value);
@@ -160,7 +181,8 @@ class Reader {
     // "Save and add contact" is one button.
     if (words.length > 2 && this.screen.buttons().some((b) => b.length > 2 && b.join(" ") === words.map((w) => w.n).join(" ")))
       return { command: { do: "press", words: words.map((w) => w.n), said: words.map((w) => w.o).join(" "), verb: true }, lang: this.lang, quick: false, free: false, sure: true };
-    const two = this.two(words, depth);
+    // "How much came in and how much went out" is one answer.
+    const two = asSaid?.command.do === "answer" && asSaid.command.ask.about === "profit" ? null : this.two(words, depth);
     if (two) return two;
     if (asSaid?.sure && !asSaid.weak) return asSaid;
 
@@ -291,6 +313,11 @@ class Reader {
       const joint = anyAt(words, i, AND);
       if (!joint) continue;
       const rest = words.slice(i + joint.length);
+      // Two questions: "how many leads came in today and what do I have tomorrow".
+      if (rest.length > 1 && QUESTION.has(rest[0]!.n)) {
+        const [one, more] = [words.slice(0, i), rest].map((part) => this.solid(this.plain(part)));
+        if (one?.command.do === "answer" && more?.command.do === "answer") return this.chain(one, more);
+      }
       if (!rest.length || (!verbAt(rest) && !fixedCommand(rest.map((w) => w.n)))) continue;
       // "Open the invoices and show me the unpaid ones"
       const place = this.plain(words.slice(0, i))?.command;
@@ -383,6 +410,7 @@ class Reader {
 }
 
 const AND = list("and then,and after that,after that,then,and also,also,and,y luego,y despues,luego,despues,y despues de eso,y entonces,entonces,y tambien,tambien,y");
+const QUESTION = new Set("how hows what whats who when which are is do any cuanto cuanta cuantos cuantas quien quienes que cual cuales cuando como hay tengo".split(" "));
 const isWriting = (c: Command) => c.do === "fill" || c.do === "create" || ((c.do === "edit" || c.do === "add") && c.parts.length > 0);
 
 /** The start of a sentence, as it is heard or said, and what it stands for. */

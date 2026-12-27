@@ -43,8 +43,10 @@ const STATE = new Set(
 );
 const FINISH: Array<[string[][], string, Lang]> = [
   [list("complete,finish,check off,tick off,close out"), "complete", "en"],
+  [list("close"), "closed", "en"],
   [list("reopen,open again"), "reopen", "en"],
   [list("completa,completar,termina,terminar,finaliza,finalizar"), "complete", "es"],
+  [list("cierra,cerrar,cierre"), "closed", "es"],
   [list("reabre,reabrir,abre otra vez,abre de nuevo"), "reopen", "es"],
 ];
 
@@ -100,6 +102,14 @@ export function readRecord(words: Word[], kinds: Kinds): { command: RecordComman
       const target = targetOf(words.slice(verb.length, -1), kinds);
       if (target) return { command: { do: "mark", target, words: [last], said: words.at(-1)!.o }, lang, sure: true };
     }
+  }
+  // "Open this ticket again", "vuelve a abrir la tarea": the one that is here, and not a page.
+  const again = /^(?:open (.+) (?:again|back up)|abre (.+) (?:otra vez|de nuevo)|vuelve a abrir (.+))$/.exec(n.join(" "));
+  if (again) {
+    const from = again[3] ? 3 : 1;
+    const middle = words.slice(from, from + (again[1] ?? again[2] ?? again[3])!.split(" ").length);
+    if (middle.some((w) => /^(this|it|that|est[eao]|es[eao]|lo|la|ticket|task|project|job|deal|tarea|proyecto|trabajo|caso)$/.test(w.n)) && middle.every((w) => HERE.has(w.n) || isSmall(w.n)))
+      return { command: { do: "mark", target: {}, words: ["reopen"], said: "reopen" }, lang: again[1] ? "en" : "es", sure: true };
   }
   for (const [phrases, state, lang] of FINISH) {
     const verb = start(n, phrases);
