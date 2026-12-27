@@ -360,7 +360,7 @@ const ALL = new Set(
 /** Not a ticket or a task: those are finished by it (see records.ts). */
 const SHUTS = new Set(["close", "shut", "cierra", "cerrar", "cierre"]);
 const SHUT =
-  /^(?:close|shut|cierra|cerrar|cierre) (?!.*\b(?:date|time|fecha|hora|out|sesion|tickets?|tasks?|projects?|jobs?|deals?|opportunit\w+|claims?|leads?|permits?|tareas?|proyectos?|trabajos?|negocios?|oportunidad\w*|reclamos?|prospectos?|permisos?|casos?)\b)\S+(?: \S+){0,3}$/;
+  /^(?:close|shut|cierra|cerrar|cierre) (?!.*\b(?:date|time|fecha|hora|out|sesion|first|second|third|last|primer[oa]?|segund[oa]|tercer[oa]?|ultim[oa]|tickets?|tasks?|projects?|jobs?|deals?|opportunit\w+|claims?|leads?|permits?|tareas?|proyectos?|trabajos?|negocios?|oportunidad\w*|reclamos?|prospectos?|permisos?|casos?)\b)\S+(?: \S+){0,3}$/;
 /** To a page, and not to what was just talked about. */
 const GO = /^(open|go|take|bring|abre|abrir|abreme|ve|vamos|ir|llevame)$/;
 const QUICK = new Set(["back", "forward", "close", "next", "previous", "scroll", "dark", "light", "help"]);

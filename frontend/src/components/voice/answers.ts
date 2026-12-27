@@ -556,7 +556,7 @@ const EN: Record<Exclude<About, "day" | "business" | "contact">, Tell> = {
       return f.count
         ? `You spent ${money(f.cents!)} on ${ask.name}${p ? ` ${p}` : ""}, in ${num(f.count)} ${plural(f.count, "expense", "expenses")}.${compared(f.cents!, f.before?.cents, ask.period, "en", money)}`
         : `I see no expenses for ${ask.name}${p ? ` ${p}` : ""}.`;
-    if (!f.count) return `There are no expenses ${p || "yet"}.${compared(0, f.before?.cents, ask.period, "en", money)}`;
+    if (!f.count) return `${p ? `You had no expenses ${p}` : "There are no expenses yet"}.${compared(0, f.before?.cents, ask.period, "en", money)}`;
     return `You spent ${money(f.cents!)} ${p || "in all"}.${f.rows.length > 1 ? ` Most of it went to ${first!.title.toLowerCase()}, ${money(first!.cents ?? 0)}.` : first ? ` All of it was ${first.title.toLowerCase()}.` : ""}${compared(f.cents!, f.before?.cents, ask.period, "en", money)}`;
   },
   profit(f, _ask, p) {
@@ -682,7 +682,7 @@ const ES: Record<Exclude<About, "day" | "business" | "contact">, Tell> = {
       return f.count
         ? `Gastaste ${money(f.cents!)} en ${ask.name}${p ? ` ${p}` : ""}, en ${num(f.count)} ${plural(f.count, "gasto", "gastos")}.${compared(f.cents!, f.before?.cents, ask.period, "es", money)}`
         : `No veo gastos de ${ask.name}${p ? ` ${p}` : ""}.`;
-    if (!f.count) return `No hay gastos ${p || "todavía"}.${compared(0, f.before?.cents, ask.period, "es", money)}`;
+    if (!f.count) return `${p ? `No tuviste gastos ${p}` : "No hay gastos todavía"}.${compared(0, f.before?.cents, ask.period, "es", money)}`;
     return `Gastaste ${money(f.cents!)} ${p || "en total"}.${f.rows.length > 1 ? ` La mayor parte fue en ${first!.title.toLowerCase()}, ${money(first!.cents ?? 0)}.` : first ? ` Todo fue en ${first.title.toLowerCase()}.` : ""}${compared(f.cents!, f.before?.cents, ask.period, "es", money)}`;
   },
   profit(f, _ask, p) {

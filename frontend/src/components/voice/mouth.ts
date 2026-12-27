@@ -64,6 +64,7 @@ export function aloud(line: string, lang: Lang = "en"): string {
   return (
     (lang === "es" ? dollars(line) : line)
       .replace(/[“”"«»…✓✗]/g, " ")
+      .replace(/\s·\s(?=\p{Ll})/gu, ", ")
       .replace(/\s·\s/g, ". ")
       .replace(/^New: /, "New ")
       .replace(/:(?=\s)/g, ",")
