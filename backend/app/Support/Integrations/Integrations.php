@@ -192,16 +192,17 @@ class Integrations
                 ],
             ],
             'anthropic' => [
-                'name' => 'Help assistant (Claude)',
-                'summary' => 'Smarter answers when staff ask the Help button how something in the CRM works.',
+                'name' => 'AI assistant (Claude)',
+                'summary' => 'Smarter answers from the Help button, and voice commands that understand unclear sentences.',
                 'benefits' => [
                     'Staff ask in their own words, in any language, and get the steps for their question',
                     'Follow-up questions work, and answers fit what each person\'s account can open',
-                    'It only reads the built-in guides: it can\'t see customers, invoices or any other record',
+                    'Voice commands the built-in rules aren\'t sure about are worked out from what was said',
+                    'It can\'t look up customers, invoices or any other record, and voice still can\'t delete, send, pay or approve',
                 ],
-                'off' => 'The Help button stays and answers from the built-in guides, matched by keywords.',
-                'cost' => 'Anthropic bills per question from prepaid credit: roughly 1 to 8 cents each with Best answers, well under a cent with Lowest cost. About 10 minutes to set up.',
-                'next' => 'Press the Help button at the bottom right of any staff page and ask a question.',
+                'off' => 'The Help button answers from the built-in guides, and voice commands follow their own rules. Both are free.',
+                'cost' => 'Anthropic bills each question and each unclear voice command from prepaid credit: roughly 1 to 8 cents each with Best answers, well under a cent with Lowest cost. Clear voice commands stay free. About 10 minutes to set up.',
+                'next' => 'Press the Help button at the bottom right of any staff page and ask a question, or press the microphone and speak.',
                 'console' => ['label' => 'Open the Claude Console', 'url' => 'https://platform.claude.com/settings/keys'],
                 'page' => null,
                 'fields' => [

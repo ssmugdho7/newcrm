@@ -58,7 +58,7 @@ async function Texts({ query, overview, now }: { query: Search; overview: PhoneO
             <time dateTime={row.last.created_at ?? undefined}>{row.last.created_at ? timeAgo(row.last.created_at, now, t) : ""}</time></span>
           <small>{row.subject ? `${row.display} · ` : ""}{row.last.direction === "outbound" ? `${t("You:")} ` : ""}{row.last.body}</small>
         </Link></li>)}</ul> : <p className="work-empty">{t("No texts yet. Texts customers send to the business number appear here.")}</p>}
-      {list.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Conversation pages")}>
+      {list.meta.last_page > 1 && <nav className="table-footer" data-pages={list.meta.last_page} aria-label={t("Conversation pages")}>
         {list.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={`/admin/phone?page=${list.meta.current_page - 1}`}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: list.meta.current_page, last_page: list.meta.last_page })}</span>
         {list.meta.current_page < list.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`/admin/phone?page=${list.meta.current_page + 1}`}>{t("Next")}</Link>}
@@ -98,7 +98,7 @@ async function Calls({ query, overview, now }: { query: Search; overview: PhoneO
         </div>
       </li>;
     })}</ol> : <p className="work-empty">{t("No calls yet. Calls to and from the business number appear here, with voicemails.")}</p>}
-    {list.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Call pages")}>
+    {list.meta.last_page > 1 && <nav className="table-footer" data-rows={list.meta.total} data-pages={list.meta.last_page} aria-label={t("Call pages")}>
       {list.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={`/admin/phone?view=calls&page=${list.meta.current_page - 1}`}>{t("Previous")}</Link>}
       <span>{t("Page {current_page} of {last_page}", { current_page: list.meta.current_page, last_page: list.meta.last_page })}</span>
       {list.meta.current_page < list.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={`/admin/phone?view=calls&page=${list.meta.current_page + 1}`}>{t("Next")}</Link>}

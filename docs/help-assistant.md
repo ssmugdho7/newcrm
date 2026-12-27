@@ -11,7 +11,7 @@ Every staff member, on every `/admin` page after sign-in. Customers never see it
 The guides in `backend/resources/help/*.md`, about 110 short how-tos.
 
 - **Without a Claude key** the best matching guide is the answer, found by its words, with up to three related guides to press. It doesn't follow a conversation. Someone whose language is Spanish gets the Spanish guides, and can ask in Spanish or English.
-- **With a Claude key** (**Settings → Add-ons and connections → Help assistant (Claude)**, administrators) Claude answers the question as asked, in the language it was asked in, from the same guides (the Spanish ones for someone whose screens are in Spanish, so the button names match). Follow-ups work. The answer shows as it is written.
+- **With a Claude key** (**Settings → Add-ons and connections → AI assistant (Claude)**, administrators) Claude answers the question as asked, in the language it was asked in, from the same guides (the Spanish ones for someone whose screens are in Spanish, so the button names match). Follow-ups work. The answer shows as it is written.
 - If Claude refuses the key, has no credit left, can't be reached or declines, or a daily limit is reached, the best guide is the answer, with one line saying why. Administrators are told to check the key and the credit.
 
 Daily limits on answers from Claude: 60 per person and 400 for everyone (`ANTHROPIC_DAILY_PER_PERSON`, `ANTHROPIC_DAILY_TOTAL` on the server). Everyone can ask up to 12 questions a minute.

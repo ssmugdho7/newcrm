@@ -21,6 +21,18 @@ Also: atajo teclado comando ctrl k encontrar buscador rápido barra de búsqueda
 2. Escriba el nombre de una página, un ajuste o el nombre de una persona.
 3. Elija un resultado. También puede abrir "Nuevo prospecto", "Programar una cita", "Nuevo presupuesto o factura" y otras acciones rápidas.
 
+## Usar la voz en lugar del ratón
+Page: /admin
+Also: orden por voz hablar decir micrófono escuchar dictar manos libres comando de voz español asistente no me escucha contestar en voz alta sonido silenciar callar altavoz
+1. Presione el botón del micrófono (**Dar una orden por voz**) abajo a la derecha, encima de **Ayuda**, o presione **Alt + V**. Permita el micrófono la primera vez que el navegador lo pida.
+2. Diga lo que quiere en español o en inglés: "abre el calendario", "muéstrame las facturas sin pagar", "nuevo prospecto Juan Pérez, teléfono 305 555 0100", "agrega un recordatorio llamarlo mañana a las 3", "marca el primero como ganado", "guárdalo", "regresa".
+3. El CRM contesta en voz alta en el mismo idioma. Para interrumpirlo, solo hable. Para que las respuestas solo se lean, presione el altavoz en la barra o diga "cállate". "Háblame" vuelve a encender la voz.
+4. Presione **¿Qué puedo decir?** (el **?**) en la barra para ver más ejemplos. ¿Cambió de idea? Diga "no, perdón" y las palabras correctas, o "deshaz eso". Diga "deja de escuchar" o presione la **×** para apagar el micrófono. También se apaga solo después de un minuto sin órdenes.
+
+Enviar, pagar, aprobar y cerrar sesión nunca se hacen por voz: se señala el botón y usted lo presiona. Para eliminar algo, la voz abre la pregunta y usted presiona el botón rojo. La voz funciona en Chrome, Edge y Safari. En otros navegadores, o sin micrófono, escriba la orden en la barra.
+
+La voz es gratis. Un administrador puede agregar una clave de Claude en **Configuración > Complementos y conexiones** para que se entiendan mejor las frases poco claras.
+
 ## Cambiar lo que muestra su resumen
 Page: /admin
 Also: panel tablero widgets personalizar reordenar pantalla de inicio relojes mundo ciudades

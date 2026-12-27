@@ -57,7 +57,7 @@ export function ListTable<Row extends { id: number }>({ list, label, base, param
   const first = rows.length ? (meta.current_page - 1) * per + 1 : 0;
 
   return <>
-    <div className="list-bar no-print">
+    <div className="list-bar no-print" data-rows={meta.total} data-pages={meta.last_page} aria-busy={loading}>
       {bulk && rows.length > 0 && <span className="list-select"><label className="checkbox-row"><input type="checkbox" checked={every} ref={(box) => { if (box) box.indeterminate = selection.length > 0 && !every; }} onChange={() => setPicked(every ? [] : rows.map(({ id }) => id))} /> {t("Select all")}</label>
         {selection.length > 0 && <>{bulk(selection, () => setPicked([]))}<span role="status">{t("{count} selected", { count: selection.length })}</span></>}</span>}
       <span className="list-tools">

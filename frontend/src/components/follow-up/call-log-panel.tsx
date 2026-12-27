@@ -40,7 +40,7 @@ export function CallLogPanel({ subject, calls, phone, now }: { subject: Subject;
     </form>}
     {calls.length ? <ol className="call-list">{calls.map((call) => {
       const Icon = call.direction === "outbound" ? PhoneOutgoing : PhoneIncoming;
-      return <li key={call.id}>
+      return <li key={call.id} data-row="">
         <span className={`call-icon outcome-${call.outcome}`} aria-hidden="true"><Icon size={15} /></span>
         <div>
           <p className="call-meta"><strong>{call.direction === "outbound" ? t("Outgoing") : t("Incoming")} · {t(callOutcomes[call.outcome])}</strong>

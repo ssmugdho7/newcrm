@@ -10,7 +10,7 @@ import { useT } from "@/components/i18n-provider";
 
 function ReminderRow({ reminder, onToggle, onRemove, showSubject }: { reminder: Reminder; onToggle: () => void; onRemove: () => void; showSubject?: boolean }) {
   const t = useT();
-  return <li className={reminder.done ? "done" : reminder.due ? "due" : undefined}>
+  return <li data-row="" className={reminder.done ? "done" : reminder.due ? "due" : undefined}>
     <input type="checkbox" checked={reminder.done} onChange={onToggle} aria-label={reminder.done ? t("Mark “{note}” not done", { note: reminder.note }) : t("Mark “{note}” done", { note: reminder.note })} />
     <div>
       <p className="reminder-note">{reminder.note}</p>

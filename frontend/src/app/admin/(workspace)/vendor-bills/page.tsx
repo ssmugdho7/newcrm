@@ -41,7 +41,7 @@ export default async function VendorBills({ searchParams }: { searchParams: Prom
           <td className="numeric"><strong>{usd(bill.balance_cents)}</strong><div><small className="muted">{t("of {amount}", { amount: usd(bill.amount_cents) })}</small></div></td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><ReceiptText size={28} aria-hidden="true" /><h3>{filtered ? t("No bills match") : t("No vendor bills yet")}</h3><p>{filtered ? t("Try another search or filter.") : t("Add a bill when a subcontractor or supplier invoices you.")}</p></div>}
-      {meta.last_page > 1 && <nav className="table-footer" aria-label={t("Bill pages")}>
+      {meta.last_page > 1 && <nav className="table-footer" data-rows={meta.total} data-pages={meta.last_page} aria-label={t("Bill pages")}>
         {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: meta.current_page, last_page: meta.last_page })}</span>
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>{t("Next")}</Link>}

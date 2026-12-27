@@ -104,7 +104,7 @@ export function TodoBoard({ items: initial, labels, doneTotal, view }: { items: 
             <span className="board-count">{status === "done" ? doneTotal : cards.length}</span>
           </header>
           <ul className="board-cards">
-            {cards.map((item, at) => <li key={item.id} className={`board-card todo-card${dragging === item.id ? " is-dragging" : ""}${item.status === "done" ? " is-done" : ""}`}
+            {cards.map((item, at) => <li key={item.id} data-row="" className={`board-card todo-card${dragging === item.id ? " is-dragging" : ""}${item.status === "done" ? " is-done" : ""}`}
               draggable={editing !== item.id}
               onDragStart={(event) => { setDragging(item.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(item.id)); }}
               onDragEnd={() => { setDragging(null); setOver(null); }}

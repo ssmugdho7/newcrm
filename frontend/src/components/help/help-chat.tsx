@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUp, MessageCircleQuestionMark, Square, SquarePen, X } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 import { IconButton } from "@/components/ui";
+import { askHelpEvent, helpAnswerEvent } from "@/lib/workspace-events";
 import { AnswerText } from "./answer-text";
 import styles from "./help-chat.module.css";
 
@@ -107,13 +108,12 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
     input.current?.focus();
   }
 
-  async function ask(text: string) {
+  async function ask(text: string, before = messages) {
     const question = text.trim();
     if (!question || answering) return;
     const controller = new AbortController();
     request.current = controller;
-    const id = (messages.at(-1)?.id ?? 0) + 1;
-    const before = messages;
+    const id = (before.at(-1)?.id ?? 0) + 1;
     let answer: Message = { id: id + 1, role: "assistant", content: "" };
     const render = () => {
       if (request.current !== controller) return; // A new chat was started meanwhile.
@@ -158,7 +158,20 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
       request.current = null;
       setAnswering(false);
     }
+    return answer.problem ? "" : answer.content;
   }
+
+  // A question from elsewhere, such as a voice command, which says the answer out loud.
+  const askFromOutside = useEffectEvent(async (question: string) => {
+    show();
+    const answer = await ask(question, messages.length ? messages : readChat(storageKey));
+    window.dispatchEvent(new CustomEvent(helpAnswerEvent, { detail: answer ?? "" }));
+  });
+  useEffect(() => {
+    const onAsk = (event: Event) => void askFromOutside(String((event as CustomEvent).detail));
+    window.addEventListener(askHelpEvent, onAsk);
+    return () => window.removeEventListener(askHelpEvent, onAsk);
+  }, []);
 
   function onInputKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter sends with a keyboard; on a phone it starts a new line and the button sends.
@@ -175,7 +188,7 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
     {!open && <button ref={launcher} type="button" className={styles.launcher} onClick={show} aria-haspopup="dialog" aria-expanded={false} aria-label={t("Ask for help")}>
       <MessageCircleQuestionMark size={22} aria-hidden="true" /><span aria-hidden="true">{t("Help")}</span>
     </button>}
-    {open && <section className={styles.panel} role="dialog" aria-label={t("Help chat")} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
+    {open && <section className={styles.panel} role="dialog" data-beside="" aria-label={t("Help chat")} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <header className={styles.header}>
         <span className={styles.mark} aria-hidden="true"><MessageCircleQuestionMark size={18} /></span>
         <h2>{t("Help")}</h2>

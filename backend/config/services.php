@@ -93,6 +93,9 @@ return [
         // Questions Claude answers in a day, per person and for everyone. After that the guides answer.
         'daily_per_person' => (int) env('ANTHROPIC_DAILY_PER_PERSON', 60),
         'daily_total' => (int) env('ANTHROPIC_DAILY_TOTAL', 400),
+        // Voice commands Claude works out in a day. After that the browser's own rules manage alone.
+        'voice_daily_per_person' => (int) env('ANTHROPIC_VOICE_DAILY_PER_PERSON', 200),
+        'voice_daily_total' => (int) env('ANTHROPIC_VOICE_DAILY_TOTAL', 1000),
     ],
 
     // Facebook lead ads (Graph API leadgen webhook). Off until the app secret, verify token and page token are set.

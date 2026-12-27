@@ -1,0 +1,267 @@
+import { expect, test, type Page } from "@playwright/test";
+import { accounts, signIn, watchForCrashes } from "./helpers";
+
+/**
+ * A stand-in for the browser's speech recognition, microphone and speaking voice. `say` is what the recogniser of that
+ * language hears. The microphone also hears the CRM's own answers, as it does on a real desk.
+ */
+async function fakeSpeech(page: Page) {
+  await page.addInitScript(() => {
+    type Fake = { lang: string; words: string; onresult?: (event: unknown) => void; onend?: () => void };
+    const listening = new Set<Fake>();
+    class Recognition {
+      lang = "";
+      words = "";
+      onresult?: (event: unknown) => void;
+      onend?: () => void;
+      start() { this.words = ""; listening.add(this); }
+      abort() { listening.delete(this); }
+      stop() {
+        listening.delete(this);
+        setTimeout(() => { if (this.words) this.tell(true); this.onend?.(); }, 20);
+      }
+      tell(isFinal: boolean) {
+        this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: this.words, confidence: isFinal ? 0.9 : 0 }], { isFinal })] });
+      }
+    }
+    const into = (language: string, words: string) => {
+      const ears = [...listening].filter((ear) => ear.lang.startsWith(language)) as (Recognition & Fake)[];
+      for (const ear of ears) { ear.words = `${ear.words} ${words}`.trim(); ear.tell(false); }
+      return ears.length;
+    };
+    class Utterance { lang = ""; onstart?: () => void; onend?: () => void; onerror?: (event: { error: string }) => void; constructor(public text: string) {} }
+    const spoken: string[] = [];
+    let now: Utterance | null = null, timers: number[] = [];
+    const synthesis = {
+      getVoices: () => ["en-US", "es-MX"].map((lang) => ({ name: lang, lang, localService: true, default: lang === "en-US" })),
+      cancel() {
+        const last = now;
+        now = null;
+        timers.forEach(clearTimeout);
+        timers = [];
+        if (last) setTimeout(() => last.onerror?.({ error: "interrupted" }), 0);
+      },
+      speak(utterance: Utterance) {
+        // A tap on the button starts the voice with a blank, as iPhones ask for.
+        if (!utterance.text.trim()) return;
+        now = utterance;
+        spoken.push(`${utterance.lang.slice(0, 2)}: ${utterance.text}`);
+        const words = utterance.text.toLowerCase().replace(/[.,?!]/g, "").split(" ");
+        const at = (time: number, act: () => void) => timers.push(window.setTimeout(() => { if (now === utterance) act(); }, time));
+        at(20, () => utterance.onstart?.());
+        words.forEach((word, index) => at(40 + index * 40, () => into(utterance.lang.slice(0, 2), word)));
+        at(80 + words.length * 40, () => { now = null; utterance.onend?.(); });
+      },
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synthesis, configurable: true });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: Utterance, configurable: true });
+    Object.assign(window, {
+      SpeechRecognition: Recognition,
+      webkitSpeechRecognition: Recognition,
+      spoken,
+      // Not while someone is in the middle of a sentence, or while the CRM is answering.
+      hear: (language: string, words: string) => (now || [...listening].some((ear) => ear.words) ? 0 : into(language, words)),
+      cutIn: (language: string, words: string) => (now ? into(language, words) : 0),
+    });
+    navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
+  });
+}
+
+async function say(page: Page, language: "en" | "es", words: string) {
+  // The next sentence is listened to as soon as the last one ended.
+  await expect.poll(() => page.evaluate(([lang, text]) => (window as unknown as { hear: (lang: string, text: string) => number }).hear(lang, text), [language, words] as const)).toBeGreaterThan(0);
+}
+
+/** What the CRM said out loud so far, with the language in front. */
+const spoken = (page: Page) => page.evaluate(() => (window as unknown as { spoken: string[] }).spoken);
+
+test("staff open pages, fill in a lead and save it by voice, in English and Spanish", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const bar = page.locator("section[data-voice]");
+  await expect(bar.getByRole("status")).toContainText("Listening");
+
+  await say(page, "en", "open the calendar");
+  await expect(page).toHaveURL(/\/admin\/calendar$/);
+  await say(page, "es", "muéstrame las facturas sin pagar");
+  await expect(page).toHaveURL(/\/admin\/invoices\?state=unpaid$/);
+  await expect(bar.getByRole("status")).toContainText("Mostrando Facturas");
+  // Answered out loud, in the language that was spoken.
+  await expect.poll(() => spoken(page)).toEqual(["en: Opening Calendar", "es: Mostrando Facturas"]);
+
+  await say(page, "en", "new lead Vera Voice phone 305 555 0142 city Miami");
+  await expect(page).toHaveURL(/\/admin\/leads\/new$/);
+  await expect(page.locator('main input[name="name"]')).toHaveValue("Vera Voice");
+  await expect(page.locator('main input[name="phone"]')).toHaveValue("305-555-0142");
+  await expect(page.locator('main input[name="city"]')).toHaveValue("Miami");
+  await expect(bar.getByRole("status")).toContainText("Say “save it”");
+  await say(page, "en", "save it");
+  await expect(page.getByText("Lead created successfully.")).toBeVisible();
+  await say(page, "en", "open the first one");
+  await expect(page.getByRole("heading", { name: "Vera Voice" })).toBeVisible();
+
+  // Voice opens the question and types the word, but the last press is the person's.
+  await say(page, "en", "delete this lead");
+  const question = page.locator("dialog.delete-dialog[open]");
+  await expect(question).toBeVisible();
+  await expect(bar.getByRole("status")).toContainText("yes, delete it");
+  await say(page, "en", "yes delete it");
+  await expect(question.locator('input[name="confirmation"]')).toHaveValue("DELETE");
+  await expect(bar.getByRole("status")).toContainText("The last step is always yours");
+  await say(page, "en", "no");
+  await expect(question).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Vera Voice" })).toBeVisible();
+
+  await say(page, "es", "apaga el micrófono");
+  await expect(bar).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("hesitations, changes of mind and half sentences are understood, and undone", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+
+  await say(page, "en", "um open the invoices no wait the calendar");
+  await expect(page).toHaveURL(/\/admin\/calendar$/);
+  await say(page, "en", "open the");
+  await expect(status).toContainText("Go on");
+  await say(page, "en", "customers");
+  await expect(page).toHaveURL(/\/admin\/customers$/);
+  await say(page, "en", "undo that");
+  await expect(page).toHaveURL(/\/admin\/calendar$/);
+  await say(page, "es", "abre las facturas no perdón los clientes");
+  await expect(page).toHaveURL(/\/admin\/customers$/);
+  await say(page, "en", "the weather is so nice in Tampa today");
+  await expect(status).toContainText("I heard");
+  await expect(page).toHaveURL(/\/admin\/customers$/);
+});
+
+test("answers are spoken, can be cut short and turned off, and are not taken for commands", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const bar = page.locator("section[data-voice]");
+  await expect(bar.getByRole("status")).toContainText("Listening");
+
+  // "Opening Customers" is heard by the microphone too, and must not open anything again.
+  await say(page, "en", "open customers");
+  await expect(page).toHaveURL(/\/admin\/customers$/);
+  await expect.poll(() => spoken(page)).toEqual(["en: Opening Customers"]);
+  await say(page, "es", "cuántas facturas vencidas hay");
+  await expect(page).toHaveURL(/\/admin\/invoices\?state=overdue$/);
+  await expect.poll(async () => (await spoken(page)).at(-1)).toMatch(/^es: (Tienes|No tienes) .*facturas vencidas/);
+
+  // Speaking while it answers: the new command counts.
+  await say(page, "en", "what can I say");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { cutIn: (lang: string, text: string) => number }).cutIn("en", "open the calendar"))).toBeGreaterThan(0);
+  await expect(page).toHaveURL(/\/admin\/calendar$/);
+
+  await say(page, "en", "be quiet");
+  await expect(bar.getByRole("button", { name: "Answers are only written. Turn the voice on" })).toBeVisible();
+  const before = (await spoken(page)).length;
+  await say(page, "en", "open the leads");
+  await expect(page).toHaveURL(/\/admin\/leads$/);
+  await expect(bar.getByRole("status")).toContainText("Opening Leads");
+  expect(await spoken(page)).toHaveLength(before);
+  // The choice stays on this computer.
+  await page.reload();
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  await bar.getByRole("button", { name: "Answers are only written. Turn the voice on" }).click();
+  await say(page, "en", "open the calendar");
+  await expect(page).toHaveURL(/\/admin\/calendar$/);
+  await expect.poll(async () => (await spoken(page)).at(-1)).toBe("en: Opening Calendar");
+});
+
+test("records are made, changed and followed up by voice from the customer on the screen", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/customers/1");
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+
+  await say(page, "en", "what is their email");
+  await expect(status).toContainText(/\S+@\S+/);
+
+  await say(page, "en", "new invoice for this customer title voice roof item 1 shingles quantity 2 price 100 item 2 nails price 30");
+  await expect(page).toHaveURL(/\/admin\/sales\/new\?kind=invoice&customer=1$/);
+  await expect(page.locator('main input[name="title"]')).toHaveValue("Voice roof");
+  await expect(page.locator('main input[name="description"]')).toHaveCount(2);
+  await expect(page.locator('main input[name="price"]').nth(1)).toHaveValue("30");
+  await say(page, "en", "the price of item 2 is 45");
+  await expect(page.locator('main input[name="price"]').nth(1)).toHaveValue("45");
+  await expect(page.locator('main input[name="price"]').first()).toHaveValue("100");
+  await say(page, "en", "save it");
+  await expect(page).toHaveURL(/\/admin\/sales\/\d+/);
+  await expect(page.getByRole("heading", { name: /Voice roof/ }).first()).toBeVisible();
+
+  await page.goto("/admin/customers/1");
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  await say(page, "es", "agrega un recordatorio llamar por la voz mañana a las 10");
+  await expect(page.locator('main input[name="note"]')).toHaveValue("Llamar por la voz");
+  await expect(page.locator('main input[name="remind_at"]')).toHaveValue(/T10:00$/);
+  await say(page, "es", "guárdalo");
+  await expect(status).toContainText("Guardado");
+  await expect(page.locator(".reminder-note", { hasText: "Llamar por la voz" })).toBeVisible();
+});
+
+test("with a Claude key only unclear sentences are sent, and the answer is carried out", async ({ page }) => {
+  const asked: { said: string[] }[] = [];
+  await page.route("**/voice-think", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { data: { ai: true, names: [] } } });
+    asked.push(route.request().postDataJSON());
+    const step = { do: "create", target: "Lead", query: "", filter: "", number: 0, fields: [{ box: "name", value: "Bob Ladder" }, { box: "city", value: "Tampa" }] };
+    return route.fulfill({ json: { data: { steps: [step], reply: "", lang: "en" } } });
+  });
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const ready = page.waitForResponse("**/voice-think");
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  await ready;
+  await expect(page.locator("section[data-voice]").getByRole("status")).toContainText("Listening");
+
+  await say(page, "en", "open the calendar");
+  await expect(page).toHaveURL(/\/admin\/calendar$/);
+  expect(asked).toHaveLength(0);
+  await say(page, "en", "somebody from Tampa called Bob Ladder wants a roof");
+  await expect(page).toHaveURL(/\/admin\/leads\/new$/);
+  await expect(page.locator('main input[name="name"]')).toHaveValue("Bob Ladder");
+  await expect(page.locator('main input[name="city"]')).toHaveValue("Tampa");
+  expect(asked).toHaveLength(1);
+  expect(asked[0].said[0]).toContain("Bob Ladder");
+});
+
+test("without a microphone a command can be typed, and restricted pages stay closed", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("No", "NotAllowedError"); };
+  });
+  await signIn(page, "staff", accounts.staff);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.keyboard.press("Alt+KeyV");
+  const bar = page.locator("section[data-voice]");
+  await expect(bar.getByRole("status")).toContainText("microphone is blocked");
+  const command = bar.getByLabel("Type a command instead");
+  await command.fill("open my reminders");
+  await command.press("Enter");
+  await expect(page).toHaveURL(/\/admin\/reminders$/);
+  await command.fill("open appearance");
+  await command.press("Enter");
+  await expect(bar.getByRole("status")).toContainText("Your account can't open");
+  await expect(page).toHaveURL(/\/admin\/reminders$/);
+});
+
+test("customers have no voice commands", async ({ page }) => {
+  await signIn(page, "customer", accounts.customer);
+  await expect(page).toHaveURL(/\/portal/);
+  await expect(page.getByRole("button", { name: "Speak a command" })).toHaveCount(0);
+});

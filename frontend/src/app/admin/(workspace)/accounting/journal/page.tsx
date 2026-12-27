@@ -52,7 +52,7 @@ export default async function Journal({ searchParams }: { searchParams: Promise<
           <td className="numeric"><strong>{money(entry.total_cents)}</strong></td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><BookOpenCheck size={28} /><h3>{filtered ? t("No entries match") : t("No entries yet")}</h3><p>{filtered ? t("Try a wider date range or another kind.") : t("Publish an invoice, record a payment or an expense, or add a journal entry.")}</p></div>}
-      {meta.last_page > 1 && <nav className="table-footer" aria-label={t("Journal pages")}>
+      {meta.last_page > 1 && <nav className="table-footer" data-rows={meta.total} data-pages={meta.last_page} aria-label={t("Journal pages")}>
         {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: meta.current_page, last_page: meta.last_page })}</span>
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>{t("Next")}</Link>}

@@ -45,7 +45,7 @@ export default async function Checks({ searchParams }: { searchParams: Promise<R
           <td className="numeric"><strong>{check.status === "void" ? <s>{money(check.amount_cents)}</s> : money(check.amount_cents)}</strong></td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><ReceiptText size={28} /><h3>{filtered ? t("No checks match") : t("No checks yet")}</h3><p>{filtered ? t("Try another search.") : t("Write a check to pay a vendor, rent or anything else from the bank.")}</p></div>}
-      {meta.last_page > 1 && <nav className="table-footer" aria-label={t("Check pages")}>
+      {meta.last_page > 1 && <nav className="table-footer" data-rows={meta.total} data-pages={meta.last_page} aria-label={t("Check pages")}>
         {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: meta.current_page, last_page: meta.last_page })}</span>
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>{t("Next")}</Link>}

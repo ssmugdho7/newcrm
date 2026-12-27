@@ -17,7 +17,7 @@ export function AlarmList({ alarms, tasks }: { alarms: Alarm[]; tasks: TaskOptio
   const [editing, setEditing] = useState<number | null>(null);
   if (!alarms.length) return <Panel className="lead-form"><p className="work-empty">{t("No alarms yet. Add one above and it rings on the days you pick, in any CRM page you have open.")}</p></Panel>;
   return <ul className="alarm-list">
-    {alarms.map((alarm) => <li key={alarm.id} className={alarm.active ? undefined : "is-off"}>
+    {alarms.map((alarm) => <li key={alarm.id} data-row="" className={alarm.active ? undefined : "is-off"}>
       <Panel className="lead-form">
         <div className="alarm-row">
           <span className="alarm-time"><AlarmClock size={18} aria-hidden="true" />{clockLabel(alarm.time)}</span>

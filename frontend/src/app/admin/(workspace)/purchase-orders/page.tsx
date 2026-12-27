@@ -40,7 +40,7 @@ export default async function PurchaseOrders({ searchParams }: { searchParams: P
           <td className="numeric"><strong>{usd(order.total_cents)}</strong></td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><PackageOpen size={28} aria-hidden="true" /><h3>{filtered ? t("No orders match") : t("No purchase orders yet")}</h3><p>{filtered ? t("Try another search or status.") : t("Create an order for a subcontractor or supplier.")}</p></div>}
-      {meta.last_page > 1 && <nav className="table-footer" aria-label={t("Order pages")}>
+      {meta.last_page > 1 && <nav className="table-footer" data-rows={meta.total} data-pages={meta.last_page} aria-label={t("Order pages")}>
         {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: meta.current_page, last_page: meta.last_page })}</span>
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>{t("Next")}</Link>}

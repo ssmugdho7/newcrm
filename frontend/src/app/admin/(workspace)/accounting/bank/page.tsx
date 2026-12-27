@@ -70,7 +70,7 @@ export default async function BankFeeds({ searchParams }: { searchParams: Promis
         ? <ReviewRow key={row.id} row={row} accounts={listing.meta.accounts} manage={manage} /> : <SortedRow key={row.id} row={row} feedId={feed.id} manage={manage} />)}</ul>
         : <div className="empty-state"><Inbox size={28} /><h3>{t(q ? "Nothing matches" : view === "review" ? "All sorted" : "Nothing here yet")}</h3>
           <p>{t(q ? "Try part of the name, or the exact amount." : view === "review" ? "Every transaction from this account is in the books or left out." : view === "sorted" ? "Transactions you match or add show up here." : "Transactions you leave out show up here.")}</p></div>}
-      {listing.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Transaction pages")}>
+      {listing.meta.last_page > 1 && <nav className="table-footer" data-rows={listing.meta.total} data-pages={listing.meta.last_page} aria-label={t("Transaction pages")}>
         {listing.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href({ page: String(listing.meta.current_page - 1) })}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: listing.meta.current_page, last_page: listing.meta.last_page })}</span>
         {listing.meta.current_page < listing.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={href({ page: String(listing.meta.current_page + 1) })}>{t("Next")}</Link>}</nav>}

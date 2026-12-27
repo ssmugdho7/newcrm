@@ -101,6 +101,8 @@ function texts(expression, property, found = new Set(), depth = 0) {
 
 // Pages for people who are signed out, or who aren't users (vendors, applicants, website visitors), stay in English.
 const englishOnly = /\/(sign-in-form|sign-in-page|signup-form|application-form|booking-form|vendor-application|vendor-portal|confirm-receipt|password-forms|public-[\w-]+)\.tsx$|\/src\/app\/(?!admin\/\(workspace\)|portal\/)|\/lib\/(appearance|media-proxy|pdf-proxy)\.ts$/;
+// The voice answers in the language that was spoken, not the reader's, so these files hold both languages side by side.
+const bothLanguages = /\/components\/voice\/(text|catalog)\.ts$/;
 const shownKeys = new Set(["label", "title", "name", "description", "hint", "help", "off", "empty", "heading", "summary", "blurb"]);
 
 /** A name or sentence kept in a constant: { label: "Chime" }, ["brand_name", "Brand name"] or { off: "Not connected" }. */
@@ -150,7 +152,7 @@ for (const file of sources) {
     }
     // Sentences in server actions (and the Help chat's route) are messages for the screen that called them.
     if (action && isLiteral(node) && (/^\p{Lu}.* .*[.?!]$/u.test(node.text) || (/^\p{Lu}/u.test(node.text) && ts.isPropertyAssignment(node.parent) && node.parent.name.getText(file) === "message"))) add(node.text, node);
-    if (isLiteral(node) && !englishOnly.test(file.fileName) && isShownConstant(node)) add(node.text, node);
+    if (isLiteral(node) && !englishOnly.test(file.fileName) && !bothLanguages.test(file.fileName) && isShownConstant(node)) add(node.text, node);
     if (screen) findBare(node, file);
     ts.forEachChild(node, visit);
   })(file);

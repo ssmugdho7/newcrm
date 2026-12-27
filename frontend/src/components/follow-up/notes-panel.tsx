@@ -57,7 +57,7 @@ function Note({ subject, note, now }: { subject: NoteSubject; note: RecordNote; 
   const [pinning, start] = useTransition();
   const folds = longNote(note.body);
   if (editing) return <li><NoteForm subject={subject} note={note} onClose={() => setEditing(false)} /></li>;
-  return <li className={note.pinned ? "note-card pinned" : "note-card"}>
+  return <li data-row="" className={note.pinned ? "note-card pinned" : "note-card"}>
     <div className="note-meta"><strong>{note.by ?? t("Former staff")}</strong><time dateTime={note.created_at}>{timeAgo(note.created_at, now, t)}</time>
       {note.edited_at && <span>{t("Edited")}</span>}
       {note.pinned && <span className="pill"><Pin size={12} aria-hidden="true" /> {t("Pinned")}</span>}

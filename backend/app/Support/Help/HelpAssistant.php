@@ -100,7 +100,7 @@ TEXT;
                         return;
                     }
                     $note = $user->isAdmin() && $error instanceof APIStatusException && $error->status < 429
-                        ? __('Claude turned the request down, so here is the closest guide. Check the key and the credit left: open [Add-ons and connections](/admin/addons) and test Help assistant (Claude).', [], $locale)
+                        ? __('Claude turned the request down, so here is the closest guide. Check the key and the credit left: open [Add-ons and connections](/admin/addons) and test AI assistant (Claude).', [], $locale)
                         : __('The assistant can\'t be reached right now, so here is the closest guide.', [], $locale);
                 }
             } else {
