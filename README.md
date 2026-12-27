@@ -62,6 +62,7 @@ See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netli
 - [History](docs/history.md) covers the history of leads and sales documents, what is recorded and its import.
 - [Email](docs/email.md) covers delivery, what is sent and how administrators change the wording.
 - [Scheduling and follow-up](docs/scheduling-and-follow-up.md) covers the calendar, reminders, the notification bell and call logs.
+- [Voice commands](docs/voice-commands.md) covers working by voice in English and Spanish, what is never done by voice, and where to add pages and words.
 - [Knowledge base](docs/knowledge-base.md) covers help articles, the public help center at the legacy paths and the portal Help page.
 - [Announcements](docs/announcements.md) covers notices for staff and customers, dismissing them and who can write them.
 - [Team chat](docs/team-chat.md) covers staff messages, groups and files, who can read them, and the import of the legacy chat.

@@ -69,7 +69,7 @@ export default async function KnowledgeBase({ searchParams }: { searchParams: Pr
           <td>{article.updated_at ? formatDate(article.updated_at, t.locale) : "—"}</td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><BookOpen size={28} aria-hidden="true" /><h3>{t("No articles found")}</h3><p>{search ? t("Try other words or another group.") : manage ? t("Write the first article for this group.") : t("Articles will appear here.")}</p></div>}
-      {list.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Pages")}>
+      {list.meta.last_page > 1 && <nav className="table-footer" data-rows={list.meta.total} data-pages={list.meta.last_page} aria-label={t("Pages")}>
         {list.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href({ page: list.meta.current_page - 1 })}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: list.meta.current_page, last_page: list.meta.last_page })} · {t("{total} articles", { total: list.meta.total })}</span>
         {list.meta.current_page < list.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={href({ page: list.meta.current_page + 1 })}>{t("Next")}</Link>}

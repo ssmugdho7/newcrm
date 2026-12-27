@@ -87,7 +87,7 @@
     "Open your vendor page": "Abrir su página de proveedor",
     "The assistant had no answer for that, so here is the closest guide.": "El asistente no tuvo una respuesta, así que esta es la guía más cercana.",
     "The answer was cut off. Please ask again.": "La respuesta se cortó. Pregunte de nuevo.",
-    "Claude turned the request down, so here is the closest guide. Check the key and the credit left: open [Add-ons and connections](/admin/addons) and test Help assistant (Claude).": "Claude rechazó la solicitud, así que esta es la guía más cercana. Revise la clave y el crédito restante: abra [Complementos y conexiones](/admin/addons) y pruebe Asistente de ayuda (Claude).",
+    "Claude turned the request down, so here is the closest guide. Check the key and the credit left: open [Add-ons and connections](/admin/addons) and test AI assistant (Claude).": "Claude rechazó la solicitud, así que esta es la guía más cercana. Revise la clave y el crédito restante: abra [Complementos y conexiones](/admin/addons) y pruebe Asistente de IA (Claude).",
     "The assistant can't be reached right now, so here is the closest guide.": "El asistente no está disponible en este momento, así que esta es la guía más cercana.",
     "The assistant has reached today's limit, so here is the closest guide.": "El asistente llegó al límite de hoy, así que esta es la guía más cercana.",
     " … (This took too long. Please ask a shorter question.)": " … (Tardó demasiado. Haga una pregunta más corta.)",

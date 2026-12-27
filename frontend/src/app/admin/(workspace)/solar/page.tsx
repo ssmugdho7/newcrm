@@ -51,7 +51,7 @@ export default async function SolarPage({ searchParams }: { searchParams: Promis
           <td className="numeric"><strong>{dollars(analysis.price_cents)}</strong></td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><Sun size={28} aria-hidden="true" /><h3>{q ? t("No analyses match") : t("No solar analyses yet")}</h3><p>{q ? t("Try another search.") : t("Run one above, or turn on the public calculator in Solar settings.")}</p></div>}
-      {meta.last_page > 1 && <nav className="table-footer" aria-label={t("Analysis pages")}>
+      {meta.last_page > 1 && <nav className="table-footer" data-rows={meta.total} data-pages={meta.last_page} aria-label={t("Analysis pages")}>
         {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: meta.current_page, last_page: meta.last_page })}</span>
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>{t("Next")}</Link>}

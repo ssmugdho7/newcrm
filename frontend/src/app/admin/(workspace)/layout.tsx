@@ -1,5 +1,6 @@
 import { BrowserPhone } from "@/components/phone/browser-phone";
 import { HelpChat } from "@/components/help/help-chat";
+import { Voice } from "@/components/voice/voice";
 import { I18nProvider } from "@/components/i18n-provider";
 import { Brand } from "@/components/brand";
 import { WorkspaceFrame } from "@/components/shell/workspace-frame";
@@ -35,5 +36,6 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <ActivityTracker />
     <UploadTypesProvider value={uploads}>{user.browser_phone ? <BrowserPhone>{children}</BrowserPhone> : children}</UploadTypesProvider>
     <HelpChat userId={user.id} isAdmin={user.role === "admin"} />
+    <Voice locale={locale} isAdmin={user.role === "admin"} permissions={user.permissions ?? []} addons={addons.map(({ href, label }) => ({ href, label }))} />
   </WorkspaceFrame></I18nProvider>;
 }

@@ -126,7 +126,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
               <span className="agenda-time"><strong>{shortTime(e.starts_at)}</strong>{e.ends_at && <small>{shortTime(e.ends_at)}</small>}</span>
               <span className="agenda-body"><strong>{e.title}</strong><small>{e.mine ? (e.is_public ? t("Your event, shared with everyone") : t("Your event")) : t("{name}, shared", { name: t(e.owner?.name ?? "Former staff") })}</small></span>
             </Link></li>)}</ol>}
-          {agenda.length ? <ol className="agenda">{agenda.map((a) => <li key={a.id} className={`status-${a.status}`}>
+          {agenda.length ? <ol className="agenda">{agenda.map((a) => <li key={a.id} data-row="" className={`status-${a.status}`}>
             <Link href={href({ day, appointment: String(a.id) })}>
               <span className="agenda-time"><strong>{shortTime(a.starts_at)}</strong><small>{shortTime(a.ends_at)}</small></span>
               <span className="agenda-body"><strong>{a.title}</strong>

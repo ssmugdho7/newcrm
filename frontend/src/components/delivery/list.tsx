@@ -35,7 +35,7 @@ export function DeliveryPagination({ result, href, query = {}, pageField = "page
   const t = useT();
   if (result.last_page < 2) return null;
   const atPage = (page: number) => `${href}?${new URLSearchParams({ ...query, [pageField]: String(page) })}`;
-  return <nav aria-label={t("Pagination")} className="table-footer">
+  return <nav aria-label={t("Pagination")} className="table-footer" data-rows={result.total} data-pages={result.last_page}>
     <span>{t("Page {page} of {pages}", { page: result.current_page, pages: result.last_page })}</span>
     <div className="pager">
       {result.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={atPage(result.current_page - 1)}>{t("Previous")}</Link>}

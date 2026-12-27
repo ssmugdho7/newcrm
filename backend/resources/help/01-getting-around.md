@@ -21,6 +21,18 @@ Also: shortcut keyboard command ctrl k cmd find anything search bar quick
 2. Type a page name, a setting, or a person's name.
 3. Choose a result. It can also open "New lead", "Book an appointment", "New estimate or invoice" and other quick actions.
 
+## Use your voice instead of the mouse
+Page: /admin
+Also: voice command speak talk microphone mic listen dictate hands free say spanish siri assistant not hearing me read aloud answer sound mute quiet loudspeaker
+1. Press the microphone button (**Speak a command**) at the bottom right, above **Help**, or press **Alt + V**. Allow the microphone the first time the browser asks.
+2. Say what you want in English or Spanish: "open the calendar", "show me unpaid invoices", "new lead John Smith, phone 305 555 0100", "add a reminder call him tomorrow at 3 pm", "mark the first one as won", "save it", "go back".
+3. The CRM answers out loud in the same language. To cut it short, just speak. To have the answers only written, press the loudspeaker in the bar or say "be quiet". "Talk to me" turns the voice on again.
+4. Press **What can I say?** (the **?**) in the bar for more examples. Changed your mind? Say "no wait" and the right words, or "undo that". Say "stop listening" or press the **×** to turn the microphone off. It also turns itself off after a minute without a command.
+
+Sending, paying, approving and signing out are never done by voice: the button is pointed out and you press it. To delete something, voice opens the question and you press the red button. Voice works in Chrome, Edge and Safari. In other browsers, or without a microphone, type the command in the bar.
+
+Voice is free. An administrator can add a Claude key under **Settings > Add-ons and connections** so that unclear sentences are understood better.
+
 ## Change what your overview shows
 Page: /admin
 Also: dashboard widgets customize rearrange home screen world clocks cities

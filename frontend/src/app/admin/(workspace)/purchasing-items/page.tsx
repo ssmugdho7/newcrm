@@ -39,7 +39,7 @@ export default async function PurchasingItems({ searchParams }: { searchParams: 
       </form>
       {data.length ? <ul className="tax-rate-list">{data.map((item) => <PurchasingItemRow key={`${item.id}-${item.cost_cents}-${item.active}`} item={item} vendors={vendors} categories={meta.categories} editable={editable} />)}</ul>
         : <div className="empty-state"><Boxes size={28} aria-hidden="true" /><h3>{filtered ? t("No items match") : t("No purchasing items yet")}</h3><p>{filtered ? t("Try another search or filter.") : t("Add the materials and services you order often.")}</p></div>}
-      {meta.last_page > 1 && <nav className="table-footer" aria-label={t("Item pages")}>
+      {meta.last_page > 1 && <nav className="table-footer" data-rows={meta.total} data-pages={meta.last_page} aria-label={t("Item pages")}>
         {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: meta.current_page, last_page: meta.last_page })}</span>
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>{t("Next")}</Link>}

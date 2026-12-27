@@ -46,7 +46,7 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
             {vendor.open_orders ? <div><small>{vendor.open_orders === 1 ? t("{open_orders} open order", { open_orders: vendor.open_orders }) : t("{open_orders} open orders", { open_orders: vendor.open_orders })}</small></div> : null}</td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><HardHat size={28} aria-hidden="true" /><h3>{filtered ? t("No vendors match") : t("No vendors yet")}</h3><p>{filtered ? t("Try another search or type.") : t("Add the subcontractors and suppliers you work with.")}</p></div>}
-      {meta.last_page > 1 && <nav className="table-footer" aria-label={t("Vendor pages")}>
+      {meta.last_page > 1 && <nav className="table-footer" data-rows={meta.total} data-pages={meta.last_page} aria-label={t("Vendor pages")}>
         {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: meta.current_page, last_page: meta.last_page })}</span>
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>{t("Next")}</Link>}

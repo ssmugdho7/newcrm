@@ -58,7 +58,7 @@ export default async function AdminFiles({ searchParams }: { searchParams: Promi
       <Panel>
         <div className="panel-heading"><h2>{selected ? t("Files for {name}", { name: selected.name }) : t("All customer files")}</h2></div>
         <FileTable rows={files.data} admin />
-        {files.meta.last_page > 1 && <nav className="table-footer" aria-label={t("File pages")}>
+        {files.meta.last_page > 1 && <nav className="table-footer" data-rows={files.meta.total} data-pages={files.meta.last_page} aria-label={t("File pages")}>
           {page > 1 && <Link href={href({ page: String(page - 1) })}>{t("Previous files")}</Link>}
           {page < files.meta.last_page && <Link href={href({ page: String(page + 1) })}>{t("More files")}</Link>}
         </nav>}

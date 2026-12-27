@@ -39,7 +39,7 @@ export default async function VendorContracts({ searchParams }: { searchParams: 
           <td className="numeric">{contract.value_cents ? usd(contract.value_cents) : <span className="muted">—</span>}</td>
         </tr>)}</tbody></DataTable>
         : <div className="empty-state"><FileSignature size={28} aria-hidden="true" /><h3>{status ? t("No contracts match") : t("No subcontracts yet")}</h3><p>{status ? t("Try another status.") : t("Write a contract for a subcontractor and send it for signature.")}</p></div>}
-      {meta.last_page > 1 && <nav className="table-footer" aria-label={t("Contract pages")}>
+      {meta.last_page > 1 && <nav className="table-footer" data-rows={meta.total} data-pages={meta.last_page} aria-label={t("Contract pages")}>
         {meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page {current_page} of {last_page}", { current_page: meta.current_page, last_page: meta.last_page })}</span>
         {meta.current_page < meta.last_page && <Link className={buttonClass({ size: "compact" })} href={pageHref(meta.current_page + 1)}>{t("Next")}</Link>}

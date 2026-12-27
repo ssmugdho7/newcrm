@@ -44,7 +44,7 @@ export default async function PriceList({ searchParams }: { searchParams: Promis
     <p className="kb-result-count" role="status">{result.meta.total} {result.meta.total === 1 ? t("item") : t("items")}.</p>
     <div className="price-list-layout">
       <div><PriceItems items={result.data} groups={result.groups} editable={result.can_manage} />
-        {result.meta.last_page > 1 && <nav className="table-footer" aria-label={t("Pages")}>
+        {result.meta.last_page > 1 && <nav className="table-footer" data-rows={result.meta.total} data-pages={result.meta.last_page} aria-label={t("Pages")}>
           {result.meta.current_page > 1 && <Link className={buttonClass({ size: "compact" })} href={href(result.meta.current_page - 1)}>{t("Previous")}</Link>}
           <span>{t("Page {current_page} of {last_page}", { current_page: result.meta.current_page, last_page: result.meta.last_page })}</span>
           {result.meta.current_page < result.meta.last_page && <Link className={buttonClass({ size: "compact" })} href={href(result.meta.current_page + 1)}>{t("Next")}</Link>}
