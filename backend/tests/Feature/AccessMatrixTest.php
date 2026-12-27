@@ -302,6 +302,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/help',
         'POST api/v1/help/ask',
         'GET api/v1/voice',
+        'GET api/v1/voice/answers',
         'POST api/v1/voice/think',
         'GET api/v1/links',
         'POST api/v1/links',

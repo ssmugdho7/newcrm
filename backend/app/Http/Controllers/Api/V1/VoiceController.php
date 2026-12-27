@@ -6,14 +6,16 @@ use Anthropic\Core\Exceptions\APIStatusException;
 use App\Http\Controllers\Controller;
 use App\Support\Help\ClaudeClient;
 use App\Support\Help\HelpAssistant;
+use App\Support\Voice\VoiceAnswers;
 use App\Support\Voice\VoiceBrain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 use Throwable;
 
-/** Voice commands work without this. With a Claude key, sentences the browser's rules are not sure about come here. */
+/** Voice commands: the numbers behind spoken answers, and with a Claude key the sentences the browser's rules are not sure about. */
 class VoiceController extends Controller
 {
     /** Whether there is an AI to ask. */
@@ -22,6 +24,22 @@ class VoiceController extends Controller
         abort_unless($request->user()->isStaff(), 403);
 
         return response()->json(['data' => ['ai' => HelpAssistant::enabled()]]);
+    }
+
+    /** The numbers for a question like "how much came in this month?". The browser makes the sentence. */
+    public function answers(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isStaff(), 403);
+        $input = $request->validate([
+            'about' => ['required', Rule::in(array_keys(VoiceAnswers::TOPICS))],
+            'period' => ['nullable', 'string', 'regex:'.VoiceAnswers::PERIOD],
+            'name' => ['nullable', 'string', 'max:80'],
+            'customer' => ['nullable', 'integer', 'min:1'],
+        ]);
+        abort_unless(VoiceAnswers::allows($user, $input['about']), 403);
+
+        return response()->json(['data' => VoiceAnswers::about($user, $input['about'], $input['period'] ?? null, $input['name'] ?? null, isset($input['customer']) ? (int) $input['customer'] : null)]);
     }
 
     /** What was meant, as steps for the browser; null when the rules have to manage alone. Nothing is stored. */

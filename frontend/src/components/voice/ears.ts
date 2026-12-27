@@ -5,7 +5,7 @@
  * There the same sound also goes to two recognisers at once, English and Spanish, so nobody has to
  * say which language they speak. The words that make a command win.
  */
-import { withoutEcho } from "./mouth";
+import { Echo, pieces, spokenOver, withoutEcho, type Line } from "./echo";
 import type { Lang } from "./words";
 
 type Alternative = { transcript: string; confidence: number };
@@ -41,6 +41,7 @@ export type Take = {
   sure: number;
   /** What it read a moment earlier, with as many words: sometimes that had the name right. */ before?: string[];
   /** Heard while the CRM itself was speaking; its own words are taken out. */ echo?: boolean;
+  /** The CRM said these very words itself a moment ago, and this computer hears itself. */ mine?: boolean;
 };
 export type Trouble = "denied" | "no-mic" | "offline" | "unsupported";
 export type EarEvents = {
@@ -60,9 +61,36 @@ export type EarEvents = {
 /** Quiet time that ends a sentence, in ms. With the loudness meter we know it is quiet; without it we only see that no new words came. */
 const PAUSE = { meter: { peek: 160, rest: 400, whole: 300, open: 750, half: 1400 }, words: { peek: 420, rest: 750, whole: 750, open: 1700, half: 2500 } };
 
-type Ear = { rec: Recognition; lang: Lang; finals: string[][]; sure: number[]; words: string; read: string[]; changedAt: number; heardAt: number; over: boolean };
+/** Words come in at most this long after they were spoken, in ms. */
+const LAG = 1200;
+/** …and for something that cannot be undone. */
+const LONG_LAG = 4000;
+/** Words the CRM just said itself: after this much silence they are an answer, for of its own voice the rest would have come in, too. */
+const SETTLED = 500;
+/** So long after its last word a loudspeaker is really silent. */
+const TAIL = 120;
+/** The last word of a sentence comes in about this long after it was spoken. */
+const LATE = 380;
+
+/** False when a whole line was spoken and nothing of it came back: headphones, or a browser that takes it out. It stays so on the next page. */
+let leaks = true;
+
+type Ear = {
+  rec: Recognition;
+  lang: Lang;
+  finals: string[][];
+  sure: number[];
+  words: string;
+  read: string[];
+  /** When the first word came in, and every piece of the words since. */ since: number;
+  times: number[];
+  changedAt: number;
+  heardAt: number;
+  over: boolean;
+  /** What the person said while the CRM was speaking, without its words. */ person?: string;
+};
 /** One sentence, heard by one or two recognisers. */
-type Turn = { ears: Ear[]; startedAt: number; peeked: string; rested: string; ending: number; done: boolean; /** What the CRM said meanwhile. */ echo?: { lang: Lang; said: string } };
+type Turn = { ears: Ear[]; startedAt: number; peeked: string; rested: string; ending: number; done: boolean };
 
 const size = (text: string) => text.split(" ").length;
 const takeOf = (ear: Ear): Take => ({
@@ -81,13 +109,12 @@ export class Ears {
   private meter: AnalyserNode | null = null;
   private timer = 0;
   private open = false;
+  private starts = 0;
   private useTrack = true;
   private loudAt = 0;
   private floor = 0.004;
   private fails = 0;
-  /** What the CRM is saying now. */
-  private own: { lang: Lang; said: string } | null = null;
-  private ownEnded = 0;
+  private echo = new Echo();
   /** Safari gives the sound to one of them at a time: it does not listen while the CRM speaks. */
   private readonly onePerTime = typeof navigator !== "undefined" && !/Chrom|Android|Firefox/.test(navigator.userAgent);
   private judged = new Map<string, boolean>();
@@ -106,12 +133,16 @@ export class Ears {
   async start() {
     if (!maker()) return this.on.onTrouble("unsupported");
     this.open = true;
+    this.fails = 0;
+    this.echo.clear();
+    const mine = ++this.starts;
     // Phones give the microphone to one listener at a time, so there we go without the meter.
     const computer = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) && /Chrom/.test(navigator.userAgent);
     if (computer && navigator.mediaDevices?.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        if (!this.open) return stream.getTracks().forEach((t) => t.stop());
+        // Paused while the browser was still asking for the microphone.
+        if (!this.open || mine !== this.starts) return stream.getTracks().forEach((t) => t.stop());
         this.stream = stream;
         this.audio = new AudioContext();
         this.meter = this.audio.createAnalyser();
@@ -119,12 +150,14 @@ export class Ears {
         this.audio.createMediaStreamSource(stream).connect(this.meter);
         void this.audio.resume();
       } catch (e) {
+        if (!this.open || mine !== this.starts) return;
         const name = (e as DOMException)?.name;
         this.open = false;
         return this.on.onTrouble(name === "NotFoundError" || name === "NotReadableError" ? "no-mic" : "denied");
       }
     }
     this.listen();
+    window.clearInterval(this.timer);
     this.timer = window.setInterval(this.watch, 40);
   }
 
@@ -149,14 +182,19 @@ export class Ears {
   }
 
   /** The CRM starts to say this, or is done (null). */
-  saying(what: { lang: Lang; text: string } | null) {
-    if (!what) this.ownEnded = performance.now();
-    this.own = what && { lang: what.lang, said: what.text };
-    if (this.onePerTime) {
-      if (this.turn) drop(this.turn);
-      this.turn = null;
-      if (!what) window.setTimeout(() => !this.own && !this.turn && this.listen(), 120);
-    } else if (this.turn && what) this.turn.echo = { lang: what.lang, said: [this.turn.echo?.said, what.text].filter(Boolean).join(" ").slice(-900) };
+  saying(what: Line | null) {
+    const over = this.echo.saying(what);
+    // What counts as a command changes with what is on the page and with what it asks.
+    this.judged.clear();
+    const same = this.turn?.ears.filter((ear) => ear.lang === over?.lang) ?? [];
+    if (over && over.to - over.from > 2000 && same.length) leaks = same.some((ear) => withoutEcho(ear.words, over.words.join(" ")).hits > 1);
+    if (!this.onePerTime) return;
+    if (this.turn) drop(this.turn);
+    this.turn = null;
+    if (!what) window.setTimeout(() => !this.echo.now && !this.turn && this.listen(), TAIL);
+  }
+  reached(part: number, sure = false) {
+    this.echo.reached(part, sure);
   }
   /** Nobody is speaking, and nothing that was said still waits. */
   get calm() {
@@ -166,17 +204,53 @@ export class Ears {
 
   /** What the person said, without the CRM's own voice. */
   private takes(turn: Turn): Take[] {
-    const { echo } = turn;
-    if (!echo) return turn.ears.map(takeOf);
     return turn.ears.map((ear) => {
       const take = takeOf(ear);
-      // In the other language the CRM's voice is heard as words that mean nothing.
-      if (ear.lang !== echo.lang) return { ...take, texts: [], before: [] };
-      const cut = take.texts.map((text) => withoutEcho(text, echo.said));
-      const { rest = "", doubt = false } = cut[0] ?? {};
-      if (!rest || ((doubt || size(rest) === 1) && !this.real(rest, ear.lang, doubt))) return { ...take, texts: [], before: [] };
-      return { ...take, texts: [...new Set(cut.map((c) => c.rest).filter(Boolean))], before: [], echo: true };
+      const text = take.texts[0];
+      if (!text) return take;
+      // Who began to listen when the CRM was silent cannot hear it.
+      const own = this.echo.since(Math.max(ear.since - LAG, turn.startedAt - TAIL));
+      if (!own.length) return this.mine(text, ear, turn) ? { ...take, mine: true } : take;
+      const found = this.apart(take, ear, turn, own);
+      const said = found?.texts[0];
+      const clear = (t: string | undefined) => Boolean(t && this.real(t, ear.lang, true));
+      // Somebody spoke up and it is silent now, but its last words still come in after theirs: "2 matches Parker for".
+      if (ear.person && !clear(said)) {
+        const at = ` ${text} `.lastIndexOf(` ${ear.person} `);
+        const kept = at < 0 ? undefined : [text.slice(at), ear.person].find(clear);
+        if (kept) return { ...take, texts: [kept], before: [], echo: true, mine: this.mine(kept, ear, turn) };
+      }
+      if (said && (clear(said) || !clear(ear.person))) ear.person = said;
+      return found ?? { ...take, texts: [], before: [] };
     });
+  }
+  /** The person's words apart from what the CRM was saying, or null when they are all its own. */
+  private apart(take: Take, ear: Ear, turn: Turn, own: Line[]): Take | null {
+    const text = take.texts[0]!;
+    const same = own.filter((o) => o.lang === ear.lang);
+    const said = same.map((o) => o.text).join(" ");
+    const times = same.flatMap((o) => o.times ?? []);
+    if (!said) {
+      // In the other language the CRM's voice is heard as words that mean nothing. Much more than it said comes from a person.
+      const most = own.reduce((sum, o) => sum + o.text.length, 0) * 1.5 + 8;
+      return text.length > most || (size(text) > 1 && this.real(text, ear.lang, true)) ? { ...take, before: [], echo: true } : null;
+    }
+    const cut = take.texts.map((t) => withoutEcho(t, said, ear.times, times));
+    const { rest, doubt, whole, hits } = cut[0]!;
+    // "Customers owe you open the invoices are overdue": the words of both, mixed.
+    const over = spokenOver(text, said, ear.times, times).find((t) => this.real(t, ear.lang, true));
+    if (over && (!rest || over.endsWith(` ${rest}`) || !this.real(rest, ear.lang, true))) return { ...take, texts: [over], before: [], echo: true, mine: this.mine(over, ear, turn) };
+    if (!rest) {
+      if (hits > 2) leaks = true;
+      // "Parker", right after "…or Parker Household?"
+      const person = !leaks || (!this.echo.now && !whole && size(text) <= 4 && performance.now() - ear.changedAt > SETTLED);
+      return person && this.real(text, ear.lang, true) ? { ...take, before: [], echo: true, mine: leaks } : null;
+    }
+    if ((doubt || size(rest) === 1) && !this.real(rest, ear.lang, doubt)) return null;
+    return { ...take, texts: [...new Set(cut.map((c) => c.rest).filter(Boolean))], before: [], echo: true, mine: !whole && this.mine(rest, ear, turn) };
+  }
+  private mine(text: string, ear: Ear, turn: Turn) {
+    return leaks && this.echo.since(Math.max(ear.since - LONG_LAG, turn.startedAt - TAIL)).some((own) => own.lang === ear.lang && !withoutEcho(text, own.text).rest);
   }
   private real(text: string, lang: Lang, strict: boolean) {
     const key = `${lang}${strict}${text}`;
@@ -186,16 +260,16 @@ export class Ears {
   }
 
   private listen() {
-    if (!this.open || (this.onePerTime && this.own)) return;
+    if (!this.open || (this.onePerTime && this.echo.now)) return;
     const now = performance.now();
-    const turn: Turn = { ears: [], startedAt: now, peeked: "", rested: "", ending: 0, done: false, ...(this.own ? { echo: this.own } : {}) };
+    const turn: Turn = { ears: [], startedAt: now, peeked: "", rested: "", ending: 0, done: false };
     this.turn = turn;
     for (const lang of this.both ? this.langs : this.langs.slice(0, 1)) this.hear(turn, lang);
   }
 
   private hear(turn: Turn, lang: Lang) {
     const rec = new (maker()!)();
-    const ear: Ear = { rec, lang, finals: [], sure: [], words: "", read: [], changedAt: performance.now(), heardAt: 0, over: false };
+    const ear: Ear = { rec, lang, finals: [], sure: [], words: "", read: [], since: 0, times: [], changedAt: performance.now(), heardAt: 0, over: false };
     turn.ears.push(ear);
     rec.lang = LOCALE[lang];
     rec.continuous = true;
@@ -217,11 +291,14 @@ export class Ears {
       ear.heardAt = performance.now();
       if (!text || text === ear.words) return;
       if (ear.words) ear.read = [...ear.read.slice(-7), ear.words];
+      else ear.since = performance.now();
       ear.words = text;
       ear.changedAt = performance.now();
+      const count = pieces(text).length;
+      ear.times = Array.from({ length: count }, (_, i) => ear.times[i] ?? ear.changedAt);
       const takes = this.takes(turn);
       if (!takes.some((t) => t.texts.length)) return;
-      if (this.own) this.on.onSpeakUp();
+      if (this.echo.now) this.on.onSpeakUp();
       const at = this.on.judge(takes).at;
       if (!turn.ending && turn.ears[at] === ear) this.on.onWords(takes[at]!, 0);
     };
@@ -312,12 +389,17 @@ export class Ears {
     }
     const turn = this.turn;
     if (!turn) return;
-    // The CRM has spoken and nobody said anything: listen afresh, in both languages.
-    const heardAt = Math.max(this.ownEnded, this.meter ? this.loudAt : 0, ...turn.ears.map((x) => x.changedAt));
     const takes = this.takes(turn);
     if (!takes.some((t) => t.texts.length)) {
-      if (!turn.echo || this.own || now - heardAt < (this.both ? 450 : 2500)) return;
-      if (!this.both && !turn.ears.some((x) => x.words)) return void (turn.echo = undefined);
+      // The CRM has spoken and nobody said anything: listen afresh, in both languages.
+      const ended = this.echo.over;
+      if (this.echo.now) return;
+      // Nothing was heard since: at once. Else what was heard may still become an answer.
+      const silent = this.meter && this.audio?.state === "running" && this.loudAt < ended + TAIL;
+      const heardAt = silent ? ended : Math.max(ended, this.meter ? this.loudAt : 0, ...turn.ears.map((x) => x.changedAt));
+      if (now - heardAt < (silent ? 2 * TAIL : this.both ? SETTLED + 150 : 2500)) return;
+      // Where only one listens at a time, it does not have to begin again for nothing.
+      if (!turn.ears.some((x) => x.words) && (!this.both || ended < turn.startedAt)) return;
       drop(turn);
       return this.listen();
     }
@@ -326,7 +408,9 @@ export class Ears {
     if (!takes[at]!.texts.length) return;
     const pause = this.meter ? PAUSE.meter : PAUSE.words;
     const quiet = this.meter ? Math.min(now - this.loudAt, (now - ear.changedAt) * 2 + 120) : now - ear.changedAt;
-    if (quiet >= pause.peek && turn.peeked !== ear.words) {
+    // "Open customer…" may still become "open customer Parker": the last word is on its way.
+    const more = this.meter && ear.changedAt < this.loudAt && now - this.loudAt < LATE;
+    if (quiet >= pause.peek && !more && turn.peeked !== ear.words) {
       turn.peeked = ear.words;
       this.on.onWords(takes[at]!, 1);
     }

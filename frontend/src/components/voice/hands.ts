@@ -348,6 +348,7 @@ export const wroteIn = (box: Box | null) => {
 /** Go to a box; the next words go in there. */
 export function goTo(box: Box) {
   chosen = box.el;
+  touch(box.el);
   box.el.scrollIntoView({ block: "center", behavior: "smooth" });
   (box.el.matches(PEOPLE) ? names(box.el)[0] : box.el)?.focus({ preventScroll: true });
 }
@@ -405,6 +406,12 @@ export function findBox(part: Part, all: Box[]): Box | null {
 
 /* ------------------------------------------------------------------ writing */
 
+let touch: (el: HTMLElement) => void = () => {};
+/** The light goes to whatever is filled in or pressed, so that people see what happens. */
+export const onTouch = (then: typeof touch) => {
+  touch = then;
+};
+
 export function write(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : el instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
   // React keeps its own copy of the value: set it the way typing does.
@@ -448,6 +455,7 @@ const NAMES = new Set<FieldKind | undefined>(["name", "first", "last", "city", "
 /** Put the spoken value in the box, in the form the box wants. Returns what was written. */
 export async function fill(box: Box, spoken: Word[], exact?: string, more = false): Promise<string | null> {
   const { el } = box;
+  touch(el);
   const person = !exact && el instanceof HTMLInputElement;
   const value =
     person && ["first", "last"].includes(box.kind ?? "")
@@ -770,6 +778,7 @@ export function guarded(press: Press): boolean {
 export function pressIt(el: HTMLElement) {
   if (el.getAttribute("role") === "option") return pressOption(el);
   el.scrollIntoView({ block: "nearest" });
+  touch(el);
   el.click();
 }
 
@@ -883,6 +892,15 @@ export function lines(): Row[] {
 }
 /** Rows with something to open or press. */
 export const rows = (): Row[] => lines().filter((r) => r.link || r.menu || buttons(r.el).length > 0);
+/** What tells two records with the same name apart: the next thing in the row. */
+export function besides(row: Row): string | undefined {
+  const cells = row.el instanceof HTMLTableRowElement ? [...row.el.cells] : [];
+  const own = cells.findIndex((cell) => cell.contains(row.link));
+  return cells
+    .slice(own + 1)
+    .map((cell) => cell.innerText.replace(/\s+/g, " ").trim())
+    .find((text) => /[\p{L}\d]{2}/u.test(text));
+}
 /** Open the record of a row, the way the list itself does it. */
 export async function openLine(row: Row): Promise<boolean> {
   const el = row.link ?? (await inRowMenu(row, (t) => /^(open|view|abrir|ver)\b/.test(t)))?.el;

@@ -789,12 +789,15 @@ test("filter buttons line up with the labelled fields beside them", async ({ pag
     for (const path of pages) {
       await page.goto(path);
       const bar = page.locator("form.filter-bar", { has: page.locator(".compact-field") }).first();
-      const button = await bar.locator("button").last().boundingBox();
-      const fields = await bar.locator(".compact-field :is(input, select)").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON() as DOMRect));
+      // Measured in one go: a page that just opened still slides into its place.
+      const [button, fields] = await bar.evaluate((form) => {
+        const boxes = (selector: string) => [...form.querySelectorAll(selector)].map((node) => node.getBoundingClientRect().toJSON() as DOMRect);
+        return [boxes("button").pop()!, boxes(".compact-field :is(input, select)")] as const;
+      });
       // The field on the button's own line (on a phone the bar can wrap).
-      const field = fields.filter((box) => Math.abs(box.top - button!.y) < 30).pop();
+      const field = fields.filter((box) => Math.abs(box.top - button.top) < 30).pop();
       if (!field) continue;
-      expect(Math.abs(field.bottom - (button!.y + button!.height)), `${path} at ${width}px: the button lines up with the fields`).toBeLessThanOrEqual(1);
+      expect(Math.abs(field.bottom - button.bottom), `${path} at ${width}px: the button lines up with the fields`).toBeLessThanOrEqual(1);
     }
   }
 });

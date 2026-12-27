@@ -1,10 +1,15 @@
 /** Voice commands, part 11: carry out one command, and say in one short line what happened. */
+import { answer, type Ask, type Figures, type Where } from "./answers";
 import { add, agree, asking, edit, mark, remove } from "./change";
 import type { Plan, Question } from "./brain";
+import type { Card } from "./stage";
+import { chatLine } from "./talk";
 import { fillAll, filled } from "./fill";
 import {
   arrived,
   base,
+  besides,
+  type Box,
   boxes,
   buttons,
   choiceBox,
@@ -45,7 +50,6 @@ import {
   wait,
   windowOnTop,
   WORK,
-  type Box,
 } from "./hands";
 import { labelWords, type Part } from "./fields";
 import { guesses, understand } from "./mend";
@@ -54,18 +58,29 @@ import type { Catalog, Command, Heard } from "./understand";
 import { isPronoun } from "./everyday";
 import { matchName, plain, toWords, words, type Lang } from "./words";
 
-export type Found = { title: string; detail?: string; href?: string; /** "Did you mean…?": the command itself. */ heard?: Heard };
+export type Found = {
+  title: string;
+  detail?: string;
+  href?: string;
+  /** "Did you mean…?": the command itself. */ heard?: Heard;
+  /** They were asked about leaving what they wrote. */ leave?: boolean;
+};
 /** What each CRM gives the voice: its pages, and how to move around. */
 export type App = {
   catalog: Catalog;
   go: (href: string) => void;
   refresh: () => void;
   theme: (dark: boolean) => void;
-  /** Open the help chat with this question. Gives its answer, "" when there is none. */
   /** Everything there is, also what this person cannot open: to say so. */
   all?: Catalog;
+  /** "Yes, delete it" does the last step, too. Without this it stays with the person. */
+  deletes?: boolean;
+  /** Open the help chat with this question. Gives its answer, "" when there is none. */
   ask: (question: string) => Promise<string>;
   find: (q: string) => Promise<Found[]>;
+  /** The numbers behind a question about the business. "denied": this person may not see them. */
+  figures?: (ask: Ask) => Promise<Figures | "denied" | null>;
+  /** Where the records of an answer are. */ where?: Where;
   /** Only with an AI key: what was meant, when the rules are not sure. Null when it cannot answer now. */
   think?: (question: Question) => Promise<Plan | null>;
 };
@@ -78,10 +93,21 @@ export type Outcome = {
   /** The box filled in last. */ box?: string[];
   /** What "yes, delete it" does now. */ agree?: () => Promise<Outcome>;
   /** The answer of the help chat, to be said when it is there. */ later?: Promise<string>;
+  /** The numbers behind the answer. */ card?: Card;
+  /** The question it answers, for "and last month?". */ asked?: Ask;
+  /** Something is finished: saved, deleted, marked. */ done?: boolean;
 };
 export type T = (key: TextKey, vars?: Record<string, string | number>) => string;
 
-type State = { choices?: Found[]; save?: boolean; undo?: () => Promise<boolean>; agree?: () => Promise<Outcome>; /** Counts the sentences. */ turn: number };
+type State = {
+  choices?: Found[];
+  save?: boolean;
+  undo?: () => Promise<boolean>;
+  agree?: () => Promise<Outcome>;
+  /** Where all of what is on the card is. */ all?: { title: string; href: string };
+  /** A card is open. */ card?: boolean;
+  /** Counts the sentences. */ turn: number;
+};
 /** The record on the screen, for "an invoice for this customer". */
 type Of = { kind: "customer" | "lead" | "project"; id: string; name: string };
 /** The form the voice opened last, and the sentence that did it. `of`: the record they came from. `given`: the form already knows it. */
@@ -95,33 +121,39 @@ function recordHere(): Of | undefined {
 
 /** A page can be slow to come: the server makes it first. */
 const SLOW = 12_000;
-const LEAVES = ["go", "list", "count", "find", "create", "back", "forward", "reload", "close", "cancel", "page"];
+const opens = (c?: Found) => c?.href !== undefined && !c.leave;
+const LEAVES = ["go", "list", "count", "find", "create", "back", "forward", "reload", "close", "cancel", "page", "all"];
 
 /** `anyway`: they were asked about leaving, and said yes. */
 export async function act(command: Command, app: App, lang: Lang, state: State, anyway = false): Promise<Outcome> {
   const from = location.href;
-  const window = ["go", "list", "count", "create"].includes(command.do) ? windowOnTop() : null;
+  const window = ["go", "list", "count", "create", "all"].includes(command.do) ? windowOnTop() : null;
+  // "The first one" of a card is another page, too.
+  const leaving = LEAVES.includes(command.do) || (command.do === "pick" && opens(state.choices?.at(command.n > 0 ? command.n - 1 : -1)));
   // A misheard word must not cost anyone what they wrote. The rest of the sentence that opened the form is fine.
   if (
-    LEAVES.includes(command.do) &&
+    leaving &&
     !anyway &&
-    !(state.choices?.length && ["close", "cancel"].includes(command.do)) &&
+    !((state.choices?.length || state.card) && ["close", "cancel"].includes(command.do)) &&
     opened.turn !== state.turn &&
     unsaved() &&
     !(command.do === "create" && (stillOpen(command.what.id) || arrived(command.what.href)))
   ) {
-    return { line: text(lang, "leaveAsk"), tone: "care", choices: [{ title: text(lang, "leave"), heard: { command, lang, quick: false, free: false, sure: true } }] };
+    // The card is gone by then: remember the page itself.
+    const row = command.do === "pick" ? state.choices!.at(command.n > 0 ? command.n - 1 : -1)! : command.do === "all" ? state.all : undefined;
+    const then: Partial<Found> = row?.href ? { href: row.href } : { heard: { command, lang, quick: false, free: false, sure: true } };
+    return { line: text(lang, "leaveAsk"), tone: "care", choices: [{ title: text(lang, "leave"), leave: true, ...then }] };
   }
   // Looking for a name is often a misheard box: a new record is not left for that without asking.
   const look = command.do === "find" || command.do === "list" ? command.q : undefined;
   if (look && !anyway && opened.turn !== state.turn && readScreen().busy && formNow())
     return { line: text(lang, "leaveLook", { name: look }), tone: "care", choices: [{ title: text(lang, "leave"), heard: { command, lang, quick: false, free: false, sure: true } }] };
-  if (!["option", "choices", "focus", "press", "scroll", "close", "cancel", "no", "back"].includes(command.do)) await closeChoices();
+  if (!["option", "choices", "focus", "press", "scroll", "close", "cancel", "no", "back", "answer", "chat"].includes(command.do)) await closeChoices();
   const out = await perform(command, app, lang, state);
   if (anyway && LEAVES.includes(command.do)) forgetWork();
   if (window) void leave(window, from, command.do === "create");
   // Another page now, or on its way: "undo" goes back to this one.
-  if (!out.undo && out.tone !== "miss" && ["go", "list", "count", "find", "create", "press", "pick", "clear", "page", "sort"].includes(command.do)) return { ...out, undo: () => back(from) };
+  if (!out.undo && out.tone !== "miss" && ["go", "list", "count", "find", "create", "press", "pick", "clear", "page", "sort", "all"].includes(command.do)) return { ...out, undo: () => back(from) };
   return out;
 }
 const formNow = () => windowOnTop() ?? base().querySelector(WORK);
@@ -204,6 +236,30 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       const sum = money && many ? sums() : "";
       return ok(sum ? `${line} ${sum}.` : line);
     }
+
+    case "answer": {
+      const got = (await app.figures?.(command.ask).catch(() => null)) ?? null;
+      if (got === "denied") return miss(tell("notForYou"));
+      const other = command.or;
+      if (!got) return other ? act(other, app, lang, state) : miss(tell("noNumbers"));
+      const told = answer(command.ask, got, lang, app.where ?? { record: () => undefined, list: () => undefined });
+      // It was no name: "how many invoices does the system have".
+      if (told.nobody && other && !("q" in other && other.q)) return act(other, app, lang, state);
+      if (told.which)
+        return {
+          line: told.line,
+          tone: "care",
+          choices: told.which.map(({ title, ask }) => ({ title, heard: { command: { do: "answer", ask }, lang, quick: false, free: false, sure: true } })),
+          asked: command.ask,
+        };
+      return { line: told.line, tone: told.nobody ? "miss" : "ok", card: told.card, asked: command.ask };
+    }
+    case "all":
+      if (!state.all) return miss(tell("nothingOpen"));
+      app.go(state.all.href);
+      return ok(tell("showing", { name: state.all.title }));
+    case "chat":
+      return ok(chatLine(command.chat, lang));
 
     case "choices": {
       const box = choiceBox(command.label, command.in);
@@ -359,12 +415,15 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
     }
 
     case "pick": {
-      if (state.choices?.length) {
+      // "The seventh one": the card has the first few of the list behind it.
+      const further = command.n > (state.choices?.length ?? 0) && new URLSearchParams(location.search).has("q");
+      if (state.choices?.length && !further) {
         const c = state.choices.at(command.n > 0 ? command.n - 1 : -1);
-        if (!c) return miss(tell("noRow"), { choices: state.choices });
-        if (c.heard) return act(c.heard.command, app, lang, { turn: state.turn }, true);
-        if (c.href) app.go(c.href);
-        return ok(tell("opening", { name: c.title }));
+        if (c?.heard) return act(c.heard.command, app, lang, { turn: state.turn }, true);
+        if (!c?.href) return miss(tell("noRow"), { choices: state.choices });
+        app.go(c.href);
+        if (c.leave) forgetWork();
+        return ok(c.leave ? tell("fine") : tell("opening", { name: c.title }));
       }
       const row = rows().at(command.n > 0 ? command.n - 1 : -1);
       if (!row) return miss(tell("noRow"));
@@ -429,10 +488,11 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
     }
 
     case "close":
+      if (state.choices?.length || state.card) return ok(tell("closed"));
       return closeTop() ? ok(tell("closed")) : miss(tell("nothingOpen"));
     case "no":
     case "cancel": {
-      if (state.choices?.length || (command.do === "no" && unsaved() && !asking())) return ok(tell("fine"), { save: state.save });
+      if (state.choices?.length || state.card || (command.do === "no" && unsaved() && !asking())) return ok(tell("fine"), { save: state.save });
       if (closeTop()) return ok(tell("closed"));
       const hit = command.do === "cancel" ? findButton(["cancel"], 0.9) : null;
       if (hit) {
@@ -444,7 +504,7 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
     case "yes":
       // Deleting needs the word itself.
       if (state.agree || asking()) return { line: tell("sayDelete"), tone: "care", agree: state.agree };
-      if (state.choices?.[0]?.heard) return act(state.choices[0].heard.command, app, lang, { turn: state.turn }, true);
+      if (!state.card && (state.choices?.[0]?.heard || state.choices?.[0]?.leave)) return act({ do: "pick", n: 1 }, app, lang, state);
       if (!state.save) return miss(tell("yesWhat"));
     // falls through: "yes" after filling in means save
     case "save": {
@@ -464,7 +524,7 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
         return miss(tell("notSaved", { name: [where, end.why].filter(Boolean).join(": ") || "…" }), { save: true });
       }
       opened = { id: "", turn: -1, form: null };
-      return ok(tell(end.is === "saved" ? "saved" : "saving"));
+      return ok(tell(end.is === "saved" ? "saved" : "saving"), { done: true });
     }
 
     case "tell": {
@@ -578,5 +638,6 @@ async function openMatch(q: string, href: string, tell: T, name: string): Promis
     return { line: tell("opening", { name: fits[0]!.name || q }), tone: "ok" };
   }
   if (!list.length) return { line: tell("notFound", { name: q }), tone: "miss" };
-  return { line: tell("matches", { count: total() ?? list.length, name: q }), tone: "ok" };
+  const choices = list.slice(0, 6).flatMap((r) => (r.link?.getAttribute("href") ? [{ title: r.name, detail: besides(r), href: r.link.getAttribute("href")! }] : []));
+  return { line: tell("matches", { count: total() ?? list.length, name: q }), tone: "ok", choices: choices.length > 1 ? choices : undefined };
 }

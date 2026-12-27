@@ -1,26 +1,4 @@
-import { cookies } from "next/headers";
-import { forwardClientIp, sessionCookie } from "@/lib/api";
-
-const privateAnswer = { "Cache-Control": "private, no-store, no-transform", "X-Content-Type-Options": "nosniff" };
-/** "No answer": the voice then manages with its own rules, so a problem here is never shown. */
-const none = (status: number) => Response.json({ data: null }, { status, headers: privateAnswer });
-
-async function forward(path: string, init: { method: "GET" | "POST"; body?: string }, seconds: number) {
-  const origin = process.env.CRM_API_ORIGIN;
-  const token = (await cookies()).get(sessionCookie)?.value;
-  if (!origin || !token) return none(origin ? 401 : 503);
-  const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
-  if (init.body !== undefined) headers.set("Content-Type", "application/json");
-  await forwardClientIp(headers);
-  try {
-    const response = await fetch(new URL(`/api/v1${path}`, origin), { ...init, headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(seconds * 1000) });
-    return response.ok ? Response.json(await response.json(), { headers: privateAnswer }) : none(response.status);
-  } catch {
-    return none(503);
-  }
-}
-
-const sameOrigin = (request: Request) => ["same-origin", null].includes(request.headers.get("sec-fetch-site")); // Missing in older browsers.
+import { forward, none, privateAnswer, sameOrigin } from "@/lib/voice-routes";
 
 /** Whether an administrator has added a Claude key, and who works here: those names are written right. */
 export async function GET(request: Request) {

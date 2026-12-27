@@ -7,15 +7,37 @@ import type { Dictionary, Locale } from "@/lib/i18n";
 import { findRecords } from "@/lib/voice-actions";
 import { askHelpEvent, helpAnswerEvent, setThemeEvent } from "@/lib/workspace-events";
 import type { App } from "./act";
+import { lookFor, type Ask, type Figures } from "./answers";
 import type { Plan } from "./brain";
-import { catalogFor } from "./catalog";
+import { catalogFor, whereFor } from "./catalog";
 import { knowNames } from "./names";
 import { VoiceBar } from "./voice-bar";
+import styles from "./voice.module.css";
 
 /** Asks the AI what was meant. Null when it has no answer now: the rules then manage alone. */
 const think: App["think"] = async (question) => {
   const response = await fetch("/voice-think", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(question), signal: AbortSignal.timeout(11_000) });
   return response.ok ? ((await response.json()) as { data: Plan | null }).data : null;
+};
+
+/** The numbers of the last questions. They are asked for while the question is still being said, and once more when it is over. */
+const fetched = new Map<string, { at: number; answer: ReturnType<NonNullable<App["figures"]>> }>();
+const figures: App["figures"] = (ask: Ask) => {
+  const name = lookFor(ask);
+  const query = String(new URLSearchParams({ about: ask.about, ...(ask.period ? { period: ask.period } : {}), ...(name ? { name: name.slice(0, 80) } : {}), ...(ask.id ? { customer: String(ask.id) } : {}) }));
+  const now = Date.now();
+  for (const [key, { at }] of fetched) if (now - at > 15_000) fetched.delete(key);
+  const known = fetched.get(query);
+  if (known) return known.answer;
+  const answer = fetch(`/voice-answers?${query}`, { cache: "no-store", signal: AbortSignal.timeout(14_000) }).then(async (response) => {
+    if (response.status === 403) return "denied" as const;
+    if (!response.ok) throw new Error(`The numbers did not come: ${response.status}`);
+    return ((await response.json()) as { data: Figures }).data;
+  });
+  fetched.set(query, { at: now, answer });
+  // A problem is not kept: the next try may work.
+  answer.catch(() => fetched.delete(query));
+  return answer;
 };
 
 /** Asks the help chat, and waits for its answer. */
@@ -32,7 +54,7 @@ const ask: App["ask"] = (question) => new Promise((resolve) => {
 });
 
 /** Connects the voice to this CRM: its pages, search, theme and help chat. */
-export default function VoicePanel({ locale, access, addons, onClose }: { locale: Locale; access: Access; addons: AddonLink[]; onClose: () => void }) {
+export default function VoicePanel({ locale, access, addons, from, onClose }: { locale: Locale; access: Access; addons: AddonLink[]; from: DOMRect | null; onClose: () => void }) {
   const router = useRouter();
   const [spanish, setSpanish] = useState<Dictionary>();
   useEffect(() => {
@@ -53,9 +75,12 @@ export default function VoicePanel({ locale, access, addons, onClose }: { locale
   }, []);
   const catalog = useMemo(() => catalogFor(access, addons, spanish), [access, addons, spanish]);
   const all = useMemo(() => (access.isAdmin ? undefined : catalogFor({ ...access, isAdmin: true }, addons, spanish)), [access, addons, spanish]);
+  const where = useMemo(() => whereFor(catalog, spanish), [catalog, spanish]);
   const app: App = {
     catalog,
     all,
+    figures,
+    where,
     go: (href) => router.push(href),
     refresh: () => router.refresh(),
     theme: (dark) => window.dispatchEvent(new CustomEvent(setThemeEvent, { detail: dark ? "dark" : "light" })),
@@ -63,5 +88,5 @@ export default function VoicePanel({ locale, access, addons, onClose }: { locale
     find: findRecords,
     ...(ai ? { think } : {}),
   };
-  return <VoiceBar app={app} speak={locale} onClose={onClose} />;
+  return <VoiceBar app={app} speak={locale} from={from} colours={styles.root} onClose={onClose} />;
 }
