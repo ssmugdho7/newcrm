@@ -34,11 +34,29 @@ function unlockVoice() {
   window.speechSynthesis.speak(first);
 }
 
+const loadedKey = "voice-page-loaded";
+type Rules = { allowsFeature: (name: string) => boolean };
+/**
+ * A browser keeps the rules of the page it loaded first, and only staff pages allow the microphone. Whoever walked in
+ * from another page (back from a customer's portal, for example) gets this page loaded once more, before they type anything.
+ */
+function loadStaffRules() {
+  const rules = (document as unknown as { featurePolicy?: Rules }).featurePolicy;
+  try {
+    if (!rules || rules.allowsFeature("microphone")) return window.sessionStorage.removeItem(loadedKey);
+    if (window.sessionStorage.getItem(loadedKey)) return;
+    window.sessionStorage.setItem(loadedKey, "1");
+    window.location.reload();
+  } catch { /* no storage: the bar still takes typed commands */ }
+}
+
 /** The microphone button on every staff page (Alt+V), and the bar it opens. */
 export function Voice({ locale, isAdmin, permissions, addons }: { locale: Locale; isAdmin: boolean; permissions: Permission[]; addons: AddonLink[] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const access = useMemo(() => ({ isAdmin, permissions }), [isAdmin, permissions]);
+
+  useEffect(loadStaffRules, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
