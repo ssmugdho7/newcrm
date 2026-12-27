@@ -427,7 +427,7 @@ export class Conversation {
   run(h: Heard, started = false) {
     this.alive = Date.now();
     const { command: c, lang } = h;
-    const say = (line: string) => this.answer({ line, tone: "ok" }, lang, true);
+    const aside = (line: string) => this.answer({ line, tone: "ok" }, lang, true);
     const tell = (key: TextKey) => text(lang, key);
     // About the voice itself. What is on the page, and what was offered, stays.
     switch (c.do) {
@@ -441,24 +441,24 @@ export class Conversation {
       case "size":
         return this.setSmall(c.small);
       case "help":
-        say(tell("hereExamples"));
+        aside(tell("hereExamples"));
         return this.set({ sheet: "examples" });
       case "sound":
         this.sound(c.on);
-        return say(tell(c.on ? "spoken" : "silent"));
+        return aside(tell(c.on ? "spoken" : "silent"));
       case "speed": {
         const now = SPEEDS.findIndex((s) => s === this.mouth.speed);
         const next = c.by ? SPEEDS[now + c.by] : 1;
-        return next ? this.setSpeed(next, lang, tell(c.by > 0 ? "faster" : c.by < 0 ? "slower" : "normal")) : say(tell(c.by > 0 ? "fastest" : "slowest"));
+        return next ? this.setSpeed(next, lang, tell(c.by > 0 ? "faster" : c.by < 0 ? "slower" : "normal")) : aside(tell(c.by > 0 ? "fastest" : "slowest"));
       }
       case "volume": {
         const next = Math.round((this.mouth.volume + c.by * 0.25) * 4) / 4;
         return this.setVolume(Math.max(0.25, next), tell(next > 1 ? "loudest" : next < 0.25 ? "softest" : c.by > 0 ? "louder" : "softer"), lang);
       }
       case "greet":
-        return say(c.thanks ? tell("welcome") : `${hello(lang, new Date(), this.app.where?.zone)} ${tell("hello")}`);
+        return aside(c.thanks ? tell("welcome") : `${hello(lang, new Date(), this.app.where?.zone)} ${tell("hello")}`);
       case "chat":
-        return say(chatLine(c.chat, lang));
+        return aside(chatLine(c.chat, lang));
       case "repeat":
         // The choices are read out again too, if they are still there.
         return this.told && this.answer({ line: this.told.out.line, tone: this.told.out.tone, choices: this.view.reply?.choices }, this.told.lang, true, true);
@@ -469,7 +469,7 @@ export class Conversation {
     }
     if (this.view.sheet) {
       this.set({ sheet: null });
-      if (["close", "cancel", "no"].includes(c.do)) return say(tell("closed"));
+      if (["close", "cancel", "no"].includes(c.do)) return aside(tell("closed"));
     }
 
     this.set({ fresh: false });
