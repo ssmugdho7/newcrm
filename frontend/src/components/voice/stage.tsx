@@ -90,7 +90,8 @@ export function Stage({
   });
 
   return (
-    <section ref={rootRef} popover="manual" data-voice="" data-look={small ? "bar" : "stage"} data-phase={phase} className={`${styles.root} no-print`} aria-label={label} lang={lang}>
+    // `aria-live` keeps it within reach of a screen reader while a window is open: windows hide everything else.
+    <section ref={rootRef} popover="manual" aria-live="off" data-voice="" data-look={small ? "bar" : "stage"} data-phase={phase} className={`${styles.root} no-print`} aria-label={label} lang={lang}>
       <canvas ref={edge} className={styles.edge} aria-hidden="true" />
       <div className={styles.place} style={place ? { left: place.left, width: place.width } : undefined}>
         {children}

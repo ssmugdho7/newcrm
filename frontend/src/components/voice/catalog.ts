@@ -150,6 +150,7 @@ const records: Record<string, [at: string, needs?: string]> = {
   sale: ["/admin/sales", "/admin/invoices"],
   appointment: ["/admin/calendar"],
   event: ["/admin/calendar/events", "/admin/calendar"],
+  vendor: ["/admin/vendors"],
 };
 /** The records behind a spoken answer: the same ones, for the same days. */
 export function whereFor({ pages }: Catalog, spanish: Dictionary = {}): Where {

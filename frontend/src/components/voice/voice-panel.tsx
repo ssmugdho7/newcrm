@@ -24,7 +24,7 @@ const think: App["think"] = async (question) => {
 const fetched = new Map<string, { at: number; answer: ReturnType<NonNullable<App["figures"]>> }>();
 const figures: App["figures"] = (ask: Ask) => {
   const name = lookFor(ask);
-  const query = String(new URLSearchParams({ about: ask.about, ...(ask.period ? { period: ask.period } : {}), ...(name ? { name: name.slice(0, 80) } : {}), ...(ask.id ? { customer: String(ask.id) } : {}) }));
+  const query = String(new URLSearchParams({ about: ask.about, ...(ask.period ? { period: ask.period } : {}), ...(name ? { name: name.slice(0, 80) } : {}), ...(!ask.id ? {} : ask.about === "contact" ? { kind: ask.kind ?? "customer", id: String(ask.id) } : { customer: String(ask.id) }) }));
   const now = Date.now();
   for (const [key, { at }] of fetched) if (now - at > 15_000) fetched.delete(key);
   const known = fetched.get(query);
@@ -85,6 +85,7 @@ export default function VoicePanel({ locale, access, addons, from, onClose }: { 
     refresh: () => router.refresh(),
     theme: (dark) => window.dispatchEvent(new CustomEvent(setThemeEvent, { detail: dark ? "dark" : "light" })),
     ask,
+    helper: () => window.dispatchEvent(new CustomEvent(askHelpEvent, { detail: "" })),
     find: findRecords,
     ...(ai ? { think } : {}),
   };

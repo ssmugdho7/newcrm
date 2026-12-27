@@ -7,6 +7,7 @@ import { cutParts, kindOf, labelWords, LONG, type Part } from "./fields";
 import { deal, everyday, from, hereOf, isPronoun, LINES } from "./everyday";
 import { count, madeOn, menuOption, oneMore, pageAt, type Menu } from "./questions";
 import { bareValue, itemsOf, readChoices, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
+import type { Reach } from "./reach";
 import { readAdd, readRecord, type Kinds, type RecordCommand } from "./records";
 import { readChat, readTone, type Chat } from "./talk";
 import { alike, endDate, isSmall, matchName, ordinal, plain, readNumber, say, strip, tidy, toWords, words, type Lang, type Word } from "./words";
@@ -99,7 +100,7 @@ export type Command =
   /** The list, by one of its columns. */
   | { do: "sort"; by: string[]; said: string }
   | { do: "scroll"; to: "down" | "up" | "top" | "bottom" }
-  | { do: "back" | "forward" | "reload" | "close" | "next" | "previous" | "save" | "cancel" | "yes" | "no" | "stop" | "help" | "dark" | "light" | "clear" | "undo" }
+  | { do: "back" | "forward" | "reload" | "close" | "next" | "previous" | "save" | "cancel" | "yes" | "no" | "stop" | "help" | "helper" | "dark" | "light" | "clear" | "undo" }
   | { do: "language"; lang: Lang }
   /** Answer out loud, or only in writing. */
   | { do: "sound"; on: boolean }
@@ -121,7 +122,7 @@ export type Command =
   /** "How are you?" */
   | { do: "chat"; chat: Chat }
   /** "What is his phone number?", on a customer's page. */
-  | { do: "tell"; what: "phone" | "email" }
+  | { do: "tell"; what: Reach }
   /** "Hello", "thank you": a short word back. */
   | { do: "greet"; thanks: boolean }
   | { do: "ask"; question: string }
@@ -155,6 +156,7 @@ export type Screen = {
   /** The address: "create one" is about this page. */ here?: () => string;
   /** The answers that were just offered: "leave without saving". */ offered?: () => string[][];
   /** The last question about the business, for "and yesterday?". */ asked?: () => Ask | null;
+  /** One record is open, not a list of them. */ record?: () => boolean;
   /** The answer has a list behind it: "show them all". */ behind?: () => boolean;
 };
 
@@ -253,8 +255,13 @@ const WHOLE: Array<[Command, string, string]> = [
   [{ do: "cancel" }, "cancel, cancel it, cancel that, cancel this, never mind, nevermind, forget it", "cancelar, cancela, cancelalo, cancela eso, cancela esto, olvidalo, dejalo"],
   [
     { do: "close" },
-    "close, close it, close this, close that, close the window, close window, close the dialog, close the menu, exit",
-    "cierra, sierra, cerrar, cierralo, cierra esto, cierra eso, cierra la ventana, cerrar ventana, cierra el menu, sal, salir de aqui",
+    "close, close it, close this, close that, close the window, close window, close this window, close the dialog, close the menu, close the page, close this page, close the card, close the answer, close the form, close this form, close the chat, close chat, close the help chat, close help chat, close the help, exit",
+    "cierra, sierra, cerrar, cierralo, cierra esto, cierra eso, cierra la ventana, cerrar ventana, cierra esta ventana, cierra el menu, cierra la pagina, cierra esta pagina, cierra la tarjeta, cierra la respuesta, cierra el formulario, cierra el chat, cierra el chat de ayuda, cierra la ayuda, sal, salir de aqui",
+  ],
+  [
+    { do: "helper" },
+    "open the help chat, open help chat, help chat, show the help chat, show me the help chat, open the helper, open the help, open the chat bot, open the chatbot, open the assistant, ask the helper",
+    "abre el chat de ayuda, chat de ayuda, muestra el chat de ayuda, muestrame el chat de ayuda, abre la ayuda, abre el asistente, abre el chatbot",
   ],
   [
     { do: "back" },
@@ -342,12 +349,20 @@ const SENTENCES = new Map(
 SENTENCES.set("no", { command: { do: "no" }, lang: "en" });
 // Not in the list above: its words count as commands, and "a new leave" is a misheard lead.
 for (const p of LEAVE) if (/sav|discard|guard|descart/.test(p)) SENTENCES.set(p, { command: { do: "cancel" }, lang: /guard|descart/.test(p) ? "es" : "en" });
+/** How those begin: "abre el chat" may go on with "de ayuda", so it waits for the end of the sentence. */
+const BEGUN = new Set([...SENTENCES.keys()].flatMap((s) => s.split(" ").map((_, i, all) => all.slice(0, i).join(" "))));
 /** With the table of an answer on the screen: the page it is from. */
 const ALL = new Set(
-  "see all,see them all,see all of them,show all,show them all,show me all of them,show me them all,show me all,open all,open them,open them all,open the list,open the full list,show me the list,show the list,show me the full list,show the full list,see the list,see the full list,open the table,show me the table,show the table,see the table,see the full table,show me the full table,show everything,show me everything,open it,open that,open this,the full list,the list,ver todo,ver todos,ver todas,muestrame todo,muestrame todos,muestrame todas,muestra todo,muestra todos,muestra todas,abre la lista,abre la lista completa,ver la lista,ver la lista completa,muestrame la lista,muestrame la lista completa,abre la tabla,ver la tabla,muestrame la tabla,abrelo,abrela,abrelos,abrelas,abre todo,abre todos,la lista completa".split(
+  "see all,see them all,see all of them,show all,show them all,show me all of them,show me them all,show me all,open all,open them,open them all,open the list,open the full list,show me the list,show the list,show me the full list,show the full list,see the list,see the full list,open the table,show me the table,show the table,see the table,see the full table,show me the full table,show everything,show me everything,open it,open that,open this,the full list,the list,ver todo,ver todos,ver todas,muestrame todo,muestrame todos,muestrame todas,muestra todo,muestra todos,muestra todas,abre la lista,abre la lista completa,ver la lista,ver la lista completa,muestrame la lista,muestrame la lista completa,abre la tabla,ver la tabla,muestrame la tabla,abrelo,abrela,abrelos,abrelas,abre todo,abre todos,la lista completa,open the record,open their record,open the customer,open the lead,open the vendor,open their page,open their profile,open the profile,show me the record,go to the record,go to their page,go there,take me there,abre la ficha,abre su ficha,abre el registro,abre el cliente,abre el prospecto,abre el proveedor,abre su pagina,muestrame la ficha,ver la ficha,ve a la ficha,ve a su ficha,ve alla,llevame alla".split(
     ",",
   ),
 );
+/** Not a ticket or a task: those are finished by it (see records.ts). */
+const SHUTS = new Set(["close", "shut", "cierra", "cerrar", "cierre"]);
+const SHUT =
+  /^(?:close|shut|cierra|cerrar|cierre) (?!.*\b(?:date|time|fecha|hora|out|sesion|tickets?|tasks?|projects?|jobs?|deals?|opportunit\w+|claims?|leads?|permits?|tareas?|proyectos?|trabajos?|negocios?|oportunidad\w*|reclamos?|prospectos?|permisos?|casos?)\b)\S+(?: \S+){0,3}$/;
+/** To a page, and not to what was just talked about. */
+const GO = /^(open|go|take|bring|abre|abrir|abreme|ve|vamos|ir|llevame)$/;
 const QUICK = new Set(["back", "forward", "close", "next", "previous", "scroll", "dark", "light", "help"]);
 
 /* ------------------------------------------------------------------ verbs */
@@ -637,7 +652,9 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   const list = tidy(raw);
   const n = list.map((w) => w.n);
   const said = languageOf(n, lang);
-  const done = (command: Command, l: Lang = said, free = false): Heard => ({ command, lang: l, quick: QUICK.has(command.do), free, sure: certain(command) });
+  // "Close" may go on with "the task", "help" with "chat".
+  const half = (n.length === 1 || SHUTS.has(n[0]!)) && BEGUN.has(n.join(" "));
+  const done = (command: Command, l: Lang = said, free = false): Heard => ({ command, lang: l, quick: QUICK.has(command.do) && !half, free, sure: certain(command) });
 
   const fixed = whole(raw) ?? whole(list) ?? whole(strip(raw));
   // A list of choices is open: "the second one", "Northstar".
@@ -646,19 +663,11 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   if (choice) return done(choice, said, true);
   const offered = screen.offered?.() ?? [];
   if (offered.length && (LEAVE.has(n.join(" ")) || !(fixed && ["yes", "no", "save", "cancel", "close", "stop", "undo", "agree"].includes(fixed.command.do)))) {
-    const near = offered
-      .map((o, i) => ({
-        i,
-        s:
-          LEAVE.has(n.join(" ")) && LEAVE.has(o.join(" "))
-            ? 1
-            : matchName(
-                trimSmall(list.slice(verb("press", n)?.used ?? verb("open", n)?.used ?? 0)).map((w) => w.n),
-                o,
-              ),
-      }))
-      .sort((a, b) => b.s - a.s);
-    if (near[0]!.s >= 0.75 && near[0]!.s > (near[1]?.s ?? 0) + 0.02) return done({ do: "pick", n: near[0]!.i + 1 });
+    const name = trimSmall(list.slice(verb("press", n)?.used ?? verb("open", n)?.used ?? 0)).map((w) => w.n);
+    const near = offered.map((o, i) => ({ i, s: LEAVE.has(n.join(" ")) && LEAVE.has(o.join(" ")) ? 1 : matchName(name, o) })).sort((a, b) => b.s - a.s);
+    // "3 invoices are overdue." "Show me the invoices" are those three, but "open the invoices" is the page with that name.
+    const page = near[0]!.s < 0.95 && GO.test(n[0]!) && catalog.pages.some((p) => namesOf(p).some(({ w }) => w.join(" ") === name.join(" ")));
+    if (!page && near[0]!.s >= 0.75 && near[0]!.s > (near[1]?.s ?? 0) + 0.02) return done({ do: "pick", n: near[0]!.i + 1 });
   }
   if (screen.behind?.() && [raw, list, strip(raw)].some((x) => ALL.has(x.map((w) => w.n).join(" ")))) return done({ do: "all" });
   if (fixed) return done(fixed.command, raw.length === 1 && raw[0]!.n === "no" ? lang : fixed.lang);
@@ -675,6 +684,8 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
 
   const labels = screen.labels();
   const form = labels.length ? formOf(screen) : null;
+  // "Close the calendar" shuts what is open, and never opens it. "Close date Friday" is a box.
+  if (SHUT.test(n.join(" ")) && !(form && startsWithBox(list, form))) return { ...done({ do: "close" }), quick: false };
   // "How many leads do I have?" And "how many are there?", about the list on the screen.
   const at0 = form?.busy ? null : hereOf(screen, catalog);
   const many = form && startsWithBox(list, form) ? null : count(list, catalog, at0?.list && !at0.record ? at0.page : null);
@@ -682,7 +693,9 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   // "How much came in this month?", "and last month?": about the business, answered on the spot. In a form it has to be clear.
   const before = screen.asked?.() ?? null;
   const question = readQuestion(list, said, before);
-  if (question && usual?.command.do !== "create" && !(form?.busy && (!question.clear || startsWithBox(list, form)))) {
+  // "Their phone number" is about the record that is open, "and their phone number" about whoever was asked about.
+  const here = usual?.command.do === "tell" && screen.record?.() && !(question && /^(?:and|y|also|(?:and )?(?:what|how) about|que hay de) /.test(raw.map((w) => w.n).join(" ")));
+  if (question && !here && usual?.command.do !== "create" && !(form?.busy && (!question.clear || startsWithBox(list, form)))) {
     const or = many ?? (usual?.command.do === "list" || usual?.command.do === "go" ? usual.command : undefined);
     return done({ do: "answer", ask: question.ask, ...(or ? { or } : {}) }, question.lang);
   }
@@ -961,7 +974,7 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
         // Half a word can sound like another page: only a clear name opens before the sentence is over.
         const clear =
           hit.score >= 0.95 && !form?.busy && (!open || namesOf(page).some((x) => x.lang === open.lang && x.w.length === hit.used && x.w.every((w, i) => alike(body[hit.at + i]!.n, w) >= 0.95)));
-        if (open || hit.score >= 0.95) return { ...done(l && filter ? { do: "list", page, list: l, filter } : { do: "go", page }, open?.lang ?? hit.lang), quick: clear };
+        if (open || hit.score >= 0.95) return { ...done(l && filter ? { do: "list", page, list: l, filter } : { do: "go", page }, open?.lang ?? hit.lang), quick: clear && !BEGUN.has(n.join(" ")) };
       } else if (open && l?.search && q.length <= 5) return done({ do: "list", page, list: l, q: say(q), filter: filter && l.filters?.[filter] ? filter : undefined, open: true }, open.lang, true);
     }
     if (open) {

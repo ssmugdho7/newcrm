@@ -68,6 +68,8 @@ const LAG = 1200;
 const LONG_LAG = 4000;
 /** Words the CRM just said itself: after this much silence they are an answer, for of its own voice the rest would have come in, too. */
 const SETTLED = 500;
+/** Nobody answers sooner than this: words that come in so soon after the CRM's last one are its own. */
+const BLINK = 250;
 /** So long after its last word a loudspeaker is really silent. */
 const TAIL = 120;
 /** The last word of a sentence comes in about this long after it was spoken. */
@@ -243,12 +245,20 @@ export class Ears {
     if (over && (!rest || over.endsWith(` ${rest}`) || !this.real(rest, ear.lang, true))) return { ...take, texts: [over], before: [], echo: true, mine: this.mine(over, ear, turn) };
     if (!rest) {
       if (hits > 2) leaks = true;
-      // "Parker", right after "…or Parker Household?"
-      const person = !leaks || (!this.echo.now && !whole && size(text) <= 4 && performance.now() - ear.changedAt > SETTLED);
-      return person && this.real(text, ear.lang, true) ? { ...take, before: [], echo: true, mine: leaks } : null;
+      if (!leaks) return this.real(text, ear.lang, true) ? { ...take, before: [], echo: true, mine: false } : null;
+      // "Parker", right after "…or Parker Household?" What came in while it was speaking was its own voice, also when not all of it was heard.
+      const theirs = whole || this.echo.now || performance.now() - ear.changedAt < SETTLED ? "" : this.later(text, ear);
+      if (!theirs || size(theirs) > 4 || !this.real(theirs, ear.lang, true)) return null;
+      return { ...take, texts: theirs === text ? take.texts : [theirs], before: [], echo: true, mine: true };
     }
     if ((doubt || size(rest) === 1) && !this.real(rest, ear.lang, doubt)) return null;
     return { ...take, texts: [...new Set(cut.map((c) => c.rest).filter(Boolean))], before: [], echo: true, mine: !whole && this.mine(rest, ear, turn) };
+  }
+  /** The words that came in after the CRM was silent again. */
+  private later(text: string, ear: Ear) {
+    const from = this.echo.over + BLINK;
+    const first = pieces(text).find((_, i) => (ear.times[Math.min(i, ear.times.length - 1)] ?? 0) > from);
+    return first ? text.split(/\s+/).slice(first.at).join(" ") : "";
   }
   private mine(text: string, ear: Ear, turn: Turn) {
     return leaks && this.echo.since(Math.max(ear.since - LONG_LAG, turn.startedAt - TAIL)).some((own) => own.lang === ear.lang && !withoutEcho(text, own.text).rest);

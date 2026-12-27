@@ -11,6 +11,7 @@ use App\Models\SalesDocument;
 use App\Models\SalesPayment;
 use App\Models\Task;
 use App\Models\User;
+use App\Models\Vendor;
 use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,6 +49,17 @@ class VoiceAnswersTest extends TestCase
     private function ask(string $about, ?string $period = null, ?string $name = null, ?int $customer = null): array
     {
         return $this->getJson('/api/v1/voice/answers?'.http_build_query(array_filter(['about' => $about, 'period' => $period, 'name' => $name, 'customer' => $customer])))->assertOk()->json('data');
+    }
+
+    /** @return array<string, mixed> */
+    private function reach(string $kind, int $id): array
+    {
+        return $this->getJson("/api/v1/voice/answers?about=contact&kind=$kind&id=$id")->assertOk()->json('data');
+    }
+
+    private function vendor(array $more): Vendor
+    {
+        return Vendor::query()->forceCreate($more + ['type' => 'supplier', 'active' => true, 'created_by' => User::factory()->create(['role' => UserRole::Admin])->id]);
     }
 
     private function invoice(CustomerAccount $for, int $cents, string $issued, string $due, string $status = 'published'): SalesDocument
@@ -140,6 +152,68 @@ class VoiceAnswersTest extends TestCase
         $this->assertSame([], $this->ask('owed', null, '%')['who']);
     }
 
+    public function test_how_to_reach_somebody(): void
+    {
+        $this->signIn([Permissions::CUSTOMERS_MANAGE, Permissions::LEADS_VIEW_ALL, Permissions::PURCHASING_VIEW]);
+        $person = fn (CustomerAccount $at, string $name, string $email, ?string $phone = null): User => tap(User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => $at->id, 'name' => $name, 'email' => $email]),
+            fn (User $user) => $user->forceFill(['contact_phone' => $phone])->save());
+        $person($this->parker, 'Sam Parker', 'sam@example.com');
+        $jamie = $person($this->parker, 'Jamie Reed', 'jamie@example.com', '(813) 555-0143');
+        $this->parker->forceFill(['phone' => '(813) 555-0142', 'service_address' => "12 Oak Street\nTampa, FL 33602", 'primary_contact_id' => $jamie->id])->save();
+
+        // The customer first, then the people there, the one to call first at the top.
+        $parker = $this->ask('contact', null, 'parker');
+        $this->assertSame([['id' => $this->parker->id, 'kind' => 'customer', 'name' => 'Parker Household', 'detail' => null]], $parker['who']);
+        $this->assertSame(['Parker Household', 'Jamie Reed', 'Sam Parker'], array_column($parker['rows'], 'title'));
+        $this->assertSame(['(813) 555-0142', null, '12 Oak Street, Tampa, FL 33602'], [$parker['rows'][0]['phone'], $parker['rows'][0]['email'], $parker['rows'][0]['address']]);
+        // Somebody who works there has their own numbers, and the way to the record is the customer's.
+        $one = $this->ask('contact', null, 'jamie reed');
+        $this->assertSame([[$jamie->id, 'contact', 'Parker Household'], 1], [[$one['who'][0]['id'], $one['who'][0]['kind'], $one['who'][0]['detail']], count($one['rows'])]);
+        $this->assertSame([$this->parker->id, '(813) 555-0143', 'jamie@example.com'], [$one['rows'][0]['id'], $one['rows'][0]['phone'], $one['rows'][0]['email']]);
+
+        // Several of that name, of any kind: they say which one, and that one counts from then on.
+        $lead = Lead::factory()->create(['name' => 'Parker Jones', 'phone' => '(813) 555-0190', 'email' => 'jones@example.com', 'city' => 'Miami']);
+        Lead::factory()->create(['name' => 'Parker Spam', 'junk_at' => now()]);
+        $before = Lead::factory()->create(['name' => 'Parker Before']);
+        $this->morgan->forceFill(['source_lead_id' => $before->id])->save();
+        $vendor = $this->vendor(['name' => 'Parker Supplies', 'contact_name' => 'Alex Stone', 'phone' => '(813) 555-0111']);
+        $all = $this->ask('contact', null, 'Parker');
+        $this->assertSame([['customer', 'Parker Household'], ['lead', 'Parker Jones'], ['vendor', 'Parker Supplies']], array_map(fn (array $who): array => [$who['kind'], $who['name']], $all['who']));
+        $this->assertSame([0, []], [$all['count'], $all['rows']]);
+        $this->assertSame(['(813) 555-0190', 'Miami'], [$this->reach('lead', $lead->id)['rows'][0]['phone'], $this->reach('lead', $lead->id)['rows'][0]['address']]);
+        $this->assertSame([$vendor->id, '(813) 555-0111'], [$this->ask('contact', null, 'Alex Stone')['rows'][0]['id'], $this->ask('contact', null, 'Alex Stone')['rows'][0]['phone']]);
+        // Heard with other letters, nobody at all, and never a pattern.
+        $this->assertSame(['Morgan Household'], array_column($this->ask('contact', null, 'Morgen')['who'], 'name'));
+        $this->assertSame([[], []], [$this->ask('contact', null, 'Zimmerman')['who'], $this->ask('contact', null, '%')['who']]);
+        // A customer who is one person is not on their own card twice.
+        $person(CustomerAccount::factory()->create(['name' => 'Robin Lane']), 'Robin Lane', 'robin@example.com', '(813) 555-0166');
+        $robin = $this->ask('contact', null, 'robin lane')['rows'];
+        $this->assertSame([1, '(813) 555-0166', 'robin@example.com'], [count($robin), $robin[0]['phone'], $robin[0]['email']]);
+
+        foreach (['', '&name=', '&name=Parker&id=1', '&name=Parker&id=1&kind=staff'] as $wrong) {
+            $this->getJson("/api/v1/voice/answers?about=contact$wrong")->assertUnprocessable();
+        }
+    }
+
+    public function test_nobody_hears_the_number_of_a_record_they_may_not_open(): void
+    {
+        $this->parker->forceFill(['phone' => '(813) 555-0142'])->save();
+        $person = User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => $this->parker->id, 'name' => 'Sam Parker']);
+        $lead = Lead::factory()->create(['name' => 'Parker Jones', 'phone' => '(813) 555-0190']);
+        $vendor = $this->vendor(['name' => 'Parker Supplies']);
+
+        $me = $this->signIn();
+        $this->assertSame([], $this->ask('contact', null, 'Parker')['who']);
+        foreach ([['customer', $this->parker->id], ['contact', $person->id], ['lead', $lead->id], ['vendor', $vendor->id]] as [$kind, $id]) {
+            $this->assertSame([[], []], [$this->reach($kind, $id)['who'], $this->reach($kind, $id)['rows']]);
+        }
+        // Their own lead.
+        $lead->assignees()->attach($me->id);
+        $this->assertSame(['Parker Jones'], array_column($this->ask('contact', null, 'Parker')['who'], 'name'));
+        $this->signIn(role: UserRole::Customer);
+        $this->getJson('/api/v1/voice/answers?about=contact&name=Parker')->assertForbidden();
+    }
+
     public function test_the_day_has_what_this_person_may_see(): void
     {
         $me = $this->signIn();
@@ -177,7 +251,7 @@ class VoiceAnswersTest extends TestCase
         foreach (['received', 'invoiced', 'owed', 'overdue', 'spent', 'profit', 'estimates', 'best', 'business', 'customers'] as $about) {
             $this->getJson($url.$about)->assertForbidden();
         }
-        foreach (['leads', 'appointments', 'tasks', 'projects', 'tickets', 'day'] as $about) {
+        foreach (['leads', 'appointments', 'tasks', 'projects', 'tickets', 'contact&name=Morgan', 'day'] as $about) {
             $this->getJson($url.$about)->assertOk();
         }
         // They hear of no customer they do not work for.

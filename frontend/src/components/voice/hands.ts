@@ -339,11 +339,19 @@ export function readScreen(): Form {
 }
 export const lastSpot = () => (lastBox?.isConnected ? labelWords(boxes().find((b) => b.el === lastBox)?.label ?? "") : []);
 export const wroteIn = (box: Box | null) => {
+  if (box) follow(box.el);
   lastBox = box?.el ?? null;
   wroteAt = performance.now();
   // Notes are often said in pieces: they stay the place to write in.
   if (chosen && !(box?.el === chosen && typeOf(box) === "long")) chosen = null;
 };
+
+/** A long form moves along with what is said: the filled box is on the screen, and not under the voice bar. */
+function follow(el: HTMLElement) {
+  const { top, bottom } = el.getBoundingClientRect();
+  if (top > 90 && bottom < window.innerHeight - 150) return;
+  el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 
 /** Go to a box; the next words go in there. */
 export function goTo(box: Box) {
@@ -1022,7 +1030,15 @@ export function unsaved(): boolean {
   const layer = windowOnTop();
   return layer ? written.has(layer) : [...written].some((el) => shown(el) && !el.matches("dialog,[role=dialog]"));
 }
-export const forgetWork = () => written.clear();
+/** They said to leave it. A form that is still there a moment later was not left: it counts again. */
+export function forgetWork() {
+  const [old, at] = [[...written], location.href];
+  written.clear();
+  window.setTimeout(() => location.href === at && old.forEach((el) => el.isConnected && shown(el) && written.add(el)), 2500);
+}
+
+/** The help chat, which stands beside the page. */
+export const chatBeside = () => [...document.querySelectorAll<HTMLElement>("[data-beside]")].find(shown) ?? null;
 
 /** Close what is on top. */
 export function closeTop(): boolean {
@@ -1037,8 +1053,7 @@ export function closeTop(): boolean {
   }
   const layer = top();
   if (layer === main()) {
-    // The help chat stands beside the page.
-    const chat = document.querySelector<HTMLElement>("[data-beside]");
+    const chat = chatBeside();
     const cross = chat && buttons(chat).find((b) => /^(close|cerrar)\b/.test(plain(b.text)));
     cross?.el.click();
     return Boolean(cross);

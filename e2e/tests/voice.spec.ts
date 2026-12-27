@@ -107,6 +107,8 @@ test("staff open pages, fill in a lead and save it by voice, in English and Span
 
   await say(page, "en", "open the calendar");
   await expect(page).toHaveURL(/\/admin\/calendar$/);
+  // The page opens before the sentence is over. Whoever goes on right away is not talked over with the answer.
+  await expect.poll(() => spoken(page)).toEqual(["en: Opening Calendar"]);
   await say(page, "es", "muéstrame las facturas sin pagar");
   await expect(page).toHaveURL(/\/admin\/invoices\?state=unpaid$/);
   await expect(bar.getByRole("status")).toContainText("Mostrando Facturas");
@@ -345,6 +347,45 @@ test("records are made, changed and followed up by voice from the customer on th
   await say(page, "es", "guárdalo");
   await expect(status).toContainText("Guardado");
   await expect(page.locator(".reminder-note", { hasText: "Llamar por la voz" }).first()).toBeVisible();
+});
+
+test("the voice knows how to reach somebody, and opens and closes what it is told", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const bar = page.locator("section[data-voice]");
+  const status = bar.getByRole("status");
+  await expect(status).toContainText("What can I do for you?");
+
+  // Said digit by digit, written as usual.
+  await say(page, "en", "what is Bright Line Electric's phone number");
+  await expect.poll(async () => (await spoken(page)).at(-1)).toBe("en: Bright Line Electric’s phone number is 8 1 3, 5 5 5, 0 1 4 2.");
+  await expect(status).toContainText("Bright Line Electric’s phone number is (813) 555-0142.");
+  await expect(bar.getByRole("group", { name: "Bright Line Electric" })).toContainText("(813) 555-0142");
+  await say(page, "es", "cuál es el correo de Morgan");
+  await expect(status).toContainText(/Morgan Household .*customer@smartchoice\.test/);
+  await say(page, "en", "open the record");
+  await expect(page.getByRole("heading", { name: /^Morgan Household/ })).toBeVisible();
+
+  const chat = page.getByRole("dialog", { name: "Help chat" });
+  await say(page, "en", "open the help chat");
+  await expect(chat).toBeVisible();
+  await say(page, "en", "close the chat");
+  await expect(chat).toBeHidden();
+  await expect(page.getByRole("heading", { name: /^Morgan Household/ })).toBeVisible();
+
+  await say(page, "en", "new task call it order shingles");
+  await expect(page.locator('main input[name="name"]')).toHaveValue("Order shingles");
+  await say(page, "en", "call it order more shingles");
+  await expect(page.locator('main input[name="name"]')).toHaveValue("Order more shingles");
+  // Nothing is lost without asking, also when only the beginning of a sentence was heard so far.
+  await say(page, "en", "close the task");
+  await expect(status).toContainText("is not saved");
+  await say(page, "en", "yes");
+  await expect(page.locator('main input[name="name"]')).toHaveCount(0);
+  await crashes.assertHealthy();
 });
 
 test("with a Claude key only unclear sentences are sent, and the answer is carried out", async ({ page }) => {

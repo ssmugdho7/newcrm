@@ -4,6 +4,6 @@ import { forward, none, sameOrigin } from "@/lib/voice-routes";
 export async function GET(request: Request) {
   if (!sameOrigin(request)) return none(403);
   const asked = new URL(request.url).searchParams;
-  const query = new URLSearchParams(["about", "period", "name", "customer"].flatMap((name) => (asked.get(name) ? [[name, asked.get(name)!]] : [])));
+  const query = new URLSearchParams(["about", "period", "name", "customer", "kind", "id"].flatMap((name) => (asked.get(name) ? [[name, asked.get(name)!]] : [])));
   return forward(`/voice/answers?${query}`, { method: "GET" }, 12);
 }

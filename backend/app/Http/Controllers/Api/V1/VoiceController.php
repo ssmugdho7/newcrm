@@ -8,6 +8,7 @@ use App\Support\Help\ClaudeClient;
 use App\Support\Help\HelpAssistant;
 use App\Support\Voice\VoiceAnswers;
 use App\Support\Voice\VoiceBrain;
+use App\Support\Voice\VoiceContacts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -34,12 +35,16 @@ class VoiceController extends Controller
         $input = $request->validate([
             'about' => ['required', Rule::in(array_keys(VoiceAnswers::TOPICS))],
             'period' => ['nullable', 'string', 'regex:'.VoiceAnswers::PERIOD],
-            'name' => ['nullable', 'string', 'max:80'],
+            'name' => [Rule::requiredIf($request->input('about') === 'contact' && ! $request->filled('id')), 'nullable', 'string', 'max:80'],
             'customer' => ['nullable', 'integer', 'min:1'],
+            // Whoever they want to reach, once it is clear which one.
+            'kind' => ['nullable', 'required_with:id', Rule::in(array_keys(VoiceContacts::KINDS))],
+            'id' => ['nullable', 'integer', 'min:1'],
         ]);
         abort_unless(VoiceAnswers::allows($user, $input['about']), 403);
 
-        return response()->json(['data' => VoiceAnswers::about($user, $input['about'], $input['period'] ?? null, $input['name'] ?? null, isset($input['customer']) ? (int) $input['customer'] : null)]);
+        return response()->json(['data' => VoiceAnswers::about($user, $input['about'], $input['period'] ?? null, $input['name'] ?? null,
+            isset($input['customer']) ? (int) $input['customer'] : null, isset($input['id']) ? [$input['kind'], (int) $input['id']] : null)]);
     }
 
     /** What was meant, as steps for the browser; null when the rules have to manage alone. Nothing is stored. */

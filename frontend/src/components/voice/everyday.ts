@@ -3,8 +3,10 @@
  * gas", "who owes me money", "only the unpaid ones", "sort by date", "print it". Pure code; each reader
  * answers null when the sentence is not its own.
  */
+import { askedIn } from "./answers";
 import { kindOf, type Part } from "./fields";
 import { pageAt } from "./questions";
+import { readReach } from "./reach";
 import { findName, takeFilters, trimSmall, type Catalog, type Command, type Create, type FilterId, type ListPage, type Page, type Screen } from "./understand";
 import { endDate, isSmall, ordinal, plain, readDate, readNumber, say, type Lang, type Word } from "./words";
 
@@ -185,21 +187,15 @@ export function everyday(words: Word[], catalog: Catalog, screen: Screen, busy: 
   if (!words.length) return null;
   const n = words.map((w) => w.n);
   // These open their own window; the CRM asks before one with work in it closes.
-  if (/\/\d+/.test(screen.here?.() ?? "") && !busy) {
-    const text = n.join(" ");
-    const [, en] =
-      /^(?:what is|whats|tell me|give me|read me|do you have|do we have) (?:(?:his|her|their|its|the|this|that|customers?|clients?|leads?|vendors?) )*(phone|number|telephone|cell|email)(?: number| address)?(?: (?:of|for) (?:this|that|the) (?:customer|client|lead|vendor|person))?$/.exec(
-        text,
-      ) ?? [];
-    const [, es] =
-      /^(?:cual es|dime|dame|tienes|tenemos) (?:(?:el|la|su|un) )?(numero|telefono|celular|correo|email)(?: de telefono| electronico)?(?: (?:de|del) (?:este |esta |el |la )?(?:cliente|prospecto|proveedor|persona))?$/.exec(
-        text,
-      ) ?? [];
-    const what = en ?? es;
-    if (what) return { command: { do: "tell", what: /mail|correo/.test(what) ? "email" : "phone" }, lang: en ? "en" : "es", free: false };
-  }
   const made = remind(words, n, catalog) ?? spent(words, n, catalog);
   if (made || busy) return made;
+  // "What is their phone number?"
+  const reach = readReach(
+    words,
+    () => true,
+    () => true,
+  );
+  if (reach && !reach.name) return { command: { do: "tell", what: reach.what ?? "phone" }, lang: askedIn(` ${n.join(" ")} `, langOf(n)) };
   const text = n.join(" ");
   const page = (id: string) => catalog.pages.find((p) => p.id === id);
   const only = (id: string, filter: FilterId): Command | null => {

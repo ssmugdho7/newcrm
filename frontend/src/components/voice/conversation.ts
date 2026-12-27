@@ -2,7 +2,7 @@
  * Voice commands, part 17: the conversation. It listens, finds out what was meant, has it done, and
  * answers. What people see of it is in `view`; voice-bar.tsx draws that.
  */
-import { act, barred, suggest, type App, type Found, type Outcome } from "./act";
+import { act, barred, outside, suggest, type App, type Found, type Outcome } from "./act";
 import { hello, takePeriod, type Ask } from "./answers";
 import { fromPlan, question } from "./brain";
 import { canHear, Ears, type Take, type Trouble } from "./ears";
@@ -39,7 +39,7 @@ const FADES = 10_000;
 let learned: Lang | null = null;
 const languages = (choice: Choice, speak: Lang): Lang[] => (choice !== "auto" ? [choice] : (learned ?? speak) === "es" ? ["es", "en"] : ["en", "es"]);
 
-const page: Omit<Screen, "offered" | "asked" | "behind" | "here"> = {
+const page: Omit<Screen, "offered" | "asked" | "behind" | "here" | "record"> = {
   labels,
   buttons: () => buttons(reach()).map((b) => words(b.text)),
   submits: () =>
@@ -197,7 +197,10 @@ export class Conversation {
     this.screen = {
       ...page,
       here: () => this.from ?? location.pathname,
-      offered: () => (this.choices ?? []).map((c) => words(c.title)),
+      // A lead or a task opens over its list.
+      record: () => /\/\d+/.test(this.from ?? location.pathname) || /[?&]open=\d/.test(location.search),
+      // "And the phone?" is a question, and no choice.
+      offered: () => (this.choices ?? []).map((c) => (c.heard || c.leave || (c.href && !outside(c.href)) ? words(c.title) : [])),
       asked: () => (this.asked && Date.now() - this.asked.at < RECENT ? this.asked.ask : null),
       behind: () => this.all !== undefined,
     };
@@ -458,7 +461,7 @@ export class Conversation {
         return this.setVolume(Math.max(0.25, next), tell(next > 1 ? "loudest" : next < 0.25 ? "softest" : c.by > 0 ? "louder" : "softer"), lang);
       }
       case "greet":
-        return aside(c.thanks ? tell("welcome") : `${hello(lang, new Date(), this.app.where?.zone)} ${tell("hello")}`);
+        return aside(c.thanks ? tell("welcome") : `${hello(lang, new Date())} ${tell("hello")}`);
       case "chat":
         return aside(chatLine(c.chat, lang));
       case "repeat":

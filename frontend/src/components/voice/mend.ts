@@ -88,6 +88,17 @@ const isTime = (words: Word[]) => readTime(words.map((w) => w.n))?.used === word
 const isDate = (words: Word[]) => readDate(words.map((w) => w.n))?.used === words.length;
 const isNumber = (words: Word[]) => words.length > 0 && words.every((w) => /^[$+]?[\d-]+$/.test(w.n) || readNumber([w.n]) !== null);
 
+/** "Call it order shingles", "ponle de nombre…": the words after it are the name. On an open form that is its name box. */
+const CALL_IT = /(^| )(?:(?:call|name|title) (?:it|this)|ponle (?:de|por|como) (?:nombre|titulo)|llamal[oa]|nombral[oa]|que se llame) (?=\S)/;
+const NEW = /^(?:(?:please|can you|could you|quiero|por favor) )*(?:new|create|add|make|start|nuev[oa]|crea|crear|agrega|agregar|haz|anade)\b/;
+function named(said: Word[], form: () => boolean): Word[] {
+  const hit = CALL_IT.exec(said.map((w) => w.n).join(" "));
+  if (!hit) return said;
+  const many = (text: string) => text.split(" ").filter(Boolean).length;
+  const from = many(hit.input.slice(0, hit.index));
+  return [...said.slice(0, from), ...toWords(!NEW.test(hit.input) && form() ? "name is" : "named"), ...said.slice(from + many(hit[0]))];
+}
+
 export function understand(text: string, catalog: Catalog, lang: Lang, screen: Screen = NONE): Heard | null {
   // What is on the screen is read once for all the tries below.
   let boxes: string[][] | undefined;
@@ -96,6 +107,7 @@ export function understand(text: string, catalog: Catalog, lang: Lang, screen: S
   const still: Screen = {
     last: screen.last,
     here: screen.here,
+    record: screen.record,
     menu: screen.menu,
     offered: screen.offered,
     asked: screen.asked,
@@ -105,7 +117,7 @@ export function understand(text: string, catalog: Catalog, lang: Lang, screen: S
     labels: () => (boxes ??= screen.labels()),
     buttons: () => (presses ??= screen.buttons()),
   };
-  const said = toWords(text);
+  const said = named(toWords(text), () => (still.form?.().fields.length ?? 0) > 0);
   if (!said.length || said.length > 80) return null;
   return new Reader(
     catalog,

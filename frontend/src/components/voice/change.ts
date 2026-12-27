@@ -234,15 +234,37 @@ export const asking = question;
 /* ------------------------------------------------------------------ finish, reopen, another status */
 
 const DONE = [["complete"], ["completed"], ["finished"], ["finish"], ["done"], ["close"], ["resolved"]];
-export async function mark(command: Extract<RecordCommand, { do: "mark" }>, app: App, tell: T, lang: Lang): Promise<Outcome> {
+/** What an open one may be called; the first that is there. */
+const AGAIN = [
+  ["reopened"],
+  ["open"],
+  ["abierto"],
+  ["abierta"],
+  ["in", "progress"],
+  ["en", "progreso"],
+  ["en", "curso"],
+  ["active"],
+  ["activo"],
+  ["not", "started"],
+  ["sin", "empezar"],
+  ["no", "iniciada"],
+];
+/** The window on top is a form for a new record, or one with changes that are not saved. */
+const writing = () => unsaved() || /^(new|add|edit|create|nuev[oa]|agregar|anadir|editar|crear)\b/.test(plain(windowOnTop()?.querySelector<HTMLElement>("h1,h2,h3")?.innerText ?? ""));
+/** Null for "close the lead": it has no such state, so it is about the window it is in. */
+export async function mark(command: Extract<RecordCommand, { do: "mark" }>, app: App, tell: T, lang: Lang): Promise<Outcome | null> {
+  const closes = command.words[0] === "closed";
+  if (closes && !command.target.q && !command.target.n && writing()) return null;
   const at = await locate(command.target, app, tell, lang, (t) => ({ ...command, target: t }));
   if (at !== "here" && !isRow(at)) return at;
   const finishes = /^(complete|completed|done|finished|completo|completa|completad[oa]|terminad[oa]|terminar|hech[oa]|list[oa])$/.test(command.words[0]!);
-  const states = [...ways(command.words), ...(finishes ? DONE : [])];
+  const states = [...ways(command.words), ...(finishes || closes ? DONE : []), ...(command.words[0] === "reopen" ? AGAIN : [])];
   const is = (text: string) => {
     const name = words(text.replace(/\s+\d+$/, "")).filter((w) => !["mark", "as", "set", "to", "marcar", "marca", "como"].includes(w));
     return states.some((s) => s.join(" ") === name.join(" "));
   };
+  /** The cross of a window is no state. */
+  const cross = (b: Press) => /^(close|cerrar)$/.test(plain(b.text)) && Boolean(windowOnTop()?.contains(b.el));
   if (isRow(at)) {
     // Most lists have the status right in the row.
     const list = [...at.el.querySelectorAll<HTMLSelectElement>("select")].find((x) => shown(x) && !x.disabled && /^(status|estado|move|mover)\b/.test(plain(x.getAttribute("aria-label") ?? "")));
@@ -261,7 +283,7 @@ export async function mark(command: Extract<RecordCommand, { do: "mark" }>, app:
   }
   // Its status is a list on the page: that says exactly what was asked.
   const box = boxes().find((b) => b.kind === "status" && !inRow(b.el)) ?? null;
-  const button = own().find((b) => is(b.text) && b.el.getAttribute("role") !== "tab" && !b.el.matches("[role=combobox]")) ?? null;
+  const button = own().find((b) => is(b.text) && !cross(b) && b.el.getAttribute("role") !== "tab" && !b.el.matches("[role=combobox]")) ?? null;
   const press = button ?? (box ? null : await firstMenu(is));
   if (press) {
     if (guarded(press)) {
@@ -276,7 +298,17 @@ export async function mark(command: Extract<RecordCommand, { do: "mark" }>, app:
   }
   const done = box && (await choose(box, states));
   if (done) return instant(box.el, `${box.label}: ${done}.`);
-  return edit({}, [{ label: ["status"], kind: "status", value: command.words.map((w): Word => ({ o: w, n: w })) }], app, tell, lang);
+  if (closes && at === "here" && windowOnTop()) return null;
+  // On the form for changing it: the first of these that is in the list.
+  const status = (state: string[]): Part[] => [{ label: ["status"], kind: "status", value: state.map((w): Word => ({ o: w, n: w })) }];
+  const form = await edit({}, [], app, tell, lang);
+  if (form.tone !== "ok") return form;
+  for (const state of states) {
+    const tried = await fillAll(status(state), true);
+    if (tried.done.length) return filled(tried, tell);
+    if (tried.missed.some((m) => m.none)) break;
+  }
+  return filled(await fillAll(status(command.words), true), tell);
 }
 
 async function choose(box: Box, states: string[][]): Promise<string | null> {

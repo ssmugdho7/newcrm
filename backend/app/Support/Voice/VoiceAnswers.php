@@ -40,7 +40,7 @@ final class VoiceAnswers
         'leads' => null, 'customers' => Permissions::CUSTOMERS_MANAGE,
         'received' => Permissions::SALES_VIEW, 'invoiced' => Permissions::SALES_VIEW, 'owed' => Permissions::SALES_VIEW, 'overdue' => Permissions::SALES_VIEW,
         'spent' => Permissions::SALES_VIEW, 'profit' => Permissions::SALES_VIEW, 'estimates' => Permissions::SALES_VIEW, 'best' => Permissions::SALES_VIEW,
-        'appointments' => null, 'tasks' => null, 'projects' => null, 'tickets' => null,
+        'appointments' => null, 'tasks' => null, 'projects' => null, 'tickets' => null, 'contact' => null,
         'day' => null, 'business' => Permissions::SALES_VIEW,
     ];
 
@@ -51,6 +51,9 @@ final class VoiceAnswers
     private const OF_CUSTOMER = ['received', 'invoiced', 'owed', 'overdue', 'estimates', 'appointments', 'projects'];
 
     private const ROWS = 6;
+
+    /** From here on two names sound the same, out of 100. */
+    public const ALIKE = 78;
 
     /** @param  int|null  $customer  only what belongs to this customer */
     private function __construct(private readonly User $user, private readonly ?string $period, private readonly ?int $customer = null, private readonly ?string $for = null) {}
@@ -65,10 +68,14 @@ final class VoiceAnswers
     /**
      * @param  string|null  $name  a customer, as it was said; for expenses what they were for
      * @param  int|null  $customer  the one they picked, when several have that name
+     * @param  array{string, int}|null  $record  the kind and the number of whoever they want to reach
      * @return array<string, mixed>
      */
-    public static function about(User $user, string $about, ?string $period = null, ?string $name = null, ?int $customer = null): array
+    public static function about(User $user, string $about, ?string $period = null, ?string $name = null, ?int $customer = null, ?array $record = null): array
     {
+        if ($about === 'contact') {
+            return ['about' => $about] + VoiceContacts::reach($user, $name, ...($record ?? []));
+        }
         $asked = ['about' => $about, 'period' => $period];
         $who = null;
         if (($name !== null || $customer !== null) && in_array($about, self::OF_CUSTOMER, true)) {
@@ -124,21 +131,24 @@ final class VoiceAnswers
         if ($written->isNotEmpty()) {
             return ($exact->isNotEmpty() ? $exact : $written)->values()->toBase();
         }
-        $words = fn (string $text): array => preg_split('/[^a-z0-9]+/', Str::lower(Str::ascii($text)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $said = $words($name);
-        $alike = $known->toBase()->limit(5000)->pluck('name', 'id')->map(function (string $called) use ($said, $words): float {
-            $parts = $words($called);
-            $best = array_map(fn (string $word): float => max([0, ...array_map(function (string $part) use ($word): float {
-                similar_text($word, $part, $percent);
-
-                return max($percent, metaphone($word) !== '' && metaphone($word) === metaphone($part) ? 88 : 0);
-            }, $parts)]), $said);
-
-            return $best === [] ? 0 : min($best);
-        })->filter(fn (float $score): bool => $score >= 78)->sortDesc();
+        $alike = $known->toBase()->limit(5000)->pluck('name', 'id')->map(fn (string $called): float => self::sounds($name, $called))->filter(fn (float $score): bool => $score >= self::ALIKE)->sortDesc();
         $close = $alike->filter(fn (float $score): bool => $score >= $alike->first() - 4)->keys()->take(5);
 
         return $close->isEmpty() ? new Collection : CustomerAccount::query()->whereKey($close->all())->orderBy('name')->orderBy('id')->get(['id', 'name', 'phone'])->toBase();
+    }
+
+    /** How much a name sounds like the one that was said, from 0 to 100: every word that was said has to be in it. */
+    public static function sounds(string $said, string $name): float
+    {
+        $words = fn (string $text): array => preg_split('/[^a-z0-9]+/', Str::lower(Str::ascii($text)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $parts = $words($name);
+        $best = array_map(fn (string $word): float => max([0, ...array_map(function (string $part) use ($word): float {
+            similar_text($word, $part, $percent);
+
+            return max($percent, metaphone($word) !== '' && metaphone($word) === metaphone($part) ? 88 : 0);
+        }, $parts)]), $words($said));
+
+        return $best === [] ? 0 : min($best);
     }
 
     /** The customers this person may hear of when they ask about that. */

@@ -4,6 +4,7 @@
  * the numbers, and this file makes a sentence and a small table of them. Nothing is opened: people
  * stay on the page they are on. Pure code.
  */
+import { reached, readReach, type Reach } from "./reach";
 import type { Card, Row } from "./stage";
 import { isSmall, plain, readNumber, say, type Lang, type Word } from "./words";
 
@@ -22,6 +23,8 @@ export type About =
   | "tasks"
   | "projects"
   | "tickets"
+  /** A phone number, an e-mail address, where somebody is. */
+  | "contact"
   /** "How is my day?" */
   | "day"
   /** "How is business?" */
@@ -31,15 +34,20 @@ export type Ask = {
   /** "this_month", "last_7_days", "month_10", "weekday_5": the same names as on the server. Without: all of them, or what is open now. */ period?: string;
   /** Only what belongs to this customer; for expenses, what they were for. */ name?: string;
   /** The customer they picked, when several have that name. */ id?: number;
+  /** With `contact`: it is a lead, a vendor, or somebody who works at a customer. */ kind?: string;
+  /** With `contact`: what they want to know of them. */ what?: Reach;
+  /** "Call Parker" */ call?: boolean;
   /** Money was asked for, and not how many. */ much?: boolean;
   /** "Who was the last lead?" */ last?: boolean;
   /** Only the late ones. */ late?: boolean;
   /** Tasks of everybody, not only their own. */ team?: boolean;
 };
-export type Figure = { kind: string; id: number | string | null; title: string; detail?: string | null; cents?: number | null; at?: string | null; count?: number };
+export type Figure = { kind: string; id: number | string | null; title: string; detail?: string | null; cents?: number | null; at?: string | null; count?: number } & Partial<
+  Record<Reach, string | null>
+>;
 /** What the CRM answers. */
 export type Figures = {
-  /** The customers that fit the name. None: it was probably misheard. */ who?: Array<{ id: number; name: string; detail?: string | null }>;
+  /** The customers that fit the name. None: it was probably misheard. */ who?: Array<{ id: number; name: string; detail?: string | null; kind?: string }>;
   /** The first and the last day it is about. */ days?: [from: string, to: string];
   count: number;
   cents?: number;
@@ -167,7 +175,7 @@ const DAY_ALONE =
   /\bday\b|\bdia\b|\bplan\b|brief|summar|catch me|fill me|up to|update|\bnew\b|\bnews\b|did i miss|should i do|needs|resumen|corriente|tanto|noved|nuevo|actualizame|toca|debo hacer|que hacer|me perdi/;
 const BUSINESS = whole(
   `${GIVE}(?:how|hows) (?:is |are |was |were |did |have |has )?(?:(?:the |our |my )?(?:business|company|firm|shop|numbers)|we|i|things|money)(?: doing| going| do| been doing| been| looking| run| running)*,how is everything(?: going)?,` +
-    `${GIVE}(?:how is|hows) (?:business|the business) (?:doing |going )?(?:so far|lately),${GIVE}(?:my |our |the |los |las |mis |nuestros )*(?:business )?(?:numbers|figures|results|numeros|cifras|resultados)(?: for| of| de| del)?,` +
+    `${GIVE}(?:how is|hows) (?:business|the business) (?:doing |going )?(?:so far|lately),${GIVE}(?:(?:what are|what were|whats|what is|cuales son|cuales fueron) )?(?:my |our |the |los |las |mis |nuestros )*(?:business )?(?:numbers|figures|results|numeros|cifras|resultados)(?: for| of| de| del)?,` +
     "como (?:va|esta|estuvo|anda|marcha|le va a|fue|le fue a) (?:el |la |mi |nuestro |nuestra )?(?:negocio|empresa|compania),como (?:vamos|estamos|andamos|nos va|nos fue|nos esta yendo|me fue|me va|van las cosas|va todo)",
 );
 /** "How was yesterday?", "what happened last week?": only with the days it is about. */
@@ -236,6 +244,27 @@ export function readQuestion(said: Word[], lang: Lang, before: Ask | null = null
     intro = p !== undefined;
   }
   const all = ` ${said.map((w) => w.n).join(" ")} `;
+  // "What is Parker's phone number?", and after another question about Parker "and their e-mail?".
+  const reach = readReach(
+    said,
+    (name) => name.every((w) => FILLERS.has(w.n) || isSmall(w.n)) || TOPICS.some(([, words]) => words.test(` ${name.map((w) => w.n).join(" ")} `)),
+    (name) => takePeriod(name).period !== undefined,
+  );
+  const known = reach && !reach.name && before?.name && before.about !== "spent" ? before : null;
+  if (reach && (reach.name || known))
+    return {
+      ask: {
+        about: "contact",
+        name: reach.name ?? known?.name,
+        ...(known?.id ? { id: known.id } : {}),
+        ...(known?.kind ? { kind: known.kind } : {}),
+        ...(reach.what ? { what: reach.what } : {}),
+        ...(reach.call ? { call: true } : {}),
+      },
+      lang: spoken,
+      clear: politely || reach.clear,
+    };
+  if (reach) return null;
   const { period, rest } = takePeriod(said);
   const text = ` ${rest.map((w) => w.n).join(" ")} `;
   const clear = politely || ASKS.test(all);
@@ -315,7 +344,9 @@ export function sameFor(said: Word[], lang: Lang, before: Ask | null): Asked | n
   const also = ALSO.exec(text);
   if (!before || !also || / tell me /.test(also[0]) || !(before.name || before.about === "spent")) return null;
   const words = said.slice(also[0].trim().split(" ").length).filter((w) => !isSmall(w.n) && !/^(on|for|en|de)$/.test(w.n));
-  return words.length && words.length <= 3 && !words.some((w) => FILLERS.has(w.n)) ? { ask: { ...before, id: undefined, name: say(words) }, lang: askedIn(text, lang), clear: false } : null;
+  return words.length && words.length <= 3 && !words.some((w) => FILLERS.has(w.n))
+    ? { ask: { ...before, id: undefined, kind: undefined, name: say(words) }, lang: askedIn(text, lang), clear: false }
+    : null;
 }
 
 const FOR: Array<[RegExp, string]> = [
@@ -446,8 +477,9 @@ function compared(now: number, before: number | undefined, period: string | unde
 }
 const and = (list: string[], lang: Lang) =>
   list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} ${lang === "es" ? (/^h?i(?!e)/i.test(list.at(-1)!) ? "e" : "y") : "and"} ${list.at(-1)}`;
-export const hello = (lang: Lang, now: Date, zone?: string) => {
-  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", hourCycle: "h23" }).format(now));
+/** By the clock of the person who is spoken to; the company can be in another time zone. */
+export const hello = (lang: Lang, now: Date) => {
+  const hour = now.getHours();
   return lang === "es" ? (hour < 12 ? "¡Buenos días!" : hour < 19 ? "¡Buenas tardes!" : "¡Buenas noches!") : hour < 12 ? "Good morning!" : hour < 18 ? "Good afternoon!" : "Good evening!";
 };
 
@@ -457,7 +489,7 @@ type Tell = (f: Figures, ask: Ask, p: string, now: Date, zone?: string) => strin
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const nextOf = (f: Figures, now: Date) => f.rows.find((r) => r.at && Date.parse(r.at) >= now.getTime() - 60_000);
 
-const EN: Record<Exclude<About, "day" | "business">, Tell> = {
+const EN: Record<Exclude<About, "day" | "business" | "contact">, Tell> = {
   leads(f, ask, p, now, zone) {
     const [first] = f.rows;
     if (ask.last) return first ? `The latest lead is ${first.title}${place(first)}. It came in ${onDay(first.at!, "en", now, zone)}.` : "There are no leads yet.";
@@ -581,7 +613,7 @@ const EN: Record<Exclude<About, "day" | "business">, Tell> = {
   },
 };
 
-const ES: Record<Exclude<About, "day" | "business">, Tell> = {
+const ES: Record<Exclude<About, "day" | "business" | "contact">, Tell> = {
   leads(f, ask, p, now, zone) {
     const [first] = f.rows;
     if (ask.last) return first ? `El último prospecto es ${first.title}${place(first)}. Llegó ${onDay(first.at!, "es", now, zone)}.` : "Todavía no hay prospectos.";
@@ -712,7 +744,7 @@ const ES: Record<Exclude<About, "day" | "business">, Tell> = {
 function day(f: Figures, lang: Lang, now: Date, zone?: string): string {
   const es = lang === "es";
   const p = f.parts ?? {};
-  const out = [hello(lang, now, zone)];
+  const out = [hello(lang, now)];
   const visits = p.appointments;
   if (visits) {
     const next = nextOf(visits, now);
@@ -802,6 +834,7 @@ const TITLES: Record<About, [en: string, es: string]> = {
   tasks: ["Your tasks", "Tus tareas"],
   projects: ["Projects", "Proyectos"],
   tickets: ["Support tickets", "Tickets de soporte"],
+  contact: ["Contact", "Contacto"],
   day: ["Your day", "Tu día"],
   business: ["Business", "El negocio"],
 };
@@ -810,22 +843,39 @@ const titleOf = (about: About, lang: Lang) => TITLES[about][lang === "es" ? 1 : 
 /** The page behind these shows them another way, so a number on the link would puzzle people. */
 const UNCOUNTED: About[] = ["owed", "best", "spent", "estimates"];
 
+const KIND: Record<string, [en: string, es: string]> = { customer: ["customer", "cliente"], lead: ["lead", "prospecto"], vendor: ["vendor", "proveedor"] };
 /** The sentence, and the table behind it. */
 export function answer(asked: Ask, f: Figures, lang: Lang, where: Where, now = new Date()): Told {
   const es = lang === "es";
   const [only, ...others] = f.who ?? [];
-  if (f.who && !only) return { line: es ? `No veo ningún cliente llamado «${asked.name}».` : `I don't see a customer called “${asked.name}”.`, nobody: true };
+  const people = asked.about === "contact";
+  if (f.who && !only)
+    return {
+      line: people
+        ? es
+          ? `No veo a nadie llamado «${asked.name}».`
+          : `I don't see anybody called “${asked.name}”.`
+        : es
+          ? `No veo ningún cliente llamado «${asked.name}».`
+          : `I don't see a customer called “${asked.name}”.`,
+      nobody: true,
+    };
   if (others.length) {
+    const kinds = new Set(f.who!.map((one) => one.kind));
     // Two with the very same name: the CRM then says what tells them apart. Of a phone number the end is enough.
-    const title = ({ name, detail }: (typeof others)[number]) => {
-      if (!detail) return name;
+    const title = ({ name, detail, kind }: (typeof others)[number]) => {
+      if (!detail) return kinds.size > 1 && KIND[kind!] ? `${name}, ${KIND[kind!]![es ? 1 : 0]}` : name;
       const end = /\d{4}$/.exec(detail.replace(/\D/g, ""))?.[0];
       return `${name}, ${end ? `${es ? "teléfono terminado en" : "phone ending in"} ${end}` : detail}`;
     };
-    return { line: es ? "Hay varios con ese nombre. ¿Cuál?" : "There are several with that name. Which one?", which: f.who!.map((one) => ({ title: title(one), ask: { ...asked, name: one.name, id: one.id } })) };
+    return {
+      line: es ? "Hay varios con ese nombre. ¿Cuál?" : "There are several with that name. Which one?",
+      which: f.who!.map((one) => ({ title: title(one), ask: { ...asked, name: one.name, id: one.id, ...(one.kind ? { kind: one.kind } : {}) } })),
+    };
   }
   // The name as it is written in the CRM, also when it was heard a little differently.
   const ask = only ? { ...asked, name: only.name } : asked;
+  if (ask.about === "contact") return reached(ask, f, lang, where);
   if (where.called && f.rows.some((r) => r.kind === "category")) f = { ...f, rows: f.rows.map((r) => (r.kind === "category" ? { ...r, title: where.called!(r.title, lang) } : r)) };
   const p = periodName(ask.period, lang);
   const list = (about: About, figures: Figures, period?: string) => where.list({ ...ask, about, period }, figures);
