@@ -77,10 +77,11 @@ export async function SignInPage({ area, notice, googleError, twoStep }: { area:
   const text = copy[area];
   return <AuthShell area={area} title={text.title} lede={text.lede} footer={<>
     <p className="sign-in-divider">or</p>
-    <Link className="sign-in-switch" href={text.switchHref}>
+    {/* A plain link: the staff side has its own browser rules (microphone, phone), and they only start with a full page load. */}
+    <a className="sign-in-switch" href={text.switchHref}>
       <span>{text.switchLabel}<strong>{text.switchTitle}</strong></span>
       <ArrowRight size={18} aria-hidden="true" />
-    </Link>
+    </a>
   </>}>
     {notice && <p className="notice success" role="status">{notice}</p>}
     {googleError && <p className="notice error" role="alert">{googleError === "no-account"

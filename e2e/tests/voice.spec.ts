@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { accounts, signIn, watchForCrashes } from "./helpers";
+import { accounts, demoPassword, signIn, watchForCrashes } from "./helpers";
 
 /**
  * A stand-in for the browser's speech recognition, microphone and speaking voice. `say` is what the recogniser of that
@@ -258,6 +258,33 @@ test("without a microphone a command can be typed, and restricted pages stay clo
   await command.press("Enter");
   await expect(bar.getByRole("status")).toContainText("Your account can't open");
   await expect(page).toHaveURL(/\/admin\/reminders$/);
+});
+
+test("the browser lets staff use the microphone, whichever page they came from", async ({ page }) => {
+  // A browser keeps the rules of the first page it loaded, and the customer pages do not allow the microphone.
+  const allowed = () => page.evaluate(() => (document as unknown as { featurePolicy: { allowsFeature: (name: string) => boolean } }).featurePolicy.allowsFeature("microphone"));
+  const signInHere = async () => {
+    await page.locator('input[name="email"]').fill(accounts.staff);
+    await page.locator('input[name="password"]').fill(demoPassword);
+    await page.locator('form button[type="submit"]').click();
+  };
+  await page.goto("/sign-in");
+  expect(await allowed()).toBe(false);
+  await page.getByRole("link", { name: /Staff sign-in/ }).click();
+  await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  await expect.poll(() => allowed().catch(() => false)).toBe(true);
+  await signInHere();
+  await expect(page).toHaveURL(/\/admin$/);
+  expect(await allowed()).toBe(true);
+
+  // Straight into the workspace from a customer page, without a full page load.
+  await page.goto("/register");
+  expect(await allowed()).toBe(false);
+  // The page loads itself once more, so an answer can be cut off by that load; the next one counts.
+  await page.evaluate(() => (window as unknown as { next: { router: { push: (href: string) => void } } }).next.router.push("/admin/reminders"));
+  await expect(page).toHaveURL(/\/admin\/reminders$/);
+  await expect.poll(() => allowed().catch(() => false)).toBe(true);
+  await expect(page.getByRole("button", { name: "Speak a command" })).toBeVisible();
 });
 
 test("customers have no voice commands", async ({ page }) => {
