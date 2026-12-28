@@ -1,9 +1,10 @@
 /** Voice commands, part 11: carry out one command, and say in one short line what happened. */
 import { answer, type Ask, type Figures, type Where } from "./answers";
-import { add, agree, asking, edit, mark, remove } from "./change";
+import { add, agree, asking, bestInMenus, door, edit, firstMenu, mark, remove } from "./change";
 import type { Plan, Question } from "./brain";
 import type { Card } from "./stage";
-import { chatLine } from "./talk";
+import { pageAt } from "./questions";
+import { chatLine, type Chat } from "./talk";
 import { fillAll, filled } from "./fill";
 import {
   arrived,
@@ -16,10 +17,10 @@ import {
   choiceBox,
   closeChoices,
   closeTop,
-  column,
   emptyBox,
   findBox,
   findButton,
+  foldAway,
   forgetWork,
   goTo,
   guarded,
@@ -51,12 +52,15 @@ import {
   wait,
   windowOnTop,
   WORK,
+  sortBy,
+  type Holds,
+  type Way,
 } from "./hands";
-import { labelWords, type Part } from "./fields";
+import { labelWords, ways, type Part } from "./fields";
 import { guesses, understand } from "./mend";
 import { text, type TextKey } from "./text";
 import type { Catalog, Command, Heard } from "./understand";
-import { isPronoun } from "./everyday";
+import { fileNames, isPronoun } from "./everyday";
 import { matchName, plain, toWords, words, type Lang } from "./words";
 
 export type Found = {
@@ -115,6 +119,8 @@ type Of = { kind: "customer" | "lead" | "project"; id: string; name: string };
 /** The form the voice opened last, and the sentence that did it. `of`: the record they came from. `given`: the form already knows it. */
 let opened: { id: string; turn: number; form: Element | null; of?: Of; given?: boolean } = { id: "", turn: -1, form: null };
 const KINDS = { customers: "customer", leads: "lead", projects: "project" } as const;
+/** What the record on the screen is called, or its window. */
+const nameHere = () => (windowOnTop()?.querySelector<HTMLElement>("h1,h2") ?? document.querySelector<HTMLElement>("main .record-name h1, main h1"))?.innerText.trim() ?? "";
 function recordHere(): Of | undefined {
   const [, list, id] = /^\/admin\/(customers|leads|projects)\/(\d+)/.exec(location.pathname) ?? [];
   if (!list || !id) return undefined;
@@ -136,7 +142,7 @@ function personHere(): { kind: string; id: number; name: string } | undefined {
     return undefined;
   };
   const here = location.pathname + location.search;
-  const own = known(here, document.querySelector<HTMLElement>("main .record-name h1, main h1")?.innerText.trim() ?? "");
+  const own = known(here, nameHere());
   if (own || !/\/\d+|[?&]open=\d/.test(here)) return own;
   for (const link of (windowOnTop() ?? document.querySelector("main"))?.querySelectorAll<HTMLAnchorElement>("a[href^='/']") ?? []) {
     const theirs = shown(link) && known(link.getAttribute("href")!, link.innerText.trim());
@@ -145,12 +151,24 @@ function personHere(): { kind: string; id: number; name: string } | undefined {
   return undefined;
 }
 
+/** "Log me out", "cierra mi sesión" */
+const OUT = /^(?:(?:log|sign)(?: me)? ?out|(?:cierra|cerrar)(?: la| mi)? sesion|sacame)$/;
+/** What comes first in a sorted list. */
+const FIRST: Partial<Record<Holds, Record<Way, TextKey>>> = {
+  past: { down: "newestFirst", up: "oldestFirst" },
+  next: { down: "latestFirst", up: "soonestFirst" },
+  sum: { down: "highestFirst", up: "lowestFirst" },
+  name: { down: "zToA", up: "aToZ" },
+};
+
 /** A page can be slow to come: the server makes it first. */
 const SLOW = 12_000;
 /** A phone number or an e-mail address: another program opens, and the page stays. */
 export const outside = (href: string) => /^(?:tel|mailto):/.test(href);
 const opens = (c?: Found) => c?.href !== undefined && !c.leave && !outside(c.href);
 const LEAVES = ["go", "list", "count", "find", "create", "back", "forward", "reload", "close", "cancel", "page", "all"];
+/** Changing or deleting another record than the one that is open: its page opens. */
+const elsewhere = (c: Command) => (c.do === "edit" || c.do === "mark" || c.do === "delete") && Boolean(c.target.n || c.target.q || c.target.href);
 
 /** `anyway`: they were asked about leaving, and said yes. */
 export async function act(command: Command, app: App, lang: Lang, state: State, anyway = false): Promise<Outcome> {
@@ -158,7 +176,7 @@ export async function act(command: Command, app: App, lang: Lang, state: State, 
   const window = ["go", "list", "count", "create", "all"].includes(command.do) ? windowOnTop() : null;
   // "Close" is about the help chat while that is open. "The first one" of a card is another page, too.
   const chat = command.do === "close" && !windowOnTop() ? chatBeside() : null;
-  const leaving = (LEAVES.includes(command.do) && !chat) || (command.do === "pick" && opens(state.choices?.at(command.n > 0 ? command.n - 1 : -1)));
+  const leaving = (LEAVES.includes(command.do) && !chat) || elsewhere(command) || (command.do === "pick" && opens(state.choices?.at(command.n > 0 ? command.n - 1 : -1)));
   // A misheard word must not cost anyone what they wrote. The rest of the sentence that opened the form is fine.
   if (
     leaving &&
@@ -178,7 +196,8 @@ export async function act(command: Command, app: App, lang: Lang, state: State, 
   // The window of a record has at most a place for a note: that is no form.
   if (look && !anyway && opened.turn !== state.turn && readScreen().busy && formNow() && boxes().length > 1)
     return { line: text(lang, "leaveLook", { name: look }), tone: "care", choices: [{ title: text(lang, "leave"), heard: { command, lang, quick: false, free: false, sure: true } }] };
-  if (!["option", "choices", "focus", "press", "scroll", "close", "cancel", "no", "back", "answer", "chat"].includes(command.do)) await closeChoices();
+  if (!["option", "choices", "focus", "press", "scroll", "close", "cancel", "no", "back", "answer", "chat", "missing"].includes(command.do)) await closeChoices();
+  if (anyway && elsewhere(command)) forgetWork();
   const out = await perform(command, app, lang, state);
   if (anyway && LEAVES.includes(command.do)) forgetWork();
   if (window) void leave(window, from, command.do === "create");
@@ -186,20 +205,38 @@ export async function act(command: Command, app: App, lang: Lang, state: State, 
   if (!out.undo && out.tone !== "miss" && ["go", "list", "count", "find", "create", "press", "pick", "clear", "page", "sort", "all"].includes(command.do)) return { ...out, undo: () => back(from) };
   return out;
 }
+/** A new record that was closed or saved: "go back" does not open its empty form once more. */
+let shutForm = "";
+const shutting = (at: string) => {
+  if (/\/(?:new|create)\b|[?&](?:new|create)=/.test(at)) shutForm = at;
+};
+/** Small talk, and "what page is this?". */
+export function talkBack(chat: Chat, app: App, lang: Lang): string {
+  if (chat !== "where") return chatLine(chat, lang);
+  const page = pageAt(location.pathname, app.catalog);
+  const list = page ? (page.names[lang][0] ?? page.names.en[0]!) : "";
+  const name = (windowOnTop() || location.pathname !== page?.href.split("?")[0] ? nameHere() : "") || list || document.title;
+  return list && plain(name) !== plain(list) ? text(lang, "hereRecord", { name, list }) : text(lang, "hereIs", { name });
+}
 /** One record on a page of its own, or a new one: closing it goes back to its list. */
 function toList(app: App): boolean {
   const pages = app.catalog.pages.map((p) => p.href.split("?")[0]!);
   const here = location.pathname;
   if (pages.includes(here)) return false;
   const list = pages.filter((p) => !["/", "/admin"].includes(p) && here.startsWith(`${p}/`)).sort((a, b) => b.length - a.length)[0];
-  if (!list) return false;
-  app.go(list);
+  // The page says itself where it belongs: a new invoice to the invoices, and the changes of a record to that record.
+  const own = document.querySelector<HTMLAnchorElement>("main a.back-link[href]")?.getAttribute("href");
+  const to = own && (!list || /\/edit$/.test(here)) ? own : list;
+  if (!to) return false;
+  shutting(location.href);
+  app.go(to);
   return true;
 }
 /** A page that is a form has its own way out. */
 function pressCancel(): boolean {
   const hit = openChoices() || windowOnTop() ? null : findButton(["cancel"], 0.9);
   if (!hit || guarded(hit)) return false;
+  shutting(location.href);
   pressIt(hit.el);
   return true;
 }
@@ -238,8 +275,11 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
     case "list": {
       const { list, page, filter, q } = command;
       if (q && list.search) {
-        app.go(list.search(q));
-        return openMatch(q, list.search(q), tell, name(page.names));
+        // "Parker's unpaid invoices": his, and only those.
+        const only = filter && list.filters?.[filter];
+        const href = both(list.search(q), only);
+        app.go(href);
+        return openMatch(q, href, tell, name(page.names), Boolean(only));
       }
       const href = filter && list.filters?.[filter];
       if (href) {
@@ -258,7 +298,7 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
     case "count": {
       const { page, list, filter, q, money } = command;
       const now = location.pathname + location.search;
-      const href = command.here ? now : (q && list?.search?.(q)) || (filter && list?.filters?.[filter]) || page.href;
+      const href = command.here ? now : (q && list?.search && both(list.search(q), filter && list.filters?.[filter])) || (filter && list?.filters?.[filter]) || page.href;
       if (now !== href) app.go(href);
       await until(() => arrived(href), SLOW);
       let last: number | null = null;
@@ -306,7 +346,11 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       app.go(state.all.href);
       return ok(tell("showing", { name: state.all.title }));
     case "chat":
-      return ok(chatLine(command.chat, lang));
+      return ok(talkBack(command.chat, app, lang));
+    case "missing": {
+      const need = missing();
+      return ok(need.length ? tell("stillNeeded", { name: need.slice(0, 5).join(", ") }) : tell("nothingMissing"), { save: !need.length });
+    }
 
     case "choices": {
       const box = choiceBox(command.label, command.in);
@@ -331,6 +375,7 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
 
     case "create": {
       const { what, lead } = command;
+      shutForm = "";
       // Opened a moment ago, while the sentence was still being said: keep it.
       const isOpen = () => arrived(what.href) && base().querySelector(WORK) !== null && boxes().length > 0;
       const mine = isOpen() && stillOpen(what.id);
@@ -420,7 +465,16 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       return agree(tell, state.agree);
 
     case "press": {
-      const hit = findButton(command.words, command.verb ? 0.62 : 0.8);
+      const { file } = command;
+      const seen = findButton(command.words, command.verb ? 0.62 : 0.8);
+      // "Print" is often in the record's own menu, next to its name.
+      const hidden =
+        seen || !command.verb || openChoices()
+          ? null
+          : file
+            ? await bestInMenus(fileNames(file, command.said))
+            : await firstMenu((t) => ways(command.words).some((w) => matchName(w, words(t)) >= 0.8));
+      const hit = seen ?? hidden;
       if (hit) {
         if (guarded(hit)) {
           pointAt(hit.el);
@@ -439,6 +493,7 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
         else box.el.focus();
         return ok(tell("pressed", { name: box.label }));
       }
+      if (file) return miss(tell("noFile", { name: tell(file) }));
       return miss(tell("noButton", { name: command.said }));
     }
 
@@ -483,10 +538,22 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
     }
 
     case "sort": {
-      const hit = column(command.by);
-      if (!hit) return miss(tell("noColumn", { name: command.said }));
-      hit.el.click();
-      return ok(tell("sorted", { name: hit.name }));
+      const at = location.pathname + location.search;
+      const out = await sortBy(command.by, command.way);
+      // An empty list has no order. It is on the screen, and says so itself.
+      if (out === "empty") return command.open ? miss(tell("noRow")) : ok("");
+      if (!out) return miss(tell("noColumn", { name: command.said }));
+      if (command.open) {
+        const row = rows()[0];
+        if (!row || !(await openLine(row))) return miss(tell("noRow"));
+        return ok(tell("opening", { name: row.name || row.text.slice(0, 60) }));
+      }
+      const first = out.way && FIRST[out.holds]?.[out.way];
+      const undo = async () => {
+        app.go(at);
+        return true;
+      };
+      return ok(first ? tell("sortedWay", { name: out.name, way: tell(first) }) : tell("sorted", { name: out.name }), { undo });
     }
 
     case "page": {
@@ -508,7 +575,9 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       // An open list or window is what they want to get out of. Windows with an own address close by going back.
       const window = windowOnTop();
       if (openChoices() || (window && !/[?&](new|edit|create)=/.test(location.search))) return closeTop() ? ok(tell("closed")) : miss(tell("nothingOpen"));
+      const here = location.href;
       history.back();
+      if (shutForm && (await until(() => location.href !== here, 1500)) && location.href === shutForm) history.back();
       return ok(tell("back"));
     }
     case "forward":
@@ -540,12 +609,12 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
 
     case "close":
       if (state.choices?.length || state.card) return ok(tell("closed"));
-      return closeTop() || pressCancel() || toList(app) ? ok(tell("closed")) : miss(tell("nothingOpen"));
+      return closeTop() || pressCancel() || foldAway() || toList(app) ? ok(tell("closed")) : miss(tell("nothingOpen"));
     case "no":
     case "cancel": {
       if (state.choices?.length || state.card || (command.do === "no" && unsaved() && !asking())) return ok(tell("fine"), { save: state.save });
       // The way out of the form goes before the help chat beside it.
-      return (command.do === "cancel" && pressCancel()) || closeTop() || (command.do === "cancel" && readScreen().busy && toList(app)) ? ok(tell("closed")) : ok(tell("fine"));
+      return (command.do === "cancel" && (pressCancel() || foldAway() || (readScreen().busy && !windowOnTop() && !openChoices() && toList(app)))) || closeTop() ? ok(tell("closed")) : ok(tell("fine"));
     }
     case "yes":
       // Deleting needs the word itself.
@@ -567,9 +636,12 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       const end = await settled(form, at);
       if (end.is === "wrong") {
         const where = end.box ? labelNear(end.box) || (end.box.closest("label") ?? (end.box as HTMLInputElement).labels?.[0])?.innerText.trim().split("\n")[0] || "" : "";
-        return miss(tell("notSaved", { name: [where, end.why].filter(Boolean).join(": ") || "…" }), { save: true });
+        // "Company is required" says already where.
+        const told = end.why && plain(end.why).includes(plain(where));
+        return miss(told ? tell("refused", { name: end.why }) : tell("notSaved", { name: [where, end.why].filter(Boolean).join(": ") || "…" }), { save: true });
       }
       opened = { id: "", turn: -1, form: null };
+      shutting(at);
       return ok(tell(end.is === "saved" ? "saved" : "saving"), { done: true });
     }
 
@@ -590,6 +662,12 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       return ok(name ? `${name}: ${value}` : value);
     }
     case "guarded": {
+      if (OUT.test(command.verb)) {
+        const out = await door();
+        if (!out) return { line: tell("guarded"), tone: "care" };
+        pointAt(out.el);
+        return { line: tell("yourself", { name: nameOf(out) }), tone: "care" };
+      }
       const hit = findButton([...command.verb.split(" "), ...command.words], 0.55) ?? findButton(command.verb.split(" "), 0.5);
       if (hit) {
         pointAt(hit.el);
@@ -685,8 +763,18 @@ async function find(q: string, app: App, tell: T, lang: Lang): Promise<Outcome> 
   return { line: tell("several"), tone: "ok", choices: found.slice(0, 6) };
 }
 
+/** A search in a list, and only some of it. */
+function both(search: string, only?: string): string {
+  if (!only) return search;
+  const to = new URL(search, location.href);
+  const part = new URL(only, location.href);
+  if (part.pathname !== to.pathname) return search;
+  part.searchParams.forEach((value, key) => to.searchParams.set(key, value));
+  return to.pathname + to.search;
+}
+
 /** After a search in a list: one match opens by itself. */
-async function openMatch(q: string, href: string, tell: T, name: string): Promise<Outcome> {
+async function openMatch(q: string, href: string, tell: T, name: string, some = false): Promise<Outcome> {
   if (!(await until(() => arrived(href), SLOW))) return { line: tell("searched", { list: name, name: q }), tone: "ok" };
   await wait(60);
   const need = words(q);
@@ -696,7 +784,7 @@ async function openMatch(q: string, href: string, tell: T, name: string): Promis
     await openLine(fits[0]!);
     return { line: tell("opening", { name: fits[0]!.name || q }), tone: "ok" };
   }
-  if (!list.length) return { line: tell("notFound", { name: q }), tone: "miss" };
+  if (!list.length) return { line: tell(some ? "noneOf" : "notFound", { name: q }), tone: "miss" };
   const choices = list.slice(0, 6).flatMap((r) => (r.link?.getAttribute("href") ? [{ title: r.name, detail: besides(r), href: r.link.getAttribute("href")! }] : []));
   return { line: tell("matches", { count: total() ?? list.length, name: q }), tone: "ok", choices: choices.length > 1 ? choices : undefined };
 }

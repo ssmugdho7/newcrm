@@ -115,6 +115,10 @@ export function withoutEcho(heard: string, spoken: string, came?: number[], said
   return { rest: rest.join(" "), doubt: rest.length > 0 && h.length - best.j <= s.length - best.i, whole: best.i === s.length, hits: best.hits };
 }
 
+/** A whole sentence by itself: nothing that comes after it belongs to it. */
+export const ALONE =
+  /^(?:(?:ok|okay|muchas|mil|great|perfect|perfecto|yes|si|no) )*(?:thanks|thank you|gracias|ok|okay|vale|yes|yeah|yep|si|louder|softer|quieter|slower|faster|repeat that|say that again|repite|repitelo|mas (?:alto|bajo|fuerte|despacio|lento|rapido)|wait|espera)(?: (?:so|very) much)?$/;
+
 /** How much two pieces of sound look the same in letters, 0 to 1. */
 function near(a: string, b: string) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -175,6 +179,12 @@ export function spokenOver(heard: string, spoken: string, came?: number[], said?
   for (const from of theirs.flatMap((yes, at) => (yes && !theirs[at - 1] ? [at] : [])).slice(-5)) {
     const all = texts.map((_, at) => at).slice(from, end);
     const only = all.filter((at) => theirs[at]);
+    // "Gracias proyecto": the second word is the next one of the CRM.
+    const alone = only.map((at) => texts[at]).join(" ");
+    if (ALONE.test(plain(alone))) {
+      out.add(alone);
+      continue;
+    }
     for (const more of ends) {
       const tail = Array.from({ length: more }, (_, k) => end + k);
       if ((all.length - only.length) * 3 <= all.length) add([...all, ...tail]);

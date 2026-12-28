@@ -20,8 +20,13 @@ final class HelpGuide
 
     private const SPANISH_COMMON_WORDS = ['abrir', 'agregar', 'cambiar', 'cliente', 'crear', 'hacer', 'mostrar', 'nuevo', 'pagina', 'trabajo', 'ver'];
 
+    private const ACCENTS = ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n'];
+
     /** @var array<string, list<self>> by language */
     private static array $all = [];
+
+    /** @var array<string, array<string, int>> the words of the guides, by language */
+    private static array $vocabulary = [];
 
     private function __construct(
         /** The English title, which names the guide in every language. */
@@ -56,6 +61,45 @@ final class HelpGuide
         }
 
         return self::$all[$locale] = $guides;
+    }
+
+    /** The language a question is asked in, by the words only one language has. "Twilio" may be either: then it is $otherwise. */
+    public static function languageOf(string $question, string $otherwise): string
+    {
+        $words = fn (string $text): array => preg_split('/[^\p{L}\p{N}]+/u', strtr(mb_strtolower($text), self::ACCENTS), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $known = function (string $locale) use ($words): array {
+            // Without the button names: the sign-in pages have English ones in every language.
+            $texts = array_map(fn (self $guide): string => $guide->title.' '.preg_replace('/\*\*.+?\*\*/', ' ', $guide->body), self::all($locale));
+
+            return array_flip([...$words(implode(' ', $texts)), ...($locale === 'es' ? self::SPANISH_STOP_WORDS : self::STOP_WORDS)]);
+        };
+        self::$vocabulary = self::$vocabulary ?: ['en' => $known('en'), 'es' => $known('es')];
+        $spanish = preg_match('/[¿¡]/u', $question) === 1 ? 2 : 0;
+        foreach ($words($question) as $word) {
+            $spanish += (int) isset(self::$vocabulary['es'][$word]) - (int) isset(self::$vocabulary['en'][$word]);
+        }
+
+        return match (true) {
+            $spanish > 0 => 'es',
+            $spanish < 0 => 'en',
+            default => $otherwise,
+        };
+    }
+
+    /** The steps with the buttons named as on screens in $locale, for someone who asks in the other language. */
+    public function bodyFor(string $locale): string
+    {
+        $names = [];
+        foreach (self::all($locale) as $twin) {
+            if ($twin->key === $this->key) {
+                preg_match_all('/\*\*.+?\*\*/', $twin->body, $found);
+                $names = $found[0];
+            }
+        }
+
+        return (string) preg_replace_callback('/\*\*.+?\*\*/', function (array $name) use (&$names): string {
+            return array_shift($names) ?? $name[0];
+        }, $this->body);
     }
 
     public function allowedFor(User $user): bool
@@ -162,7 +206,7 @@ final class HelpGuide
      */
     private static function spanishWords(array $words): array
     {
-        $plain = array_map(fn (string $word): string => strtr($word, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']), $words);
+        $plain = array_map(fn (string $word): string => strtr($word, self::ACCENTS), $words);
         $kept = array_filter($plain, fn (string $word): bool => ! in_array($word, self::SPANISH_STOP_WORDS, true) && ! in_array($word, self::STOP_WORDS, true));
 
         return array_values(array_map(function (string $word): string {

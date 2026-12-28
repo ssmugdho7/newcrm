@@ -87,6 +87,7 @@ export default function VoicePanel({ locale, access, addons, from, onClose }: { 
     ask,
     helper: () => window.dispatchEvent(new CustomEvent(askHelpEvent, { detail: "" })),
     find: findRecords,
+    deletes: true,
     ...(ai ? { think } : {}),
   };
   return <VoiceBar app={app} speak={locale} from={from} colours={styles.root} onClose={onClose} />;

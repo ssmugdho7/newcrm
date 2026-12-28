@@ -191,7 +191,7 @@ const ORDER =
   /^ (?:open|go|take|bring|pull|find|search|look for|send|create|add|make|delete|remove|write|record|log|register|put|set|change|update|mark|pay|call|email|convert|print|export|new(?= (?!\w+s ))|(?:schedule|book|agenda) (?:a|an|another|the|it|with|me|un|una|otra|otro|al?|con)|abre|abrir|ve|ir|llevame|busca|crea|agrega|anade|haz|envia|manda|borra|elimina|registra|programa|anota|apunta|pon|cambia|actualiza|marca|paga|llama|nuev[oa]|imprime|exporta)(?= |$)/;
 /** "How do I make an estimate?" is for the help guide, "how much is a new roof" for nobody. */
 const NOT_THIS =
-  / (?:how (?:do|can|should|to|could|would)|como (?:hago|puedo|se|creo|agrego|hacer|crear|agregar)|why|por que|can i|can you|could|should|would|may i|puedo|puedes|podemos|podria|allowed|limit|minutes|hours|horas|minutos|times|veces|remind|recuerdame|(?:i|we) owe|debo|debemos|per|each|cada|applicants?|vendors?|suppliers?|proveedor(?:es)?|contracts?|contratos?|items?|price|precio|weather|clima) /;
+  / (?:how (?:do|can|should|to|could|would)|como (?:(?:le|lo|la|les|los|las|me|te|se) )*(?:puedo|podemos|podria|se|debo|(?!estuvo|anduvo|quedo|termino|cerro|salio|ando|llevo|voy|vamos|resulto|empezo|mejoro|cambio)\w+o|\w+[aei]r(?:l[oae]s?|me|se)?)|why|por que|can i|can you|could|should|would|may i|puedo|puedes|podemos|podria|allowed|limit|minutes|hours|horas|minutos|times|veces|remind|recuerdame|(?:i|we) owe|debo|debemos|per|each|cada|applicants?|vendors?|suppliers?|proveedor(?:es)?|contracts?|contratos?|items?|price|precio|weather|clima) /;
 /** States only a list can show: those questions open it. */
 const STATES =
   / (?:draft|drafts|borrador(?:es)?|won|ganad[oa]s|lost|perdid[oa]s|junk|declined|rejected|rechazad[oa]s|accepted|approved|aceptad[oa]s|aprobad[oa]s|expired|expirad[oa]s|signed|firmad[oa]s|unsigned|paid invoices|facturas pagadas|partially|partly|parciales|recurring|recurrentes|billable|unassigned|assigned|asignad[oa]s|inactive|inactiv[oa]s|finish(?:ed)?|completed?|terminad[oa]s|terminamos|completad[oa]s|closed?|cerrad[oa]s|cerramos|cancell?(?:ed)?|cancelad[oa]s|urgent|urgentes|convert(?:ed)?|win|lose|ganamos (?:proyectos|clientes)) /;
@@ -202,6 +202,8 @@ const FILLERS = new Set(
     "cuantos cuantas cuanto cuanta que quien quienes cual cuales cuando es son fue fueron era hay hubo tengo tenemos tiene tienen tenia he hemos ha han habia me nos mi mis nuestro nuestra nuestros nuestras su sus suyo el la los las lo le les un una unos unas de del en por para con a al y o se dime dame muestra muestrame cuentame quiero queremos saber ver necesito total totales numero cantidad monto suma dinero plata efectivo dolares valor nuevo nueva nuevos nuevas mas todo toda todos todas todavia aun ya ahora mismo hasta esta estan estamos este esto eso esa ese va van vamos como ido algun alguna algunos algunas alguien algo ultimo ultima ultimos primero primera proxima proximas proximo proximos siguiente reciente recientes abiertos abiertas abierto abierta activos activas activo pendiente pendientes esperando espera atrasados atrasadas atrasado atrasada vencidos vencidas cliente clientes factura facturas equipo gente personas entre llegaron llego llegado entraron entro hicimos hecho enviamos enviado mandamos creamos creado empezamos iniciamos recibimos recibido favor aqui programado programada programados programadas agendado agendada marcha curso respuesta respuestas contestar responder negocio empresa trabajo dia dias hora sido"
   ).split(/\s+/),
 );
+const MOST =
+  /^(?:big|bigger|biggest|large|larger|largest|high|higher|highest|main|top|major|costliest|expensive|mayor(?:es)?|principal(?:es)?|grandes?|altos?|car[oa]s?|category|categories|categoria|categorias|kind|type|tipo)$/;
 const LAST = / (?:last|latest|newest|most recent|ultim[oa]|mas recientes?) /;
 const LATE = / (?:late|overdue|past due|behind|atrasad[oa]s?|vencid[oa]s?) /;
 const TEAM = / (?:we|us|our|there|team|everyone|everybody|altogether|tenemos|hay|equipo|nuestr[oa]s|entre todos) /;
@@ -304,7 +306,10 @@ export function readQuestion(said: Word[], lang: Lang, before: Ask | null = null
   if (!shows && !clear && !sure && !period && !(also && before)) return null;
 
   const left = [...text.slice(0, hit.at.index).split(" "), ...text.slice(hit.at.index + hit.at[0].length).split(" ")];
-  let more = rest.filter((w) => left.includes(w.n) && !FILLERS.has(w.n) && !isSmall(w.n));
+  // "What is my biggest expense?" is what most of it went to: that is said with it.
+  const most =
+    about === "spent" && / (?:big|bigger|biggest|large|larger|largest|high|higher|highest|main|top|major|costliest|expensive|mayor(?:es)?|principal(?:es)?|grandes?|altos?|car[oa]s?) /.test(text);
+  let more = rest.filter((w) => left.includes(w.n) && !FILLERS.has(w.n) && !isSmall(w.n) && !(most && MOST.test(w.n)));
   // "How much did we spend on gas?" Before that only names count: "how much did John spend" is no category.
   if (about === "spent" && more.length) {
     const on = rest.findIndex((w, i) => i > 0 && /^(on|for|en|de)$/.test(w.n) && rest[i + 1] === more[0]);

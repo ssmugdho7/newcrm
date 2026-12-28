@@ -353,6 +353,7 @@ const SAME = [
   "map,mapa",
   "calendar,calendario",
   "record payment,registrar pago",
+  "payment method,payment mode,mode of payment,payment type,método de pago,forma de pago,medio de pago,modo de pago,method,método",
   "upload,subir",
   "billable,facturable",
   "public,público,pública",
@@ -431,3 +432,33 @@ export function ways(spoken: string[]): string[][] {
   if (core.length === 2) for (const a of twin(core[0]!)) for (const b of twin(core[1]!)) out.push([a, b]);
   return out.slice(0, 40);
 }
+
+/** What people call the columns of a list: in the other language, or by what is in them. */
+export const COLUMNS = [
+  "date,fecha,day,dia,newest,latest,oldest,recent,created,nuevos,recientes,antiguos,mas nuevos",
+  "name,nombre,company,empresa,customer,cliente,title,titulo,subject,asunto,alphabet,alphabetical,alfabetico,alfabeto,item,vendor,proveedor",
+  "amount,total,monto,cantidad,price,precio,value,valor,money,cost,costo,importe,dinero",
+  "status,estado,estatus,stage,etapa",
+  "number,numero,invoice,factura,id",
+  "due,due date,vencimiento,fecha de vencimiento,deadline",
+  "phone,telefono",
+  "email,correo",
+  "priority,prioridad",
+  "city,ciudad",
+  "assigned,asignado,responsable",
+].map((g) => g.split(","));
+
+/** Words that make a name the name of a company: "Blue Ocean Pools", "Panadería La Rosa". No word here is a usual last name. */
+const FIRM = new Set(
+  (
+    "inc llc llp pllc corp corporation company co ltd group service services construction roofing solutions enterprises enterprise builders contractor contractors contracting remodeling renovation renovations restoration plumbing electric electrical landscaping landscape lawn " +
+    "pools painting flooring cabinets kitchens windows doors fencing paving concrete masonry drywall insulation hvac heating cooling mechanical engineering architects architecture design designs interiors developers development properties property realty homes apartments condos " +
+    "condominium condominiums hoa association management investments holdings capital partners associates logistics transport trucking towing automotive motors foods restaurant cafe bakery grill pizza pizzeria motel resort salon clinic medical dental pharmacy hospital academy " +
+    "university ministries foundation market supermarket store stores shop boutique studio studios media marketing tech technologies technology software systems supply supplies wholesale rentals manufacturing industries international warehouse storage cleaning security insurance " +
+    "consulting agency farms nursery brothers bros sons compania empresa empresas servicios construccion construcciones constructora grupo hermanos hijos asociados inmobiliaria restaurante panaderia tienda mercado supermercado colegio clinica farmacia taller transportes techos " +
+    "plomeria jardineria pinturas piscinas limpieza ferreteria muebleria fundacion consultores soluciones propiedades inversiones importaciones distribuidora"
+  ).split(" "),
+);
+/** These are last names too, so there has to be more to it: "Grace Community Church". */
+const MAYBE_FIRM = new Set("church iglesia hotel bank banco school escuela college center centro auto electric spa".split(" "));
+export const isFirm = (name: string[]) => name.some((w) => FIRM.has(w) || (name.length > 2 && MAYBE_FIRM.has(w)));

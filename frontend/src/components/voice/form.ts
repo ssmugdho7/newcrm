@@ -3,7 +3,7 @@
  * ("first name John", "put John in the first name", "phone is 305…"), name only the box and then the
  * value, or say just the value. Pure code: it reads the words and the names of the boxes.
  */
-import { areaOf, cutParts, hasKind, isCountry, isRoad, isState, KINDS, kindOf, LONG, NEAR, ways, type FieldKind, type Part } from "./fields";
+import { areaOf, cutParts, hasKind, isCountry, isRoad, isState, KINDS, kindOf, LONG, NEAR, ways, type FieldKind, type Part, isFirm } from "./fields";
 import { alike, email, isMail, isSmall, ordinal, plain, readDate, readDigits, readNumber, toWords, type Word } from "./words";
 
 export type FieldType = "text" | "long" | "number" | "date" | "choice" | "check" | "radio";
@@ -144,6 +144,8 @@ function namesOf(fields: Field[]): Name[] {
   const whole = boxes.find((f) => f.kind === "name");
   if (whole && !boxes.some((f) => f.kind === "first" || f.kind === "last"))
     for (const half of ["first", "last"] as const) for (const k of KINDS[half]) out.push({ w: k.split(" "), field: whole, kind: "name", weak: false, half });
+  // "Payment method" for "Payment mode", "etapa" for "Stage": the same box in other words, where no box has that name itself.
+  for (const f of boxes) for (const w of ways(f.label)) if (!out.some((x) => same(x.w, w))) add(w, f, true);
   // "Paid with cash", "pagado con tarjeta"
   for (const f of boxes) if (f.type === "choice" && PAYMENT.test(f.label.join(" "))) for (const w of PAID) add(w, f, true);
   // "Close date" for "Expected close date": a part of the label that no other box has.
@@ -466,6 +468,9 @@ export function readForm(raw: Word[], form: Form, loose = true): Reading | null 
     while (rest.length > 1 && THE.has(rest[0]!.n)) rest = rest.slice(1);
     const hit = rest.length ? findHit(rest, 0, names, form, null, true) : null;
     if (hit?.name.field && hit.to === rest.length && !hit.name.weak) return { command: { do: "empty", ...spot(hit.name.field) }, sure: true };
+    // "Clear the city", on a form without one. "Delete the customer" is about the record.
+    const kind = form.busy && /^(clear|empty|blank|wipe|vacia|vaciar|limpia|limpiar|borra)$/.test(clear[0]!) ? kindOf(rest.map((w) => w.n).join(" ")) : undefined;
+    if (kind && !names.some((x) => x.kind === kind)) return { command: { do: "empty", label: rest.map((w) => w.n) }, sure: true };
     return null;
   }
 
@@ -665,6 +670,72 @@ function yesNo(words: Word[], form: Form): Reading | null {
   return null;
 }
 
+/* ------------------------------------------------------------------ what this form does not have, and what it still needs */
+
+/** Free text has a place in every form, and a name is often said without its box. */
+const ANYWHERE = new Set<FieldKind>(["name", "title", "notes", "description", "tags", "location"]);
+/** "City Tampa", "email is info@…", where the form has no such box. Only when it is clearly a box and what goes in. */
+export function notHere(raw: Word[], form: Form): FormCommand | null {
+  if (!form.busy || raw.length < 2 || raw.length > 12) return null;
+  let words = raw;
+  const verb = anyAt(words, 0, WRITE);
+  if (verb && verb.length < words.length) words = words.slice(verb.length);
+  while (words.length > 1 && THE.has(words[0]!.n)) words = words.slice(1);
+  for (const size of [3, 2, 1]) {
+    const label = words.slice(0, size).map((w) => w.n);
+    const kind = label.length === size ? kindOf(label.join(" ")) : undefined;
+    if (!kind || ANYWHERE.has(kind)) continue;
+    if (namesOf(form.fields).some((x) => x.kind === kind)) return null;
+    let value = words.slice(size);
+    const join = anyAt(value, 0, JOINS);
+    if (join) value = value.slice(join.length);
+    if (!value.length || TALK.has(value[0]!.n)) return null;
+    const n = value.map((w) => w.n);
+    const fits =
+      kind === "phone"
+        ? readDigits(n).length >= 7
+        : kind === "email"
+          ? isMail(value.map((w) => w.o).join(" "))
+          : kind === "zip"
+            ? /^\d{5}$/.test(n[0]!)
+            : kind === "state"
+              ? isState(n) === n.length
+              : ["amount", "quantity"].includes(kind)
+                ? readNumber(n) !== null
+                : ["date", "due", "start", "end"].includes(kind)
+                  ? readDate(n) !== null
+                  : Boolean(join) || (["priority", "status"].includes(kind) && value.length <= 2) || (value.length <= 4 && /^\p{Lu}/u.test(value[0]!.o));
+    return fits ? { do: "fill", parts: [{ label, kind, value }] } : null;
+  }
+  return null;
+}
+
+const LACKS = set(
+  "missing left need needs needed required empty miss missed forget forgot forgotten else falta faltan faltando falto necesitas necesita necesito queda quedan vacio vacios vacia vacias obligatorio obligatorios obligatoria obligatorias mas olvide olvido",
+);
+const ASKING = set("what whats which is are do does did anything something am que cual cuales algo falta faltan me queda quedan");
+const ABOUT_IT = set(
+  "still else more you we i it the this that a form field fields box boxes blank blanks information info details data to fill in out save for now here yet have has be any there of on got enter say tell put add complete finish " +
+    "otra otro cosa cosas todavia aun te nos se le hace hay que por llenar poner completar campo campos casilla casillas datos dato informacion para guardar guardarlo el la los las lo un una este esta esto formulario aqui en de es son tengo tienes algun alguna debo decir",
+);
+const COMPLETE = new Set(
+  (
+    "anything else,what else,is that all,is that it,is that everything,is this all,is that all of it,am i done,are we done,are we finished,am i finished,is it complete,is it ready,is it done,is this complete,is this ready,is the form complete,is the form ready,is it all there,is everything there,is everything filled in,is everything filled out," +
+    "can i save,can i save it,can i save it now,can i save this,can we save,can we save it,ready to save,is it ready to save,what now,whats next,what is next,what comes next,what do i do now," +
+    "algo mas,que mas,es todo,ya es todo,eso seria todo,esta completo,ya esta completo,esta completa,ya esta completa,esta listo,ya esta listo,ya termine,ya terminamos,ya puedo guardar,ya lo puedo guardar,puedo guardar,puedo guardarlo,ya puedo guardarlo,lo puedo guardar,podemos guardar,esta todo,ya esta todo,que sigue,ahora que,y ahora que,que hago ahora"
+  ).split(","),
+);
+/** "What is still missing?", "is that all?", "¿qué falta?". */
+export function asksMissing(n: string[]): boolean {
+  let words = n;
+  while (words.length > 1 && /^(ok|okay|so|and|then|well|now|y|entonces|bueno|pues|ahora)$/.test(words[0]!)) words = words.slice(1);
+  return (
+    COMPLETE.has(n.join(" ")) ||
+    COMPLETE.has(words.join(" ")) ||
+    (words.length > 1 && words.length <= 12 && ASKING.has(words[0]!) && words.some((w) => LACKS.has(w)) && words.every((w) => ASKING.has(w) || LACKS.has(w) || ABOUT_IT.has(w)))
+  );
+}
+
 /* ------------------------------------------------------------------ only a value */
 
 const PRICE = /^\$\d/;
@@ -747,7 +818,7 @@ export function bareValue(raw: Word[], form: Form, known: (w: string) => boolean
   const proper = words.some((w) => /^\p{Lu}/u.test(w.o)) || (n.length <= 3 && !n.some((w) => known(w) || TALK.has(w)));
   if (n.length > 6 && !free((f) => f.kind === "title")) return null;
   // "Twin City Roofing" is a company, where a person and a company are asked for apart.
-  if (proper && n.length > 1 && n.length <= 6 && FIRM.test(n.slice(1).join(" ")) && !fields.some((f) => f.kind === "name")) {
+  if (proper && n.length > 1 && n.length <= 6 && isFirm(n) && !fields.some((f) => f.kind === "name")) {
     const firm = fields.find((f) => f.kind === "company" && (f.type === "radio" || f.empty));
     if (firm) return [{ label: ["company"], kind: "company", value: words }];
   }

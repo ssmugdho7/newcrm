@@ -1,7 +1,7 @@
 /**
  * Voice commands, part 10: change, finish and delete records that exist. It uses the CRM's own
- * buttons and windows, so its rules and rights stay the same. Deleting opens the CRM's question.
- * "Yes, delete it" writes DELETE in it; the red button itself is always pressed by the person.
+ * buttons and windows, so its rules and rights stay the same. Deleting only opens the CRM's question:
+ * "yes, delete it" or a tap answers it. A password is always typed by the person.
  */
 import type { App, Outcome, T } from "./act";
 import type { Part } from "./fields";
@@ -20,11 +20,13 @@ import {
   labels,
   lines,
   menus,
+  missing,
   nameOf,
   nameOfBox,
   openLine,
   pointAt,
   pressIt,
+  settled,
   shown,
   top,
   unsaved,
@@ -113,7 +115,9 @@ const editButton = () => {
   const list = own().map((b) => ({ b, t: plain(b.text) }));
   return (
     list.find(({ t }) => /^(edit|editar)$/.test(t)) ??
-    list.find(({ t }) => EDIT.test(t) && t.split(" ").length <= 3 && !/(guidance|template|columns|filter)/.test(t)) ??
+    list.find(
+      ({ t }) => EDIT.test(t) && t.split(" ").length <= 3 && !/(guidance|template|columns|filter|tags?|etiquetas?|notes?|notas?|comments?|comentarios?|photos?|fotos?|logo|dashboard|layout)\b/.test(t),
+    ) ??
     list.find(({ t }) => /^(profile|perfil)$/.test(t))
   )?.b;
 };
@@ -133,15 +137,25 @@ async function openEdit(fresh = false): Promise<boolean> {
   await wait(80);
   return open();
 }
-async function firstMenu(is: (text: string) => boolean): Promise<Press | null> {
+/** A line in one of the record's own menus ("More"). */
+export async function firstMenu(is: (text: string) => boolean): Promise<Press | null> {
   for (const menu of menus()) {
     const hit = await inMenu(menu, is);
     if (hit) return hit;
   }
   return null;
 }
+/** The same by several names, the best one first. */
+export async function bestInMenus(names: RegExp[]): Promise<Press | null> {
+  const seen: string[] = [];
+  await firstMenu((t) => !seen.push(t));
+  const name = names.map((is) => seen.find((t) => is.test(t))).find((t) => t !== undefined);
+  return name === undefined ? null : firstMenu((t) => t === name);
+}
 
 export async function edit(target: Target, parts: Part[], app: App, tell: T, lang: Lang): Promise<Outcome> {
+  // Their work is on the screen: it is about that form, and nothing else opens over it.
+  if (!target.n && !target.q && !target.href && parts.length && unsaved()) return filled(await fillAll(parts), tell);
   // "Change the status to finished", where the box is already here.
   const at = await locate(target, app, tell, lang, (t) => ({ do: "edit", target: t, parts }));
   if (isRow(at)) {
@@ -216,7 +230,7 @@ export async function remove(command: Extract<RecordCommand, { do: "delete" }>, 
   return { line: `${title} ${tell("sayDelete")}`.trim(), tone: "care" };
 }
 
-/** "Yes, delete it": everything but the last press, which stays with the person. */
+/** "Yes, delete it." */
 export async function agree(tell: T, own?: () => Promise<Outcome>): Promise<Outcome> {
   if (own) return own();
   const w = question();
@@ -225,9 +239,16 @@ export async function agree(tell: T, own?: () => Promise<Outcome>): Promise<Outc
   const button = await until(() => [...w.querySelectorAll<HTMLButtonElement>("button[type=submit]")].find((b) => shown(b) && !b.disabled), 1000);
   if (!button) return { line: tell("lookWindow"), tone: "care" };
   const secret = w.querySelector<HTMLInputElement>("input[type=password]");
-  pointAt(button);
-  secret?.focus();
-  return { line: tell(secret ? "typeSecret" : "pressDelete", { name: button.innerText.trim() }), tone: "care" };
+  if (secret) {
+    pointAt(button);
+    secret.focus();
+    return { line: tell("typeSecret", { name: button.innerText.trim() }), tone: "care" };
+  }
+  const from = location.href;
+  pressIt(button);
+  const end = await settled(w.querySelector("form"), from);
+  if (end.is === "wrong") return { line: end.why || tell("lookWindow"), tone: "care" };
+  return end.is === "saved" ? { line: tell("deleted"), tone: "ok", done: true } : { line: tell("lookWindow"), tone: "care" };
 }
 export const asking = question;
 
@@ -281,6 +302,24 @@ export async function mark(command: Extract<RecordCommand, { do: "mark" }>, app:
     if (done) return instant(list, `${at.name ? `${at.name}: ` : ""}${done}.`);
     if (!(await openRow(at))) return { line: tell("noRow"), tone: "miss" };
   }
+  // An invoice is paid once its payment is written down: open that form.
+  if (/^(paid|pagad[oa])$/.test(command.words[0]!)) {
+    const pays = (text: string) => /^(record|add|enter|register|registrar|agregar|anadir) (a |an |un |the |el )?(payment|pago)$/.test(plain(text));
+    const pay = own().find((b) => pays(b.text) && !b.el.closest("form")) ?? (await firstMenu(pays));
+    if (pay) {
+      const count = boxes().length;
+      const layer = top();
+      pressIt(pay.el);
+      await until(() => (top() !== layer || boxes().length > count) && open(), 4000);
+      await wait(80);
+      if (open()) {
+        // The next words are the amount, or about this form.
+        const amount = boxes().find((b) => b.kind === "amount");
+        if (amount) goTo(amount);
+        return { line: tell("payForm"), tone: "ok", save: !missing().length };
+      }
+    }
+  }
   // Its status is a list on the page: that says exactly what was asked.
   const box = boxes().find((b) => b.kind === "status" && !inRow(b.el)) ?? null;
   const button = own().find((b) => is(b.text) && !cross(b) && b.el.getAttribute("role") !== "tab" && !b.el.matches("[role=combobox]")) ?? null;
@@ -299,6 +338,8 @@ export async function mark(command: Extract<RecordCommand, { do: "mark" }>, app:
   const done = box && (await choose(box, states));
   if (done) return instant(box.el, `${box.label}: ${done}.`);
   if (closes && at === "here" && windowOnTop()) return null;
+  // A form without a status: what is written in it stays.
+  if (at === "here" && writing()) return filled(await fillAll([{ label: ["status"], kind: "status", value: command.words.map((w): Word => ({ o: w, n: w })) }]), tell);
   // On the form for changing it: the first of these that is in the list.
   const status = (state: string[]): Part[] => [{ label: ["status"], kind: "status", value: state.map((w): Word => ({ o: w, n: w })) }];
   const form = await edit({}, [], app, tell, lang);
@@ -329,6 +370,17 @@ async function instant(el: HTMLElement, line: string): Promise<Outcome> {
   return wrong ? { line: wrong.innerText.trim(), tone: "miss" } : { line, tone: "ok" };
 }
 
+/** "Log me out": the button for it, under the menu. A person has to press it. */
+export async function door(): Promise<Press | null> {
+  const nav = document.querySelector<HTMLElement>(".topbar .menu-button[aria-expanded=false]");
+  // On a phone the menu is folded away.
+  if (nav && shown(nav)) {
+    nav.click();
+    await wait(350);
+  }
+  return buttons(document).find((b) => /^(log ?out|sign out|cerrar sesion|salir)$/.test(plain(b.text))) ?? null;
+}
+
 /* ------------------------------------------------------------------ add something to this page */
 
 export async function add(command: Extract<RecordCommand, { do: "add" }>, tell: T): Promise<Outcome> {
@@ -343,7 +395,7 @@ export async function add(command: Extract<RecordCommand, { do: "add" }>, tell: 
       names.has(rest.filter((w) => !["a", "an", "un", "una", "the", "at", "al"].includes(w)).join(" "))
     );
   };
-  let button = (command.there ? await until(() => own().findLast(isNew), 3000) : own().findLast(isNew)) ?? undefined;
+  let button = (command.there ? await until(() => own().findLast(isNew), 5000) : own().findLast(isNew)) ?? undefined;
   if (!button) {
     const tab = own().find((b) => names.has(bare(b).join(" ")));
     if (!tab) return { line: tell("noButton", { name: command.said }), tone: "miss" };
@@ -355,7 +407,9 @@ export async function add(command: Extract<RecordCommand, { do: "add" }>, tell: 
   let line: string[] = [];
   // "Add note" under the place to write is the save button, not the way in.
   const form = button?.el.closest("form");
-  if (button && !(form && (button.el as HTMLButtonElement).type === "submit" && form.querySelector("textarea,input:not([type=hidden]),[contenteditable=true]"))) {
+  /** It folds open and shut: open is what they want. */
+  const unfolded = button?.el.matches("summary") && button.el.closest("details")?.open;
+  if (button && !unfolded && !(form && (button.el as HTMLButtonElement).type === "submit" && form.querySelector("textarea,input:not([type=hidden]),[contenteditable=true]"))) {
     const before = boxes().map((b) => b.el);
     const layer = top();
     if (guarded(button)) {

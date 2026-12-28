@@ -1,10 +1,9 @@
 /** Voice commands, part 9: write several spoken values in the open form, and say what happened. */
-import { places, type Part } from "./fields";
+import { isFirm, places, type Part } from "./fields";
 import { boxes, buttons, fill, findBox, keep, lastSpot, missing, nameOfBox, shown, shows, until, wait, wroteIn, type Box } from "./hands";
 import type { Outcome, T } from "./act";
 import { say, toWords, words, type Word } from "./words";
 
-const COMPANY = /\b(inc|llc|corp|corporation|company|co|ltd|group|services|construction|roofing|solutions|enterprises|builders|contractors|contracting|compania|empresa|servicios|construccion)\b/i;
 export type Filled = {
   done: Array<{ name: string; value: string }>;
   missed: Array<{ name: string; value: string; list: boolean; none?: boolean }>;
@@ -93,7 +92,7 @@ export async function fillAll(spoken: Part[], patient = false): Promise<Filled> 
     const list = boxes();
     if (part.kind === "name" && !part.in && !part.half) {
       // Some forms ask "person or company" first, and keep first and last name apart.
-      const company = COMPANY.test(say(part.value)) && !list.some((b) => b.kind === "name") ? await asCompany(list) : null;
+      const company = isFirm(part.value.map((w) => w.n)) && !list.some((b) => b.kind === "name") ? await asCompany(list) : null;
       if (company) {
         await put(company, part);
         continue;
@@ -125,7 +124,15 @@ export async function fillAll(spoken: Part[], patient = false): Promise<Filled> 
     const box = findBox(part, list) ?? (patient && !out.done.length && !out.missed.length ? await until(() => findBox(part, boxes()), 3000) : null);
     if (!box) {
       // A note where the only place to write has another name.
-      const only = part.kind === "notes" ? list.find((b) => b.el instanceof HTMLTextAreaElement || b.el.isContentEditable) : undefined;
+      const free = (b: Box) =>
+        !shows(b) && (b.el instanceof HTMLTextAreaElement || b.el.isContentEditable || (b.el instanceof HTMLInputElement && b.el.type === "text" && b.el.getAttribute("role") !== "combobox"));
+      const only =
+        part.kind === "notes"
+          ? list.find((b) => b.el instanceof HTMLTextAreaElement || b.el.isContentEditable)
+          : // "New product metal panel": what it is goes in the first box that has to be filled in.
+            part.kind === "name" && patient
+            ? (list.find((b) => b.required && free(b)) ?? list.find((b) => b.kind === "description" && free(b)))
+            : undefined;
       if (only) await put(only, part);
       else out.missed.push({ name: part.label.join(" "), value: say(part.value), list: false, none: true });
       continue;

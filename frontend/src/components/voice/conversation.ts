@@ -2,7 +2,7 @@
  * Voice commands, part 17: the conversation. It listens, finds out what was meant, has it done, and
  * answers. What people see of it is in `view`; voice-bar.tsx draws that.
  */
-import { act, barred, outside, suggest, type App, type Found, type Outcome } from "./act";
+import { act, barred, outside, suggest, talkBack, type App, type Found, type Outcome } from "./act";
 import { hello, takePeriod, type Ask } from "./answers";
 import { fromPlan, question } from "./brain";
 import { canHear, Ears, type Take, type Trouble } from "./ears";
@@ -12,7 +12,7 @@ import { isHush, understand } from "./mend";
 import { firstPart, kept, Mouth, SPEEDS, store } from "./mouth";
 import { nameWords } from "./names";
 import { ROWS } from "./stage";
-import { chatLine, soon, still } from "./talk";
+import { soon, still } from "./talk";
 import { text, type TextKey } from "./text";
 import { languageOf, sounds, type Heard, type Screen } from "./understand";
 import { toWords, words, type Lang } from "./words";
@@ -111,6 +111,8 @@ export class Conversation {
   private agree?: Outcome["agree"];
   private all?: { title: string; href: string };
   private asked?: { ask: Ask; at: number };
+  /** It had to ask "which one?" in the middle: what comes after the choice. */
+  private later?: { choices: Found[]; steps: Heard["command"][] };
   /** What can be put back, newest last. `turn`: the sentence it belongs to. */
   private undos: Array<{ turn: number; at: number; undo: () => Promise<boolean> }> = [];
   /** Counts the sentences. */
@@ -137,7 +139,7 @@ export class Conversation {
   private answers = 0;
   /** How much of what is said is on the screen: choices are read out too. */
   private shown = 1;
-  /** The last answer that was not about the voice itself, for "repeat that". */
+  /** The last answer that was not about how loud or how fast the voice is, for "repeat that". */
   private told?: { out: Outcome; lang: Lang };
 
   private alive = 0;
@@ -369,8 +371,9 @@ export class Conversation {
       return void out.later.then((full) => {
         if (mine !== this.answers) return;
         const { text: part, all } = firstPart(full);
+        const said = part ? languageOf(words(part), lang) : lang;
         this.set({ working: this.busy > 0 });
-        this.answer({ line: part ? `${part}${all ? "" : ` ${text(lang, "rest")}`}` : out.line, tone: "ok" }, lang);
+        this.answer({ line: part ? `${part}${all ? "" : ` ${text(said, "rest")}`}` : out.line, tone: "ok" }, said);
       });
     }
     // Nothing to say about it, such as scrolling.
@@ -448,6 +451,9 @@ export class Conversation {
       case "help":
         aside(tell("hereExamples"));
         return this.set({ sheet: "examples" });
+      case "settings":
+        aside(tell("hereSettings"));
+        return this.set({ sheet: "settings" });
       case "sound":
         this.sound(c.on);
         return aside(tell(c.on ? "spoken" : "silent"));
@@ -462,8 +468,12 @@ export class Conversation {
       }
       case "greet":
         return aside(c.thanks ? tell("welcome") : `${hello(lang, new Date())} ${tell("hello")}`);
-      case "chat":
-        return aside(chatLine(c.chat, lang));
+      case "chat": {
+        // "What page is this?" "Repeat that."
+        const line = talkBack(c.chat, this.app, lang);
+        this.told = { out: { line, tone: "ok" }, lang };
+        return aside(line);
+      }
       case "repeat":
         // The choices are read out again too, if they are still there.
         return this.told && this.answer({ line: this.told.out.line, tone: this.told.out.tone, choices: this.view.reply?.choices }, this.told.lang, true, true);
@@ -487,6 +497,9 @@ export class Conversation {
     this.busy++;
     const work = async () => {
       if (job <= this.halted) return void this.busy--;
+      // "I got 500 from Parker." "3 matches. Which one?" "The first": then comes the payment.
+      if (c.do === "pick" && this.later && this.later.choices === this.choices) all.push(...this.later.steps);
+      this.later = undefined;
       const slow = window.setTimeout(() => this.set({ working: true, reply: null }), 250);
       if (all.some((x) => x.do === "answer")) this.patient(lang);
       // "How many leads came in, and who owes me?": one answer.
@@ -503,8 +516,14 @@ export class Conversation {
             await until(() => (windowOnTop() || location.href !== from) && boxes().length > 0, 3000);
             await wait(80);
           }
-          if (last && (last.do === "go" || last.do === "list")) {
-            await until(() => arrived(last.page.href), 12_000);
+          if (last?.do === "pick") {
+            await until(() => location.href !== from || windowOnTop(), 3000);
+            await wait(120);
+          }
+          // One match of a search opens by itself: that is another address.
+          if (last && (last.do === "go" || (last.do === "list" && !(last.open && last.q)))) {
+            const to = (last.do === "list" && last.filter && last.list.filters?.[last.filter]) || last.page.href;
+            await until(() => arrived(to), 12_000);
             await wait(120);
           }
           from = location.href;
@@ -515,8 +534,13 @@ export class Conversation {
             continue;
           }
           this.answer(told.length ? { ...out, line: [...told.splice(0), out.line].join(" ") } : out, lang);
-          // Not done, or not all of it: do not go on (and never save half of it).
+          // Not done, or not all of it: do not go on (and never save half of it). A question is for them to answer first.
+          const next = all[i + 1];
           if (out.tone !== "ok") break;
+          if (out.choices && next && !["pick", "option", "fill"].includes(next.do)) {
+            if (this.choices) this.later = { choices: this.choices, steps: all.slice(i + 1) };
+            break;
+          }
         }
       } catch (error) {
         console.error(error);

@@ -5,7 +5,7 @@
  */
 import { plain, type Lang, type Word } from "./words";
 
-export type Chat = "how" | "who" | "time" | "date" | "robot" | "joke" | "kind" | "sorry" | "bad" | "weather" | "wait" | "back" | "love" | "name";
+export type Chat = "how" | "who" | "time" | "date" | "robot" | "joke" | "kind" | "sorry" | "bad" | "weather" | "wait" | "back" | "love" | "name" | "speak" | "where";
 
 /** One line per topic: how it is said in English, then in Spanish. */
 const SAID: Array<[Chat, string, string]> = [
@@ -63,6 +63,16 @@ const SAID: Array<[Chat, string, string]> = [
     "espera,esperame,espera un momento,espera un minuto,espera un segundo,un momento,un momentito,un segundo,un minuto,dame un momento,dame un segundo,dame un minuto,aguanta,aguantame,dejame pensar,dejame ver,espera tantito",
   ],
   ["back", "im back,i am back,ok im back,i am here,im here", "ya volvi,ya regrese,ya estoy aqui,aqui estoy,ya llegue,volvi"],
+  [
+    "where",
+    "where am i,where are we,where am i now,what page is this,which page is this,what page am i on,which page am i on,what page are we on,what screen is this,which screen is this,what is this page,whats this page,what is this screen,what am i looking at,what am i seeing",
+    "donde estoy,donde estamos,donde estoy ahora,que pagina es esta,cual pagina es esta,en que pagina estoy,en que pagina estamos,que es esta pagina,que pantalla es esta,en que pantalla estoy,que estoy viendo,que estoy mirando",
+  ],
+  [
+    "speak",
+    "what languages do you speak,which languages do you speak,what language do you speak,which language do you speak,how many languages do you speak,what languages do you know,what languages do you understand,which languages do you understand,do you speak spanish,do you speak english,do you understand spanish,do you understand english,do you know spanish,do you know english",
+    "que idiomas hablas,que idioma hablas,cuantos idiomas hablas,en que idiomas hablas,cuales idiomas hablas,que idiomas entiendes,que idiomas sabes,hablas espanol,hablas ingles,entiendes espanol,entiendes ingles,sabes espanol,sabes ingles,sabes hablar espanol,sabes hablar ingles,me entiendes en espanol",
+  ],
 ];
 const KNOWN = new Map(
   SAID.flatMap(([chat, en, es]) => [...en.split(",").map((p) => [plain(p), { chat, lang: "en" as Lang }] as const), ...es.split(",").map((p) => [plain(p), { chat, lang: "es" as Lang }] as const)]),
@@ -110,7 +120,7 @@ export function readTone(said: Word[]): Tone | null {
   return null;
 }
 
-const LINES: Record<Exclude<Chat, "time" | "date">, Record<Lang, string[]>> = {
+const LINES: Record<Exclude<Chat, "time" | "date" | "where">, Record<Lang, string[]>> = {
   how: {
     en: ["I'm doing great, thank you. What can I do for you?", "Very well, thanks for asking. What shall we do?", "All good here. What do you need?"],
     es: ["Muy bien, gracias. ¿En qué te ayudo?", "Todo bien, gracias por preguntar. ¿Qué hacemos?", "De maravilla. ¿Qué necesitas?"],
@@ -148,6 +158,7 @@ const LINES: Record<Exclude<Chat, "time" | "date">, Record<Lang, string[]>> = {
   },
   wait: { en: ["Take your time.", "I'm here."], es: ["Tómate tu tiempo.", "Aquí estoy."] },
   back: { en: ["Welcome back. What shall we do?"], es: ["Qué bueno que volviste. ¿Qué hacemos?"] },
+  speak: { en: ["English and Spanish. Just talk, I notice which one it is."], es: ["Inglés y español. Solo habla, yo me doy cuenta de cuál es."] },
 };
 
 const next = new Map<string, number>();
@@ -158,7 +169,8 @@ export function inTurn(key: string, all: readonly string[]): string {
   return all[at % all.length]!;
 }
 
-export function chatLine(chat: Chat, lang: Lang, now = new Date()): string {
+/** "Where am I?" is answered with the page itself, in act.ts. */
+export function chatLine(chat: Exclude<Chat, "where">, lang: Lang, now = new Date()): string {
   const place = lang === "es" ? "es-US" : "en-US";
   if (chat === "time") {
     const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(now);

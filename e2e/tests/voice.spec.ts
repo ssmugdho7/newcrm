@@ -127,17 +127,23 @@ test("staff open pages, fill in a lead and save it by voice, in English and Span
   await say(page, "en", "open the first one");
   await expect(page.getByRole("heading", { name: "Vera Voice" })).toBeVisible();
 
-  // Voice opens the question and types the word, but the last press is the person's.
+  // Deleting is asked about first, and only the whole answer does it.
   await say(page, "en", "delete this lead");
   const question = page.locator("dialog.delete-dialog[open]");
   await expect(question).toBeVisible();
   await expect(bar.getByRole("status")).toContainText("yes, delete it");
-  await say(page, "en", "yes delete it");
-  await expect(question.locator('input[name="confirmation"]')).toHaveValue("DELETE");
-  await expect(bar.getByRole("status")).toContainText("The last step is always yours");
   await say(page, "en", "no");
   await expect(question).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Vera Voice" })).toBeVisible();
+  await say(page, "en", "delete this lead");
+  await expect(question).toBeVisible();
+  await expect(bar.getByRole("status")).toContainText("yes, delete it");
+  await say(page, "en", "yes delete it");
+  await expect(page).toHaveURL(/\/admin\/leads(\?|$)/);
+  await page.goto("/admin/leads?q=Vera+Voice");
+  await expect(page.getByRole("heading", { name: "Leads", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Vera Voice" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Speak a command" }).click();
 
   await say(page, "es", "apaga el micrófono");
   await expect(bar).toHaveCount(0);
@@ -347,6 +353,42 @@ test("records are made, changed and followed up by voice from the customer on th
   await say(page, "es", "guárdalo");
   await expect(status).toContainText("Guardado");
   await expect(page.locator(".reminder-note", { hasText: "Llamar por la voz" }).first()).toBeVisible();
+});
+
+test("lists are put in order, a form is left empty and signing out stays with the person", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+
+  await say(page, "en", "unpaid invoices oldest first");
+  await expect(page).toHaveURL(/\/admin\/invoices\?(?=.*state=unpaid)(?=.*sort=issue_date)(?=.*dir=asc)/);
+  await expect(page.locator("main thead th[aria-sort=ascending]")).toContainText("Date");
+
+  // The name of another list is no filter of the one on the screen.
+  await say(page, "en", "open the purchase orders");
+  await expect(page).toHaveURL(/\/admin\/purchase-orders$/);
+  await say(page, "en", "show me the draft invoices");
+  await expect(page).toHaveURL(/\/admin\/invoices\?state=draft$/);
+  await say(page, "en", "open the lead statuses");
+  await expect(page).toHaveURL(/\/admin\/lead-settings$/);
+
+  // The form for a new item unfolds on the list itself and has no button to leave it.
+  await say(page, "en", "new product metal panel price 42");
+  await expect(page).toHaveURL(/\/admin\/sales\/items$/);
+  const item = page.locator("main details[open] form");
+  await expect(item.locator('input[name="rate"]')).toHaveValue("42");
+  await say(page, "en", "cancel");
+  await expect(status).toContainText("not saved");
+  await say(page, "en", "yes");
+  await expect(item).toHaveCount(0);
+  await expect(page.locator('main details form input[name="rate"]').first()).toHaveValue("");
+
+  await say(page, "en", "log me out");
+  await expect(status).toContainText("Sign out");
+  await expect(page).toHaveURL(/\/admin\/sales\/items$/);
 });
 
 test("the voice knows how to reach somebody, and opens and closes what it is told", async ({ page }) => {
