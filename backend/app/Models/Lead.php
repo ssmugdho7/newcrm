@@ -72,7 +72,7 @@ class Lead extends Model
 
     public function notes(): HasMany
     {
-        return $this->hasMany(LeadNote::class);
+        return $this->hasMany(LeadNote::class, 'subject_id');
     }
 
     public function files(): HasMany

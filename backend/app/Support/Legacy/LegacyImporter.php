@@ -843,13 +843,13 @@ class LegacyImporter
 
             foreach ($this->notes('lead', (int) $row->id) as $note) {
                 $noteId = $this->target('notes', $note->id);
-                $values = ['lead_id' => $leadId, 'author_id' => $this->target('staff', $note->addedfrom ?? null),
+                $values = ['subject_type' => 'lead', 'subject_id' => $leadId, 'user_id' => $this->target('staff', $note->addedfrom ?? null),
                     'body' => $this->clip($this->plain($note->description ?? ''), 5000) ?: '(empty note)',
                     'created_at' => $this->date($note->dateadded ?? null) ?? $this->now, 'updated_at' => $this->now];
                 if ($noteId === null) {
-                    $this->remember('notes', (int) $note->id, 'lead_notes', DB::table('lead_notes')->insertGetId($values));
+                    $this->remember('notes', (int) $note->id, 'record_notes', DB::table('record_notes')->insertGetId($values));
                 } else {
-                    DB::table('lead_notes')->where('id', $noteId)->update($values);
+                    DB::table('record_notes')->where('id', $noteId)->update($values);
                 }
             }
         }

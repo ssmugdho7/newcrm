@@ -26,7 +26,7 @@ return [
         'call-log' => ['model' => CallLog::class, 'label' => 'Call logs', 'title_column' => 'outcome'],
         'expense' => ['model' => Expense::class, 'label' => 'Expenses', 'title_column' => 'title'],
         'lead' => ['model' => Lead::class, 'label' => 'Leads', 'title_column' => 'name'],
-        'customer-file' => ['model' => CustomerFile::class, 'label' => 'Customer files', 'title_column' => 'name'],
+        'customer-file' => ['model' => CustomerFile::class, 'label' => 'Customer files', 'title_column' => 'trash_title'],
         'media-file' => ['model' => MediaFile::class, 'label' => 'Media library files', 'title_column' => 'name'],
         'milestone' => ['model' => ProjectMilestone::class, 'label' => 'Milestones', 'title_column' => 'name'],
         'note' => ['model' => RecordNote::class, 'label' => 'Notes', 'title_column' => 'trash_title'],

@@ -20,7 +20,7 @@ class CustomerFile extends Model
     use HasCrmTrash;
 
     /** Record types a file can be attached to, with their link column. */
-    public const RECORD_COLUMNS = ['agreement' => 'agreement_id', 'sales-document' => 'sales_document_id', 'expense' => 'expense_id', 'lead' => 'lead_id', 'task' => 'task_id'];
+    public const RECORD_COLUMNS = ['agreement' => 'agreement_id', 'sales-document' => 'sales_document_id', 'expense' => 'expense_id', 'lead' => 'lead_id', 'task' => 'task_id', 'note' => 'record_note_id'];
 
     /** What an attachment of a contract or proposal is. With a label, and shared, the customer sees it on the page where they sign. */
     public const LABELS = ['exhibit', 'warranty', 'photos', 'insurance', 'permit', 'other'];
@@ -54,6 +54,8 @@ class CustomerFile extends Model
     #[Scope]
     protected function forStaff(Builder $query, User $user): void
     {
+        // Files on notes are only on their note, where private ones stay private.
+        $query->whereNull('record_note_id');
         if ($user->role !== UserRole::Staff) {
             return;
         }
@@ -90,6 +92,17 @@ class CustomerFile extends Model
     public function agreement(): BelongsTo
     {
         return $this->belongsTo(Agreement::class);
+    }
+
+    public function note(): BelongsTo
+    {
+        return $this->belongsTo(RecordNote::class, 'record_note_id');
+    }
+
+    /** Name in the Trash list, which administrators read, so a file on a private note doesn't show its name. */
+    public function getTrashTitleAttribute(): string
+    {
+        return $this->record_note_id !== null && $this->note()->withTrashed()->where('is_private', true)->exists() ? 'File on a private note' : $this->name;
     }
 
     public function uploader(): BelongsTo

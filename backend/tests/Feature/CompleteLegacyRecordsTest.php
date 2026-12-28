@@ -213,7 +213,7 @@ class CompleteLegacyRecordsTest extends TestCase
         $legacy->table('tblleads')->insert(['id' => 1, 'dateassigned' => '2026-07-01']);
         $legacy->table('tblcustomfields')->insert([['fieldto' => 'leads', 'name' => 'APN', 'type' => 'input', 'options' => null], ['fieldto' => 'leads', 'name' => 'Work wanted', 'type' => 'checkbox', 'options' => 'Roof, Doors,Windows'], ['fieldto' => 'leads', 'name' => 'Never used', 'type' => 'input', 'options' => null]]);
         $note = $lead->notes()->create(['body' => 'Called']);
-        $this->remember('notes', 4, 'lead_notes', $note->id);
+        $this->remember('notes', 4, 'record_notes', $note->id);
         $legacy->table('tblnotes')->insert(['id' => 4, 'rel_type' => 'lead', 'date_contacted' => '2026-07-02 10:00:00']);
 
         $expense = new Expense;

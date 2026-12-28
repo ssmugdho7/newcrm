@@ -13,6 +13,15 @@
  */
 return [
     'errors' => [
+        'The file needs a column named description.' => 'El archivo necesita una columna llamada description.',
+        'Import up to 1,000 notes at a time.' => 'Importe hasta 1,000 notas a la vez.',
+        'It has no text.' => 'No tiene texto.',
+        'It is too long.' => 'Es demasiado larga.',
+        'The record it is about was not found.' => 'No se encontró el registro al que se refiere.',
+        'This key is already used.' => 'Esta clave ya se usa.',
+        'Write something first.' => 'Escriba algo primero.',
+        'This note is too long.' => 'Esta nota es demasiado larga.',
+        'Choose what the note is about.' => 'Elija a qué se refiere la nota.',
         'This module is locked.' => 'Este módulo está bloqueado.',
         'Too many wrong codes. Try again later.' => 'Demasiados códigos incorrectos. Inténtelo de nuevo más tarde.',
         'That code is not right.' => 'Ese código no es correcto.',
@@ -546,6 +555,7 @@ return [
         'A Claude API key starts with sk-ant- (an admin key won\'t work here).' => 'Una clave API de Claude empieza con sk-ant- (aquí no sirve una clave de administrador).',
     ],
     'alerts' => [
+        '{name} gave you a note' => '{name} le dio una nota',
         'You were assigned to contract {number}' => 'Se le asignó el contrato {number}',
         'Milestone due: {name}' => 'Etapa por vencer: {name}',
         'Estimate {number} was accepted' => 'El presupuesto {number} fue aceptado',

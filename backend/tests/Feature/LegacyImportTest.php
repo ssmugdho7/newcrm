@@ -1199,7 +1199,7 @@ class LegacyImportTest extends TestCase
         $this->assertSame('Needs a roof', $lead->description);
         $this->assertSame(1250050, (int) $lead->value_cents);
         $this->assertSame(2, DB::table('lead_assignments')->where('lead_id', $lead->id)->count());
-        $this->assertSame(1, DB::table('lead_notes')->where('lead_id', $lead->id)->count());
+        $this->assertSame(1, DB::table('record_notes')->where(['subject_type' => 'lead', 'subject_id' => $lead->id])->count());
         $form = LeadForm::query()->where('form_key', 'a1b2c3d4e5f60718293a4b5c6d7e8f90')->sole();
         $this->assertSame($form->id, (int) $lead->lead_form_id);
         $this->assertSame(['Roof quote', 'referral', 'new', 'Get a quote', 'Thanks!', false], [$form->name, $form->source, $form->status, $form->submit_label, $form->success_message, $form->allow_duplicates]);
@@ -1733,8 +1733,9 @@ class LegacyImportTest extends TestCase
         $this->assertSame([['task', '2036-07-01 13:00:00', null], ['customer', '2024-07-01 13:00:00', '2024-07-01 13:00:00']],
             $reminders->map(fn ($r) => [$r->subject_type, $at($r->remind_at), $r->notified_at === null ? null : $at($r->notified_at)])->all(), 'a past reminder is never sent again');
 
-        // Customer and project notes; a project note the add-on never copied stays with its author.
+        // Lead, customer and project notes; a project note the add-on never copied stays with its author.
         $this->assertSame([
+            ['lead', null, 'Called back', $crew->id, 0, 0],
             ['customer', 'Gate', "Code 1234\nDog in yard\n\nContacted on Jul 1, 2024", $owner->id, 0, 1],
             ['project', 'Copied', 'Copied by the add-on', $crew->id, 0, 0],
             ['personal', 'Mine', 'x', $owner->id, 1, 0],

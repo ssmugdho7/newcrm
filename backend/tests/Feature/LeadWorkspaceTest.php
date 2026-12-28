@@ -190,7 +190,7 @@ class LeadWorkspaceTest extends TestCase
     {
         $lead = $this->lead('Rosa Diaz', ['email' => 'rosa@example.test', 'company' => 'Diaz LLC']);
         $this->as($this->seller);
-        $lead->notes()->make(['body' => 'Wants a new roof'])->forceFill(['author_id' => $this->seller->id, 'created_at' => '2026-11-02 12:00:00'])->save();
+        $lead->notes()->make(['body' => 'Wants a new roof'])->forceFill(['user_id' => $this->seller->id, 'created_at' => '2026-11-02 12:00:00'])->save();
         $task = (new Task)->forceFill(['name' => 'Call Rosa', 'status' => 'not_started', 'lead_id' => $lead->id, 'created_by' => $this->admin->id]);
         $task->save();
         $file = (new CustomerFile(['name' => 'plan.pdf', 'blob_id' => 'b-1', 'size' => 5, 'uploaded_by' => $this->admin->id, 'customer_visible' => false, 'customer_upload' => false]))->forceFill(['lead_id' => $lead->id]);
