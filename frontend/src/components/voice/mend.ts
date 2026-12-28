@@ -159,7 +159,9 @@ class Reader {
           ...next,
           undo:
             next.undo ||
-            !["fill", "back", "undo", "close", "cancel", "no", "option", "choices", "focus", "step", "empty", "answer", "chat", "halt", "stop", "speed", "volume"].includes(next.command.do),
+            !["fill", "back", "undo", "close", "cancel", "no", "option", "choices", "focus", "step", "empty", "answer", "chat", "halt", "stop", "speed", "volume", "missing", "settings"].includes(
+              next.command.do,
+            ),
           quick: false,
         };
       const value = words.slice(wrong.length);
@@ -179,7 +181,7 @@ class Reader {
     if (right !== words) return this.read(right, depth + 1);
 
     // "Save and add contact" is one button.
-    if (words.length > 2 && this.screen.buttons().some((b) => b.length > 2 && b.join(" ") === words.map((w) => w.n).join(" ")))
+    if (words.length > 2 && asSaid?.command.do !== "sort" && this.screen.buttons().some((b) => b.length > 2 && b.join(" ") === words.map((w) => w.n).join(" ")))
       return { command: { do: "press", words: words.map((w) => w.n), said: words.map((w) => w.o).join(" "), verb: true }, lang: this.lang, quick: false, free: false, sure: true };
     // "How much came in and how much went out" is one answer.
     const two = asSaid?.command.do === "answer" && asSaid.command.ask.about === "profit" ? null : this.two(words, depth);

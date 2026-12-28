@@ -47,7 +47,7 @@ const also: Record<string, [en: string, es: string]> = {
   "/admin/expenses": ["Expenses,Costs,Spending", "Gastos"],
   "/admin/accounting": ["Accounting,Books,Finance,Bookkeeping", "Contabilidad,Finanzas"],
   "/admin/reports": ["Reports,Sales report", "Informes,Reportes"],
-  "/admin/team": ["Team and payroll,Team,Payroll,Employees", "Equipo y nómina,Nómina,Planilla,Equipo,Empleados"],
+  "/admin/team": ["Team and payroll,Team,Payroll,Employees,Who works here,People who work here", "Equipo y nómina,Nómina,Planilla,Equipo,Empleados,Quién trabaja aquí,Quiénes trabajan aquí"],
   "/admin/team/activity": ["Active time", "Tiempo activo"],
   "/admin/applicants": ["Job applicants,Applicants,Hiring", "Solicitantes de empleo,Solicitantes,Candidatos"],
   "/admin/files": ["Files", "Archivos"],
@@ -60,6 +60,8 @@ const also: Record<string, [en: string, es: string]> = {
   "/admin/settings": ["Settings,Setup,Preferences,Configuration", "Configuración,Ajustes"],
   "/admin/profile": ["Your profile,My profile,Profile,My account", "Tu perfil,Mi perfil,Perfil,Mi cuenta"],
   "/admin/staff": ["Staff and permissions,Staff,Users,Permissions", "Personal y permisos,Personal,Usuarios,Permisos"],
+  "/admin/lead-settings": ["Lead statuses and sources,Lead statuses,Lead sources,Statuses,Sources", "Estados y orígenes de prospectos,Estados de los prospectos,Orígenes de los prospectos,Fuentes de los prospectos,Estados,Fuentes"],
+  "/admin/customers/groups": ["Customer groups,Groups", "Grupos de clientes,Grupos"],
   "/admin/calendar/booking": ["Booking page,Online booking", "Página de citas,Página de reservas"],
   "/admin/addons": ["Add-ons and connections,Add-ons,Connections,Integrations", "Complementos y conexiones,Complementos,Conexiones,Integraciones"],
   "/admin/trash": ["Trash,Recycle bin", "Papelera,Papelera de reciclaje"],
@@ -108,7 +110,7 @@ const creates: { id: string; href: string; access?: Permission | "admin"; names:
   { id: "Vendor bill", href: "/admin/vendor-bills/new", access: "purchasing.manage", names: ["vendor bill,bill", "factura de proveedor,cuenta por pagar"] },
   { id: "Vendor quote", href: "/admin/vendor-quotes/new", access: "purchasing.manage", names: ["vendor quote,supplier quote", "cotización de proveedor"] },
   { id: "Subcontract", href: "/admin/vendor-contracts/new", access: "purchasing.manage", names: ["subcontract", "subcontrato"] },
-  { id: "Ticket", href: "/admin/support/new", access: "support.manage", names: ["ticket,support ticket", "ticket,solicitud de soporte"], extra: { from: buyer } },
+  { id: "Ticket", href: "/admin/support/new", access: "support.manage", names: ["ticket,support ticket", "ticket,solicitud de soporte"], extra: { from: buyer, forIs: "customer" } },
   { id: "Announcement", href: "/admin/announcements/new", access: "admin", names: ["announcement", "anuncio,aviso"] },
 ];
 

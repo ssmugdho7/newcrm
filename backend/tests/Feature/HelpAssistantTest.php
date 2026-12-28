@@ -247,11 +247,9 @@ class HelpAssistantTest extends TestCase
         $user->forceFill(['locale' => 'es'])->save();
         $this->assertContains('Agregar un prospecto', $this->getJson('/api/v1/help?page=/admin')->json('data.suggestions'));
         $this->assertContains('Agregar un prospecto', $this->getJson('/api/v1/help?page=/admin/leads')->json('data.suggestions'));
-        foreach (['¿Cómo agrego un prospecto?', 'How do I add a lead?'] as $question) {
-            $answer = $this->ask($question);
-            $this->assertStringContainsString('presione **Nuevo prospecto**', $answer['text'], $question);
-            $this->assertStringContainsString('[Abrir esta página](/admin/leads/new)', $answer['text']);
-        }
+        $answer = $this->ask('¿Cómo agrego un prospecto?');
+        $this->assertStringContainsString('presione **Nuevo prospecto**', $answer['text']);
+        $this->assertStringContainsString('[Abrir esta página](/admin/leads/new)', $answer['text']);
         $this->assertStringContainsString('Solo un administrador puede hacer esto', $this->ask('¿dónde subo el logotipo?')['text']);
         $this->assertStringContainsString('No encontré una guía', $this->ask('clima en Tampa')['text']);
 
@@ -262,6 +260,30 @@ class HelpAssistantTest extends TestCase
         $this->assertStringContainsString('## Agregar un prospecto', $guides);
         $this->assertStringNotContainsString('## Add a lead', $guides);
         $this->assertStringContainsString('no está disponible en este momento', $this->ask('¿Cómo agrego un prospecto?')['text']);
+    }
+
+    /** People ask in the language they like, also by voice. The buttons keep the names of their own screens. */
+    public function test_the_answer_is_in_the_language_of_the_question(): void
+    {
+        $user = $this->staff();
+        $spanish = $this->ask('¿Cómo agrego un prospecto?');
+        $this->assertStringContainsString('presione **New lead**', $spanish['text']);
+        $this->assertStringContainsString('[Abrir esta página](/admin/leads/new)', $spanish['text']);
+        $this->assertStringContainsString('Solo un administrador puede hacer esto', $this->ask('donde subo el logotipo')['text']);
+        $this->assertStringContainsString('No encontré una guía', $this->ask('clima en Tampa')['text']);
+
+        $user->forceFill(['locale' => 'es'])->save();
+        $english = $this->ask('How do I add a lead?');
+        $this->assertStringContainsString('press **Nuevo prospecto**', $english['text']);
+        $this->assertStringContainsString('[Open this page](/admin/leads/new)', $english['text']);
+        $this->assertStringContainsString('couldn\'t find a guide', $this->ask('weather in Tampa')['text']);
+
+        // Names and brands say nothing about the language: then it is the one of the screens.
+        foreach (['en', 'es'] as $locale) {
+            $this->assertSame($locale, HelpGuide::languageOf('Twilio', $locale));
+            $this->assertSame('es', HelpGuide::languageOf('registrar un pago', $locale));
+            $this->assertSame('en', HelpGuide::languageOf('record a payment', $locale));
+        }
     }
 
     /** Questions as staff would type them in Spanish, often without accents. */
@@ -306,6 +328,8 @@ class HelpAssistantTest extends TestCase
             $twin = $twins[$index];
             $this->assertSame([$guide->title, $guide->page, $guide->needs], [$twin->key, $twin->page, $twin->needs], $twin->title);
             preg_match_all('/\*\*(.+?)\*\*/', $guide->body, $names);
+            // The names are swapped by their place, for someone who asks in the other language.
+            $this->assertSame(count($names[0]), substr_count($twin->body, '**') / 2, $twin->title.': name the same buttons, in the same order.');
             foreach (array_diff($names[1], $skipped) as $name) {
                 $shown = implode(' > ', array_map(fn (string $part): string => $spanish[$part] ?? $part, explode(' > ', $name)));
                 $known = isset($spanish[$name]) || str_contains($name, ' > ');

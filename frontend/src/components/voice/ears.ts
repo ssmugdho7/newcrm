@@ -5,8 +5,8 @@
  * There the same sound also goes to two recognisers at once, English and Spanish, so nobody has to
  * say which language they speak. The words that make a command win.
  */
-import { Echo, pieces, spokenOver, withoutEcho, type Line } from "./echo";
-import type { Lang } from "./words";
+import { ALONE, Echo, pieces, spokenOver, withoutEcho, type Line } from "./echo";
+import { plain, type Lang } from "./words";
 
 type Alternative = { transcript: string; confidence: number };
 type Result = { isFinal: boolean; length: number; [i: number]: Alternative };
@@ -217,6 +217,11 @@ export class Ears {
       const found = this.apart(take, ear, turn, own);
       const said = found?.texts[0];
       const clear = (t: string | undefined) => Boolean(t && this.real(t, ear.lang, true));
+      // "Thank you", and then the word it was just at: "gracias proyecto".
+      const { person = "" } = ear;
+      const more = said?.startsWith(`${person} `) && ALONE.test(plain(person)) ? said.slice(person.length + 1) : "";
+      const itself = own.filter((o) => o.lang === ear.lang).map((o) => o.text);
+      if (more && clear(person) && !withoutEcho(more, itself.join(" ")).rest) return { ...take, texts: [person], before: [], echo: true, mine: this.mine(person, ear, turn) };
       // Somebody spoke up and it is silent now, but its last words still come in after theirs: "2 matches Parker for".
       if (ear.person && !clear(said)) {
         const at = ` ${text} `.lastIndexOf(` ${ear.person} `);

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\RateLimiter;
 /**
  * Answers staff questions about how the CRM works. With a Claude key, Claude answers from the guides in
  * resources/help; without one, or when Claude can't answer, the best matching guide is the answer.
+ * The answer is in the language of the question, with the button names of the person's screens.
  * It is told what the person's account can open and which page they are on. It never reads CRM records,
  * and questions are not stored.
  */
@@ -75,13 +76,13 @@ TEXT;
     public static function answer(User $user, array $messages, string $page): Generator
     {
         $question = $messages[array_key_last($messages)]['content'];
-        $locale = self::language($user);
+        $locale = HelpGuide::languageOf($question, self::language($user));
         $note = null;
         if (self::enabled()) {
             if (self::withinDailyLimit($user)) {
                 $started = false;
                 try {
-                    foreach (self::askClaude($user, $messages, $page) as $text) {
+                    foreach (self::askClaude($user, $messages, $page, $locale) as $text) {
                         $started = true;
                         yield ['type' => 'text', 'text' => $text];
                     }
@@ -107,14 +108,13 @@ TEXT;
                 $note = __('The assistant has reached today\'s limit, so here is the closest guide.', [], $locale);
             }
         }
-        yield from self::answerFromGuides($user, $question, $note);
+        yield from self::answerFromGuides($user, $question, $note, $locale);
     }
 
     /** @return Generator<int, string> */
-    private static function askClaude(User $user, array $messages, string $page): Generator
+    private static function askClaude(User $user, array $messages, string $page, string $locale): Generator
     {
         $model = self::model();
-        $locale = self::language($user);
         $deadline = microtime(true) + self::TOTAL_TIMEOUT;
         // If a safety check stops Claude Opus, the API asks another model by itself. Haiku has no such stand-in.
         $standIn = $model === self::CHEAPEST ? [] : ['fallbacks' => 'default', 'betas' => ['server-side-fallback-2026-07-01']];
@@ -145,7 +145,7 @@ TEXT;
         }
     }
 
-    /** The guides and notes to use. Passed along by hand: the answer is written after the request's own language is reset. */
+    /** The language of the person's screens. Passed along by hand: the answer is written after the request's own language is reset. */
     private static function language(User $user): string
     {
         return $user->preferredLocale() === 'es' ? 'es' : 'en';
@@ -166,9 +166,8 @@ TEXT;
     }
 
     /** @return Generator<int, array<string, mixed>> */
-    private static function answerFromGuides(User $user, string $question, ?string $note): Generator
+    private static function answerFromGuides(User $user, string $question, ?string $note, string $locale): Generator
     {
-        $locale = self::language($user);
         $found = HelpGuide::search($question, $locale);
         $best = $found[0] ?? null;
         $sure = $best !== null && $best['score'] >= self::SURE;
@@ -181,7 +180,7 @@ TEXT;
                     ? __('Only an administrator can do this. Ask one of them, or share these steps:', [], $locale)
                     : __('Your account can\'t do this yet. An administrator can turn it on for you under Settings > Staff and permissions.', [], $locale);
             }
-            $parts[] = $guide->body;
+            $parts[] = $guide->bodyFor(self::language($user));
             if ($guide->page !== null && $guide->page !== '/admin' && $guide->allowedFor($user)) {
                 $parts[] = '['.__('Open this page', [], $locale).']('.$guide->page.')';
             }

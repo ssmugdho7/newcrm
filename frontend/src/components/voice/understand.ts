@@ -4,9 +4,9 @@
  */
 import { readQuestion, sameFor, type Ask } from "./answers";
 import { cutParts, kindOf, labelWords, LONG, type Part } from "./fields";
-import { deal, everyday, from, hereOf, isPronoun, LINES } from "./everyday";
+import { deal, everyday, from, hereOf, isPronoun, LINES, readOrder, sorting, type FileJob } from "./everyday";
 import { count, madeOn, menuOption, oneMore, pageAt, type Menu } from "./questions";
-import { bareValue, itemsOf, readChoices, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
+import { asksMissing, bareValue, itemsOf, notHere, readChoices, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
 import type { Reach } from "./reach";
 import { readAdd, readRecord, type Kinds, type RecordCommand } from "./records";
 import { readChat, readTone, type Chat } from "./talk";
@@ -93,14 +93,25 @@ export type Command =
   | { do: "option"; n?: number; words: string[]; said: string }
   /** "Yes, delete it", to the CRM's own question. */
   | { do: "agree" }
-  | { do: "press"; words: string[]; said: string; verb: boolean }
+  /** `file`: "print it", "download the PDF". That button can also be in the record's own menu. */
+  | { do: "press"; words: string[]; said: string; verb: boolean; file?: FileJob }
   | { do: "pick"; n: number }
   /** Page 3 of the list. */
   | { do: "page"; n: number }
   /** The list, by one of its columns. */
-  | { do: "sort"; by: string[]; said: string }
+  | {
+      do: "sort";
+      /** Empty: the column it is sorted by now. */ by: string[];
+      said: string;
+      way?: "up" | "down" | "flip";
+      /** "Open the latest invoice": then the first one opens. */ open?: boolean;
+    }
   | { do: "scroll"; to: "down" | "up" | "top" | "bottom" }
   | { do: "back" | "forward" | "reload" | "close" | "next" | "previous" | "save" | "cancel" | "yes" | "no" | "stop" | "help" | "helper" | "dark" | "light" | "clear" | "undo" }
+  /** "What is missing?", in the form that is open. */
+  | { do: "missing" }
+  /** The voice's own settings: how fast, how loud, which voice. */
+  | { do: "settings" }
   | { do: "language"; lang: Lang }
   /** Answer out loud, or only in writing. */
   | { do: "sound"; on: boolean }
@@ -256,7 +267,7 @@ const WHOLE: Array<[Command, string, string]> = [
   [
     { do: "close" },
     "close, close it, close this, close that, close the window, close window, close this window, close the dialog, close the menu, close the page, close this page, close the card, close the answer, close the form, close this form, close the chat, close chat, close the help chat, close help chat, close the help, exit",
-    "cierra, sierra, cerrar, cierralo, cierra esto, cierra eso, cierra la ventana, cerrar ventana, cierra esta ventana, cierra el menu, cierra la pagina, cierra esta pagina, cierra la tarjeta, cierra la respuesta, cierra el formulario, cierra el chat, cierra el chat de ayuda, cierra la ayuda, sal, salir de aqui",
+    "cierra, sierra, cerrar, cierralo, cierrala, cierralos, cierralas, cierra esto, cierra eso, cierra la ventana, cerrar ventana, cierra esta ventana, cierra el menu, cierra la pagina, cierra esta pagina, cierra la tarjeta, cierra la respuesta, cierra el formulario, cierra el chat, cierra el chat de ayuda, cierra la ayuda, sal, salir de aqui",
   ],
   [
     { do: "helper" },
@@ -319,6 +330,11 @@ const WHOLE: Array<[Command, string, string]> = [
     { do: "clear" },
     "clear filters, clear the filters, remove filters, reset filters, clear search, clear the search, show all, show everything, show all of them, show them all, show me all of them, show me everything, reset the filters, reset filter, clear filter, clear the filter, remove the filters, remove the filter, clear all filters, remove all filters, reset the list, show the whole list, show the full list, clear all",
     "quita los filtros, quitar filtros, borra los filtros, limpia los filtros, limpiar filtros, borra la busqueda, limpia la busqueda, muestra todo, muestra todos, ver todo, ver todos, muestrame todo, muestrame todos, muestrame todas, muestra todas, ver todas, quita el filtro, quitar los filtros, borra el filtro, limpia el filtro, quita todos los filtros, muestra la lista completa, ver la lista completa",
+  ],
+  [
+    { do: "settings" },
+    "voice settings, open voice settings, open the voice settings, show the voice settings, show me the voice settings, go to the voice settings, sound settings, open the sound settings, change the voice, change your voice, change voice, i want another voice, another voice, use another voice, use a different voice, a different voice, different voice, male voice, female voice, use a male voice, use a female voice, change to a male voice, change to a female voice",
+    "ajustes de voz, abre los ajustes de voz, los ajustes de voz, muestra los ajustes de voz, muestrame los ajustes de voz, ajustes de la voz, abre los ajustes de la voz, configuracion de voz, abre la configuracion de voz, configuracion de la voz, abre la configuracion de la voz, cambia la voz, cambiar la voz, cambia tu voz, cambia de voz, quiero otra voz, otra voz, usa otra voz, pon otra voz, voz de hombre, voz de mujer, usa una voz de hombre, usa una voz de mujer, pon una voz de hombre, pon una voz de mujer",
   ],
   [
     { do: "language", lang: "es" },
@@ -499,12 +515,15 @@ export function findName<T extends Named>(list: string[], items: T[], from = 0, 
   return best;
 }
 
+/** What is in a list, and not how it is: "invoices" is no "invoiced" said badly, "clientes" no "calientes", "pedidos" no "perdidos". */
+const NOUN = /^(?:invoices?|orders?|import|clientes?|facturas?|pedidos?|orden|ordenes)$/;
 export function takeFilters(list: Word[]): { rest: Word[]; found: FilterId[]; said: string[] } {
   const rest = [...list];
   const found: FilterId[] = [];
   const said: string[] = [];
   for (let i = 0; i < rest.length;) {
-    const hit = FILTER_WORDS.find((f) => f.w.every((w, k) => rest[i + k]?.n === w || (w.length > 5 && rest[i + k] && alike(rest[i + k]!.n, w) >= 0.85)));
+    const near = (said: string, w: string) => w.length > 5 && !NOUN.test(said) && alike(said, w) >= 0.85;
+    const hit = FILTER_WORDS.find((f) => f.w.every((w, k) => rest[i + k]?.n === w || (rest[i + k] && near(rest[i + k]!.n, w))));
     if (hit) {
       found.push(hit.id);
       said.push(say(rest.splice(i, hit.w.length)));
@@ -639,7 +658,7 @@ export function once(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen =
     !form.chosen!.soft &&
     raw.length > 3 &&
     !SENTENCES.has(raw.map((w) => w.n).join(" ")) &&
-    !(c && (["go", "fill", "focus", "step", "empty", "ask", "speed", "volume"].includes(c.do) || (c.do === "list" && !c.q)));
+    !(c && (["go", "fill", "focus", "step", "empty", "ask", "speed", "volume", "missing", "settings"].includes(c.do) || (c.do === "list" && !c.q)));
   const parts = text || !h || (!h.sure && !h.weak) || (box.type === "long" && h.command.do === "greet") ? bareValue(clean(raw), form, common) : null;
   return parts ? { command: { do: "fill", parts }, lang, quick: false, free: true, sure: true, weak: true } : h;
 }
@@ -686,6 +705,7 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   const form = labels.length ? formOf(screen) : null;
   // "Close the calendar" shuts what is open, and never opens it. "Close date Friday" is a box.
   if (SHUT.test(n.join(" ")) && !(form && startsWithBox(list, form))) return { ...done({ do: "close" }), quick: false };
+  if ((form?.busy || form?.chosen) && asksMissing(n)) return done({ do: "missing" });
   // "How many leads do I have?" And "how many are there?", about the list on the screen.
   const at0 = form?.busy ? null : hereOf(screen, catalog);
   const many = form && startsWithBox(list, form) ? null : count(list, catalog, at0?.list && !at0.record ? at0.page : null);
@@ -703,7 +723,7 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   // "Open the customer dropdown"
   const drop = readChoices(list, form);
   if (drop) return done(drop);
-  if (usual) return done(usual.command, usual.lang, usual.free);
+  if (usual) return { ...done(usual.command, usual.lang, usual.free), ...(usual.then ? { then: usual.then.map((c) => done(c, usual.lang, true)) } : {}) };
 
   // A question about the CRM goes to the help guide.
   if (
@@ -727,7 +747,9 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   // Filling in: "set the city to Miami", "pon el teléfono 305…", or just "phone 305…" in a form.
   const tap = verb("press", n);
   const presses = tap ? trimSmall(list.slice(tap.used)) : [];
-  const make = verb("create", n) ?? newAfter(n);
+  // "Draft estimates" are the ones not sent yet, "draft an estimate" is a new one.
+  const drafts = n[0] === "draft" && findName(n, catalog.pages, 1, 2)?.score === 1;
+  const make = drafts ? null : (verb("create", n) ?? newAfter(n));
   const guard = n[0] === "sign" && n[1] === "up" ? null : verb("guard", n);
   const deletes = guard && /^(delete|remove|erase|elimina|eliminar|borra|borrar)$/.test(n[0]!);
   // "A new invoice" is a new record, also while a form is open. "Add the email john@…" is not.
@@ -820,6 +842,10 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
     return done({ do: "press", words: presses.map((w) => w.n), said: say(presses), verb: true }, tap.lang);
   const touch = tap && !/^(select|choose|pick|push|selecciona|seleccionar|elige|elegir|escoge|escoger)$/.test(n[0]!);
 
+  const kinds: Kinds = (w) => {
+    const hit = findName(w, [...catalog.creates, ...catalog.lists.map((l) => catalog.pages.find((p) => p.id === l.page)!).filter(Boolean)], 0, 1);
+    return hit && hit.at === 0 ? { page: hit.item.names.en[0] ?? hit.item.id, used: hit.used } : null;
+  };
   if (form?.fields.length && !anew) {
     const named = startsWithBox(list, form);
     const open = named ? null : verb("open", n);
@@ -841,9 +867,14 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
       const body = trimSmall(list.slice(set.used));
       const to = body.findIndex((w, i) => i > 0 && ["to", "as", "a", "como", "en"].includes(w.n));
       const name = to > 0 ? body.slice(0, to).map((w) => w.n) : [];
-      if (name.length && labels.some((l) => matchName(name, l) >= 0.6) && body.length > to + 1) return done({ do: "fill", parts: [{ label: name, value: body.slice(to + 1) }] }, set.lang, true);
+      // "Change the status to lost" is about the record, when that has one.
+      const kind = form.busy && !readRecord(list, kinds)?.sure ? kindOf(name.join(" ")) : undefined;
+      if (name.length && (kind || labels.some((l) => matchName(name, l) >= 0.6)) && body.length > to + 1)
+        return done({ do: "fill", parts: [{ label: name, ...(kind ? { kind } : {}), value: body.slice(to + 1) }] }, set.lang, true);
     }
-    if (form.chosen && !open && !make && !verb("find", n) && !guard && !verb("press", n)) {
+    // "Mark this lead as won", right after a note was written: an order, and not more of the note.
+    const order = form.chosen?.soft && ORDERS.test(n[0]!) && readRecord(list, kinds)?.sure;
+    if (form.chosen && !order && !open && !make && !verb("find", n) && !guard && !verb("press", n)) {
       const parts = bareValue(clean(raw), form, common);
       if (parts) return { ...done({ do: "fill", parts }, lang, true), sure: true, weak: true };
     }
@@ -855,10 +886,6 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
     return done({ do: "guarded", verb: n.slice(0, guard.used).join(" "), words: rest.map((w) => w.n), said: say(list) }, guard.lang);
   }
 
-  const kinds: Kinds = (w) => {
-    const hit = findName(w, [...catalog.creates, ...catalog.lists.map((l) => catalog.pages.find((p) => p.id === l.page)!).filter(Boolean)], 0, 1);
-    return hit && hit.at === 0 ? { page: hit.item.names.en[0] ?? hit.item.id, used: hit.used } : null;
-  };
   const record = readRecord(list, kinds);
   if (record) {
     const h = done(record.command, record.lang, true);
@@ -887,7 +914,11 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
     // "Add a vehicle": made with the button on that page.
     if (named) {
       const cut = cutParts(list.slice(named.at + named.used), [], true, true);
-      const names = [...named.item.names.en, ...named.item.names.es].map((x) => plain(x)).flatMap((x) => [x, x.replace(/ies$/, "y"), x.replace(/s$/, ""), x.replace(/es$/, "")]);
+      const names = [...named.item.names.en, ...named.item.names.es]
+        .map((x) => plain(x))
+        .flatMap((x) => [x, x.replace(/ies$/, "y"), x.replace(/s$/, ""), x.replace(/es$/, "")])
+        // What the button on some pages says: "Add an item".
+        .concat("item", "articulo");
       return {
         ...done({ do: "go", page: named.item }, make.lang),
         quick: false,
@@ -944,7 +975,20 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
       const q = trimSmall(rest.slice(hit.used));
       const list0 = listOf(hit.item)!;
       if (q.length && list0.search) return done({ do: "list", page: hit.item, list: list0, q: say(q), open: true }, find.lang, true);
-    } else if (rest.length) return done({ do: "find", q: say(rest) }, find.lang, true);
+    } else if (rest.length) {
+      // "Find Parker's invoices"
+      const of = findName(
+        rest.map((w) => w.n),
+        lists.filter((x) => x.l.search).map((x) => x.page),
+      );
+      const front = of && of.score >= 0.95 ? takeFilters(rest.slice(0, of.at)) : null;
+      const q = front ? own(front.rest) : [];
+      if (of && front && whose(front.rest, rest.slice(of.at + of.used), q)) {
+        const l = listOf(of.item)!;
+        return done({ do: "list", page: of.item, list: l, q: say(q), filter: front.found.find((id) => l.filters?.[id]), open: true }, find.lang, true);
+      }
+      return done({ do: "find", q: say(own(rest)) }, find.lang, true);
+    }
   }
 
   // Opening pages and lists, with a filter or a name.
@@ -964,18 +1008,31 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
         .join(" ");
       const tab = open && (hit.score < 1 || page.id === "contacts") ? screen.buttons().find((b) => b.filter((w) => !/^\d+$/.test(w)).join(" ") === bare0) : undefined;
       if (tab) return done({ do: "press", words: tab, said: say(body), verb: true }, open!.lang);
-      const before = own(body.slice(0, hit.at));
+      // "Parker's unpaid invoices": the name is his, also with "unpaid" in between.
+      // "Only his unpaid ones": the first word says nothing more.
+      const front = takeFilters(body.slice(/^(?:only|solo|solamente|unicamente)$/.test(body[0]!.n) ? 1 : 0, hit.at));
+      const before = own(front.rest);
       const after = body.slice(hit.at + hit.used);
       const f = takeFilters([...before, ...after]);
-      const q = trimSmall(f.rest);
+      f.found.unshift(...front.found);
+      const some = trimSmall(f.rest);
+      // "The latest invoices", "customers in alphabetical order"
+      const order = f.rest.length ? readOrder(f.rest.map((w) => w.n)) : null;
+      const q = order || some.every((w) => VAGUE.has(w.n)) ? [] : some;
       const filter = f.found.find((id) => l?.filters?.[id]) ?? f.found.find((id) => !["all", "mine"].includes(id));
       if (!q.length) {
         // Without "open", a page name must be said right: people also just talk.
         // Half a word can sound like another page: only a clear name opens before the sentence is over.
         const clear =
           hit.score >= 0.95 && !form?.busy && (!open || namesOf(page).some((x) => x.lang === open.lang && x.w.length === hit.used && x.w.every((w, i) => alike(body[hit.at + i]!.n, w) >= 0.95)));
-        if (open || hit.score >= 0.95) return { ...done(l && filter ? { do: "list", page, list: l, filter } : { do: "go", page }, open?.lang ?? hit.lang), quick: clear && !BEGUN.has(n.join(" ")) };
-      } else if (open && l?.search && q.length <= 5) return done({ do: "list", page, list: l, q: say(q), filter: filter && l.filters?.[filter] ? filter : undefined, open: true }, open.lang, true);
+        if (open || hit.score >= 0.95) {
+          const h = { ...done(l && filter ? { do: "list", page, list: l, filter } : { do: "go", page }, open?.lang ?? hit.lang), quick: clear && !order && !BEGUN.has(n.join(" ")) };
+          if (!order) return h;
+          const noun = body.slice(hit.at, hit.at + hit.used).map((w) => w.n);
+          return { ...h, then: [done(sorting(order, f.rest.map((w) => w.n).concat(noun), page), h.lang)] };
+        }
+      } else if (l?.search && (open ? q.length <= 5 : !form?.busy && hit.score >= 0.95 && whose(front.rest, after, q)))
+        return done({ do: "list", page, list: l, q: say(q), filter: filter && l.filters?.[filter] ? filter : undefined, open: true }, open?.lang ?? hit.lang, true);
     }
     if (open) {
       const rest = trimSmall(body);
@@ -990,14 +1047,36 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   const bare = trimSmall(list).map((w) => w.n);
   if (bare.length && bare.length <= 5 && screen.buttons().some((b) => matchName(bare, b) >= 0.93)) return done({ do: "press", words: bare, said: say(list), verb: true });
   // Only a value: "John Smith", "305 555 0147".
-  const parts = form?.fields.length && !make && !open && !find && !press && !guard ? bareValue(clean(raw), form, common) : null;
+  const value = form?.fields.length && !make && !open && !find && !press && !guard ? form : null;
+  // "City Tampa", where nobody asks for a city: say so.
+  const none = value && notHere(clean(raw), value);
+  if (none) return done(none, said, true);
+  const parts = value && bareValue(clean(raw), value, common);
   // "And Parker?", after "how much does Morgan owe me?"
   const same = parts ? null : sameFor(raw, said, before);
   if (same) return done({ do: "answer", ask: same.ask }, same.lang);
   return parts ? { ...done({ do: "fill", parts }, lang, true), sure: true, weak: true } : null;
 }
+const ORDERS = /^(edit|edita|editar|mark|marca|marcar|change|cambia|cambiar|set|update|actualiza|actualizar|pon)$/;
+/** "The place where I see my team": words that say nothing about which ones. */
+const VAGUE = new Set(
+  "place places part section area page screen spot thing things where i we you can could see find look check have get all my our the a who which that is are was works work working people persons person here there everyone everybody everything information info details donde lugar sitio parte seccion pagina pantalla veo vemos ve ver puedo podemos esta estan mi mis nuestro nuestra nuestros nuestras quien quienes trabaja trabajan trabajando aqui gente personas todo toda todos todas informacion datos cosa cosas el la los las que se".split(
+    " ",
+  ),
+);
 /** "Martinez's invoices" → Martinez. */
 const own = (list: Word[]) => list.map((w, i) => (i === list.length - 1 && /['’]s$/.test(w.o) ? { o: w.o.slice(0, -2), n: w.n.replace(/s$/, "") } : w));
+/** "Invoices for the customer", "projects for next year": nobody's name. */
+const NOBODY =
+  /^(?:next|last|today|tomorrow|yesterday|years?|months?|weeks?|days?|mes|meses|semanas?|anos?|dias?|hoy|manana|ayer|proximo|proxima|pasado|pasada|customers?|clients?|company|business|projects?|jobs?|leads?|clientes?|empresa|compania|proyectos?|trabajos?|obras?|prospectos?|ready|done|listo|listas?|them|him|her|us|me|you)$/;
+/** Without "open" or "show me": "unpaid invoices for Parker", "Parker's invoices". All the rest is a name. */
+function whose(before: Word[], after: Word[], name: Word[]): boolean {
+  if (!name.length || name.length > 3 || endDate(name) || name.some((w) => VAGUE.has(w.n) || isSmall(w.n) || NOBODY.test(w.n))) return false;
+  const small = (list: Word[]) => list.every((w) => isSmall(w.n));
+  const rest = takeFilters(after).rest;
+  if (/['’]s$/.test(before.at(-1)?.o ?? "")) return small(rest) && trimSmall(before).length === name.length;
+  return small(before) && /^(?:for|of|from|de|del|para)$/.test(rest[0]?.n ?? "") && trimSmall(rest.slice(1)).length === name.length;
+}
 const NEW = new Set(["new", "nuevo", "nueva", "another", "otro", "otra"]);
 /** "Open a new customer", "abre un nuevo cliente", "go to new lead": making one. */
 function newAfter(n: string[]): { used: number; lang: Lang } | null {
@@ -1120,6 +1199,11 @@ function newRecord(what: Create, all: Word[], called: Word[]): Command {
   if (what.dated && lead.length > 1 && ["with", "con"].includes(lead[0]!.n)) lead = [...called, ...lead];
   while (lead.length && (isSmall(lead[0]!.n) || ["that", "que", "called", "named", "para"].includes(lead[0]!.n))) lead = lead.slice(1);
   while (lead.length && isSmall(lead.at(-1)!.n)) lead = lead.slice(0, -1);
+  // "New ticket the gate is broken": what it is about, and nobody's name.
+  if (what.id === "Ticket" && lead.length) {
+    parts.push({ label: ["title"], kind: "title", value: lead });
+    lead = [];
+  }
   const home = parts.some((p) => p.kind === "city") ? { lead, parts: [] } : from(what, lead);
   return { do: "create", what, lead: home.lead, parts: latest([...home.parts, ...parts]) };
 }

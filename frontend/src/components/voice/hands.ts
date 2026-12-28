@@ -3,7 +3,7 @@
  * choose from a list, press a button. So every screen works, also ones made later.
  * Buttons that delete, send, pay or approve are never pressed by voice: they are pointed at.
  */
-import { areaOf, hasKind, kindOf, labelWords, NEAR, ways, type FieldKind, type Part } from "./fields";
+import { areaOf, COLUMNS, hasKind, kindOf, labelWords, NEAR, ways, type FieldKind, type Part } from "./fields";
 import type { Field, FieldType, Form, Spot } from "./form";
 import { asNames, mailNames } from "./names";
 import { near } from "./questions";
@@ -26,7 +26,8 @@ const OURS = "[data-voice]";
 export function shown(el: Element): boolean {
   if (!(el instanceof HTMLElement) || el.closest(OURS) || el.closest("[hidden],[inert]")) return false;
   const r = el.getBoundingClientRect();
-  return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden";
+  // What is folded away keeps its size in newer browsers.
+  return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden" && (el.checkVisibility?.() ?? true);
 }
 
 const main = () => document.querySelector<HTMLElement>("main") ?? document.body;
@@ -139,6 +140,7 @@ const BY_NAME: Record<string, FieldKind> = {
   phone: "phone",
   phonenumber: "phone",
   email: "email",
+  contact_id: "customer",
   amount: "amount",
   price: "amount",
   cost: "amount",
@@ -205,14 +207,18 @@ export function boxes(root = base()): Box[] {
     .map((el) => {
       const { text, star } = labelOf(el);
       // "Deadline (optional)"
-      const label = text.replace(/(.)\s*\([^()]*\)\s*$/u, "$1").trim();
+      const label = text
+        .replace(/(.)\s*\([^()]*\)\s*$/u, "$1")
+        // "Status of Confirm vendor quote", for those who only hear the page.
+        .replace(/^(status|priority|estado|prioridad) (?:of|de) .+$/i, "$1")
+        .trim();
       const name = el.getAttribute("name") ?? el.querySelector("input[type=checkbox]")?.getAttribute("name") ?? /^f-([a-z_0-9]+)-/.exec(el.id)?.[1] ?? "";
       // "Item 2 quantity": a line of an invoice.
       const line = /^(\p{L}+ \d+) (.+)$/u.exec(label);
       return {
         el,
         label,
-        kind: name === "billing_address" ? "address" : (kindOf(line?.[2] ?? label) ?? BY_NAME[name]),
+        kind: name === "billing_address" ? "address" : (kindOf(line?.[2] ?? label) ?? BY_NAME[name] ?? (el.closest(".party-picker") ? "customer" : undefined)),
         section: line?.[1] ?? above(el),
         required: star || el.getAttribute("aria-required") === "true" || (el as HTMLInputElement).required === true,
       };
@@ -339,7 +345,10 @@ export function readScreen(): Form {
 }
 export const lastSpot = () => (lastBox?.isConnected ? labelWords(boxes().find((b) => b.el === lastBox)?.label ?? "") : []);
 export const wroteIn = (box: Box | null) => {
-  if (box) follow(box.el);
+  if (box) {
+    follow(box.el);
+    worked(box.el);
+  }
   lastBox = box?.el ?? null;
   wroteAt = performance.now();
   // Notes are often said in pieces: they stay the place to write in.
@@ -365,11 +374,13 @@ export function neighbour(by: 1 | -1): Box | null {
   const from = all.findIndex((b) => b.el === (chosen ?? lastBox ?? document.activeElement));
   return from < 0 ? (all[0] ?? null) : (all[from + by] ?? null);
 }
-/** Boxes that must be filled in and are not yet. */
-export const missing = () =>
-  boxes()
-    .filter((b) => b.required && !shows(b))
+/** Boxes that must be filled in and are not yet: of the form they are at, when the page has more of them. */
+export const missing = () => {
+  const form = [lastBox, chosen].find((el) => el?.isConnected && shown(el))?.closest("form");
+  return boxes()
+    .filter((b) => b.required && !shows(b) && (!form || (b.el.closest("form") ?? form) === form))
     .map((b) => nameOfBox(b));
+};
 export const nameOfBox = (b: Box) => {
   const own = b.label
     .replace(/\(.*?\)|\*/g, "")
@@ -403,6 +414,10 @@ export function findBox(part: Part, all: Box[]): Box | null {
       const hit = list.find((b) => hasKind(b.label, kind));
       if (hit) return hit;
     }
+  // "Payment method" where the box is called "Payment mode".
+  const other = ways(part.label).map((w) => w.join(" "));
+  const twin = list.filter((b) => other.includes(labelWords(b.label).join(" ")));
+  if (twin.length === 1) return twin[0]!;
   let best: Box | null = null;
   let score = 0.55;
   for (const b of list) {
@@ -794,7 +809,7 @@ export function pressIt(el: HTMLElement) {
 export const formOpen = () =>
   labels().length > 1 &&
   [...base().querySelectorAll<HTMLButtonElement>("button")].some(
-    (b) => shown(b) && /^(save|create|update|add|guardar|crear|actualizar|agregar)\b/.test(plain(b.innerText)) && (b.type === "submit" || b.closest("form")),
+    (b) => shown(b) && /^(save|create|update|add|record|guardar|crear|actualizar|agregar|registrar)\b/.test(plain(b.innerText)) && (b.type === "submit" || b.closest("form")),
   );
 
 /** Show where it is, for buttons a person has to press. */
@@ -842,25 +857,17 @@ export function sums(): string {
   return (on.length ? on : all.slice(0, 3)).map((x) => `${x.name} ${x.amount}`.trim()).join(", ");
 }
 
-/** What people call the columns: in the other language, or by what is in them. */
-const COLUMNS = [
-  "date,fecha,day,dia,newest,latest,oldest,recent,created,nuevos,recientes,antiguos,mas nuevos",
-  "name,nombre,company,empresa,customer,cliente,title,titulo,subject,asunto,alphabet,alphabetical,alfabetico,alfabeto,item,vendor,proveedor",
-  "amount,total,monto,cantidad,price,precio,value,valor,money,cost,costo,importe,dinero",
-  "status,estado,estatus,stage,etapa",
-  "number,numero,invoice,factura,id",
-  "due,due date,vencimiento,fecha de vencimiento,deadline",
-  "phone,telefono",
-  "email,correo",
-  "priority,prioridad",
-  "city,ciudad",
-  "assigned,asignado,responsable",
-].map((g) => g.split(","));
-/** The head of a column that sorts the list. */
-export function column(by: string[]): { el: HTMLElement; name: string } | null {
-  const heads = [...main().querySelectorAll<HTMLElement>("thead th button")].filter(shown).map((el) => ({ el, name: el.innerText.trim(), w: words(el.innerText) }));
+type Head = { el: HTMLElement; name: string; w: string[] };
+/** The heads that sort the list. On a phone they are hidden, and still work. */
+const heads = (): Head[] =>
+  [...main().querySelectorAll<HTMLElement>("thead th button:not([role=checkbox])")]
+    .filter((el) => shown(el.closest("table")!))
+    .map((el) => ({ el, name: el.innerText.trim(), w: words(el.innerText) }))
+    .filter((h) => h.w.length);
+/** The head of the column that was meant. */
+function column(by: string[], all: Head[]): Head | null {
   const best = (list: string[]) =>
-    heads
+    all
       .map((h) => ({ h, s: Math.max(...ways(list).map((x) => matchName(x, h.w))) }))
       .filter((x) => x.s >= 0.6)
       .sort((a, b) => b.s - a.s)[0]?.h;
@@ -869,13 +876,62 @@ export function column(by: string[]): { el: HTMLElement; name: string } | null {
     best(by) ??
     group
       .flat()
-      .map((w) => heads.find((h) => h.w.join(" ") === w))
+      .map((w) => all.find((h) => h.w.join(" ") === w))
       .find(Boolean) ??
     group
       .flat()
       .map((w) => best(w.split(" ")))
       .find(Boolean);
-  return hit ? { el: hit.el, name: hit.name.charAt(0) + hit.name.slice(1).toLowerCase() } : null;
+  return hit ?? null;
+}
+export type Way = "up" | "down";
+/** What is in a column: days gone by, days to come, amounts, names, or something with an order of its own. */
+export type Holds = "past" | "next" | "sum" | "name" | "other";
+const DAY =
+  /\b\d{4}-\d\d-\d\d\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|ene|abr|ago|dic)[a-z]* \d{1,2}\b|\b\d{1,2} (?:de )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|ene|abr|ago|dic)|\b(?:today|yesterday|tomorrow|hoy|ayer|manana|ago|hace)\b/;
+const SUM = /^[-(]?\s?[$€£]?\s?\d[\d.,]*\s?(?:%|h|hrs?|hours?|horas?)?\)?$/;
+function holds({ el, w }: Head): Holds {
+  const th = el.closest("th")!;
+  const name = w.join(" ");
+  const at = [...th.parentElement!.children].indexOf(th);
+  const cells = [...th.closest("table")!.querySelectorAll<HTMLTableRowElement>("tbody tr")]
+    .slice(0, 12)
+    .map((r) => (r.cells[at]?.innerText ?? "").trim())
+    .filter((t) => /[\p{L}\d]/u.test(t));
+  const most = (is: (t: string) => boolean) => cells.length > 0 && cells.filter(is).length * 2 > cells.length;
+  if (/^(?:number|numero|no|id|status|estado|estatus|stage|etapa|priority|prioridad)$/.test(name)) return "other";
+  if (/\b(?:date|day|created|added|updated|fecha|dia|creado|agregado)\b/.test(name) || most((t) => DAY.test(plain(t))))
+    return /\b(?:due|deadline|starts?|ends?|expir\w*|next|venc\w*|inicio|fin|limite|proxim\w*)\b/.test(name) ? "next" : "past";
+  if (most((t) => SUM.test(t))) return "sum";
+  return COLUMNS[1]!.some((x) => w.includes(x)) ? "name" : "other";
+}
+const sortedNow = ({ el }: Head): Way | undefined => ({ ascending: "up" as const, descending: "down" as const })[el.closest("th")!.getAttribute("aria-sort") ?? ""];
+/** The list is still on its way. */
+const loading = () => [...main().querySelectorAll("[data-rows][aria-busy=true]")].some(shown);
+/** Sort the list the way people mean it: the newest, the highest, the soonest or the letter A first, unless they say otherwise. */
+export async function sortBy(by: string[], way?: Way | "flip"): Promise<{ name: string; way?: Way; holds: Holds } | "empty" | null> {
+  const find = (): Head | null => {
+    const all = heads();
+    return by.length ? column(by, all) : (all.find((h) => sortedNow(h)) ?? column(["date"], all) ?? all[0] ?? null);
+  };
+  await until(() => !loading() && (heads().length > 0 || main().querySelector('[data-rows="0"]') !== null), 5000);
+  const first = find();
+  if (!first) return heads().length || !main().querySelector('[data-rows="0"]') ? null : "empty";
+  const what = holds(first);
+  const usual: Way = what === "past" || what === "sum" ? "down" : "up";
+  const old = sortedNow(first);
+  const want = way === "flip" ? ((old ?? usual) === "up" ? "down" : "up") : (way ?? usual);
+  // Pressed once it goes one way, again the other way, and some lists have a third step.
+  for (let i = 0; i < 3; i++) {
+    const head = find();
+    const now = head && sortedNow(head);
+    if (!head || now === want) break;
+    head.el.click();
+    if (!(await until(() => find() && sortedNow(find()!) !== now, 8000))) break;
+  }
+  await until(() => !loading(), 5000);
+  const end = find();
+  return { name: first.name.length > 3 ? first.name.toLowerCase() : first.name, way: end ? sortedNow(end) : undefined, holds: what };
 }
 
 export type Row = {
@@ -1024,11 +1080,29 @@ if (typeof document !== "undefined") {
     true,
   );
 }
+/** What was chosen from a list is work as well, in a form that waits for its save button. */
+function worked(el: HTMLElement) {
+  const form = el.closest(WORK);
+  const waits = form && [...form.querySelectorAll<HTMLButtonElement>("button")].some((b) => shown(b) && b.type === "submit");
+  if (waits) written.add(form.closest("dialog,[role=dialog]") ?? form);
+}
 /** Is there something on the screen that would be lost by leaving? */
 export function unsaved(): boolean {
   for (const el of written) if (!el.isConnected) written.delete(el);
   const layer = windowOnTop();
   return layer ? written.has(layer) : [...written].some((el) => shown(el) && !el.matches("dialog,[role=dialog]"));
+}
+/** "Add an item" unfolds a form on the list itself, without a button to leave it: fold it up again, empty. */
+export function foldAway(): boolean {
+  const open = [...document.querySelectorAll<HTMLDetailsElement>("main details[open]")].filter((d) => shown(d) && d.querySelector(WORK));
+  const fold = open.find((d) => [...written].some((el) => d.contains(el))) ?? (open.length === 1 ? open[0]! : null);
+  if (!fold) return false;
+  fold.querySelectorAll("form").forEach((form) => {
+    form.reset();
+    written.delete(form);
+  });
+  fold.open = false;
+  return true;
 }
 /** They said to leave it. A form that is still there a moment later was not left: it counts again. */
 export function forgetWork() {
