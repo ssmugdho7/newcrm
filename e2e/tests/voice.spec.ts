@@ -345,6 +345,10 @@ test("records are made, changed and followed up by voice from the customer on th
   await say(page, "en", "the price of item 2 is 45");
   await expect(page.locator('main input[name="price"]').nth(1)).toHaveValue("45");
   await expect(page.locator('main input[name="price"]').first()).toHaveValue("100");
+  await say(page, "en", "change the price of item 2 to 50");
+  await expect(page.locator('main input[name="price"]').nth(1)).toHaveValue("50");
+  await say(page, "en", "change item 2's price to 45");
+  await expect(page.locator('main input[name="price"]').nth(1)).toHaveValue("45");
   await say(page, "en", "save it");
   await expect(page).toHaveURL(/\/admin\/sales\/\d+/);
   await expect(page.getByRole("heading", { name: /Voice roof/ }).first()).toBeVisible();

@@ -5,7 +5,7 @@
  */
 import { kindOf, type Part } from "./fields";
 import { isLabel } from "./labels";
-import { isSmall, ordinal, say, type Lang, type Word } from "./words";
+import { isSmall, ordinal, readNumber, say, type Lang, type Word } from "./words";
 import type { Command } from "./understand";
 
 /** What kind of record it was called: "the vendor ABC Supply". */
@@ -70,6 +70,11 @@ const trim = (words: Word[]) => {
 
 export type Kinds = (words: string[]) => Kind | null;
 
+const LINE = /^(item|line|articulo|linea|renglon)$/;
+const isNth = (w?: string) => Boolean(w && (/^\d+$/.test(w) || readNumber([w]) || ordinal(w)));
+/** "The price of item 2", "the second line": a line of the form that is open, never somebody's name. "Address line 2" is a box. */
+const ofLine = (words: Word[]) =>
+  n(words.map(bare)).some((w, i, all) => LINE.test(w) && ((isNth(all[i + 1]) && (!i || isSmall(all[i - 1]!))) || (isNth(all[i - 1]) && (i < 2 || isSmall(all[i - 2]!)))));
 /** Who it is about: a name, with or without what they are. */
 function whose(raw: Word[], kinds: Kinds): Array<Pick<Try, "who" | "n" | "full" | "kind" | "place" | "here">> {
   const own = trim(raw.map((w, i) => (i === raw.length - 1 ? bare(w) : w)));
@@ -114,6 +119,7 @@ function subjects(raw: Word[], kinds: Kinds, lang: Lang, giving = false): Array<
     if (loose && (isSmall(who.at(-1)!.n) || isSmall(what[0]!.n))) return;
     for (const of of whose(who, kinds)) out.push({ ...of, field: box, ...(loose ? { loose } : {}) });
   };
+  if (ofLine(words)) return [{ field: field(words) }];
   const first = words[0]!.n;
   if ((MINE.has(first) || OURS.has(first)) && words.length > 1) {
     let rest = words.slice(1);
