@@ -2320,7 +2320,7 @@ test("an administrator groups a customer, becomes its account manager and filter
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/customers/groups");
-  await page.locator('input[name="name"]').fill(group);
+  await page.getByRole("textbox", { name: "New group name" }).fill(group);
   await page.getByRole("button", { name: "Add group" }).click();
   await expect(page.getByText(`Group "${group}" added.`)).toBeVisible();
 
