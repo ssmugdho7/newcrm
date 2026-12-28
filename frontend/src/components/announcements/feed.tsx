@@ -1,5 +1,5 @@
 import "server-only";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Megaphone } from "lucide-react";
 import { ArticleBody } from "@/components/knowledge-base/reader";
 import { Panel } from "@/components/ui";

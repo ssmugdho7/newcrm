@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { OrderControls, OrderEmail, OrderForm } from "@/components/purchasing/order-form";
 import { DataTable, Panel } from "@/components/ui";
 import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

@@ -585,8 +585,8 @@ test("the voice knows how to reach somebody, and opens and closes what it is tol
 
 test("with a Claude key only unclear sentences are sent, and the answer is carried out", async ({ page }) => {
   const asked: { said: string[] }[] = [];
-  await page.route("**/voice-think", async (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { data: { ai: true, names: [] } } });
+  await page.route("**/api/v1/voice", (route) => route.fulfill({ json: { data: { ai: true } } }));
+  await page.route("**/api/v1/voice/think", async (route) => {
     asked.push(route.request().postDataJSON());
     const step = { do: "create", target: "Lead", query: "", filter: "", number: 0, fields: [{ box: "name", value: "Bob Ladder" }, { box: "city", value: "Tampa" }] };
     return route.fulfill({ json: { data: { steps: [step], reply: "", lang: "en" } } });
@@ -594,7 +594,7 @@ test("with a Claude key only unclear sentences are sent, and the answer is carri
   await fakeSpeech(page);
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
-  const ready = page.waitForResponse("**/voice-think");
+  const ready = page.waitForResponse("**/api/v1/voice");
   await page.getByRole("button", { name: "Speak a command" }).click();
   await ready;
   await expect(page.locator("section[data-voice]").getByRole("status")).toContainText("Listening");
@@ -736,8 +736,12 @@ test("the browser lets staff use the microphone, whichever page they came from",
   await page.goto("/register");
   expect(await allowed()).toBe(false);
   // The page loads itself once more, so an answer can be cut off by that load; the next one counts.
-  await page.evaluate(() => (window as unknown as { next: { router: { push: (href: string) => void } } }).next.router.push("/admin/reminders"));
-  await expect(page).toHaveURL(/\/admin\/reminders$/);
+  await page.evaluate(() => {
+    const form = document.body.appendChild(document.createElement("form"));
+    form.action = "/admin/reminders";
+    form.requestSubmit();
+  });
+  await expect(page).toHaveURL(/\/admin\/reminders\??$/);
   await expect.poll(() => allowed().catch(() => false)).toBe(true);
   await expect(page.getByRole("button", { name: "Speak a command" })).toBeVisible();
 });

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/platform/link";
+import { usePathname } from "@/platform/router";
 import { ChevronRight, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { WorkspaceNav } from "@/components/workspace-nav";
 import { CommandMenu, openCommandMenuEvent } from "./command-menu";

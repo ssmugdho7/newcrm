@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { revalidatePath } from "@/platform/cache";
+import { redirect } from "@/platform/navigation";
 import { ApiError, crmApi, requireAdmin } from "./api";
 import { emailLocale, templateKey, type EmailLocale, type EmailPreview } from "./email-templates";
 

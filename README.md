@@ -1,6 +1,6 @@
 # Smart Choice CRM
 
-The staging release of the Smart Choice CRM rebuild. Next.js renders the staff workspace and customer portal. Laravel owns authentication, permissions and business records in MySQL.
+The staging release of the Smart Choice CRM rebuild. One Laravel application on Bluehost owns authentication, permissions and business records in MySQL, and serves the React screens of the staff workspace and customer portal as plain files.
 
 | Workspace | Working features |
 | --- | --- |
@@ -19,10 +19,12 @@ php artisan serve --host=127.0.0.1 --port=8000
 
 ```sh
 cd frontend
-npm run dev -- --hostname localhost --port 3100
+npm run dev
 ```
 
-[Staff workspace](http://localhost:3100/admin) · [Customer portal](http://localhost:3100/)
+The second tab builds the screens again after every change; Laravel shows them.
+
+[Staff workspace](http://localhost:8000/admin) · [Customer portal](http://localhost:8000/)
 
 | Demo user | Email |
 | --- | --- |
@@ -33,7 +35,7 @@ npm run dev -- --hostname localhost --port 3100
 
 The local demo password is `SmartChoice-demo-2026!` for all three. Use separate browser profiles to keep staff and customer sessions open simultaneously.
 
-For a fresh checkout, follow the [backend setup](backend/README.md), then run `npm ci` in `frontend` and copy `frontend/.env.example` to `frontend/.env.local`. Use Node.js 22 and PHP 8.3 or later. The app's dependencies are pinned through both lockfiles.
+For a fresh checkout, follow the [backend setup](backend/README.md), then run `npm ci` and `npm run build` in `frontend`. Use Node.js 22 and PHP 8.3 or later. The app's dependencies are pinned through both lockfiles.
 
 ## Grow the rebuild
 
@@ -46,9 +48,9 @@ Run `npm run lint` and `npm run build` in `frontend`. In `backend`, run `compose
 
 ## Hosted staging
 
-[Staff workspace](https://smart-choice-crm.netlify.app/admin) · [Customer portal](https://smart-choice-crm.netlify.app/) · [Backend health](https://newcrm.justsmartchoice.com/up)
+[Staff workspace](https://app.justsmartchoice.com/admin) · [Customer portal](https://app.justsmartchoice.com/) · [Health](https://app.justsmartchoice.com/up)
 
-See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netlify and Bluehost configuration. Read the [parity status](docs/parity-status.md) for legacy behavior still to port.
+See [hosting and administrator setup](docs/hosting.md) for the Bluehost configuration. Read the [parity status](docs/parity-status.md) for legacy behavior still to port.
 
 ## Administration
 
@@ -72,7 +74,7 @@ See [deployment and administrator setup](docs/netlify-bluehost.md) for the Netli
 
 ## Verified locally
 
-The Next.js linter and production build passed. The Laravel suite passed six tests and 68 assertions on both in-memory SQLite and the isolated MySQL test schema. Those checks cover token expiry and revocation, the login rate limit, lead visibility, multi-staff assignment and cross-account project isolation.
+The linter and production build passed. The Laravel suite passed six tests and 68 assertions on both in-memory SQLite and the isolated MySQL test schema. Those checks cover token expiry and revocation, the login rate limit, lead visibility, multi-staff assignment and cross-account project isolation.
 
 A Chromium run against the built frontend and live local MySQL API checked invalid and valid sign-in, two staff assignees, a persisted status change after reload, search and filters, narrow-screen table scrolling, customer-only access and logout. The browser test records were removed from the local demo database.
 

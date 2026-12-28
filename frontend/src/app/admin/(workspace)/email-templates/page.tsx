@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ChevronRight } from "lucide-react";
 import { Panel } from "@/components/ui";
 import { crmApi, getT, requireAdmin, translatedTitle } from "@/lib/api";

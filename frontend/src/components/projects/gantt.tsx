@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useT } from "@/components/i18n-provider";
 import { intlLocale } from "@/lib/i18n";

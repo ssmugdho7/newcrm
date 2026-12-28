@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft, FolderOpen, Pencil, Pin, ReceiptText } from "lucide-react";
 import { AgreementsTab, AppointmentsTab, DocumentsTab, ExpensesTab, TicketsTab } from "@/components/customers/customer-tabs";
 import { RecordNav, type RecordTab } from "@/components/customers/record-nav";

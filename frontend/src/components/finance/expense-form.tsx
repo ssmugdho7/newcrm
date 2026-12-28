@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useState } from "react";
 import { FileField } from "@/components/file-field";
 import { ManagedField } from "@/components/lists/managed-field";

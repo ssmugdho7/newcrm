@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useOptimistic, useState, useTransition } from "react";
 import { Flag, Pencil, Plus, Receipt } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";

@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ArrowLeft, Download } from "lucide-react";
 import styles from "@/components/applicants/applicants.module.css";
 import { ReviewApplication } from "@/components/applicants/review-form";

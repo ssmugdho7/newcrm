@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { BookOpen, ChevronRight, GraduationCap, Lock, Users } from "lucide-react";
 import { Panel } from "@/components/ui";
 import { ArticleBody } from "@/components/knowledge-base/reader";

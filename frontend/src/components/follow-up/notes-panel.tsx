@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useState, useTransition, type CSSProperties } from "react";
 import { Lock, Pencil, Pin, PinOff, Plus, StickyNote } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";

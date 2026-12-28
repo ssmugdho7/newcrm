@@ -1,7 +1,7 @@
 import "server-only";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { cache } from "react";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
+import { cache } from "@/platform/cache";
 import { ApiError, crmApi, getT } from "@/lib/api";
 import { kbSlugPattern, type PublicKbArticle, type PublicKbIndex } from "@/lib/knowledge-base";
 import { KbArticle, KbArticleList, KbIndex, KbPages, KbSearch, GroupSwatch } from "./reader";

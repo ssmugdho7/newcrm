@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { Button, IconButton, buttonClass } from "./ui";
 import { cancelTwoFactor, signIn, verifyTwoFactor, type SignInState } from "@/lib/actions";

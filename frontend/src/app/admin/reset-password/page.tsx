@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { AuthShell } from "@/components/sign-in-page";
 import { ResetPasswordForm } from "@/components/account/password-forms";
 export const metadata = { title: "Choose a new password" };

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { MessageSquareText, PhoneCall, PhoneIncoming, PhoneOff, PhoneOutgoing, Settings, Voicemail } from "lucide-react";
 import { CallButton } from "@/components/phone/call-button";
 import { CallResultForm } from "@/components/phone/call-result-form";

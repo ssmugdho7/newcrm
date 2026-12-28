@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { accounts, signIn, watchForCrashes } from "./helpers";
 
+/** What the pages send with every question to the API, so that the session in the cookie counts. */
+const asPage = { headers: { "X-CRM-Browser": "session" } };
+
 test("an administrator asks how to upload a logo and follows the link there", async ({ page }) => {
   const crashes = watchForCrashes(page);
   await signIn(page, "staff", accounts.admin);
@@ -55,7 +58,7 @@ test("customers have no help chat", async ({ page }) => {
   await signIn(page, "customer", accounts.customer);
   await expect(page).toHaveURL(/\/portal$/);
   await expect(page.getByRole("button", { name: "Ask for help" })).toHaveCount(0);
-  expect((await page.request.get("/help-chat")).status()).toBe(403);
+  expect((await page.request.get("/api/v1/help", asPage)).status()).toBe(403);
 });
 
 test("the help chat and the voice disappear when they are locked, and come back with the code", async ({ page, browser }) => {
@@ -77,8 +80,8 @@ test("the help chat and the voice disappear when they are locked, and come back 
     await expect(other).toHaveURL(/\/admin$/);
     await expect(other.getByRole("button", { name: "Ask for help" })).toHaveCount(0);
     await expect(other.getByRole("button", { name: "Speak a command" })).toHaveCount(0);
-    expect((await other.request.get("/help-chat")).status()).toBe(423);
-    expect((await other.request.get("/voice-think")).status()).toBe(423);
+    expect((await other.request.get("/api/v1/help", asPage)).status()).toBe(423);
+    expect((await other.request.get("/api/v1/voice", asPage)).status()).toBe(423);
     await other.close();
 
     const card = page.getByRole("region", { name: "Voice commands" });

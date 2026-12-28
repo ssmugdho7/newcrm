@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect } from "@/platform/navigation";
 
 /** The address contracts and proposals had before each got its own page. */
 export default async function Agreements({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; tag?: string }> }) {

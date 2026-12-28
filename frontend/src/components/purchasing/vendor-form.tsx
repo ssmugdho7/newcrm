@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { FileField } from "@/components/file-field";

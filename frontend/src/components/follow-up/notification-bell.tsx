@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { AlarmClock, Bell, BellRing, CalendarDays, ClipboardList, Eye, MessageSquare, MessagesSquare, UsersRound } from "lucide-react";
 import { fetchNotifications, markNotificationsRead } from "@/lib/follow-up-actions";

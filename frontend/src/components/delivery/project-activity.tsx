@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { CheckCircle2, Clock3, Flag, MessageSquare, PencilLine, Plus, Trash2, type LucideIcon } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { formatMinutes, timeAgo, type Activity, type ProjectTime } from "@/lib/work";

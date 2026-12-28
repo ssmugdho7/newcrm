@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { CalendarRange, ClipboardList, Columns3, List, Plus, Search } from "lucide-react";
 import { FilterPanel } from "@/components/filter-panel";
 import { StatusBoard } from "@/components/status-board";

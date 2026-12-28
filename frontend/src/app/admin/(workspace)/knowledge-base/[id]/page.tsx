@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ExternalLink, Pencil } from "lucide-react";
 import { ArticleBody, GroupSwatch } from "@/components/knowledge-base/reader";
 import { buttonClass, Panel } from "@/components/ui";

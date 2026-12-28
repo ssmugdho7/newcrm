@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { SolarPublicShell, pageLocale } from "@/components/solar/public-shell";
 import { Panel } from "@/components/ui";
 import { ApiError, crmApi } from "@/lib/api";

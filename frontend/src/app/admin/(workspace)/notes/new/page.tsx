@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { NoteForm } from "@/components/notes/note-form";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

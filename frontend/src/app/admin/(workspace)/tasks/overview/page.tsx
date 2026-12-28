@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

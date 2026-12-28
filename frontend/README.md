@@ -1,17 +1,20 @@
-# Smart Choice CRM frontend
+# Smart Choice CRM screens
 
-This Next.js App Router app provides the staff workspace and customer portal. See the [root README](../README.md) for local setup and test accounts.
+React and TypeScript, built with Vite into plain files that Laravel serves (`backend/public/frontend`, not committed). There is no second server: Bluehost runs PHP only.
 
-- `src/app/admin/(workspace)/` contains the protected staff screens.
-- `src/app/portal/` contains the account-scoped customer project view.
-- `src/lib/api.ts` is the server-only API client.
-- `src/lib/actions.ts` handles sign-in, sign-out and lead mutations. Laravel validates requests and enforces permissions.
-- Set `CRM_API_ORIGIN` to the API base origin without an API path. Keep it a server environment variable. Use HTTPS for hosted environments.
+- `src/app/admin/(workspace)/` contains the staff screens, `src/app/portal/` the customer's. A folder is an address, `page.tsx` its page, `layout.tsx` what stays around it.
+- Pages are async components. They ask Laravel for what they show with `src/lib/api.ts` and run in the browser, apart from the interactive parts (`"use client"`).
+- `src/lib/*-actions.ts` (`"use server"`) hold what saves something. The name must end in `actions.ts`; the build stops otherwise. Laravel validates and enforces permissions.
+- An interactive part that needs data itself uses `src/lib/ask-crm.ts`.
+- `src/platform/` is the small engine under it: addresses, links, going back, saving. Import `Link`, `redirect`, `useRouter`, `cache` and `revalidatePath` from there.
+- `vite/pages.ts` decides which code goes into which file, and writes down for Laravel which files each address needs.
 
 ```sh
 npm ci
+npm run dev      # builds again after every change; Laravel shows it on http://localhost:8000
 npm run lint
+npx tsc --noEmit
 npm run build
 ```
 
-Use the `frontend` base directory for Netlify. See the [hosted staging guide](../docs/netlify-bluehost.md).
+Everything here is sent to the browser. Never put a key or a secret into it. The session is an HttpOnly cookie that only Laravel reads. See [hosting](../docs/hosting.md).

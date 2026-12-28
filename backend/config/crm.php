@@ -1,8 +1,11 @@
 <?php
 
 return [
-    // Public URL of the Next.js frontend. Password links in emails point here.
-    'frontend_url' => env('CRM_FRONTEND_URL', 'http://localhost:3100'),
+    // The address people open. Password links in emails point here.
+    'frontend_url' => env('CRM_FRONTEND_URL', 'http://localhost:8000'),
+
+    // The built screens (npm run build in frontend/). They belong to this release, so both change at the same moment.
+    'frontend_build' => base_path('public/frontend'),
 
     // Session length in minutes for a normal sign-in and for "Remember me".
     'session_minutes' => (int) env('CRM_SESSION_MINUTES', 480),
@@ -18,7 +21,7 @@ return [
     // Name shown beside the account in authenticator apps for two-step sign-in.
     'two_factor_issuer' => env('CRM_TWO_FACTOR_ISSUER', 'Smart Choice CRM'),
 
-    // Shared with the Next.js server (same value as its CRM_PROXY_SECRET). Lets it forward the
+    // Only for a server that passes requests on to this one and knows this value too. Lets it forward the
     // visitor's IP so sign-in rate limits apply per visitor. Empty disables forwarding.
     'proxy_secret' => env('CRM_PROXY_SECRET', ''),
 ];

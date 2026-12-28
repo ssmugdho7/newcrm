@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { BookOpenCheck, Plus, Search } from "lucide-react";
 import { AccountingTabs } from "@/components/accounting/accounting-tabs";
 import { DataTable, Panel, buttonClass } from "@/components/ui";

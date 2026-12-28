@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ExternalLink, ShoppingBag } from "lucide-react";
 import { ProductCard } from "@/components/store/product-card";
 import { NewProduct, ProductTools } from "@/components/store/product-forms";

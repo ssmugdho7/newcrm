@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
@@ -25,10 +24,7 @@ export default async function EditLeadForm({ params }: { params: Promise<{ id: s
   ]);
   const form = forms.data.find((item) => item.id === id);
   if (!form) notFound();
-  const request = await headers();
-  const host = request.get("x-forwarded-host") ?? request.get("host") ?? "";
-  const protocol = request.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
-  const link = `${protocol}://${host}${formPath(form.key)}`;
+  const link = `${location.origin}${formPath(form.key)}`;
   const embed = `<iframe src="${link}?embed=1" title="${form.name.replace(/"/g, "&quot;")}" style="width:100%;min-height:640px;border:0"></iframe>`;
   return <>
     <Link className="back-link" href="/admin/lead-forms"><ArrowLeft size={16} /> {t("Back to lead forms")}</Link>

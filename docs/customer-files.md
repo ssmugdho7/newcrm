@@ -6,7 +6,7 @@ Administrators can open **Files**, choose a customer account and upload a file u
 
 **Add a Dropbox or Google Drive link** keeps a link among a customer's files (staff with **Manage customer files** only; https links on dropbox.com, drive.google.com or docs.google.com). The file itself stays in Dropbox or Drive, which decides who can open it, so turning off sharing here hides the link but doesn't close the file there. Customers can't add links; they upload the file instead.
 
-Downloads require a fresh authorization check against the account or uploader. Next.js uses the existing session server-side and streams an attachment from Laravel. Files are stored outside the public web root under the private Laravel local disk, keyed by generated IDs. The browser never receives disk paths or access tokens.
+Downloads require a fresh authorization check against the account or uploader. Laravel streams the attachment to the signed-in browser. Files are stored outside the public web root under the private Laravel local disk, keyed by generated IDs. The browser never receives disk paths or access tokens.
 
 `DELETE` moves the file into Trash and retains its stored contents. A customer may restore their own upload if they moved it to Trash. Administrator removals are recoverable from the administrator Trash. Moving a shared file to Trash or turning off sharing blocks new downloads immediately. Keep the backend private storage volume persistent and include it in backups with the matching database.
 
@@ -34,7 +34,7 @@ Routes: `GET` and `POST /api/v1/records/{type}/{id}/files`, `GET` and `DELETE /a
 
 ## Server limits
 
-10 MB uploads need PHP's `upload_max_filesize` and `post_max_size` at 12M or more on the API server (Bluehost: MultiPHP INI Editor). The Next.js server accepts Server Action bodies up to 11 MB.
+10 MB uploads need PHP's `upload_max_filesize` and `post_max_size` at 12M or more on the API server (Bluehost: MultiPHP INI Editor).
 
 ## Allowed file types
 

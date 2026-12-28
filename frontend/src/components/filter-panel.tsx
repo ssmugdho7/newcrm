@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import Link from "@/platform/link";
+import { useSearchParams } from "@/platform/router";
 import { BookmarkPlus, ListFilter, X } from "lucide-react";
 import { Button, IconButton } from "@/components/ui";
 import { useT } from "@/components/i18n-provider";

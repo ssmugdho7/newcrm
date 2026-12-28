@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { CheckSquare, Plus } from "lucide-react";
 import { buttonClass, Panel } from "@/components/ui";
 import { taskStatuses, type TaskStatus } from "@/lib/delivery";

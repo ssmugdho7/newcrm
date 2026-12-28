@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ListChecks } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { Status } from "@/components/delivery/list";

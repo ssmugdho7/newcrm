@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AppointmentForm, type AppointmentOptions } from "@/components/follow-up/appointment-form";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

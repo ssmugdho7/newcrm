@@ -1,6 +1,6 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
-import { redirect } from "next/navigation";
+import { redirect } from "@/platform/navigation";
 import { getT, requirePermission, translatedTitle } from "@/lib/api";
 import { ConversionForm } from "../../_components/forms";
 import { fetchConversion, fetchGroups, validId } from "../../_components/server";

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, getT, requireAdmin, requireUser } from "./api";
 import type { CustomFieldRecord } from "./custom-fields";
 

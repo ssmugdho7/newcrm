@@ -1,11 +1,10 @@
 "use server";
 
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, sessionCookie, visitCookie } from "./api";
-import { storeSession, storeTwoFactorChallenge, twoFactorCookie, type SessionResponse } from "./session";
-import { isLeadStatus, type Area, type User } from "./crm";
+import { redirect } from "@/platform/navigation";
+import { revalidatePath } from "@/platform/cache";
+import { ApiError, crmApi } from "./api";
+import type { SessionResponse, TwoFactorResponse } from "./session";
+import { isLeadStatus, type Area } from "./crm";
 import { leadDetails } from "./lead-form";
 
 type FormState = { message?: string; fields?: Record<string, string[]>; saved?: boolean };
@@ -26,8 +25,7 @@ function mutationError(error: unknown): FormState {
 
 export type SignInState = FormState & { twoFactor?: boolean };
 
-async function startSession(session: SessionResponse) {
-  await storeSession(session);
+function startSession(session: SessionResponse): never {
   redirect(session.user.role === "customer" ? "/portal" : "/admin");
 }
 
@@ -37,7 +35,7 @@ export async function signIn(area: Area, _: SignInState, data: FormData): Promis
   const password = field(data, "password");
   if (!email || !password) return { message: "Enter your email and password." };
   const remember = data.get("remember") === "on";
-  let session: { token: string; expires_in?: number; user: User } | { two_factor: true; challenge: string; expires_in: number };
+  let session: SessionResponse | TwoFactorResponse;
   try {
     session = await crmApi("/auth/login", {
       method: "POST", body: { email, password, area, remember }, authenticated: false,
@@ -49,13 +47,9 @@ export async function signIn(area: Area, _: SignInState, data: FormData): Promis
     }
     return { message: "The sign-in service is currently unavailable. Please try again." };
   }
-  if ("two_factor" in session) {
-    // The encrypted challenge stays in an httpOnly cookie; the browser only ever sees the code form.
-    await storeTwoFactorChallenge(session);
-    return { twoFactor: true };
-  }
-  await startSession(session);
-  return {};
+  // Laravel keeps the encrypted challenge in a cookie that scripts can't read; here only the code form is shown.
+  if ("two_factor" in session) return { twoFactor: true };
+  startSession(session);
 }
 
 const signupFields = ["name", "company", "email", "phone", "address", "city", "state", "zip", "locale"] as const;
@@ -81,39 +75,31 @@ export async function registerCustomer(previous: SignupState, data: FormData): P
     }
     return { ...keep, message: "We couldn't create your account just now. Please try again." };
   }
-  await startSession(session);
-  return {};
+  startSession(session);
 }
 
 export async function verifyTwoFactor(_: SignInState, data: FormData): Promise<SignInState> {
-  const jar = await cookies();
-  const challenge = jar.get(twoFactorCookie)?.value;
-  if (!challenge) return { message: "This sign-in expired. Enter your email and password again." };
   const code = field(data, "code").replace(/\s+/g, "");
   const recovery = field(data, "recovery_code").trim();
   if (!code && !recovery) return { twoFactor: true, message: "Enter the 6-digit code from your authenticator app." };
-  let session: { token: string; expires_in?: number; user: User };
+  let session: SessionResponse;
   try {
     session = await crmApi("/auth/two-factor-challenge", {
-      method: "POST", body: recovery ? { challenge, recovery_code: recovery } : { challenge, code }, authenticated: false,
+      method: "POST", body: recovery ? { recovery_code: recovery } : { code }, authenticated: false,
     });
   } catch (error) {
     if (error instanceof ApiError) {
-      if (error.status === 401) {
-        jar.delete(twoFactorCookie);
-        return { message: "This sign-in expired. Enter your email and password again." };
-      }
+      if (error.status === 401) return { message: "This sign-in expired. Enter your email and password again." };
       if (error.status === 429) return { twoFactor: true, message: "Too many codes tried. Wait a few minutes, then sign in again." };
       if (error.status === 422) return { twoFactor: true, message: recovery ? "That recovery code didn't work or was already used." : "That code didn't work. Check the time on your phone, or use a recovery code." };
     }
     return { twoFactor: true, message: "The sign-in service is currently unavailable. Please try again." };
   }
-  await startSession(session);
-  return {};
+  startSession(session);
 }
 
 export async function cancelTwoFactor() {
-  (await cookies()).delete(twoFactorCookie);
+  await crmApi("/auth/two-factor-challenge", { method: "DELETE", authenticated: false }).catch(() => undefined);
 }
 
 export async function signOut(area: Area) {
@@ -122,9 +108,6 @@ export async function signOut(area: Area) {
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 401)) throw error;
   }
-  const jar = await cookies();
-  jar.delete(sessionCookie);
-  jar.delete(visitCookie);
   redirect(area === "customer" ? "/sign-in" : "/admin/sign-in");
 }
 

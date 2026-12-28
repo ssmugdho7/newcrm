@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requireAdmin } from "@/lib/api";
 
 type AddonState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };

@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { GroupExit, GroupForm } from "@/components/chat/forms";
 import { Panel } from "@/components/ui";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

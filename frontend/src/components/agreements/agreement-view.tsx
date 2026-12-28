@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Download, ExternalLink, FileSignature, Paperclip } from "lucide-react";
 import { getAppearance } from "@/lib/appearance-server";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
@@ -52,9 +52,7 @@ function SigningRecord({ agreement, t }: { agreement: Agreement; t: T }) {
       {agreement.signer_name && <p>{t("Signed by")} <strong>{agreement.signer_name}</strong>{agreement.signer_email && <> ({agreement.signer_email})</>}</p>}
       {agreement.signer_ip && <p>{t("From IP address")} <strong>{agreement.signer_ip}</strong></p>}
     </div>
-    {/* eslint-disable-next-line @next/next/no-img-element -- a stored data: URL, not an optimisable asset */}
     {agreement.signature && <img className="signature-image" src={agreement.signature} alt={agreement.signer_name ? t("Signature of {name}", { name: agreement.signer_name }) : t("Signature of the signer")} />}
-    {/* eslint-disable-next-line @next/next/no-img-element -- a stored data: URL, not an optimisable asset */}
     {agreement.initials_image && <img className="signature-image initials-image" src={agreement.initials_image} alt={agreement.signer_name ? t("Initials of {name}", { name: agreement.signer_name }) : t("Initials of the signer")} />}
   </Panel>;
 }
@@ -64,7 +62,6 @@ export async function AgreementLogo() {
   const { contract_logo_image, logo_image, brand_name } = await getAppearance();
   const logo = contract_logo_image ?? logo_image;
   if (!logo) return null;
-  // eslint-disable-next-line @next/next/no-img-element -- small uploaded logo served from this site
   return <div className="agreement-logo"><img src={logo} alt={brand_name} /></div>;
 }
 

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { UsersRound } from "lucide-react";
 import { DataTable, Panel } from "@/components/ui";
 import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

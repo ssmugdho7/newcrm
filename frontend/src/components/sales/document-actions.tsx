@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/platform/router";
 import { ArrowRightLeft, Banknote, BellRing, Copy, ExternalLink, FileText, Mail, MoreHorizontal, Pencil, Send } from "lucide-react";
 import { DeletePrompt } from "@/components/delete-dialog";
 import { Menu } from "@/components/menu";

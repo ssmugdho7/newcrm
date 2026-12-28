@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ListChecks, Paperclip, Repeat } from "lucide-react";
@@ -12,7 +12,7 @@ import { Menu } from "@/components/menu";
 import { FormDialog } from "@/components/projects/form-dialog";
 import { Button } from "@/components/ui";
 import { changeExpenses, deleteExpenses } from "@/lib/expense-actions";
-import { expenseParams, type ExpenseFilters } from "@/lib/expense-list";
+import { expenseParams, expenseQuery, type ExpenseFilters } from "@/lib/expense-list";
 import { expenseMethods, type Expense, type ExpenseCategory, type PaidWith } from "@/lib/finance";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
 import { listChoices } from "@/lib/managed-lists";
@@ -52,9 +52,9 @@ export function ExpensesTable({ rows, categories, accounts, meta, per, filters, 
             <button type="button" className="danger-text" onClick={() => setAsking({ what: "delete", rows: [row] })}>{t("Delete")}<span className="visually-hidden"> {row.title}</span></button></>}</span></> }}
       rowTitle={(row) => row.title}
       bulk={editable ? (chosen, clear) => <><Button type="button" size="compact" onClick={() => setAsking({ what: "change", rows: chosen, clear })}><ListChecks size={15} aria-hidden="true" />{t("Change selected")}</Button>
-        <Menu label={t("More")} size="compact" align="start"><a className="menu-item" href={`/expense-export?${params}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
+        <Menu label={t("More")} size="compact" align="start"><a className="menu-item" href={`/expense-export?${expenseQuery(filters)}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
           <button type="button" className="menu-item danger-text" onClick={() => setAsking({ what: "delete", rows: chosen, clear })}>{t("Delete selected")}</button></Menu></> : undefined}
-      exportHref={`/expense-export?${params}`} search={search} empty={empty} />
+      exportHref={`/expense-export?${expenseQuery(filters)}`} search={search} empty={empty} />
     {asking?.what === "delete" && createPortal(<DeletePrompt title={asking.rows.length === 1 ? t("Delete {name}?", { name: asking.rows[0].title }) : t("Move the {count} selected to Trash?", { count: asking.rows.length })}
       description={t("It moves to Trash and drops out of reports. An administrator can restore it.")}
       action={async (state, data) => { const result = await deleteExpenses(asking.rows.map(({ id }) => id), state, data); if (result.saved) asking.clear?.(); return result; }} onClose={() => setAsking(null)} />, document.body)}

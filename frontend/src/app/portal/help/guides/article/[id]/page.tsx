@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { portalPaths, TrainingReader } from "@/components/training/views";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import { idPattern, type TrainingArticle } from "@/lib/training";

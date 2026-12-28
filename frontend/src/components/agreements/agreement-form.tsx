@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/platform/router";
 import { AlertTriangle, MapPin, Save } from "lucide-react";
 import { AgreementEditorTools, TemplatePicker } from "./agreement-editor-tools";
 import { ContractTextEditor, type ContractEditorApi } from "./contract-text-editor";

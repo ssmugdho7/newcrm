@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { Panel } from "@/components/ui";
 import { BookingHoursForm, BookingServiceForm, BookingSettingsForm, ServiceSummary } from "@/components/booking/booking-admin";

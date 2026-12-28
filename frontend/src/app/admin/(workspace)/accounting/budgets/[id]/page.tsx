@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { AccountingTabs } from "@/components/accounting/accounting-tabs";
 import { BudgetEditor } from "@/components/accounting/budget-editor";
 import { DeleteDialog } from "@/components/delete-dialog";

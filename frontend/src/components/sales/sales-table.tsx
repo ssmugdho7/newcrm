@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Trash2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
 import { formatDay, salesBase, salesPlural, usd, type SalesDocument, type SalesKind } from "@/lib/sales";
 import { deleteSalesDrafts } from "@/lib/sales-actions";
-import { salesParams, type SalesFilters } from "@/lib/sales-list";
+import { salesParams, salesQuery, type SalesFilters } from "@/lib/sales-list";
 import { useT } from "@/components/i18n-provider";
 
 type Props = { kind: SalesKind; rows: SalesDocument[]; meta: ListMeta; per: number; filters: SalesFilters; prefs: ListPrefs; canManage: boolean; search: ReactNode; empty: ReactNode };
@@ -45,7 +45,7 @@ export function SalesTable({ kind, rows, meta, per, filters, prefs, canManage, s
           {canManage && row.status === "draft" && <button type="button" className="danger-text" onClick={() => setAsking({ rows: [row] })}>{t("Delete")}<span className="visually-hidden"> {row.number}</span></button>}</span></> }}
       rowClass={(row) => row.payment_status === "overdue" ? "row-late" : undefined} rowTitle={(row) => row.number}
       bulk={canManage ? (chosen, clear) => <Button type="button" variant="danger" size="compact" onClick={() => setAsking({ rows: chosen, clear })}><Trash2 size={15} aria-hidden="true" />{t("Delete selected")}</Button> : undefined}
-      exportHref={`/sales-export/${base.split("/").pop()}?${salesParams(filters)}`} search={search} empty={empty} />
+      exportHref={`/sales-export?${salesQuery(kind, filters)}`} search={search} empty={empty} />
     {asking && createPortal(<DeletePrompt title={asking.rows.length === 1 ? t("Delete “{title}”?", { title: asking.rows[0].number }) : t("Delete the {count} selected?", { count: asking.rows.length })} description={t("Drafts move to Trash, where an administrator can restore them. Documents that were already sent stay: void them instead.")}
       action={async (state, data) => { const result = await deleteSalesDrafts(asking.rows.map(({ id, revision }) => ({ id, revision })), state, data); asking.clear?.(); return result; }} onClose={() => setAsking(null)} />, document.body)}
   </>;

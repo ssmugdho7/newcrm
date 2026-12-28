@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowRight, CalendarDays, FileText, FolderOpen, HardHat, Headphones, MessageCircleQuestion, ShoppingBag } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import { AnnouncementFeed } from "@/components/announcements/feed";

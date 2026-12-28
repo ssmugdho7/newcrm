@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { BellRing } from "lucide-react";
 import { ReminderList } from "@/components/follow-up/reminders-panel";
 import { Panel } from "@/components/ui";

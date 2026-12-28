@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowRight, CircleDot, LayoutGrid, Plus, Target, Trophy, UsersRound } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { LeadTable } from "@/components/lead-table";

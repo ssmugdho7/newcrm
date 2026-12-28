@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { projectStatuses, taskStatuses, type DeliveryPage, type Task } from "@/lib/delivery";
 

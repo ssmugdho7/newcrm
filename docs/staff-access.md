@@ -44,15 +44,15 @@ Normal sign-in lasts 8 hours (`CRM_SESSION_MINUTES`). "Keep me signed in" lasts 
 
 Forgot password, reset password and staff invites all send a one-time link to `CRM_FRONTEND_URL` + `/admin/reset-password` (staff) or `/reset-password` (customers). Links expire after 60 minutes. The forgot password answer is the same whether or not the account exists, and requests are limited to 30 a minute per IP and 3 a minute per email. Sign-in is limited to 120 attempts a minute per IP and 8 per email.
 
-The IP is the visitor's, not the Netlify server's. The Next.js server forwards it in `X-CRM-Client-IP` together with `X-CRM-Proxy-Secret`, and the API only believes the forwarded IP when the secret matches its own `CRM_PROXY_SECRET` (`ResolveClientIp` middleware). Set the same long random value as `CRM_PROXY_SECRET` in the server `.env` and in Netlify's environment. Without it every visitor shares one bucket, so one person guessing passwords can lock everyone out. Direct callers cannot pick their own IP because they do not know the secret.
+The IP is the visitor's: browsers talk to Laravel directly. If another server ever passes requests on, it can forward the visitor's IP in `X-CRM-Client-IP` together with `X-CRM-Proxy-Secret`; the API only believes it when the secret matches its own `CRM_PROXY_SECRET` (`ResolveClientIp` middleware). Direct callers cannot pick their own IP because they do not know the secret.
 
-Production needs `CRM_FRONTEND_URL` set to the Netlify site and working `MAIL_*` settings in the server `.env`, then `php artisan migrate --force` for the `disabled_at` and `permissions` columns.
+Production needs `CRM_FRONTEND_URL` set to https://app.justsmartchoice.com and working `MAIL_*` settings in the server `.env`, then `php artisan migrate --force` for the `disabled_at` and `permissions` columns.
 
 ## Two-step sign-in
 
 Staff can turn on two-step sign-in from **Your profile**. They enter their password, scan a QR code with any authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and others), and confirm a 6-digit code. Then they get 8 one-time recovery codes. Turning it on signs out their other sessions.
 
-- With it on, `POST /auth/login` returns `{two_factor: true, challenge}` and no token. The challenge is encrypted and lasts 5 minutes. It is tied to the account and its current password, so a password change voids it. The Next.js server keeps it in an httpOnly cookie, so the browser only sees the code form. `POST /auth/two-factor-challenge` with `code` or `recovery_code` then returns the session.
+- With it on, `POST /auth/login` returns `{two_factor: true, challenge}` and no token. The challenge is encrypted and lasts 5 minutes. It is tied to the account and its current password, so a password change voids it. In a browser it stays in an HttpOnly cookie, so the page only sees the code form. `POST /auth/two-factor-challenge` with `code` or `recovery_code` then returns the session.
 - Codes are standard TOTP (SHA-1, 6 digits, 30 seconds, one step of clock drift). The same code is never accepted twice. Each recovery code works once.
 - Each account gets 5 wrong codes per 5 minutes, and each IP 30 tries a minute.
 - The secret and recovery codes are encrypted with the app key. Turning it off, or making new recovery codes, needs the current password.
@@ -67,7 +67,7 @@ Staff and customer contacts who already have an account can use **Continue with 
 - Google never creates accounts. Its verified email must match an active account in that workspace (staff or customer). Otherwise the page says no account uses that address.
 - At the first Google sign-in, the account saves Google's stable account id (`users.google_sub`). After that only that Google account signs in, even if its email changes, and a different Google account with the same email is refused.
 - Staff with two-step sign-in still enter their code after Google.
-- The Next.js server starts the redirect with a one-time `state` and a PKCE verifier in an httpOnly cookie. Google returns to `/auth/google/callback`, which checks the state and sends the code to `POST /api/v1/auth/google`. Only the API holds the client secret. It exchanges the code, reads the verified email and starts the session.
+- Laravel (`GoogleController`) starts the redirect with a one-time `state` and a PKCE verifier in an httpOnly cookie. Google returns to `/auth/google/callback`, which checks the state and hands the code to `POST /api/v1/auth/google` within the application. The client secret never leaves it. It exchanges the code, reads the verified email and starts the session.
 
 ### Setup (owner, once)
 
@@ -75,7 +75,6 @@ Staff and customer contacts who already have an account can use **Continue with 
 2. Add the authorized redirect URI `https://<frontend site>/auth/google/callback`. It must equal `CRM_FRONTEND_URL` + `/auth/google/callback`.
 3. On the OAuth consent screen, publish the app (External) with the scopes `openid`, `email` and `profile`.
 4. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server `~/newcrm-api/.env` and run `php artisan config:cache`.
-5. In Netlify's environment, set `GOOGLE_CLIENT_ID` (the same id, no secret) and `CRM_SITE_URL` (the site URL, same as `CRM_FRONTEND_URL`), then redeploy.
 
 Never paste the client secret into chat, an issue or the repository. With either value missing, the button stays hidden and the API answers 503.
 

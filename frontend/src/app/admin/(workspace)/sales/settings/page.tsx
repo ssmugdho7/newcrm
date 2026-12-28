@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { CompanyPanel, DefaultsPanel, NumberingPanel, PdfLayoutPanel, TaxRatesPanel } from "@/components/sales/sales-settings";
 import { getAppearance } from "@/lib/appearance-server";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { StatementView } from "@/components/sales/statement-view";
 import { crmApi, getT, requirePortal, translatedTitle } from "@/lib/api";

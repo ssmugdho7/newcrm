@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Landmark, RefreshCw } from "lucide-react";
 import { Button, type ButtonVariant } from "@/components/ui";

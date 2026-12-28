@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowRight, CalendarClock, Clock3, ListChecks, Pencil, Plus } from "lucide-react";
 import { ProgressBar, ProjectStatusPill } from "./status-pill";
 import { CustomFields } from "@/components/custom-fields/custom-fields";

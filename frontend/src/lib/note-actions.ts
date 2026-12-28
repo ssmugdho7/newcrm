@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { revalidatePath } from "@/platform/cache";
+import { redirect } from "@/platform/navigation";
 import type { Party } from "./agreement-actions";
 import { ApiError, crmApi, requireAdmin, requireUser } from "./api";
 import type { ImportResult, ImportState } from "./lead-import-actions";

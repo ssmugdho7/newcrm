@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { OrderForm } from "@/components/purchasing/order-form";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { recordId, type OrderOptions } from "@/lib/purchasing";

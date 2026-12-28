@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Download, Paperclip, Pencil, SendHorizontal, Settings, SmilePlus, X } from "lucide-react";
 import { Button, IconButton } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { useUploadTypes } from "@/components/upload-types-context";
 import { editMessage, markRead, reactToMessage, removeMessage, sendMessage } from "@/lib/chat-actions";
+import { askCrm } from "@/lib/ask-crm";
 import { chatChangedEvent, chatDay, chatDayLabel, chatFileLimit, chatReactions, linkParts, type ChatFeed, type ChatMessage, type ChatMessageState } from "@/lib/chat";
 import { fileSize } from "@/lib/support";
 import { clock } from "@/lib/work";
@@ -44,7 +45,6 @@ function Message({ message, showAuthor, onUpdate, onError }: { message: ChatMess
         {message.file && (message.file.image
           ? <a href={`/chat-file/${message.id}`} target="_blank" rel="noopener" className="chat-photo">
             {/* A private file streamed through this session, so the image optimizer can't fetch it. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/chat-file/${message.id}`} alt={t("Picture: {name}", { name: message.file.name })} loading="lazy" /></a>
           : <a href={`/chat-file/${message.id}`} className="chat-file" download><Download size={16} aria-hidden="true" /><span>{message.file.name}<small>{fileSize(message.file.size)}</small></span></a>)}
         {editing ? <form className="chat-edit" onSubmit={async (event) => {
@@ -100,7 +100,7 @@ export function Conversation({ initial }: { initial: ChatFeed }) {
 
   const load = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
-    const response = await fetch(`/chat-feed/${id}`).catch(() => null);
+    const response = await askCrm(`/chat/rooms/${id}`).catch(() => null);
     if (response?.status === 404) { setGone(true); return; }
     if (!response?.ok) return;
     const feed = await response.json().catch(() => null) as ChatFeed | null;
@@ -132,7 +132,7 @@ export function Conversation({ initial }: { initial: ChatFeed }) {
   async function loadOlder() {
     if (!messages.length) return;
     setLoadingMore(true);
-    const response = await fetch(`/chat-feed/${id}?before=${messages[0].id}`).catch(() => null);
+    const response = await askCrm(`/chat/rooms/${id}?before=${messages[0].id}`).catch(() => null);
     const feed = response?.ok ? await response.json().catch(() => null) as ChatFeed | null : null;
     setLoadingMore(false);
     if (!feed) { setError(t("Older messages could not be loaded. Try again.")); return; }

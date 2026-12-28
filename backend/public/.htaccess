@@ -1,3 +1,12 @@
+# The screens' files (frontend/) are made by "npm run build" in frontend/. ops/deploy-bluehost.sh puts them and this file on
+# the server. .br is Breton to Apache; here it is a file that was compressed ahead.
+<IfModule mod_mime.c>
+    RemoveLanguage .br
+    RemoveType .gz .br
+    RemoveEncoding .gz .br
+    AddType font/woff2 .woff2
+</IfModule>
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes
@@ -18,8 +27,56 @@
     RewriteCond %{REQUEST_URI} (.+)/$
     RewriteRule ^ %1 [L,R=301]
 
+    # The screens' files, in the smallest form the browser reads: Brotli first, then gzip.
+    RewriteCond %{HTTP:Accept-Encoding} \bbr\b
+    RewriteCond %{REQUEST_FILENAME}.br -f
+    RewriteRule ^(frontend/.+\.(?:js|css|svg|json))$ $1.br [L]
+    RewriteCond %{HTTP:Accept-Encoding} \bgzip\b
+    RewriteCond %{REQUEST_FILENAME}.gz -f
+    RewriteRule ^(frontend/.+\.(?:js|css|svg|json))$ $1.gz [L]
+    # These rules run once more for the file found. Apache must not compress it a second time.
+    RewriteRule ^frontend/.+\.(?:br|gz)$ - [E=no-gzip:1]
+
+    # A file of an old version that is gone: say so. A page in its place would be taken for that file.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^frontend/ - [R=404,L]
+
     # Send Requests To Front Controller...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
+</IfModule>
+
+<FilesMatch "\.js\.(br|gz)$">
+    ForceType "text/javascript; charset=utf-8"
+</FilesMatch>
+<FilesMatch "\.css\.(br|gz)$">
+    ForceType "text/css; charset=utf-8"
+</FilesMatch>
+<FilesMatch "\.svg\.(br|gz)$">
+    ForceType image/svg+xml
+</FilesMatch>
+<FilesMatch "\.json\.(br|gz)$">
+    ForceType application/json
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    # Not inside the <If> below: Apache would leave it out there.
+    <FilesMatch "\.br$">
+        Header set Content-Encoding br
+    </FilesMatch>
+    <FilesMatch "\.gz$">
+        Header set Content-Encoding gzip
+    </FilesMatch>
+    <If "%{REQUEST_URI} =~ m#^/frontend/#">
+        Header append Vary Accept-Encoding
+        Header always set X-Content-Type-Options "nosniff"
+        # Import templates keep their names: an hour.
+        Header set Cache-Control "public, max-age=3600"
+    </If>
+    # The name of these files changes with what is in them: browsers keep them for a year.
+    <If "%{REQUEST_URI} =~ m#^/frontend/assets/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+    Header always set Cache-Control "no-store" "expr=%{REQUEST_STATUS} == 404 && %{REQUEST_URI} =~ m#^/frontend/#"
 </IfModule>

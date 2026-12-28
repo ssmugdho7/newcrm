@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { Clock3, FileSignature, FileText, Plus, Search, Tags } from "lucide-react";
 import { ContractCharts } from "./contract-charts";
 import { ContractsTable } from "./contracts-table";
@@ -72,7 +72,7 @@ export async function ContractsPage({ params }: { params: Params }) {
     <ContractCharts types={summary.types} />
     <Panel className="contract-list" id="contracts">
       <ContractsTable rows={records.data} fields={records.fields ?? []} meta={records.meta} per={per} filters={filters} prefs={prefs} today={todayInNewYork()} canManage={canManage}
-        exportHref={`/contract-export?${filterParams(filters)}`}
+        exportHref={`/contract-export?${query}`}
         search={<form action={base} className="search-inline" role="search">
           {[...filterParams({ ...asked, q: "" }).entries()].map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
           <label className="search-field"><Search size={16} aria-hidden="true" /><span className="visually-hidden">{t("Search contracts")}</span><input name="q" type="search" defaultValue={asked.q} maxLength={100} placeholder={t("Search subject, customer, type or number…")} /></label>

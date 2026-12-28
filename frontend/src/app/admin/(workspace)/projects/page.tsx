@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { ChartNoAxesGantt, FolderOpen, List, Plus, Search, Tags } from "lucide-react";
 import { FilterPanel } from "@/components/filter-panel";
 import { Gantt } from "@/components/projects/gantt";

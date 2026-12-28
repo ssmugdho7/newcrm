@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect } from "@/platform/navigation";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import { agreementHref, type Agreement } from "@/lib/agreements";
 

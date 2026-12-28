@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requireAdmin, requirePermission } from "./api";
 import { listValue, managedLists, type ListEntry, type ListName } from "./managed-lists";
 

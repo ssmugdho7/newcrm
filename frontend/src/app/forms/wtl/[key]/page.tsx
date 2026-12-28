@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { Brand } from "@/components/brand";
 import { Panel } from "@/components/ui";
 import { PublicLeadFormFields } from "@/components/lead-forms/public-lead-form";

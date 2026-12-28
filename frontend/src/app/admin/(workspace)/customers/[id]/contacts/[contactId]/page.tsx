@@ -1,5 +1,5 @@
 import { CustomFields } from "@/components/custom-fields/custom-fields";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { getT, requirePermission, translatedTitle } from "@/lib/api";
 import { ContactForm } from "../../../_components/forms";

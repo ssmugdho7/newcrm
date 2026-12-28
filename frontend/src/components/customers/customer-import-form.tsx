@@ -14,7 +14,7 @@ export function CustomerImportForm({ groups }: { groups: { id: number; name: str
   const [state, action, pending] = useActionState(importCustomers, {});
   return <form action={action} className="form-stack">
     <FileField name="file" label={t("CSV file")} required accept=".csv,text/csv" maxBytes={megabytes(2)} keep={!state.result || state.result.dry_run}
-      hint={<>{t("Save your spreadsheet as CSV. The first row names the columns, and a Name or Company column is required. Up to 2,000 customers and 2 MB.")} <a href="/customer-import-template.csv" download>{t("Download a template")}</a>.</>} />
+      hint={<>{t("Save your spreadsheet as CSV. The first row names the columns, and a Name or Company column is required. Up to 2,000 customers and 2 MB.")} <a href={`${import.meta.env.BASE_URL}customer-import-template.csv`} download>{t("Download a template")}</a>.</>} />
     <GroupsField groups={groups} legend={t("Groups for every customer in the file")} />
     <p className="field-hint">{t("The contacts are added without portal access, and nobody gets an email. A row is skipped when a customer with that name, or a person with that email, is already here.")}</p>
     {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}

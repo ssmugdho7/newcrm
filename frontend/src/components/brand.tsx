@@ -11,9 +11,7 @@ export async function Brand() {
     return <div className="brand has-logo">
       <span className="brand-mark" aria-hidden="true"><Check size={22} strokeWidth={3} /></span>
       <span className="brand-logo">
-        {/* eslint-disable-next-line @next/next/no-img-element -- small uploaded logo served from this site */}
         <img src={logo} alt="" className={dark !== logo ? "brand-logo-light" : undefined} />
-        {/* eslint-disable-next-line @next/next/no-img-element -- small uploaded logo served from this site */}
         {dark !== logo && <img src={dark} alt="" className="brand-logo-dark" />}
         <span className="visually-hidden">{brand_name}</span>
       </span>

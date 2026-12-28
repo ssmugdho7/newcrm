@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { CategoryList, type CategoryRow } from "@/components/finance/category-list";
 import { Panel } from "@/components/ui";

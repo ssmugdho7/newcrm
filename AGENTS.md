@@ -2,7 +2,7 @@
 
 This repository is the rebuild. The legacy CRM checkout is a separate project and a read-only reference for migration decisions.
 
-- `frontend/` is the Next.js App Router UI. Keep API requests and token handling in server-only code. A browser interaction should call a narrowly scoped Server Action for a write.
+- `frontend/` holds the React screens. Vite builds them into plain files that Laravel serves; they run in the browser. Read `frontend/README.md` first. A write goes through a narrowly scoped action in `src/lib/*-actions.ts`.
 - `backend/` is the Laravel API and MySQL schema. Scope the query and enforce permissions at the Laravel boundary. Version public API routes under `/api/v1`.
 - `docs/legacy-crm-map.md` records existing behavior and source evidence. Check it before changing a migrated workflow.
 - Use synthetic local data and a dedicated test schema. See the root and backend READMEs for commands.

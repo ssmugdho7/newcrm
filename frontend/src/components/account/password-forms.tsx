@@ -1,7 +1,7 @@
 "use client";
 import { useT } from "@/components/i18n-provider";
 import { useActionState, useId, useState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, MailCheck } from "lucide-react";
 import { Button, IconButton } from "../ui";
 import { requestPasswordReset, resetPassword, type AccountState } from "@/lib/account-actions";

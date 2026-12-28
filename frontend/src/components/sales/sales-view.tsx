@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { CalendarClock, Repeat } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { PricedLines } from "./priced-lines";
@@ -88,7 +88,6 @@ export function SalesDetail({ document }: { document: SalesDocument }) {
     {document.notes && <p className="sales-notes">{document.notes}</p>}
     {document.terms && <section className="sales-terms"><h2>{t("Terms and conditions")}</h2><p>{document.terms}</p></section>}
     {signed && document.answer === "accepted" && (signed.signature || signed.name) && <section className="sales-signature"><h2>{t("Accepted and signed")}</h2>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a drawn signature kept as a data address */}
       {signed.signature && <img src={signed.signature} alt={t("Signature of {name}", { name: signed.name ?? "" })} />}
       <p><strong>{signed.name}</strong>{signed.at && ` · ${formatDate(signed.at, t.locale)}`}{signed.ip && ` · ${t("IP {address}", { address: signed.ip })}`}</p></section>}
   </Panel>;

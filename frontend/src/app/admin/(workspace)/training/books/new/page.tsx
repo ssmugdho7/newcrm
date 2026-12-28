@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { BookForm } from "@/components/training/book-form";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { StaffMember } from "@/lib/crm";

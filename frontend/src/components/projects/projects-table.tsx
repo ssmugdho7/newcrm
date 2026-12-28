@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ListChecks, Pin } from "lucide-react";
@@ -12,7 +12,7 @@ import { Menu } from "@/components/menu";
 import { initials } from "@/lib/crm";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
 import { deleteProjects, moveProjects } from "@/lib/project-actions";
-import { billingTypes, projectParams, type ProjectFields, type ProjectFilters, type ProjectRow, type ProjectStatusOption } from "@/lib/project-list";
+import { billingTypes, projectParams, projectQuery, type ProjectFields, type ProjectFilters, type ProjectRow, type ProjectStatusOption } from "@/lib/project-list";
 import { formatDay, usd } from "@/lib/sales";
 
 type Props = {
@@ -61,9 +61,9 @@ export function ProjectsTable({ rows, fields, statuses, meta, per, filters, pref
       rowClass={(row) => row.status === "cancelled" ? "row-off" : undefined} rowTitle={(row) => row.name}
       bulk={manage ? (chosen, clear) => <Menu label={t("Change selected")} icon={<ListChecks size={15} aria-hidden="true" />} size="compact" align="start">
         <div className="menu-scroll" role="group" aria-label={t("Move to status")}><p className="menu-title">{t("Move to status")}</p>{statuses.map((status) => <button key={status.id} type="button" className="menu-item" onClick={() => void move(chosen, status.id, clear)}><span className="status-dot" style={{ background: status.color }} aria-hidden="true" />{t(status.name)}</button>)}</div>
-        <a className="menu-item" href={`/project-export?${params}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
+        <a className="menu-item" href={`/project-export?${projectQuery(filters)}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
         <button type="button" className="menu-item danger-text" onClick={() => setAsking({ rows: chosen, clear })}>{t("Delete selected")}</button></Menu> : undefined}
-      exportHref={`/project-export?${params}`} search={search} empty={empty} />
+      exportHref={`/project-export?${projectQuery(filters)}`} search={search} empty={empty} />
     {asking && createPortal(<DeletePrompt title={asking.rows.length === 1 ? t("Move “{title}” to Trash?", { title: asking.rows[0].name }) : t("Move the {count} selected to Trash?", { count: asking.rows.length })}
       description={t("The project, tasks and milestones will disappear from the active workspace. Restore the project to make its active items available again.")}
       action={async (state, data) => { const result = await deleteProjects(asking.rows.map(({ id }) => id), state, data); if (result.saved) asking.clear?.(); return result; }} onClose={() => setAsking(null)} />, document.body)}

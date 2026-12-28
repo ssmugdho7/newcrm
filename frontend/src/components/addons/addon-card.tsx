@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, type ChangeEvent } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Bell, Blocks, ExternalLink, Plus, Save, Server } from "lucide-react";
 import { installAddon, saveAddonSettings, uninstallAddon } from "@/lib/addons-actions";
 import type { Addon } from "@/lib/addons";

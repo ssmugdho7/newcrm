@@ -27,6 +27,8 @@ Route::prefix('v1')->group(function (): void {
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:crm-login');
     Route::post('auth/two-factor-challenge', [AuthController::class, 'twoFactorChallenge'])->middleware('throttle:crm-two-factor');
+    // Back to the password. The browser's waiting sign-in is a cookie (BrowserSession).
+    Route::delete('auth/two-factor-challenge', fn () => response()->noContent())->middleware('throttle:60,1');
     Route::post('auth/google', GoogleSignInController::class)->middleware('throttle:crm-two-factor');
     Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:crm-password');
     Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:crm-password');

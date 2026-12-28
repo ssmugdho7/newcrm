@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft, CircleHelp, Eye, LogOut } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { PortalNav, type PortalLink } from "@/components/shell/portal-nav";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { crmApi, requireUser } from "@/lib/api";
 import { I18nProvider } from "@/components/i18n-provider";
-import { translatorFor } from "@/lib/i18n-dictionary";
+import { translatorFor } from "@/lib/api";
 import { signOut } from "@/lib/actions";
 import { leavePortal } from "@/lib/customer-actions";
 import { initials, portalCan } from "@/lib/crm";
@@ -17,7 +17,7 @@ import { getUploadTypes } from "@/lib/upload-types-server";
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const [user, theme, uploads] = await Promise.all([requireUser("customer"), currentTheme(), getUploadTypes()]);
   const locale = user.locale === "es" ? "es" : "en";
-  const t = translatorFor(locale);
+  const t = await translatorFor(locale);
   const allowed: PortalLink[] = ["/portal", "/portal/files"];
   if (portalCan(user, "invoices") || portalCan(user, "estimates")) allowed.splice(1, 0, "/portal/documents");
   if (portalCan(user, "contracts") || portalCan(user, "proposals")) allowed.splice(allowed.indexOf("/portal/files"), 0, "/portal/agreements");

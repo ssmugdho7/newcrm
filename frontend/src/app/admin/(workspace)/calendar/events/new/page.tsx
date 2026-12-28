@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { EventForm } from "@/components/follow-up/event-form";
 import { getT, requireUser, translatedTitle } from "@/lib/api";

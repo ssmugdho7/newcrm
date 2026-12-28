@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Search } from "lucide-react";
 import { SavedRepliesPanel } from "@/components/support/saved-replies";
 import { buttonClass } from "@/components/ui";

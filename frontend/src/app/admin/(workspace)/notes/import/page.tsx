@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { NoteImportForm } from "@/components/notes/note-import-form";
 import { Panel } from "@/components/ui";

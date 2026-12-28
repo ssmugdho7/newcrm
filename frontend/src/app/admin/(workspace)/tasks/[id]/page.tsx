@@ -1,6 +1,6 @@
 import { RecordTags } from "@/components/tags/record-tags";
 import { CustomFields } from "@/components/custom-fields/custom-fields";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Bell, CalendarDays, FolderOpen, Repeat, UsersRound } from "lucide-react";
 import { TaskForm } from "@/components/delivery/forms";
 import { RelatedLink } from "@/components/tasks/related";

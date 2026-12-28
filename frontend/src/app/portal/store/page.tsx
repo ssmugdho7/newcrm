@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect } from "@/platform/navigation";
 import { OrderForm } from "@/components/store/order-form";
 import { ApiError, crmApi, requireUser } from "@/lib/api";
 import { portalCan } from "@/lib/crm";

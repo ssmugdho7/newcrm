@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowRight, Check, Copy, ExternalLink, KeyRound, ShieldCheck } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { Button, Panel, buttonClass } from "@/components/ui";

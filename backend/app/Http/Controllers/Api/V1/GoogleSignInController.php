@@ -12,9 +12,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
- * Sign in with Google for people who already have an account here. The Next.js server runs the
- * browser redirect (with PKCE and a state cookie) and hands the one-time code to this endpoint,
- * which alone holds the client secret. Google accounts never create CRM accounts.
+ * Sign in with Google for people who already have an account here. Browser\GoogleController runs
+ * the redirect (with PKCE and a state cookie) and hands the one-time code to this endpoint, which
+ * alone uses the client secret. Google accounts never create CRM accounts.
  */
 class GoogleSignInController extends Controller
 {

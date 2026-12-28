@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { NewEntry, WorkLogDays } from "@/components/work-log/work-log";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

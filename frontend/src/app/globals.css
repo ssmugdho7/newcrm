@@ -1047,7 +1047,7 @@ th.numeric { text-align: right; }
 @media (max-width: 520px) { .payment-grid { grid-template-columns: 1fr; } }
 
 @media print {
-  .no-print, .sidebar, .topbar, .workspace > aside, .portal-header, .portal-tabbar, .skip-link, .chart-tip, nextjs-portal { display: none !important; }
+  .no-print, .sidebar, .topbar, .workspace > aside, .portal-header, .portal-tabbar, .skip-link, .chart-tip { display: none !important; }
   body, .workspace, .workspace-main, .portal-main { background: #fff !important; color: #000; }
   .workspace { display: block !important; }
   .panel { box-shadow: none !important; border-color: #ccc !important; }
@@ -2821,3 +2821,10 @@ input.switch[role="switch"]:disabled { opacity: .6; cursor: progress; }
 .option-list .note-label-color { flex: 0 0 auto; }
 .note-card.colored { border-left: 3px solid var(--note-color); }
 @media (max-width: 860px) { .note-page { grid-template-columns: minmax(0, 1fr); } }
+
+/* While the CRM or the next page is on its way: nothing for the first moment, then a thin line at the top. */
+.page-start, .page-progress { position: fixed; inset: 0 0 auto; height: 3px; z-index: 1000; pointer-events: none; overflow: hidden; }
+.page-start::after, .page-progress[data-busy]::after { content: ""; display: block; height: 100%; width: 40%; background: var(--accent); animation: page-progress 1.1s ease-in-out .15s infinite both; }
+@keyframes page-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .page-start::after, .page-progress[data-busy]::after { width: 100%; animation: none; opacity: .6; } }
+@media print { .page-start, .page-progress { display: none; } }

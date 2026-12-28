@@ -1,17 +1,5 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# The screens
 
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-
-<!-- BEGIN:nextjs-agent-upgrade -->
-
-## Next.js upgrade reminders
-
-Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
-
-<!-- END:nextjs-agent-upgrade -->
+- This is not Next.js. Folders in `src/app` work the same way (`page.tsx`, `layout.tsx`, `error.tsx`, groups in brackets, `[id]`), but everything runs in the browser and Laravel serves the files. Read `README.md` here first. There are no route handlers, middleware or environment variables; an address that answers with a file belongs in `backend/routes/pages.php`.
+- Import from `@/platform/link`, `@/platform/navigation`, `@/platform/router` and `@/platform/cache`, never from `next/…`.
+- Which pages may be framed, use the microphone or be found by search engines is set in `backend/app/Support/Browser/PagePolicy.php`.

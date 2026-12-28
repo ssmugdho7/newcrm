@@ -90,6 +90,7 @@ class AccessMatrixTest extends TestCase
         'GET api/v1/public/knowledge-base/articles/{slug}',
         'POST api/v1/auth/login',
         'POST api/v1/auth/two-factor-challenge',
+        'DELETE api/v1/auth/two-factor-challenge',
         'POST api/v1/auth/google',
         'POST api/v1/auth/forgot-password',
         'POST api/v1/auth/reset-password',

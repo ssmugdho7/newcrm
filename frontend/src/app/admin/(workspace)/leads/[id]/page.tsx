@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ArrowLeft, Mail, MapPin, Phone, UserCheck } from "lucide-react";
 import { AgreementsTab, AppointmentsTab, TasksTab } from "@/components/customers/customer-tabs";
 import { RecordNav, type RecordTab } from "@/components/customers/record-nav";

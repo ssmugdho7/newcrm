@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { FileText } from "lucide-react";
 import { SalesList } from "@/components/sales/sales-view";
 import { buttonClass } from "@/components/ui";

@@ -1,12 +1,10 @@
 "use server";
 
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
-import { ApiError, crmApi, getT, requireAdmin, requirePermission, sessionCookie } from "./api";
+import { redirect } from "@/platform/navigation";
+import { revalidatePath } from "@/platform/cache";
+import { ApiError, crmApi, getT, requireAdmin, requirePermission } from "./api";
 import type { ImportState, ImportResult } from "./lead-import-actions";
 import { readMailForm } from "./mail-form";
-import { startPortalVisit, endPortalVisit } from "./session";
 
 export type CustomerActionState = { message?: string; saved?: boolean };
 
@@ -87,15 +85,13 @@ export async function sendPasswordLink(customer: number, contact: number): Promi
 export async function visitPortal(customer: number, contact: number, page = "/portal"): Promise<CustomerActionState> {
   await requireAdmin();
   try {
-    const { data } = await crmApi<{ data: { token: string; expires_in: number } }>(`/customers/${customer}/contacts/${contact}/visit`, { method: "POST" });
-    await startPortalVisit(data, `/admin/customers/${customer}`);
+    await crmApi(`/customers/${customer}/contacts/${contact}/visit`, { method: "POST" });
   } catch (error) { return failure(error); }
   redirect(/^\/portal(\/projects\/\d{1,15})?$/.test(page) ? page : "/portal");
 }
 
 export async function leavePortal() {
-  if ((await cookies()).has(sessionCookie)) await crmApi("/auth/logout", { method: "POST" }).catch(() => undefined);
-  redirect(await endPortalVisit());
+  redirect("/portal-visit/end");
 }
 
 /** Checks (dry run) or imports a CSV of customers. The API validates every row. */

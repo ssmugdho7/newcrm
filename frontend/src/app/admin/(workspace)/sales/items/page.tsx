@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Search, Upload } from "lucide-react";
 import { PriceGroups, PriceItems } from "@/components/sales/price-list";
 import { buttonClass } from "@/components/ui";

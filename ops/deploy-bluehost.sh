@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Deploy only the new CRM to its isolated Bluehost virtual host.
+# Deploy only the new CRM, the Laravel application and the screens it serves, to its isolated Bluehost virtual host.
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 target=scusawco@162.144.17.232
 release="release-$(date -u +%Y%m%d-%H%M%S)"
@@ -15,9 +15,23 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The screens are plain files: Bluehost has no Node.js, so they are built here.
+(
+    cd "$root/frontend"
+    npm ci --no-audit --no-fund
+    npm run build
+    node scripts/compress.mjs
+)
+screens="$root/backend/public/frontend"
+test -s "$screens/index.html" && test -s "$screens/pages.json"
+chmod -R u=rwX,go=rX "$screens"
+
 rsync -a --exclude='.env*' --exclude='/vendor' --exclude='/storage' \
     --exclude='/node_modules' --exclude='/tests' --exclude='*.sqlite' \
-    --exclude='/bootstrap/cache/*.php' --exclude='/.phpunit.result.cache' "$root/backend/" "$stage/"
+    --exclude='/bootstrap/cache/*.php' --exclude='/.phpunit.result.cache' --exclude='/public/frontend' "$root/backend/" "$stage/"
+# These two name the files of this build. They stay with the release, so application and screens change at the same moment.
+install -d "$stage/public/frontend"
+install -p -m 644 "$screens/index.html" "$screens/pages.json" "$stage/public/frontend/"
 install -m 644 "$root/ops/bluehost-index.php" "$stage/public/bluehost-index.php"
 (
     cd "$stage"
@@ -25,7 +39,10 @@ install -m 644 "$root/ops/bluehost-index.php" "$stage/public/bluehost-index.php"
 )
 ssh "${ssh_options[@]}" -o ControlMaster=yes -o ControlPersist=600 -o ServerAliveInterval=15 -fN "$target"
 ssh "${ssh_options[@]}" "$target" "umask 077; test -f ~/newcrm-api/.env && mkdir ~/newcrm-api/releases/$release"
-rsync -az -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ControlPath=$control/ssh" "$stage/" "$target:newcrm-api/releases/$release/"
+upload=(-e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ControlPath=$control/ssh")
+rsync -az "${upload[@]}" "$stage/" "$target:newcrm-api/releases/$release/"
+# The other files go next to those of earlier builds, which open tabs still use.
+rsync -az --exclude='/index.html' --exclude='/pages.json' "${upload[@]}" "$screens/" "$target:public_html/newcrm/frontend/"
 
 ssh "${ssh_options[@]}" "$target" "bash -s -- $release" <<'REMOTE'
 set -euo pipefail
@@ -73,6 +90,21 @@ PHP
     printf 'Private database backup created at %s\n' "$backup"
 fi
 
+# The web server's rules. cPanel keeps its choice of the PHP version at the end of the same file.
+rules="$web/.htaccess"
+if [ -e "$rules" ]; then
+    install -m 600 "$rules" "$root/backups/$release.htaccess"
+    { cat public/.htaccess; echo; sed -n '/^# php -- BEGIN cPanel-generated handler/,/^# php -- END cPanel-generated handler/p' "$rules"; } > "$web/.htaccess.new"
+    grep -q 'END cPanel-generated handler' "$web/.htaccess.new"
+    chmod 644 "$web/.htaccess.new"
+    mv -f "$web/.htaccess.new" "$rules"
+    if ! curl -fsS --max-time 20 https://newcrm.justsmartchoice.com/up -o /dev/null; then
+        install -m 644 "$root/backups/$release.htaccess" "$rules"
+        echo 'The new .htaccess did not work. The one before is back, and nothing else changed.' >&2
+        exit 1
+    fi
+fi
+
 "$phpbin" artisan migrate --force --no-interaction
 "$phpbin" artisan config:cache
 "$phpbin" artisan route:cache
@@ -82,9 +114,21 @@ if [ ! -e "$web/index.php" ]; then
     install -m 644 public/bluehost-index.php "$web/index.php"
     install -m 644 public/.htaccess "$web/.htaccess"
 fi
+# Files of old builds go after two weeks. Those of the build before this one stay in any case.
+before="$previous/public/frontend/index.html"
+if [ -n "$previous" ] && [ -f "$before" ]; then
+    find "$web/frontend" -type f -mtime +14 ! -newermt "@$(($(stat -c %Y "$before") - 1))" -delete
+    find "$web/frontend" -mindepth 1 -type d -empty -delete
+fi
 printf 'Activated %s (previous %s)\n' "$release" "${previous##*/}"
 REMOTE
 
 curl -fsS --max-time 12 https://newcrm.justsmartchoice.com/up -o /dev/null
 curl -fsS --max-time 12 https://newcrm.justsmartchoice.com/api/v1/public/appearance -o /dev/null
 printf '%s\n' 'Public health and appearance checks passed.'
+page="$(curl -fsS --max-time 12 https://newcrm.justsmartchoice.com/sign-in)"
+script="$(grep -oE 'id="crm-pages" href="[^"]+' <<< "$page" | cut -d'"' -f4)"
+test -n "$script" && grep -qF "$script" "$screens/index.html"
+answer="$(curl -fsS --max-time 12 -D - -o /dev/null -H 'Accept-Encoding: br' "https://newcrm.justsmartchoice.com$script" | tr -d '\r')"
+grep -qi '^content-type: text/javascript' <<< "$answer" && grep -qi '^content-encoding: br' <<< "$answer" && grep -qi '^cache-control:.*immutable' <<< "$answer"
+printf '%s\n' 'The sign-in page and its files are the new ones.'

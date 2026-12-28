@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { VendorForm } from "@/components/purchasing/vendor-form";
 import { getT, requirePermission, translatedTitle } from "@/lib/api";
 

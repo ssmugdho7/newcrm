@@ -208,7 +208,7 @@ test("a tab that is older than the site loads itself again and goes on", async (
   await expect(page).toHaveURL(/\/admin$/);
   await page.waitForLoadState("networkidle");
   // The files of the version in this tab are gone from the server, until the page is loaded anew.
-  const files = "**/_next/static/chunks/**";
+  const files = "**/frontend/assets/**";
   let missing = 0;
   await page.route(files, async (route) => { missing++; await route.fulfill({ status: 404, body: "" }); });
   page.on("request", (request) => { if (request.isNavigationRequest()) void page.unroute(files); });
@@ -295,7 +295,7 @@ test("Continue with Google sends a PKCE request to Google and a forged return is
   expect(target.origin).toBe("https://accounts.google.com");
   expect(target.searchParams.get("code_challenge_method")).toBe("S256");
   expect(target.searchParams.get("redirect_uri")).toMatch(/\/auth\/google\/callback$/);
-  expect(start.headers()["set-cookie"]).toContain("HttpOnly");
+  expect(start.headers()["set-cookie"]).toMatch(/httponly/i);
 
   await page.goto("/auth/google/callback?code=forged&state=wrong");
   await expect(page).toHaveURL(/\/admin\/sign-in\?google=failed$/);
@@ -526,6 +526,7 @@ test("staff open the online store and a customer orders on a phone, which makes 
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/addons");
   const card = page.getByRole("region", { name: "Online store" });
+  await expect(card).toBeVisible();
   if (await card.getByRole("button", { name: "Install Online store" }).isVisible()) await card.getByRole("button", { name: "Install Online store" }).click();
   await expect(card.locator(".pill").first()).toHaveText("Installed");
   await page.goto("/admin/store");
@@ -1014,7 +1015,7 @@ test("an administrator checks a lead spreadsheet, then imports it", async ({ pag
   await assigned.getByLabel("Avery Bennett").check();
   await assigned.getByRole("button", { name: "Save" }).click();
   await expect(assigned.getByRole("listitem")).toHaveText([/Avery Bennett/, /Jordan Ellis/]);
-  const template = await page.request.get("/lead-import-template.csv");
+  const template = await page.request.get("/frontend/lead-import-template.csv");
   expect(template.status()).toBe(200);
   await crashes.assertHealthy();
 });
@@ -1496,16 +1497,18 @@ test("staff split an invoice into a deposit and balance, and the customer sees t
   const publicPath = await page.getByRole("link", { name: /View as customer/ }).getAttribute("href");
 
   // Staff checking the customer link don't count as the customer opening it.
-  const seen = page.waitForResponse((response) => response.url().endsWith("/record-view"));
-  await page.goto(publicPath!);
-  expect((await seen).status()).toBe(204);
+  const told: string[] = [];
+  page.on("request", (request) => { if (request.url().includes("/record-views/")) told.push(request.url()); });
+  await page.goto(publicPath!, { waitUntil: "networkidle" });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(told).toHaveLength(0);
   await page.goto(`/admin/sales/${id}`);
   await expect(page.getByText("The customer hasn't opened this yet.")).toBeVisible();
 
   const customer = await browser.newPage();
   await signIn(customer, "customer", accounts.customer);
   await expect(customer).toHaveURL(/\/portal$/);
-  const opened = customer.waitForResponse((response) => response.url().endsWith("/record-view"));
+  const opened = customer.waitForResponse((response) => response.url().includes("/portal/record-views/"));
   await customer.goto(`/portal/documents/${id}`);
   expect((await opened).status()).toBe(204);
   await page.reload();
@@ -2260,7 +2263,9 @@ test("two staff members chat, and nobody else can open their conversation", asyn
   const other = await browser.newPage();
   await signIn(other, "staff", accounts.bookkeeper);
   await expect(other).toHaveURL(/\/admin$/);
-  expect((await other.goto(address))?.status()).toBe(404);
+  await other.goto(address);
+  await expect(other.getByRole("heading", { level: 1, name: "404" })).toBeVisible();
+  await expect(other.getByText(text)).toHaveCount(0);
   await other.close();
 });
 
@@ -3990,7 +3995,8 @@ test.describe("add-ons on a phone", () => {
     await expect(page).toHaveURL(/\/admin$/);
     await page.goto("/admin/addons");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add-ons and connections");
-    await expect(page.getByText("0 of 8 services connected")).toBeVisible();
+    // ops/e2e-local.sh gives made-up Google keys, so that one counts already.
+    await expect(page.getByText("1 of 8 services connected")).toBeVisible();
     const telegram = page.getByRole("region", { name: "Telegram alerts" });
     await expect(telegram).toContainText("What you get");
     await expect(telegram).toContainText("Cost:");
@@ -4009,14 +4015,14 @@ test.describe("add-ons on a phone", () => {
 
     // A wrong CRM password also stops before anything is sent.
     const google = page.getByRole("region", { name: "Sign in with Google" });
-    await google.getByText("Connect", { exact: true }).click();
+    await google.getByText("Change keys", { exact: true }).click();
     await expect(google.locator("input[readonly]").first()).toHaveValue(/\/auth\/google\/callback$/);
     await google.locator('input[name="client_id"]').fill("1234-demo.apps.googleusercontent.com");
     await google.locator('input[name="client_secret"]').fill("GOCSPX-demo-secret-0123456789");
     await google.locator('input[name="current_password"]').fill("not my password");
     await google.getByRole("button", { name: "Save and test" }).click();
     await expect(google.getByRole("alert")).toContainText("That password is incorrect.");
-    await expect(google.locator(".pill")).toHaveText("Not connected");
+    await expect(google.locator(".pill")).toHaveText("Connected");
 
     // ops/e2e-local.sh points Telegram at a closed port, so the keys are saved with a note that the check couldn't run.
     await telegram.locator('input[name="bot_token"]').fill(`123456789:${"demo-token".repeat(4)}`);
@@ -4025,7 +4031,7 @@ test.describe("add-ons on a phone", () => {
     await expect(telegram.getByRole("alert")).toContainText("Saved, but the service couldn't be reached");
     await expect(telegram.locator(".pill")).toHaveText("Connected");
     await expect(telegram.locator('input[name="bot_token"]')).toHaveValue("");
-    await expect(page.getByText("1 of 8 services connected")).toBeVisible();
+    await expect(page.getByText("2 of 8 services connected")).toBeVisible();
     await expect(page.getByText("Automatic jobs aren't running")).toBeVisible();
     await assertNoHorizontalScroll(page);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/addons.png`, fullPage: true });
@@ -4034,7 +4040,7 @@ test.describe("add-ons on a phone", () => {
     await page.locator('dialog input[name="confirmation"]').fill("DELETE");
     await page.locator('dialog input[name="current_password"]').fill(demoPassword);
     await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
-    await expect(page.getByText("0 of 8 services connected")).toBeVisible();
+    await expect(page.getByText("1 of 8 services connected")).toBeVisible();
     await expect(page.getByRole("region", { name: "Telegram alerts" }).locator(".pill")).toHaveText("Not connected");
     await crashes.assertHealthy();
   });
@@ -4156,6 +4162,7 @@ test.describe("links and shared files on a phone", () => {
     await assertNoHorizontalScroll(page);
     await page.locator('input[name="q"]').fill("windows");
     await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page).toHaveURL(/q=windows/);
     await expect(page.getByRole("link", { name })).toBeVisible();
 
     await page.getByRole("button", { name: `Edit ${name}` }).click();

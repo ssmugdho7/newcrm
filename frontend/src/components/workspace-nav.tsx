@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ChevronDown } from "lucide-react";
 import { isGroup, settingsLink, type NavEntry, type NavLink } from "./shell/nav";
 import { useT } from "@/components/i18n-provider";

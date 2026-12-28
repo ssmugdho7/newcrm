@@ -1,5 +1,5 @@
 .DS_Store
 *.local.log
 
-# Local Netlify folder
-.netlify
+# The built screens: npm run build in frontend/
+/backend/public/frontend/

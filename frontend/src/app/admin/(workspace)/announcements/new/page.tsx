@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { AnnouncementForm } from "@/components/announcements/announcement-form";
 import { getT, requireAdmin, translatedTitle } from "@/lib/api";
 

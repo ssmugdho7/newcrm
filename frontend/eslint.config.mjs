@@ -1,19 +1,24 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import a11y from "eslint-plugin-jsx-a11y";
+import hooks from "eslint-plugin-react-hooks";
+import ts from "typescript-eslint";
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
-  // Override default ignores of eslint-config-next.
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    ".netlify/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-  ]),
+export default defineConfig([
+  ...ts.configs.recommended,
+  hooks.configs.flat.recommended,
+  {
+    plugins: { "jsx-a11y": a11y },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
+      "jsx-a11y/alt-text": ["warn", { elements: ["img"], img: ["AppearanceImage"] }],
+      "jsx-a11y/aria-props": "warn",
+      "jsx-a11y/aria-proptypes": "warn",
+      "jsx-a11y/aria-unsupported-elements": "warn",
+      "jsx-a11y/role-has-required-aria-props": "warn",
+      "jsx-a11y/role-supports-aria-props": "warn",
+      // Pages of the CRM link to each other with platform/link, never by loading the whole CRM again without a reason.
+      "no-restricted-imports": ["error", { paths: [{ name: "react", importNames: ["cache"], message: "Use cache from @/platform/cache." }] }],
+    },
+  },
+  globalIgnores(["node_modules/**"]),
 ]);
-
-export default eslintConfig;

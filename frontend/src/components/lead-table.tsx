@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { UsersRound } from "lucide-react";
 import { formatDate, initials, type Lead } from "@/lib/crm";
 import { sourceName, statusName, statusPill, type LeadCatalog } from "@/lib/leads";

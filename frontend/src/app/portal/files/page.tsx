@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Panel, buttonClass } from "@/components/ui";
 import { FileTable } from "@/components/customer-files/file-table";
 import { UploadFileForm } from "@/components/customer-files/forms";

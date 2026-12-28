@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Inbox, Landmark, Search, Upload } from "lucide-react";
 import { AccountingTabs } from "@/components/accounting/accounting-tabs";
 import { ConnectBank, ConnectionRow, FeedSetup, FinishBankLink } from "@/components/accounting/bank-connect";

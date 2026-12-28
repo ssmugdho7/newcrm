@@ -1,6 +1,6 @@
 import { PortalCustomFields } from "@/components/custom-fields/custom-fields";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { DeliveryPagination, DeliveryPanel, Status } from "@/components/delivery/list";
 import { ProgressBar } from "@/components/projects/status-pill";
 import { DataTable, Panel } from "@/components/ui";

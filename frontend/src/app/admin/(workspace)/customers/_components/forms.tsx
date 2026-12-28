@@ -2,7 +2,7 @@
 
 import { localeNames, type Locale } from "@/lib/i18n";
 import { useActionState, useId, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { listError } from "@/components/people-picker";
 import { Button, buttonClass, Panel } from "@/components/ui";
 import { convertLead, saveAccount, saveContact, type CustomerFormState } from "./actions";

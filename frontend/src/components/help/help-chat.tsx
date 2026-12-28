@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/platform/link";
+import { usePathname } from "@/platform/router";
 import { ArrowUp, MessageCircleQuestionMark, Square, SquarePen, X } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 import { IconButton } from "@/components/ui";
+import { askCrm } from "@/lib/ask-crm";
 import { askHelpEvent, helpAnswerEvent } from "@/lib/workspace-events";
 import { AnswerText } from "./answer-text";
 import styles from "./help-chat.module.css";
@@ -15,6 +16,12 @@ type Start = { page: string; assistant: boolean; suggestions: string[] };
 type AnswerEvent = { type: "text"; text: string } | { type: "done"; suggestions?: string[] } | { type: "error"; message: string };
 
 const unreachable = "Help can't be reached right now. Try again in a minute.";
+const problems: Record<number, string> = {
+  401: "Your sign-in has ended. Refresh the page and sign in again.",
+  403: "Help is for staff accounts.",
+  423: "Help is locked in this CRM. Refresh the page.",
+  429: "That's a lot of questions at once. Wait a minute, then ask again.",
+};
 /** Questions and answers sent along with a new question, so follow-ups make sense. */
 const remembered = 8;
 
@@ -64,7 +71,7 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
   useEffect(() => {
     if (!open || start?.page === path) return;
     const loading = new AbortController();
-    fetch(`/help-chat?page=${encodeURIComponent(path)}`, { signal: loading.signal, cache: "no-store" })
+    askCrm(`/help?page=${encodeURIComponent(path.slice(0, 300))}`, { signal: loading.signal })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
       .then(({ data }: { data: Omit<Start, "page"> }) => setStart({ page: path, ...data }))
       .catch(() => undefined); // The chat works without suggestions.
@@ -125,10 +132,10 @@ export function HelpChat({ userId, isAdmin }: { userId: number; isAdmin: boolean
     setAnswering(true);
     render();
     try {
-      const response = await fetch("/help-chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ messages: conversation(before, question), page: path }) });
+      const response = await askCrm("/help/ask", { signal: controller.signal, body: { messages: conversation(before, question), page: path } });
       if (!response.ok || !response.body) {
-        const details = await response.json().catch(() => null) as { message?: string } | null;
-        answer = { ...answer, problem: t(details?.message ?? unreachable) };
+        const details = response.status === 422 ? await response.json().catch(() => null) as { message?: string } | null : null;
+        answer = { ...answer, problem: t(details?.message ?? problems[response.status] ?? unreachable) };
       } else {
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let rest = "";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Panel } from "@/components/ui";
 import { VendorContractForm } from "@/components/purchasing/vendor-contract-forms";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

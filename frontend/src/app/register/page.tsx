@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowRight } from "lucide-react";
 import { AuthShell } from "@/components/sign-in-page";
 import { SignupForm } from "@/components/signup-form";

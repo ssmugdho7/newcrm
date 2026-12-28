@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { notFound, redirect } from "next/navigation";
+import { revalidatePath } from "@/platform/cache";
+import { notFound, redirect } from "@/platform/navigation";
 import { ApiError, crmApi, requirePermission } from "@/lib/api";
 import type { Account } from "./types";
 

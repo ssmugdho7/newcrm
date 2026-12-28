@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { BookmarkPlus, CheckSquare, Clock3, ListPlus, MessageSquare, Play, Plus, Square, Trash2, X } from "lucide-react";
 import { Menu } from "@/components/menu";
 import { Button, IconButton, Panel } from "@/components/ui";

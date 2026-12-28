@@ -1,6 +1,6 @@
 # Smart Choice CRM API
 
-Laravel 13 and MySQL own credentials, access control, and CRM records. Next.js calls the versioned API from its server. Run the user interface from the sibling `frontend` directory.
+Laravel 13 and MySQL own credentials, access control, and CRM records. It also serves the screens: `npm run build` in the sibling `frontend` directory puts them into `public/frontend`, and `routes/pages.php` answers their addresses. In the browser the session is an HttpOnly cookie (`app/Support/Browser/SessionCookies.php`), which counts only together with the header our own pages send.
 
 ## Run locally
 

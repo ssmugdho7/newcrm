@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock3, Eye, Globe, Lock, Mail, MapPin, Pencil, Plus, UserRound, UsersRound, Video, Wrench } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

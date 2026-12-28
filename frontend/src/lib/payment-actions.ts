@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requirePortal } from "./api";
 
 export type PayState = { message?: string; paid?: boolean; processing?: boolean };

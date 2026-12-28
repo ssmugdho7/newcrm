@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect } from "@/platform/navigation";
 
 /** The statement is a tab of the customer page. Older links and bookmarks still arrive. */
 export default async function CustomerStatement({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; to?: string }> }) {

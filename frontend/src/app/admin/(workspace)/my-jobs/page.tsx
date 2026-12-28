@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { CalendarDays, Clock3, FolderOpen, MapPin, Video, Phone, Truck, UsersRound } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { CrewUpdateButtons } from "@/components/follow-up/crew-jobs";

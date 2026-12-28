@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { ExpenseImportForm } from "@/components/finance/expense-import-form";
 import { Panel } from "@/components/ui";

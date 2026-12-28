@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/platform/router";
 import { useState, useTransition } from "react";
 import { Search, X } from "lucide-react";
 import { useT } from "@/components/i18n-provider";

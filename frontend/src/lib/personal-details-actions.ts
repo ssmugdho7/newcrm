@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requirePermission, requireUser } from "./api";
 import { maxChildren } from "./personal-details";
 

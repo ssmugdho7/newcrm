@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft, FilePlus2, FileText, Mail, MapPin, Pencil, Phone, Plus } from "lucide-react";
 import { CustomFields } from "@/components/custom-fields/custom-fields";
 import { CustomerAssignments, type CustomerGroup } from "@/components/customers/assignments";

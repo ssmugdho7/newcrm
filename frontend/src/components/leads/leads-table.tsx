@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ListChecks } from "lucide-react";
@@ -14,7 +14,7 @@ import { Button } from "@/components/ui";
 import { PhoneLinks } from "@/components/customers/customers-table";
 import { formatDate, initials, type Lead, type StaffMember } from "@/lib/crm";
 import { deleteLeads } from "@/lib/lead-actions";
-import { leadParams, type LeadFields, type LeadFilters } from "@/lib/lead-list";
+import { leadParams, leadQuery, type LeadFields, type LeadFilters } from "@/lib/lead-list";
 import { sourceName, statusName, statusPill, usdWhole, type LeadCatalog } from "@/lib/leads";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
 import { formatDay } from "@/lib/sales";
@@ -64,9 +64,9 @@ export function LeadsTable({ rows, fields, catalog, staff, tags, meta, per, filt
           {canDelete && <button type="button" className="danger-text" onClick={() => setAsking({ what: "delete", rows: [row] })}>{t("Delete")}<span className="visually-hidden"> {row.name}</span></button>}</span></> }}
       rowClass={(row) => row.junk || catalog.statuses.find(({ key }) => key === row.status)?.outcome === "lost" ? "row-off" : undefined} rowTitle={(row) => row.name}
       bulk={(chosen, clear) => <><Button type="button" size="compact" onClick={() => setAsking({ what: "change", rows: chosen, clear })}><ListChecks size={15} aria-hidden="true" />{t("Change selected")}</Button>
-        <Menu label={t("More")} size="compact" align="start"><a className="menu-item" href={`/lead-export?${params}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
+        <Menu label={t("More")} size="compact" align="start"><a className="menu-item" href={`/lead-export?${leadQuery(filters, true)}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
           {canDelete && <button type="button" className="menu-item danger-text" onClick={() => setAsking({ what: "delete", rows: chosen, clear })}>{t("Delete selected")}</button>}</Menu></>}
-      exportHref={`/lead-export?${params}`} search={search} empty={empty} />
+      exportHref={`/lead-export?${leadQuery(filters)}`} search={search} empty={empty} />
     {asking?.what === "delete" && createPortal(<DeletePrompt title={asking.rows.length === 1 ? t("Delete {name}?", { name: asking.rows[0].name }) : t("Move the {count} selected to Trash?", { count: asking.rows.length })}
       description={t("This lead will move to Trash. An administrator can restore it with its assignments and status.")}
       action={async (state, data) => { const result = await deleteLeads(asking.rows.map(({ id }) => id), state, data); if (result.saved) asking.clear?.(); return result; }} onClose={() => setAsking(null)} />, document.body)}

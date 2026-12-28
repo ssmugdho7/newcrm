@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { LogIn } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { ProductCard } from "@/components/store/product-card";

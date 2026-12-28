@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Pencil, Plus } from "lucide-react";
 import { AnnouncementList } from "@/components/announcements/feed";
 import { buttonClass, DataTable, Panel } from "@/components/ui";

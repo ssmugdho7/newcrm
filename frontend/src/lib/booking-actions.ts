@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { revalidatePath } from "@/platform/cache";
+import { redirect } from "@/platform/navigation";
 import { ApiError, crmApi, requirePermission, requireUser } from "./api";
 
 export type BookingState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };

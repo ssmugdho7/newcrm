@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useEffect, useId, useRef } from "react";
 import { Send } from "lucide-react";
 import { Button } from "@/components/ui";

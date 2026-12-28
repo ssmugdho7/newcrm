@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Search } from "lucide-react";
 import { settingSections, type Access, type AddonLink } from "./nav";
 import { useT } from "@/components/i18n-provider";

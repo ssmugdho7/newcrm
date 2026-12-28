@@ -16,7 +16,6 @@ export function FieldPanel({ area, project, records, viewer }: { area: "staff" |
   const staff = area === "staff";
   const grid = (photos: FieldPhoto[], label: string) => <ul className="photo-grid" aria-label={label}>{photos.map((photo) => <li key={photo.id}>
       <a href={photoSrc(area, project, photo.id)} target="_blank" rel="noopener noreferrer">
-        {/* eslint-disable-next-line @next/next/no-img-element -- private photo streamed through the session, not optimisable */}
         <img src={photoThumbSrc(area, project, photo.id)} alt={photo.caption ?? t("Site photo from {date}", { date: when(photo.taken_at, t.locale) })} loading="lazy" />
       </a>
       <p className="photo-caption">{photo.caption ?? <span className="muted">{t("No caption")}</span>}<small>{[photo.task?.name, when(photo.taken_at, t.locale), staff ? photo.uploaded_by : null].filter(Boolean).join(" · ")}</small>
@@ -33,7 +32,6 @@ export function FieldPanel({ area, project, records, viewer }: { area: "staff" |
     {staff && <details className="field-details"><summary>{t("Add a photo")}</summary><PhotoUploadForm project={project} tasks={records.tasks} /></details>}
     <h3>{t("Sign-offs")}</h3>
     {records.signoffs.length ? <ul className="signoff-list">{records.signoffs.map((signoff) => <li key={signoff.id}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- inline data URL of the drawn signature */}
       <img src={signoff.signature} alt={t("Signature of {name}", { name: signoff.signed_name })} className="signature-image" />
       <div><strong>{signoff.signed_name}</strong> <small>({t(signoff.signer_role === "customer" ? "customer" : "staff")})</small>
         <div><small>{signoff.task ? t("Task: {name}", { name: signoff.task.name }) : t("Whole project")} · {when(signoff.signed_at, t.locale)}{staff && signoff.signer_ip ? ` · ${t("IP {signer_ip}", { signer_ip: signoff.signer_ip })}` : ""}</small></div>

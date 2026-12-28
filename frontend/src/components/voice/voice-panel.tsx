@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/platform/router";
 import type { Access, AddonLink } from "@/components/shell/nav";
 import type { Dictionary, Locale } from "@/lib/i18n";
+import { askCrm } from "@/lib/ask-crm";
 import { findMore, findRecords } from "@/lib/voice-actions";
 import { askHelpEvent, helpAnswerEvent, setThemeEvent } from "@/lib/workspace-events";
 import type { App } from "./act";
@@ -17,7 +18,7 @@ import styles from "./voice.module.css";
 
 /** Asks the AI what was meant. Null when it has no answer now: the rules then manage alone. */
 const think: App["think"] = async (question) => {
-  const response = await fetch("/voice-think", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(question), signal: AbortSignal.timeout(11_000) });
+  const response = await askCrm("/voice/think", { body: question, signal: AbortSignal.timeout(11_000) });
   return response.ok ? ((await response.json()) as { data: Plan | null }).data : null;
 };
 
@@ -30,7 +31,7 @@ const figures: App["figures"] = (ask: Ask) => {
   for (const [key, { at }] of fetched) if (now - at > 15_000) fetched.delete(key);
   const known = fetched.get(query);
   if (known) return known.answer;
-  const answer = fetch(`/voice-answers?${query}`, { cache: "no-store", signal: AbortSignal.timeout(14_000) }).then(async (response) => {
+  const answer = askCrm(`/voice/answers?${query}`, { signal: AbortSignal.timeout(14_000) }).then(async (response) => {
     if (response.status === 403) return "denied" as const;
     if (!response.ok) throw new Error(`The numbers did not come: ${response.status}`);
     return ((await response.json()) as { data: Figures }).data;
@@ -68,10 +69,10 @@ export default function VoicePanel({ locale, access, addons, from, onClose }: { 
   const [ai, setAi] = useState(false);
   useEffect(() => {
     const loading = new AbortController();
-    fetch("/voice-think", { signal: loading.signal, cache: "no-store" }).then((response) => response.json()).then(({ data }: { data?: { ai?: boolean; names?: string[] } | null }) => {
-      setAi(Boolean(data?.ai));
-      knowNames(data?.names ?? []);
-    }, () => undefined);
+    const read = <T,>(path: string) => askCrm(path, { signal: loading.signal }).then((response) => (response.ok ? response.json() as Promise<{ data: T }> : null));
+    read<{ ai: boolean }>("/voice").then((voice) => setAi(voice?.data.ai === true), () => undefined);
+    // The names of the people who work here are written right.
+    read<{ name: string }[]>("/staff").then((staff) => knowNames(staff?.data.map(({ name }) => name) ?? []), () => undefined);
     return () => loading.abort();
   }, []);
   const catalog = useMemo(() => catalogFor(access, addons, spanish), [access, addons, spanish]);

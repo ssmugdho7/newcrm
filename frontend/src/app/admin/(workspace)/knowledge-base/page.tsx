@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { BookOpen, ExternalLink, FolderTree, Plus, Search } from "lucide-react";
 import { GroupSwatch } from "@/components/knowledge-base/reader";
 import { buttonClass, DataTable, Panel } from "@/components/ui";

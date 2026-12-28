@@ -1,7 +1,7 @@
 import { RecordOpened } from "@/components/views/record-opened";
 import { PortalCustomFields } from "@/components/custom-fields/custom-fields";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { AgreementBody, AgreementExhibits } from "@/components/agreements/agreement-view";
 import { AgreementStatusPill } from "@/components/agreements/status-pill";
 import { SignForm } from "@/components/agreements/sign-form";

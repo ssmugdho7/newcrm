@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Button, IconButton, Panel, buttonClass } from "@/components/ui";

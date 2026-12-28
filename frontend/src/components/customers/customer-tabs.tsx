@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import type { ReactNode } from "react";
 import { CalendarPlus, ExternalLink, Plus } from "lucide-react";
 import { ContactButtons } from "./contact-buttons";

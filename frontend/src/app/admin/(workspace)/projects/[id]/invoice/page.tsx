@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { DeliveryPanel } from "@/components/delivery/list";
 import { ProjectInvoiceForm } from "@/components/projects/invoice-form";
 import { getT, requirePermission, translatedTitle } from "@/lib/api";

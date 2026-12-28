@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { Brand } from "@/components/brand";
 import { PrintButton } from "@/components/print-button";
 import { SignForm } from "@/components/agreements/sign-form";

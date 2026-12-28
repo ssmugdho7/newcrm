@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { Brand } from "@/components/brand";
 import { PortalUpload } from "@/components/purchasing/vendor-portal";
 import { DataTable, Panel } from "@/components/ui";

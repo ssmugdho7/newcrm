@@ -1,5 +1,5 @@
 import "server-only";
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { ApiError, crmApi } from "./api";
 import type { NoteRow, NoteSetup } from "./notes";
 
