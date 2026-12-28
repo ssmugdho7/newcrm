@@ -4,14 +4,15 @@
  */
 import { ways } from "./fields";
 import { base, buttons, findButtons, guarded, inRow, labelOf, nameOf, pressable, pressIt, reach, rows, shown, until, type Box, type Press } from "./hands";
-import { matchName, plain, soundsLike, words } from "./words";
+import { asNames } from "./names";
+import { matchName, plain, soundsLike, toWords, words } from "./words";
 
 const page = () => document.querySelector<HTMLElement>("main") ?? document.body;
 
 /* ------------------------------------------------------------------ words that only say where */
 
 const THING =
-  "(?:(?:little|small|down|drop ?down|side|expand|open) )?(?:arrows?|chevron|caret|triangle|plus|button|icon|row|line|card|box|bar|section|menu|group|folder|page|list|drop ?down|tab|link|name|entry|record|item|person|profile|details|flechas?|flechita|boton|icono|fila|linea|tarjeta|cuadro|seccion|menu|grupo|lista|pagina|desplegable|pestana|enlace|nombre|registro|persona|perfil|detalles)";
+  "(?:(?:little|small|down|drop ?down|side|expand|open) )?(?:arrows?|chevron|caret|triangle|plus|button|icon|row|line|card|box|bar|section|menu|group|folder|page|list|drop ?down|tab|link|name|entry|record|item|person|profile|details|(?:(?:staff|team|crew) )?members?|staff|employees?|workers?|users?|contacts?|customers?|clients?|leads?|vendors?|subcontractors?|flechas?|flechita|boton|icono|fila|linea|tarjeta|cuadro|seccion|menu|grupo|lista|pagina|desplegable|pestana|enlace|nombre|registro|persona|perfil|detalles|miembro(?: del equipo)?|emplead[oa]s?|trabajador(?:es|a)?|usuari[oa]s?|contactos?|clientes?|prospectos?|proveedor(?:es)?|subcontratistas?)";
 const NEXT =
   "(?:next to|beside|besides|by|near|right of|on the right of|to the right of|in front of|under|below|of|for|on|with|at|called|named|that says|which says|saying|where it says|al lado de|junto a|a la derecha de|cerca de|debajo de|de|del|para|que dice|donde dice|llamad[oa]|con)(?: (?:the|el|la|los|las))?";
 const BEFORE = new RegExp(`^${THING} ${NEXT} (.+)$`);
@@ -55,7 +56,9 @@ const isMenu = (b: Press) => b.el.matches("[aria-haspopup=menu]") && inRow(b.el)
 
 /** What sounds like that: `hit` when it is clear, else up to three to choose from. */
 export function byEar(spoken: string[], among: Press[] = pressable(reach())): { hit?: Press; maybe: Press[] } {
-  const said = [spoken, without(spoken)].filter((x): x is string[] => x !== null);
+  const bare = without(spoken);
+  // "Medicine" is what browsers write for Madison.
+  const said = [spoken, bare, ...[spoken, bare].map((x) => x && asNames(toWords(x.join(" "))).map((w) => w.n))].filter((x): x is string[] => x !== null);
   const seen = new Set<string>();
   const all = among
     .filter((b) => !guarded(b) && !isMenu(b) && !CAREFUL.test(plain(b.text)))
@@ -84,6 +87,20 @@ export function entry(name: string[], ear = true): Press | null {
   const exact = all.filter((b) => matchName(name, words(nameOf(b))) >= 0.93);
   if (exact.length) return exact[0]!;
   return ear ? (byEar(name, all).hit ?? null) : null;
+}
+
+/** "Scroll down to Maria", "to the notes": a card, a row, a button or a heading of the page. */
+export function onPage(name: string[]): Press | null {
+  const heads = [...page().querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,legend,label,th,dt,[data-slot=card-title]")]
+    .filter(shown)
+    .map((el): Press => ({ el, text: (el.innerText ?? "").replace(/\s+/g, " ").trim() }))
+    .filter((b) => b.text && b.text.length < 80);
+  const all = [...entries(), ...heads, ...pressable(page())];
+  const tries = [name, without(name)].filter((x): x is string[] => x !== null).flatMap(ways);
+  const best = all
+    .map((b) => ({ b, s: Math.max(...tries.map((t) => Math.max(matchName(t, words(nameOf(b))), matchName(t, words(b.text))))) }))
+    .reduce<{ b: Press; s: number } | null>((top, x) => (x.s >= 0.62 && x.s > (top?.s ?? 0) + 0.001 ? x : top), null);
+  return best?.b ?? byEar(name, entries()).hit ?? byEar(name, heads).hit ?? null;
 }
 
 /* ------------------------------------------------------------------ dropdowns */

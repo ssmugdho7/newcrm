@@ -77,11 +77,12 @@ import { labelWords, ways, type Part } from "./fields";
 import { alter, elsewhere as altersElsewhere } from "./alter-act";
 import type { Setting } from "./labels";
 import { guesses, understand } from "./mend";
-import { beside, byEar, entry, findOpener, mine } from "./seen";
+import { nameWords, teamName } from "./names";
+import { beside, byEar, entry, findOpener, mine, onPage, without } from "./seen";
 import { text, type TextKey } from "./text";
 import type { Catalog, Command, Create, Heard } from "./understand";
 import { fileNames, isPronoun } from "./everyday";
-import { matchName, plain, toWords, words, type Lang } from "./words";
+import { alike, isSmall, matchName, plain, toWords, words, type Lang } from "./words";
 
 export type Found = {
   title: string;
@@ -142,6 +143,7 @@ type State = {
   /** Where all of what is on the card is. */ all?: { title: string; href: string };
   /** A card is open. */ card?: boolean;
   /** Counts the sentences. */ turn: number;
+  /** The same sentence did this already, before it was over: "scroll down… a little bit". */ instead?: boolean;
 };
 /** The record on the screen, for "an invoice for this customer". */
 type Of = { kind: "customer" | "lead" | "project"; id: string; name: string };
@@ -651,6 +653,8 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
         return ok(tell("pressed", { name: nameOf(heard) }));
       }
       if (maybe.length) return { ...whichOf(maybe, tell, lang), line: tell(maybe.length > 1 ? "didYouMean" : "didYouMeanOne") };
+      const other = await further(command, app, tell, lang);
+      if (other) return other;
       return miss(tell("noButton", { name: command.said }));
     }
 
@@ -728,8 +732,13 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       return (await state.undo?.()) ? ok(tell("undone")) : miss(tell("noUndo"));
 
     case "scroll":
-      scroll(command.to);
-      return ok("");
+      if (command.to === "name") {
+        const hit = onPage(command.words);
+        if (!hit) return miss(tell("noButton", { name: command.said }));
+        pointAt(hit.el);
+        return ok(tell("foundIt", { name: nameOf(hit) }));
+      }
+      return scroll(command.to, command.by, state.instead) ? ok("") : ok(tell(command.to === "up" || command.to === "top" ? "atTop" : "atEnd"));
     case "back": {
       // An open list or window is what they want to get out of. Windows with an own address close by going back.
       const window = windowOnTop();
@@ -768,7 +777,7 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
 
     case "close":
       if (state.choices?.length || state.card) return ok(tell("closed"));
-      return closeTop() || pressCancel() || foldAway() || toList(app) ? ok(tell("closed")) : miss(tell("nothingOpen"));
+      return (command.words?.length && foldAway(command.words)) || closeTop() || pressCancel() || foldAway() || toList(app) ? ok(tell("closed")) : miss(tell("nothingOpen"));
     case "no":
     case "cancel": {
       // "Shall I save it?" "No": as it was, and out of the form.
@@ -957,7 +966,41 @@ export function barred(said: string, app: App, lang: Lang): Outcome | null {
   return { line: text(h.lang, c?.do === "create" ? "noAdd" : "noAccess", { name: thing.names[h.lang][0] ?? thing.names.en[0]! }), tone: "miss" };
 }
 
-async function find(q: string, app: App, tell: T, lang: Lang): Promise<Outcome> {
+/** "Click on Maria", and she is not on this page: on another page of this list, or a record somewhere else. */
+async function further({ words: spoken, said }: { words: string[]; said: string }, app: App, tell: T, lang: Lang): Promise<Outcome | null> {
+  const name = without(spoken) ?? spoken;
+  const ours = teamName(name);
+  if (name.length > 4 || !(ours || nameWords(toWords(name.join(" ")))) || (readScreen().busy && formNow()) || openChoices()) return null;
+  const page = app.catalog.pages.find((p) => p.href === location.pathname);
+  const list = page && app.catalog.lists.find((l) => l.page === page.id && l.search);
+  const q = ours && page?.id === "staff" ? ours.join(" ") : name === spoken ? said : name.join(" ");
+  if (page && list && (total() ?? 0) > rows().length && !new URLSearchParams(location.search).get("q")) {
+    const href = list.search!(q);
+    app.go(href);
+    return openMatch(q, href, tell, page.names[lang][0] ?? page.names.en[0]!);
+  }
+  const found = (await app.find(q).catch(() => [])).filter((f) => f.href && name.every((w) => isSmall(w) || words(f.title).some((x) => alike(w, x) >= 0.85)));
+  const team = app.catalog.pages.find((p) => p.id === "staff");
+  if (!found.length && ours && team && !arrived(team.href)) {
+    const search = app.catalog.lists.find((l) => l.page === team.id)?.search;
+    const href = search ? search(ours.join(" ")) : team.href;
+    const label = team.names[lang][0] ?? team.names.en[0]!;
+    app.go(href);
+    if (search) return openMatch(ours.join(" "), href, tell, label);
+    const card = await until(() => (arrived(href) ? entry(ours) : null), SLOW);
+    if (card) pressIt(card.el);
+    return { line: tell("opening", { name: card ? nameOf(card) : label }), tone: "ok" };
+  }
+  if (!found.length) return null;
+  if (found.length > 1) return { line: tell("several"), tone: "ok", choices: found.slice(0, 6) };
+  app.go(found[0]!.href!);
+  return { line: tell("opening", { name: found[0]!.title }), tone: "ok" };
+}
+
+async function find(said: string, app: App, tell: T, lang: Lang): Promise<Outcome> {
+  // "Show me Madison's profile", on the page with the team.
+  const ours = app.catalog.pages.some((p) => p.id === "staff" && arrived(p.href)) ? teamName(without(words(said)) ?? words(said)) : null;
+  const q = ours?.join(" ") ?? said;
   // "Open Maria Lopez", and her card is right here.
   const here = readScreen().busy && formNow() ? null : entry(words(q), false);
   if (here && !guarded(here)) {
@@ -1005,6 +1048,8 @@ async function find(q: string, app: App, tell: T, lang: Lang): Promise<Outcome> 
     pressIt(heard.el);
     return { line: tell("opening", { name: nameOf(heard) }), tone: "ok" };
   }
+  const other = found.length ? null : await further({ words: words(q), said: q }, app, tell, lang);
+  if (other) return other;
   if (!found.length) return suggest(q, app, lang) ?? { line: tell("notFound", { name: q }), tone: "miss" };
   const spoken = words(q);
   const exact = found.filter((f) => matchName(spoken, words(f.title)) >= 0.97);

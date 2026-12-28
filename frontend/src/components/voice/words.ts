@@ -403,8 +403,13 @@ const likeness = (a: string, b: string) => {
   const longest = Math.max(a.length, b.length, 1);
   return 1 - distance(a, b, longest) / longest;
 };
+const SAME_NAME = ["sean shawn shaun shon", "stephen steven stefan", "lee leigh li", "leah lia lea", "mia mya miya", "ian iain", "john jon", "ann anne an", "marc mark"].map((g) =>
+  g.split(" "),
+);
+const single = (w: string) => w.replace(/(.)\1+/g, "$1");
 const asOne = (a: string, b: string) => {
   if (a === b) return 1;
+  if (single(a) === single(b) || SAME_NAME.some((g) => g.includes(a) && g.includes(b))) return 0.97;
   const [x, y] = [bones(a), bones(b)];
   return 0.65 * (Math.min(x.length, y.length) < 2 ? likeness(a, b) : likeness(x, y)) + 0.35 * likeness(a, b);
 };
@@ -419,7 +424,7 @@ export function soundsLike(spoken: string[], name: string[]): number {
   for (let many = 1; many < name.length; many++)
     for (let from = 0; from + many <= name.length; from++) {
       const part = name.slice(from, from + many).join("");
-      if (part.length > 3) top = Math.max(top, asOne(said, part) * 0.94);
+      if (part.length > 3 || (part.length === 3 && said.length < 6 && said[0] === part[0])) top = Math.max(top, asOne(said, part) * 0.94);
     }
   return top;
 }

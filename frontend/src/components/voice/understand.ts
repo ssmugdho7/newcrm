@@ -5,6 +5,8 @@
 import { readQuestion, sameFor, type Ask } from "./answers";
 import { cutParts, kindOf, labelWords, LONG, type Part } from "./fields";
 import { deal, everyday, from, hereOf, isPronoun, LINES, readOrder, sorting, type FileJob } from "./everyday";
+import { isName } from "./names";
+import { readScroll, scrollGoal, type Scroll } from "./scroll";
 import { count, madeOn, menuOption, oneMore, pageAt, type Menu } from "./questions";
 import { asksMissing, bareValue, isAt, itemsOf, notHere, readChoices, readDays, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
 import { readExact, readRewrite } from "./exact";
@@ -117,8 +119,10 @@ export type Command =
       way?: "up" | "down" | "flip";
       /** "Open the latest invoice": then the first one opens. */ open?: boolean;
     }
-  | { do: "scroll"; to: "down" | "up" | "top" | "bottom" }
-  | { do: "back" | "forward" | "reload" | "close" | "next" | "previous" | "save" | "cancel" | "yes" | "no" | "stop" | "help" | "helper" | "dark" | "light" | "clear" | "undo" }
+  | Scroll
+  /** "Scroll down to Maria". */
+  | { do: "scroll"; to: "name"; words: string[]; said: string }
+  | { do: "back" | "forward" | "reload" | "close" | "next" | "previous" | "save" | "cancel" | "yes" | "no" | "stop" | "help" | "helper" | "dark" | "light" | "clear" | "undo"; /** "Close Maria": which one. */ words?: string[] }
   /** "What is missing?", in the form that is open. */
   | { do: "missing" }
   /** The voice's own settings: how fast, how loud, which voice. */
@@ -311,13 +315,13 @@ const WHOLE: Array<[Command, string, string]> = [
   [{ do: "previous" }, "previous, previous page, go to the previous page, go to previous page", "anterior, pagina anterior, la anterior, ve a la pagina anterior"],
   [
     { do: "scroll", to: "down" },
-    "scroll down, down, dumb, go dumb, scroll dumb, go down, move down, page down, scroll, scroll down a little, keep going",
-    "baja, abajo, bajar, mas abajo, ve abajo, baja un poco, baja mas, desplaza hacia abajo, desliza hacia abajo, hacia abajo, sigue bajando",
+    "scroll down, down, dumb, go dumb, scroll dumb, go down, move down, page down, scroll",
+    "baja, abajo, bajar, mas abajo, ve abajo, baja mas, desplaza hacia abajo, desliza hacia abajo, hacia abajo",
   ],
   [
     { do: "scroll", to: "up" },
-    "scroll up, up, go up, move up, page up, scroll up a little",
-    "sube, arriba, subir, mas arriba, ve arriba, sube un poco, sube mas, desplaza hacia arriba, desliza hacia arriba, hacia arriba",
+    "scroll up, up, go up, move up, page up",
+    "sube, arriba, subir, mas arriba, ve arriba, sube mas, desplaza hacia arriba, desliza hacia arriba, hacia arriba",
   ],
   [
     { do: "scroll", to: "top" },
@@ -366,7 +370,7 @@ const LEAVE = new Set(
   ),
 );
 /** A whole sentence that is one fixed command. */
-export const fixedCommand = (list: string[]) => SENTENCES.get(list.join(" "));
+export const fixedCommand = (list: string[]): { command: Command; lang: Lang; loose?: boolean } | undefined => SENTENCES.get(list.join(" ")) ?? readScroll(list) ?? undefined;
 const SENTENCES = new Map(
   WHOLE.flatMap(([command, en, es]) =>
     [
@@ -387,9 +391,9 @@ const ALL = new Set(
   ),
 );
 /** Not a ticket or a task: those are finished by it (see records.ts). */
-const SHUTS = new Set(["close", "shut", "cierra", "cerrar", "cierre"]);
+const SHUTS = new Set(["close", "shut", "collapse", "fold", "contrae", "colapsa", "pliega", "cierra", "cerrar", "cierre"]);
 const SHUT =
-  /^(?:close|shut|cierra|cerrar|cierre) (?!.*\b(?:date|time|fecha|hora|out|sesion|first|second|third|last|primer[oa]?|segund[oa]|tercer[oa]?|ultim[oa]|tickets?|tasks?|projects?|jobs?|deals?|opportunit\w+|claims?|leads?|permits?|tareas?|proyectos?|trabajos?|negocios?|oportunidad\w*|reclamos?|prospectos?|permisos?|casos?)\b)\S+(?: \S+){0,3}$/;
+  /^(?:close|shut|collapse|fold(?: up)?|contrae|colapsa|pliega|cierra|cerrar|cierre) (?!.*\b(?:date|time|fecha|hora|out|sesion|first|second|third|last|primer[oa]?|segund[oa]|tercer[oa]?|ultim[oa]|tickets?|tasks?|projects?|jobs?|deals?|opportunit\w+|claims?|leads?|permits?|tareas?|proyectos?|trabajos?|negocios?|oportunidad\w*|reclamos?|prospectos?|permisos?|casos?)\b)\S+(?: \S+){0,3}$/;
 /** To a page, and not to what was just talked about. */
 const GO = /^(open|go|take|bring|abre|abrir|abreme|ve|vamos|ir|llevame)$/;
 const QUICK = new Set(["back", "forward", "close", "next", "previous", "scroll", "dark", "light", "help"]);
@@ -404,7 +408,7 @@ const phrases = (text: string) =>
 const V = {
   open: {
     en: phrases(
-      "open,open up,goto,go too,go two,go to the,go to,go into,go,show me,show us,show,see,view,go back to,back to,return to,get back to,take me back to,take me to,bring me to,bring me,bring up,pull up,display,list,navigate to,get me,switch to,load,check,look at,jump to,give me,where are,where is,pull,view the,have a look at,take a look at,take a look,have a look,looking for,im looking for,i am looking for,im looking at,get to,find me",
+      "open,open up,goto,go too,go two,go to the,go to,go down to the,go down to,go up to the,go up to,go over to the,go over to,go into,go,show me,show us,show,see,view,go back to,back to,return to,get back to,take me back to,take me to,bring me to,bring me,bring up,pull up,display,list,navigate to,get me,switch to,load,check,look at,jump to,give me,where are,where is,pull,view the,have a look at,take a look at,take a look,have a look,looking for,im looking for,i am looking for,im looking at,get to,find me",
     ),
     es: phrases(
       "me ensenar,ensenarme,ensenar,ensenanos,me mostrar,me abrir,busco,estoy buscando,echale un vistazo a,dale un vistazo a,me abres,me abras,abres,abras,me muestras,me muestres,muestras,muestres,me ensenas,me ensenes,abrirnos,abrenos,mostrarnos,muestranos,vete al,ve,vayamos a,regresa a,regresa al,regresame a,regresame al,regresar a,vuelve a,vuelve al,volver a,volver al,de vuelta a,abre,abrir,abra,abreme,abrirme,ve a,ve al,vete a,ir a,ir al,vaya a,vamos a,vamos al,voy a,muestra,muestrame,mostrar,muestre,muestreme,mostrarme,ensename,ver,quiero ver,llevame a,llevame al,llevame,dame,lista,listar,entra a,entra en,entrar a,pasa a,pasame a,revisa,revisar,donde esta,donde estan",
@@ -423,9 +427,11 @@ const V = {
     es: phrases("me buscas,busques,buscas,buscarme,estoy buscando,busco,busca,buscar,buscame,busque,encuentra,encontrar,encuentrame,localiza,donde esta"),
   },
   press: {
-    en: phrases("press,press on,click,click on,click onto,click in,click into,clicking on,clicked on,quick on,flick on,klick on,double click,double click on,left click on,tap,tap on,hit,hit on,push,push on,select,choose,pick,expand,unfold,fold out"),
+    en: phrases(
+      "press,press on,click,click on,click onto,click in,click into,click at,click upon,clicking on,clicking,clicked on,clicked,clicks on,clicks,quick on,flick on,kick on,lick on,klick on,klick,clique on,clique,double click,double click on,left click on,tap,tap on,hit,hit on,push,push on,select,choose,pick,expand,unfold,fold out",
+    ),
     es: phrases(
-      "presiona,presionar,presione,haz clic en,haz click en,hacer clic en,haz clic,haz click,clic en,click en,dale a,dale clic a,dale clic en,dale click a,dale click en,pulsa,pulsar,toca,tocar,aprieta,oprime,selecciona,seleccionar,elige,elegir,escoge,escoger,da clic en,da click en,dar clic en,doble clic en,expande,expandir,despliega,desplegar",
+      "presiona,presionar,presione,haz clic en,haz click en,hacer clic en,hacer click en,haz clic sobre,haz clic a,haz click a,has clic en,has click en,haz clip en,has clip en,haz clic,haz click,has clic,has click,clic en,click en,clip en,clic a,click a,dale a,dale clic a,dale clic en,dale click a,dale click en,pulsa,pulsar,toca,tocar,aprieta,oprime,selecciona,seleccionar,elige,elegir,escoge,escoger,da clic en,da click en,dar clic en,doble clic en,expande,expandir,despliega,desplegar",
     ),
   },
   set: {
@@ -666,11 +672,12 @@ export function once(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen =
   if (!form || !box) return h;
   // In a note, "send the crew at eight" is part of the note. Moving around and naming a box still work.
   const c = h?.sure ? h.command : null;
+  const order = fixedCommand(raw.map((w) => w.n));
   const text =
     box.type === "long" &&
     !form.chosen!.soft &&
     raw.length > 3 &&
-    !SENTENCES.has(raw.map((w) => w.n).join(" ")) &&
+    (!order || order.loose) &&
     !(
       c &&
       (["go", "fill", "focus", "step", "empty", "ask", "speed", "volume", "missing", "settings", "choices", "rewrite", "wipe"].includes(c.do) ||
@@ -685,7 +692,15 @@ const clean = (raw: Word[]) => strip(raw);
 
 function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Heard | null {
   if (!raw.length || raw.length > 60) return null;
-  const whole = (list: Word[]) => SENTENCES.get(list.map((w) => w.n).join(" "));
+  const writing = screen.form?.();
+  const page = writing?.fields.length ? writing : null;
+  const chosen = page?.chosen && page.fields.find((f) => isAt(page.chosen, f));
+  // "Go down to the site again" is a command, but not in the middle of a note.
+  const noted = chosen?.type === "long";
+  const whole = (list: Word[]) => {
+    const hit = fixedCommand(list.map((w) => w.n));
+    return hit?.loose && noted ? undefined : hit;
+  };
   const list = tidy(raw);
   const n = list.map((w) => w.n);
   const said = languageOf(n, lang);
@@ -694,11 +709,8 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   const done = (command: Command, l: Lang = said, free = false): Heard => ({ command, lang: l, quick: QUICK.has(command.do) && !half, free, sure: certain(command) });
 
   const fixed = whole(raw) ?? whole(list) ?? whole(strip(raw));
-  const writing = screen.form?.();
-  const page = writing?.fields.length ? writing : null;
   // "Delete the last word", "start over". On a list "clear all" is about its filters.
   const menu = screen.menu?.() ?? null;
-  const chosen = page?.chosen && page.fields.find((f) => isAt(page.chosen, f));
   // Some lists cannot be shown open: their choices count all the same.
   const native = chosen?.options?.some((o) => o.join(" ") === n.join(" ") || o.join(" ") === raw.map((w) => w.n).join(" ")) ?? false;
   const isOption =
@@ -756,6 +768,11 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
       return done({ do: "press", words: hit.w, said: say(list.slice(go?.used ?? 0)), verb: true }, go?.lang ?? languageOf(n, lang));
   }
   if (fixed) return done(fixed.command, raw.length === 1 && raw[0]!.n === "no" ? lang : fixed.lang);
+  // "Scroll down to Maria Lopez": the name may go on.
+  const goal = noted ? null : scrollGoal(raw.map((w) => w.n));
+  const reached = goal ? trimSmall(raw.slice(goal.from)) : [];
+  if (goal && reached.length && reached.length < 9)
+    return { ...done({ do: "scroll", to: "name", words: reached.map((w) => w.n), said: say(reached) }, goal.lang, true), quick: false };
   // "Change Alex's phone number to…": any box of any record, and any setting.
   const kindAt: AlterKinds = (w) => {
     const hit = findName(w, [...catalog.creates, ...catalog.pages.filter((p) => p.id === "staff" || p.id === "contacts" || catalog.lists.some((l) => l.page === p.id))], 0, 1);
@@ -770,7 +787,9 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
     return hit && hit.at === 0 ? { page: (of ?? hit.item).names.en[0] ?? hit.item.id, used: hit.used } : null;
   };
   const writes = writing?.chosen && !writing.chosen.soft && writing.fields.find((f) => isAt(writing.chosen, f))?.type === "long";
-  const alter = writes ? null : readAlter(list, kindAt, said);
+  // "Haz clic en María" changes nothing.
+  const clicks = verb("press", n) !== null && /^(?:cli|kli|double|haz|has|hacer|tap|press|presion|puls|toca)/.test(n[0]!);
+  const alter = writes || clicks ? null : readAlter(list, kindAt, said);
   const about = alter?.clear ? alter.command.tries[0]! : null;
   // On an open form "the company name" is a box there, "our company name" never is.
   if (
@@ -799,7 +818,7 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   const labels = screen.labels();
   const form = labels.length ? formOf(screen) : null;
   // "Close the calendar" shuts what is open, and never opens it. "Close date Friday" is a box.
-  if (SHUT.test(n.join(" ")) && !(form && startsWithBox(list, form))) return { ...done({ do: "close" }), quick: false };
+  if (SHUT.test(n.join(" ")) && !(form && startsWithBox(list, form))) return { ...done({ do: "close", words: trimSmall(list.slice(1)).map((w) => w.n) }), quick: false };
   if ((form?.busy || form?.chosen) && asksMissing(n)) return done({ do: "missing" });
   // "How many leads do I have?" And "how many are there?", about the list on the screen.
   const at0 = form?.busy ? null : hereOf(screen, catalog);
@@ -831,7 +850,7 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
 
   // "The second one", "abre el tercero", "open number 3".
   const pick =
-    /^(?:(?:open|show|show me|select|choose|pick|press|click|click on|abre|muestra|selecciona|elige|escoge|ver) )?(?:the |el |la |los |las )?(?:(\w+)(?: (?:one|result|row|record|resultado|registro|fila|invoice|customer|client|lead|task|project|job|estimate|proposal|contract|expense|vendor|factura|cliente|prospecto|tarea|proyecto|presupuesto|propuesta|contrato|gasto|proveedor))?|(?:number|numero|row|fila|opcion|option) (\w+))$/.exec(
+    /^(?:(?:open|show|show me|select|choose|pick|press|click|click on|abre|muestra|selecciona|elige|escoge|ver) )?(?:the |el |la |los |las )?(?:(\w+)(?: (?:one|result|row|record|resultado|registro|fila|card|person|people|name|item|entry|staff|staff member|team member|member|employee|worker|user|contact|subcontractor|ticket|persona|tarjeta|nombre|empleado|empleada|miembro|usuario|usuaria|contacto|invoice|customer|client|lead|task|project|job|estimate|proposal|contract|expense|vendor|factura|cliente|prospecto|tarea|proyecto|presupuesto|propuesta|contrato|gasto|proveedor))?|(?:number|numero|row|fila|opcion|option) (\w+))$/.exec(
       n.join(" "),
     );
   if (pick) {
@@ -1162,6 +1181,9 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   // The words on a button or tab, and nothing else.
   const bare = trimSmall(list).map((w) => w.n);
   if (bare.length && bare.length <= 5 && screen.buttons().some((b) => matchName(bare, b) >= 0.93)) return done({ do: "press", words: bare, said: say(list), verb: true });
+  // Only a first name, and there is a card or a row of that person: "Madison".
+  if (!form?.busy && bare.length && bare.length < 4 && isName(list) && (screen.own ?? screen.buttons)().some((b) => b.length < 6 && bare.every((w) => b.includes(w))))
+    return done({ do: "press", words: bare, said: say(list), verb: true });
   // Only a value: "John Smith", "305 555 0147".
   const value = form?.fields.length && !make && !open && !find && !press && !guard ? form : null;
   // "City Tampa", where nobody asks for a city: say so.
