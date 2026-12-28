@@ -63,7 +63,7 @@ import {
 } from "./hands";
 import { labelWords, ways, type Part } from "./fields";
 import { guesses, understand } from "./mend";
-import { beside, byEar, entry, findOpener } from "./seen";
+import { beside, byEar, entry, findOpener, mine } from "./seen";
 import { text, type TextKey } from "./text";
 import type { Catalog, Command, Heard } from "./understand";
 import { fileNames, isPronoun } from "./everyday";
@@ -486,7 +486,9 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
 
     case "press": {
       const { file } = command;
-      const fits = findButtons(command.words, command.verb ? 0.62 : 0.8);
+      const near = findButtons(command.words, command.verb ? 0.62 : 0.8);
+      const own = command.verb && !file && !near.some((b) => matchName(command.words, words(nameOf(b))) >= 0.9) ? mine(command.words) : null;
+      const fits = own ? [own] : near;
       const hits = fits.length || !command.verb || file ? fits : beside(command.words);
       // "Maria", and two people here are called that.
       if (hits.length > 1 && command.verb && !file) return whichOf(hits, tell, lang);

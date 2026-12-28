@@ -757,10 +757,10 @@ export type Press = { el: HTMLElement; text: string; title?: string };
 const HEADING = "strong,b,h1,h2,h3,h4,h5,.font-medium,.font-semibold";
 function titleOf(el: HTMLElement, text: string): string | undefined {
   if (!el.childElementCount || el.hasAttribute("aria-label")) return undefined;
-  const head = [...el.querySelectorAll<HTMLElement>(HEADING)].find((x) => shown(x) && !x.closest("[aria-hidden=true]"));
+  const head = [...el.querySelectorAll<HTMLElement>(HEADING)].find((x) => shown(x) && !x.closest("[aria-hidden=true],[role=img]"));
   const copy = head?.cloneNode(true) as HTMLElement | undefined;
-  copy?.querySelectorAll("em,small,svg,[aria-hidden=true]").forEach((x) => x.remove());
-  const hidden = [...el.querySelectorAll<HTMLElement>("[aria-hidden=true]")].map((x) => (x.innerText ?? "").trim());
+  copy?.querySelectorAll("em,small,svg,[aria-hidden=true],[role=img]").forEach((x) => x.remove());
+  const hidden = [...el.querySelectorAll<HTMLElement>("[aria-hidden=true],[role=img]")].map((x) => (x.innerText ?? "").trim());
   const title = (
     copy?.textContent ||
     el.innerText.split("\n").find((line) => /\p{L}{2}/u.test(line) && !hidden.includes(line.trim())) ||
@@ -782,6 +782,24 @@ export function buttons(root: ParentNode = base()): Press[] {
     })
     .filter((b) => b.text);
 }
+/** What a row is called: the first of its cells with words in it. */
+export function rowName(row: HTMLElement): string {
+  for (const cell of row.querySelectorAll<HTMLElement>("td,th")) {
+    const text = (cell.innerText ?? "").replace(/\s+/g, " ").trim();
+    if (/\p{L}{2}/u.test(text)) return titleOf(cell, "") ?? text.slice(0, 80);
+  }
+  return "";
+}
+/** Everything to press, and also the rows that open wherever they are pressed. Those with a link of that name are there already. */
+export function pressable(root: ParentNode = base()): Press[] {
+  const all = buttons(root);
+  const known = new Set(all.map((b) => plain(nameOf(b))));
+  const open = [...root.querySelectorAll<HTMLElement>("tbody tr")]
+    .filter((el) => shown(el) && getComputedStyle(el).cursor === "pointer")
+    .map((el): Press => ({ el, text: rowName(el) }))
+    .filter((b) => b.text && !known.has(plain(b.text)));
+  return [...all, ...open];
+}
 /** A button's name without its count: "Notes 0" → "Notes". */
 export const nameOf = (press: Press) => (press.title ?? press.text).replace(/\s+\d+$/, "");
 
@@ -792,7 +810,7 @@ export function findButtons(spoken: string[], need = 0.62): Press[] {
   const look = (root: ParentNode, min: number): Press[] | null => {
     let hits: Press[] = [];
     let score = min;
-    for (const b of buttons(root)) {
+    for (const b of pressable(root)) {
       const name = words(b.text);
       // Counts and shortcuts on a button ("Overdue 3") are not part of its name.
       const names = [name, name.filter((w) => !/^\d+$/.test(w)), ...(b.title ? [words(b.title)] : [])];

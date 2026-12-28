@@ -3,7 +3,7 @@
  * "the status dropdown", also when the browser wrote the name the way it sounds. (The same file runs in every CRM.)
  */
 import { ways } from "./fields";
-import { base, buttons, findButtons, guarded, inRow, labelOf, nameOf, pressIt, reach, rows, shown, until, type Box, type Press } from "./hands";
+import { base, buttons, findButtons, guarded, inRow, labelOf, nameOf, pressable, pressIt, reach, rows, shown, until, type Box, type Press } from "./hands";
 import { matchName, plain, soundsLike, words } from "./words";
 
 const page = () => document.querySelector<HTMLElement>("main") ?? document.body;
@@ -50,12 +50,15 @@ const MAYBE = 0.6;
 /** Never by the sound alone. */
 const CAREFUL = /^(?:call|dial|ring|text|llamar|llama|marcar)\b/;
 
+/** "Actions for Maria Lopez" is the menu of that row, and no name. */
+const isMenu = (b: Press) => b.el.matches("[aria-haspopup=menu]") && inRow(b.el);
+
 /** What sounds like that: `hit` when it is clear, else up to three to choose from. */
-export function byEar(spoken: string[], among: Press[] = buttons(reach())): { hit?: Press; maybe: Press[] } {
+export function byEar(spoken: string[], among: Press[] = pressable(reach())): { hit?: Press; maybe: Press[] } {
   const said = [spoken, without(spoken)].filter((x): x is string[] => x !== null);
   const seen = new Set<string>();
   const all = among
-    .filter((b) => !guarded(b) && !CAREFUL.test(plain(b.text)))
+    .filter((b) => !guarded(b) && !isMenu(b) && !CAREFUL.test(plain(b.text)))
     .map((b) => ({ b, s: Math.max(...said.map((x) => soundsLike(x, words(nameOf(b))))) }))
     .filter((x) => x.s >= MAYBE)
     .sort((a, b) => b.s - a.s)
@@ -70,10 +73,10 @@ export function byEar(spoken: string[], among: Press[] = buttons(reach())): { hi
 
 /* ------------------------------------------------------------------ people and records on the page */
 
-const FOLDS = "summary,[aria-expanded]";
+const FOLDS = "summary,[aria-expanded]:not([aria-haspopup=menu])";
 /** The cards and rows of the page: they fold out, or open a record. */
 const entries = () =>
-  buttons(page()).filter((b) => b.el.matches(FOLDS) || (b.el.closest("tbody,[data-row],ul,ol,article") !== null && !b.el.closest("nav,thead") && (b.title !== undefined || b.el.matches("a[href]"))));
+  pressable(page()).filter((b) => b.el.matches(`${FOLDS},tr`) || (b.el.closest("tbody,[data-row],ul,ol,article") !== null && !b.el.closest("nav,thead") && (b.title !== undefined || b.el.matches("a[href]"))));
 
 /** The card or the row of that name. By the sound only when nothing else is called that. */
 export function entry(name: string[], ear = true): Press | null {
@@ -89,6 +92,11 @@ const LISTS = "select,[role=combobox]";
 const OPENERS = `${LISTS},[aria-haspopup],[aria-expanded],summary`;
 /** The menu with your own name on it. */
 const MINE = /^(?:my )?(?:profile|account|user|name|perfil|cuenta|usuario|mi (?:perfil|cuenta|nombre))$/;
+/** "My name", "the profile menu": the menu of whoever is signed in, when nothing else here has just that name. */
+export const mine = (spoken: string[]) =>
+  MINE.test(spoken.join(" ").replace(/ (?:menu|button|icon|picture|photo|boton|icono|foto)$/, "")) && reach() === document
+    ? (openers(document).find((o) => !page().contains(o.el) && /\b(?:account|profile|cuenta|perfil)\b/.test(plain(o.text))) ?? null)
+    : null;
 const isOpen = (el: HTMLElement) => el.getAttribute("aria-expanded") === "true" || (el.tagName === "SUMMARY" && el.closest("details")?.open === true);
 
 export type Opener = Press & { /** The choices come from this box. */ box?: Box; /** It is open already. */ open: boolean };
@@ -124,18 +132,16 @@ function best(name: string[], all: Opener[]): Opener[] {
  */
 export async function findOpener(name: string[]): Promise<Opener[]> {
   const covered = reach() !== document;
-  const own = (all: Opener[]) => all.filter((o) => !inRow(o.el));
+  const outside = (all: Opener[]) => all.filter((o) => !inRow(o.el));
   const look = () => {
-    const near = best(name, own(openers(base())));
-    return near.length || covered ? near : best(name, own(openers(document)));
+    const near = best(name, outside(openers(base())));
+    return near.length || covered ? near : best(name, outside(openers(document)));
   };
   const rowed = () => best(name, openers(base()).filter((o) => inRow(o.el)));
   const hits = look();
   if (hits.length || covered) return hits.length ? hits : rowed();
-  if (MINE.test(name.join(" "))) {
-    const mine = openers(document).find((o) => !page().contains(o.el) && /\b(?:account|profile|cuenta|perfil)\b/.test(plain(o.text)));
-    if (mine) return [mine];
-  }
+  const own = mine(name);
+  if (own) return [own];
   const filters = buttons(page()).find((b) => b.el.getAttribute("aria-expanded") === "false" && /^(?:more )?(?:filters?|filtros?|mas filtros)$/.test(plain(nameOf(b))));
   if (!filters) return rowed();
   pressIt(filters.el);
