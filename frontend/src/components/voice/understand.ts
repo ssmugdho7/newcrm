@@ -6,7 +6,7 @@ import { readQuestion, sameFor, type Ask } from "./answers";
 import { cutParts, kindOf, labelWords, LONG, type Part } from "./fields";
 import { deal, everyday, from, hereOf, isPronoun, LINES, readOrder, sorting, type FileJob } from "./everyday";
 import { count, madeOn, menuOption, oneMore, pageAt, type Menu } from "./questions";
-import { asksMissing, bareValue, isAt, itemsOf, notHere, readChoices, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
+import { asksMissing, bareValue, isAt, itemsOf, notHere, readChoices, readDays, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
 import { readExact, readRewrite } from "./exact";
 import type { Reach } from "./reach";
 import { readAlter, readSwitch, type AlterCommand, type Kinds as AlterKinds } from "./alter";
@@ -707,6 +707,9 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
       false);
   const text = page && !isOption && (readRewrite(raw, page) ?? readRewrite(list, page));
   if (text) return done(text);
+  // The calendar is open, or a report asks for its days: "10 12 2001", "from October 1 to October 31".
+  const days = writing && !menu ? readDays(raw, writing) : null;
+  if (days) return done({ do: "fill", parts: days }, said, true);
   // A list of choices is open: "the second one", "Northstar".
   if (page && !fixed && !isOption) {
     // "What is it about roof leak", "clear the permit number", "uncheck hide from customer": the names on the screen first.

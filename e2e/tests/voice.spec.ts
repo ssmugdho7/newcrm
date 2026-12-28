@@ -163,6 +163,56 @@ test("staff open pages, fill in a lead and save it by voice, in English and Span
   await crashes.assertHealthy();
 });
 
+test("dates are understood however they are said, in forms and above lists", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/tasks/new");
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  const start = page.locator('main input[name="starts_on"]'), due = page.locator('main input[name="due_on"]');
+
+  // The cursor stands in the date, and only the date is said.
+  await due.click();
+  await say(page, "en", "10 12 2001");
+  await expect(due).toHaveValue("2001-10-12");
+  // The answer names the month, so that a wrong one is noticed.
+  await expect(status).toContainText("October 12, 2001");
+  await say(page, "en", "due date 12/25/2027");
+  await expect(due).toHaveValue("2027-12-25");
+  await say(page, "es", "fecha de inicio 12 de octubre de 2027");
+  await expect(start).toHaveValue("2027-10-12");
+  await expect(status).toContainText("12 de octubre de 2027");
+  // In two breaths: the year comes later.
+  await due.click();
+  await say(page, "en", "october 15");
+  await expect(due).toHaveValue(/-10-15$/);
+  await expect(status).toContainText("October 15");
+  await say(page, "en", "2028");
+  await expect(due).toHaveValue("2028-10-15");
+  // There is no thirteenth month: nothing is written, and it says how.
+  await due.click();
+  await say(page, "en", "13 13 2027");
+  await expect(status).toContainText("October 12, 2001");
+  await expect(due).toHaveValue("2028-10-15");
+
+  // The period above a list has no form to save. Its button is pressed for them.
+  await page.goto("/admin/accounting/journal");
+  const from = page.locator('main input[name="from"]');
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  await from.click();
+  await say(page, "en", "10 12 2001");
+  await expect(page).toHaveURL(/from=2001-10-12/);
+  await say(page, "en", "from 10 1 2026 to 10 31 2026");
+  await expect(page).toHaveURL(/from=2026-10-01&to=2026-10-31/);
+  await expect(from).toHaveValue("2026-10-01");
+  // The microphone stays on, and "undo" shows the list of before.
+  await say(page, "en", "undo");
+  await expect(page).toHaveURL(/from=2001-10-12/);
+  await crashes.assertHealthy();
+});
+
 test("hesitations, changes of mind and half sentences are understood, and undone", async ({ page }) => {
   await fakeSpeech(page);
   await signIn(page, "staff", accounts.admin);

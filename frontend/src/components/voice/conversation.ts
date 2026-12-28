@@ -8,6 +8,7 @@ import { fromPlan, question } from "./brain";
 import { canHear, Ears, type Take, type Trouble } from "./ears";
 import { isPronoun } from "./everyday";
 import { arrived, boxes, buttons, labels, lastSpot, openChoices, pressable, reach, readMenu, readScreen, until, wait, windowOnTop, nameOf, tabs } from "./hands";
+import { dayBegun } from "./form";
 import { isHush, understand } from "./mend";
 import { firstPart, kept, Mouth, SPEEDS, store } from "./mouth";
 import { nameWords } from "./names";
@@ -648,7 +649,17 @@ export class Conversation {
       const c = best.h?.command;
       this.judgedLast = {
         of,
-        is: { ...best, sounds: c?.do === "pick" || this.named(best.h) ? "whole" : c?.do === "answer" && !best.h?.then ? questionSounds(said, c.ask) : sounds(said, best.h ? best.h.free : true) },
+        is: {
+          ...best,
+          sounds:
+            c?.do === "pick" || this.named(best.h)
+              ? "whole"
+              : c?.do === "answer" && !best.h?.then
+                ? questionSounds(said, c.ask)
+                : c?.do === "fill" && dayBegun(c.parts)
+                  ? "half"
+                  : sounds(said, best.h ? best.h.free : true),
+        },
       };
     }
     return this.judgedLast.is;

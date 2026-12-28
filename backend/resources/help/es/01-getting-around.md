@@ -26,6 +26,7 @@ Page: /admin
 Also: orden por voz hablar decir micrófono escuchar dictar manos libres comando de voz español asistente no me escucha contestar en voz alta sonido silenciar callar altavoz
 1. Presione el botón del micrófono (**Dar una orden por voz**) abajo a la derecha, encima de **Ayuda**, o presione **Alt + V**. Permita el micrófono la primera vez que el navegador lo pida.
 2. Diga lo que quiere en español o en inglés: "abre el calendario", "facturas sin pagar, las más viejas primero", "cuánto me debe Parker", "nuevo prospecto Juan Pérez, teléfono 305 555 0100", "agrega un recordatorio llamarlo mañana a las 3", "marca el primero como ganado", "guárdalo", "regresa".
+   Para una fecha, haga clic en su casilla y dígala: "12 de octubre de 2027" o "10 12 2027" (mes, día, año). Encima de una lista o de un informe diga "desde el 1 de octubre hasta el 31 de octubre".
 3. El CRM contesta en voz alta en el mismo idioma. Vuelve a escuchar en cuanto termina, así que espere el final. Para interrumpirlo, presione la esfera. Para que las respuestas solo se lean, presione el altavoz en la barra o diga "cállate". "Háblame" vuelve a encender la voz.
 4. Presione **¿Qué puedo decir?** (el **?**) en la barra para ver más ejemplos. ¿Cambió de idea? Diga "no, perdón" y las palabras correctas, o "deshaz eso". Diga "deja de escuchar" o presione la **×** para apagar el micrófono. También se apaga solo después de un minuto sin órdenes.
 

@@ -26,6 +26,7 @@ Page: /admin
 Also: voice command speak talk microphone mic listen dictate hands free say spanish siri assistant not hearing me read aloud answer sound mute quiet loudspeaker
 1. Press the microphone button (**Speak a command**) at the bottom right, above **Help**, or press **Alt + V**. Allow the microphone the first time the browser asks.
 2. Say what you want in English or Spanish: "open the calendar", "unpaid invoices, oldest first", "how much does Parker owe me", "new lead John Smith, phone 305 555 0100", "add a reminder call him tomorrow at 3 pm", "mark the first one as won", "save it", "go back".
+   For a date, click its box and say it: "October 12, 2027" or "10 12 2027" (month, day, year). Above a list or a report say "from October 1 to October 31".
 3. The CRM answers out loud in the same language. It listens again as soon as it has finished, so wait for the end. To cut it short, press the ball. To have the answers only written, press the loudspeaker in the bar or say "be quiet". "Talk to me" turns the voice on again.
 4. Press **What can I say?** (the **?**) in the bar for more examples. Changed your mind? Say "no wait" and the right words, or "undo that". Say "stop listening" or press the **×** to turn the microphone off. It also turns itself off after a minute without a command.
 

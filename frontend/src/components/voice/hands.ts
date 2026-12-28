@@ -8,7 +8,7 @@ import { alsoCalled } from "./labels";
 import type { Field, FieldType, Form, Spot } from "./form";
 import { asNames, mailNames } from "./names";
 import { near } from "./questions";
-import { email, isMail, isSmall, matchName, phone, plain, readDate, readNumber, readTime, say, toWords, words, type Word } from "./words";
+import { email, isMail, isoDay, isSmall, matchName, phone, plain, readDate, readNumber, readTime, readYear, say, toWords, words, type Word } from "./words";
 
 export type Box = {
   el: HTMLElement;
@@ -219,6 +219,7 @@ export const lineName = (li: HTMLElement) =>
 export function boxes(root = base()): Box[] {
   const above = headings(root);
   const only = lineOpen?.isConnected && shown(lineOpen) ? lineOpen : null;
+  const period = periodOf(root);
   return [...(only ?? root).querySelectorAll<HTMLElement>(CONTROL)]
     .filter(
       (el) =>
@@ -227,7 +228,7 @@ export function boxes(root = base()): Box[] {
         !(el as HTMLInputElement).disabled &&
         !el.closest(`[role=search],nav,thead,${IN_LIST}`) &&
         (el as HTMLInputElement).type !== "search" &&
-        !filters(el) &&
+        (!filters(el) || (period && el.matches(DAY_BOX))) &&
         // What is there already is changed only when it was named.
         (only !== null || !el.closest(LINE) || lineName(el.closest<HTMLElement>(LINE)!) === "") &&
         // The tick in front of a to-do is no box of a form.
@@ -260,7 +261,7 @@ export function boxes(root = base()): Box[] {
 }
 const KEEPS = /^(save|guardar)(?! (view|filter|search|layout|column|menu|vista|filtro|busqueda))\b/;
 /** A page to fill in without a real form around it: boxes, and a button that saves them. */
-const looseForm = (root: HTMLElement) =>
+const looseForm = (root: HTMLElement): boolean =>
   root === main() &&
   [...root.querySelectorAll<HTMLButtonElement>("button")].some((b) => !b.closest("form,[role=dialog],nav,thead,tbody") && KEEPS.test(plain(b.innerText)) && shown(b)) &&
   [...root.querySelectorAll<HTMLElement>(CONTROL)].filter((el) => !el.closest("[role=search],nav,thead,tbody,form") && (el as HTMLInputElement).type !== "search" && shown(el))
@@ -295,6 +296,20 @@ const typeOf = ({ el, kind }: Box): FieldType => {
   if (type === "number" || el.inputMode === "decimal" || el.inputMode === "numeric") return "number";
   return "text";
 };
+/** Every kind of box for a day, a month or a time. */
+const DAY_BOX = "input[type=date],input[type=datetime-local],input[type=month],input[type=time]";
+/** The dates above a list or a report can be said where no form is open, and when the cursor stands in one of them. */
+const periodOf = (root: HTMLElement) => !isForm(root) || (chosen?.isConnected === true && chosen.matches(DAY_BOX) && filters(chosen) && root.contains(chosen));
+/** The page that the filters around this box lead to: what their "Show" button opens, without loading the CRM again. Null when it is in no such form. */
+export function filtered(el: HTMLElement | null = lastBox): string | null {
+  const form = el && filters(el) ? el.closest("form") : null;
+  if (!form?.querySelector("button:not([type=button])")) return null;
+  const asked = [...new FormData(form)].filter((x): x is [string, string] => typeof x[1] === "string" && x[1] !== "");
+  return `${form.getAttribute("action")!.split("?")[0]}${asked.length ? `?${new URLSearchParams(asked)}` : ""}`;
+}
+export const isDate = (b: Box) => typeOf(b) === "date";
+/** There is something to save here, and not just the filter of a list or a report. */
+export const inForm = () => isForm(base()) && !(lastBox && filters(lastBox));
 /** What a box shows now, "" when nothing is filled in. */
 export function shows({ el }: Pick<Box, "el">): string {
   if (el.matches(PEOPLE))
@@ -306,7 +321,6 @@ export function shows({ el }: Pick<Box, "el">): string {
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return el.value.trim();
   if (el instanceof HTMLSelectElement) return el.value && (el.selectedOptions[0]?.text.trim() ?? "");
   if (el.getAttribute("aria-checked")) return el.getAttribute("aria-checked") === "true" ? "✓" : "";
-  if (el.dataset.day !== undefined) return el.dataset.day;
   const text = el.innerText.replace(/\s+/g, " ").trim();
   return el.hasAttribute("data-placeholder") ||
     el.querySelector("[data-placeholder],.text-muted-foreground:not(svg)") ||
@@ -323,6 +337,8 @@ let lastBox: HTMLElement | null = null;
 let wroteAt = 0;
 /** Notes just written may go on after a breath. */
 const GOES_ON = 30_000;
+/** "10 12", and then "2001". */
+const A_BREATH = 10_000;
 let clicked = 0;
 if (typeof document !== "undefined") {
   document.addEventListener(
@@ -330,7 +346,8 @@ if (typeof document !== "undefined") {
     (e) => {
       if (!(e.target instanceof Element) || e.target.closest(OURS)) return;
       clicked = performance.now();
-      if (!e.target.closest(CONTROL)) chosen = null;
+      const box = e.target.closest<HTMLElement>(CONTROL);
+      if (!box) chosen = null;
     },
     true,
   );
@@ -353,8 +370,11 @@ if (typeof document !== "undefined") {
 /** The open form, for the rules that read a sentence about it. */
 export function readScreen(): Form {
   const root = base();
-  if (!isForm(root)) return { fields: [], busy: false };
-  const all = boxes(root);
+  const form = !periodOf(root);
+  // A report or a list has no form, but its period can be said. Of two boxes called "to", only the one they are at.
+  const days = form || !root.querySelector(DAY_BOX) ? [] : boxes(root).filter((b) => isDate(b) && !b.el.closest("tbody"));
+  const all = form ? boxes(root) : days.filter((b) => b.el === chosen || b.el === lastBox || days.filter((x) => x.label === b.label && x.section === b.section).length === 1);
+  if (!form && !all.length) return { fields: [], busy: false };
   const at = (el: HTMLElement | null) => {
     const b = el?.isConnected ? all.find((x) => x.el === el) : undefined;
     return b ? spotOf(b) : null;
@@ -366,30 +386,35 @@ export function readScreen(): Form {
   // A customer who was chosen already stands there as a name with a cross. It can be changed too.
   const party = all.some((b) => b.kind === "customer") ? null : root.querySelector(".party-chosen button");
   const given: Field[] = party ? [{ label: ["customer"], kind: "customer", type: "choice", empty: false }] : [];
+  const fields = all.map((b): Field => ({
+    ...spotOf(b),
+    section: b.section ? words(b.section) : undefined,
+    kind: b.kind,
+    type: typeOf(b),
+    empty: !shows(b),
+    required: b.required,
+    ...(b.el === chosen || b.el === lastBox ? { text: allOf(b) } : {}),
+    ...(b.el instanceof HTMLSelectElement
+      ? { options: [...b.el.options].filter((o) => o.value).map((o) => words(o.text)) }
+      : b.el.matches(PEOPLE)
+        ? { options: names(b.el).map((x) => words(personAt(x))) }
+        : {}),
+    ...((b.el as HTMLInputElement).type === "month" ? { month: true } : {}),
+  }));
+  const picked = at(chosen);
+  const fresh = performance.now() - wroteAt < A_BREATH;
+  if (!form) return { fields: [], days: fields, last: at(lastBox), chosen: picked, fresh, busy: false };
   return {
-    fields: given.concat(
-      all.map((b): Field => ({
-        ...spotOf(b),
-        section: b.section ? words(b.section) : undefined,
-        kind: b.kind,
-        type: typeOf(b),
-        empty: !shows(b),
-        required: b.required,
-        ...(b.el === chosen || b.el === lastBox ? { text: allOf(b) } : {}),
-        ...(b.el instanceof HTMLSelectElement
-          ? { options: [...b.el.options].filter((o) => o.value).map((o) => words(o.text)) }
-          : b.el.matches(PEOPLE)
-            ? { options: names(b.el).map((x) => words(personAt(x))) }
-            : {}),
-      })),
-    ),
+    fields: given.concat(fields),
     last: at(lastBox),
-    chosen: at(chosen) ?? soft(),
+    chosen: picked ?? soft(),
+    fresh,
     busy: root !== main() || /\/(new|edit|create)\b|[?&](new|edit|create)=/.test(location.pathname + location.search) || at(lastBox) !== null,
   };
 }
 /** All that is written in a box, line by line. */
-const allOf = ({ el }: Box) => (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.isContentEditable ? el.innerText : "");
+const allOf = ({ el }: Box) =>
+  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.isContentEditable ? el.innerText : "";
 /** Boxes people write in. Null for lists, days and check boxes. */
 export const writtenIn = (box: Box): string | null => (["text", "long", "number"].includes(typeOf(box)) ? allOf(box) : null);
 /** The same box with another text. */
@@ -453,7 +478,7 @@ export function findBox(part: Part, all: Box[], least = 0.55): Box | null {
   const list = all.filter((b) => (b.el as HTMLInputElement).type !== "radio");
   const said = part.label.join(" ");
   const named = list.filter((b) => words(b.label).join(" ") === said || labelWords(b.label).join(" ") === said);
-  const exact = (part.in && named.find((b) => words(b.section).join(" ") === part.in!.join(" "))) || named[0];
+  const exact = (part.in && named.find((b) => words(b.section).join(" ") === part.in!.join(" "))) || named.find((b) => b.el === chosen) || named[0];
   // "Item 2 price": only the boxes under that heading.
   const near = part.in ? list.filter((b) => words(b.section).join(" ") === part.in!.join(" ")) : [];
   if (near.length && !(exact && near.includes(exact))) {
@@ -573,6 +598,21 @@ function zoneIn(el: HTMLInputElement | HTMLTextAreaElement, text: string): strin
   return zone;
 }
 
+/** The day, month or time that was said, the way a box of that type keeps it. What was not said stays: "2001" after "10 12", "3 pm" after the day. */
+function dayFor(n: string[], type: string, old: string): string | null {
+  const said = readDate(n, undefined, true);
+  const time = said?.time ?? readTime(n)?.time;
+  if (type === "time") return time ?? null;
+  const year = said ? null : readYear(n);
+  const was = /^\d{4}(-\d{2}(?:-\d{2})?)/.exec(old);
+  // February 29 is not in every year.
+  const day = said ? (said.month === "alone" && type !== "month" ? null : said.day) : year && was ? `${year}${was[1]!.replace(/-02-29$/, year % 4 ? "-02-28" : "-02-29")}` : null;
+  if (type === "month") return day && day.slice(0, 7);
+  if (type === "date") return day;
+  if (!day && !time) return null;
+  return `${day ?? (old.slice(0, 10) || isoDay(new Date()))}T${time ?? (old.slice(11, 16) || "09:00")}`;
+}
+
 /** Put the spoken value in the box, in the form the box wants. Returns what was written. */
 export async function fill(box: Box, spoken: Word[], exact?: string, more = false): Promise<string | null> {
   const { el } = box;
@@ -618,16 +658,15 @@ export async function fill(box: Box, spoken: Word[], exact?: string, more = fals
     else if (type === "text" && /\b(link|url|enlace|web address|web site|website|sitio web|direccion web|pagina web)$/.test(plain(box.label)) && / (dot|punto) /.test(text)) out = address(text);
     else if (type === "tel" || box.kind === "phone") out = phone(n) || text;
     else if (type === "url" || box.kind === "website") out = address(text).replace(/^(?!https?:)/, "https://");
-    else if (type === "date" || type === "datetime-local" || type === "time") {
-      const now = el.value ? new Date(el.value) : null;
-      const d = readDate(n);
-      const time = d?.time ?? readTime(n)?.time;
-      if (!d && !(time && now)) return null;
-      const day = d?.day ?? el.value.slice(0, 10);
-      out = type === "date" ? day : type === "time" ? (time ?? "") : `${day}T${time ?? (now ? el.value.slice(11, 16) : "09:00")}`;
-      if (!out) return null;
-      write(el, out);
-      return text;
+    else if (/^(date|datetime-local|month|time)$/.test(type)) {
+      // "4:30" is a time where one is asked for, and else April 30.
+      const clock = !/^(date|month)$/.test(type) && value.length === 1 && /^\d{1,2}:\d{2}$/.test(value[0]!.o);
+      const day = dayFor(clock ? ["at", ...n] : n, type, el.value);
+      if (!day) return null;
+      write(el, day);
+      // The browser's own calendar would stay open over the page.
+      if (document.activeElement === el) el.blur();
+      return day;
     } else if (type === "number" || el.inputMode === "decimal" || el.inputMode === "numeric" || box.kind === "amount") {
       const num = readNumber(n[0] && isSmall(n[0]) ? n.slice(1) : n);
       if (!num) return null;

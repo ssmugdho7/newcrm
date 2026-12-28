@@ -49,6 +49,7 @@ import {
   setCheck,
   settled,
   shown,
+  filtered,
   shows,
   shut,
   sums,
@@ -400,7 +401,7 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
     }
     case "option": {
       const open = openChoices();
-      if (!open && filter?.el.isConnected) return (await filterBy(filter, command.said, tell)) ?? miss(tell("noChoice", { name: command.said }));
+      if (!open && filter?.el.isConnected) return (await filterBy(filter, command.said, app, tell)) ?? miss(tell("noChoice", { name: command.said }));
       if (!open) return miss(tell("noChoice", { name: command.said }));
       const got = await pickChoice(open, command);
       if (!got) return miss(command.n ? tell("noRow") : tell("noChoice", { name: command.said }));
@@ -485,8 +486,17 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       return who ? { ...out, line: out.line + who } : out;
     }
 
-    case "fill":
-      return filled(await fillAll(command.parts), tell);
+    case "fill": {
+      const out = filled(await fillAll(command.parts), tell);
+      // The period above a list or a report: show it, and show the old one again on "undo".
+      const show = () => {
+        const page = filtered();
+        if (page) app.go(page);
+        return page !== null;
+      };
+      if (out.tone === "miss" || !show()) return out;
+      return { ...out, undo: async () => ((await out.undo?.()) ?? false) && show() };
+    }
 
     case "focus":
     case "step": {
@@ -881,7 +891,7 @@ async function callHere(ask: Ask, nobody: boolean, got: Figures, app: App, lang:
 
 /** The filter of a list whose choices were just shown: it is no box of a form. */
 let filter: Box | null = null;
-async function filterBy(box: Box, said: string, tell: T): Promise<Outcome | null> {
+async function filterBy(box: Box, said: string, app: App, tell: T): Promise<Outcome | null> {
   // The very words of a choice first: "Me" is one of them, and not a name.
   const option = box.el instanceof HTMLSelectElement ? [...box.el.options].find((o) => o.text.trim() === said) : undefined;
   if (option) write(box.el as HTMLSelectElement, option.value);
@@ -889,8 +899,8 @@ async function filterBy(box: Box, said: string, tell: T): Promise<Outcome | null
   if (value === null) return null;
   filter = null;
   // Filters with a button of their own wait for it. Only those: they have an address, and change nothing but the list.
-  const form = box.el.closest("form");
-  if (form?.getAttribute("action")?.startsWith("/") && form.method === "get" && form.querySelector("button:not([type=button])")) form.requestSubmit();
+  const page = filtered(box.el);
+  if (page) app.go(page);
   return { line: tell("picked", { name: nameOfBox(box), value }), tone: "ok" };
 }
 

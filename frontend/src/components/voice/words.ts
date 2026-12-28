@@ -617,18 +617,18 @@ export function email(text: string): string {
 
 const DAYS = ["sunday domingo", "monday lunes", "tuesday martes", "wednesday miercoles", "thursday jueves", "friday viernes", "saturday sabado"].map((d) => d.split(" "));
 const MONTHS = [
-  "january enero",
-  "february febrero",
-  "march marzo",
-  "april abril",
+  "january jan enero ene",
+  "february feb febrero",
+  "march mar marzo",
+  "april apr abril abr",
   "may mayo",
-  "june junio",
-  "july julio",
-  "august agosto",
-  "september septiembre",
-  "october octubre",
-  "november noviembre",
-  "december diciembre",
+  "june jun junio",
+  "july jul julio",
+  "august aug agosto",
+  "september sept sep septiembre setiembre",
+  "october oct octubre",
+  "november nov noviembre",
+  "december dec diciembre dic",
 ].map((d) => d.split(" "));
 const ORDINALS: Record<string, number> = {
   first: 1,
@@ -668,108 +668,333 @@ const ORDINALS: Record<string, number> = {
   ultima: -1,
 };
 export const ordinal = (w: string): number | null => ORDINALS[w] ?? null;
+/** Only days are counted that far: "the twenty-first". */
+const NTH: Record<string, number> = {
+  ...ORDINALS,
+  last: 0,
+  ultimo: 0,
+  ultima: 0,
+  eleventh: 11,
+  twelfth: 12,
+  thirteenth: 13,
+  fourteenth: 14,
+  fifteenth: 15,
+  sixteenth: 16,
+  seventeenth: 17,
+  eighteenth: 18,
+  nineteenth: 19,
+  twentieth: 20,
+  thirtieth: 30,
+};
 
 export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const plus = (now: Date, days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+/** The same day some months on: a month after January 31 is the last of February. */
+const months = (now: Date, by: number) =>
+  new Date(now.getFullYear(), now.getMonth() + by, Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth() + by + 1, 0).getDate()));
+
+/** "10/12/2001", "10-12" and "2:30" are heard as one word. Here they are apart: the pieces, the word each is from, and what stood before it. */
+type Cut = { t: string[]; of: number[]; sep: string[] };
+const GLUED = /^(?:\d{1,4}([ .-])\d{1,2}\1\d{1,4}|\d{1,2}[ -]\d{1,2}|\d{1,2}[ -]\d{4})$/;
+function cut(list: string[]): Cut {
+  const out: Cut = { t: [], of: [], sep: [] };
+  list.forEach((w, k) => {
+    const clock = /^(\d{1,2}) ([0-5]\d)(am|pm|a\.m|p\.m)$/.exec(w);
+    const parts = clock ? clock.slice(1) : GLUED.test(w) || /^(twenty|thirty)-[a-z]+$/.test(w) ? w.split(/[ .-]/) : [w];
+    parts.forEach((p, i) => {
+      out.t.push(p);
+      out.of.push(k);
+      out.sep.push(i ? w[parts.slice(0, i).join(" ").length]! : "");
+    });
+  });
+  return out;
+}
+/** How many words so many pieces are. Null in the middle of one. */
+const whole = ({ of }: Cut, to: number) => (to < of.length && of[to] === of[to - 1] ? null : to ? of[to - 1]! + 1 : 0);
 
 /** A time like "3 pm", "at 2:30", "a las 3 de la tarde": "15:00", and the words it took. */
 export function readTime(list: string[]): { time: string; used: number } | null {
-  let i = 0;
-  if (list[0] === "at") i = 1;
-  else if (list[0] === "a" && (list[1] === "las" || list[1] === "la")) i = 2;
-  if (["noon", "mediodia"].includes(list[i] ?? "")) return { time: "12:00", used: i + 1 };
-  const m = /^(\d{1,2})(?::(\d{2}))?(am|pm|a\.m|p\.m)?$/.exec(list[i] ?? "");
-  let hour = m ? Number(m[1]) : (UNITS[list[i] ?? ""] ?? NaN);
+  const c = cut(list);
+  const hit = timeAt(c, 0);
+  const used = hit && whole(c, hit.to);
+  return hit && used ? { time: hit.time, used } : null;
+}
+
+/** `sure`: "pm" or "at" was said with it. "10 12" can also be a day. */
+function timeAt({ t, sep }: Cut, from: number): { time: string; to: number; sure: boolean } | null {
+  let i = from;
+  if (t[i] === "at") i++;
+  else if (t[i] === "a" && (t[i + 1] === "las" || t[i + 1] === "la")) i += 2;
+  if (["noon", "mediodia"].includes(t[i] ?? "")) return { time: "12:00", to: i + 1, sure: true };
+  const m = /^(\d{1,2})(?::(\d{2}))?(am|pm|a\.m|p\.m)?$/.exec(t[i] ?? "");
+  let hour = m ? Number(m[1]) : (UNITS[t[i] ?? ""] ?? NaN);
   if (Number.isNaN(hour) || hour > 23) return null;
   let minute = Number(m?.[2] ?? 0);
   let half = m?.[3]?.replace(/\./g, "");
-  const led = i > 0;
+  const led = i > from;
   i++;
-  if (["thirty", "30"].includes(list[i] ?? "")) {
-    minute = 30;
-    i++;
-  } else if (list[i] === "y" && ["media", "cuarto"].includes(list[i + 1] ?? "")) {
-    minute = list[i + 1] === "media" ? 30 : 15;
+  const tail = (at: number) =>
+    /^(am|pm|a\.m\.?|p\.m\.?|a m|p m|in the morning|in the afternoon|in the evening|de la manana|de la tarde|de la noche|de la)(?= |$)/.exec(t.slice(at, at + 3).join(" "))?.[1];
+  // "2:45" is one word, "2 45 pm" and "at 2 45" are more.
+  const glued = sep[i] === " ";
+  const more = half || m?.[2] ? null : minutes(t, i);
+  if (more && (more.value === 30 || glued || led || tail(i + more.used))) {
+    minute = more.value;
+    i += more.used;
+  } else if (t[i] === "y" && ["media", "cuarto"].includes(t[i + 1] ?? "")) {
+    minute = t[i + 1] === "media" ? 30 : 15;
     i += 2;
   }
-  const next = list.slice(i, i + 3).join(" ");
-  const tail = /^(am|pm|a\.m\.?|p\.m\.?|a m|p m|in the morning|in the afternoon|in the evening|de la manana|de la tarde|de la noche|de la)/.exec(next)?.[1];
-  if (tail) {
-    const isPm = /^p|afternoon|evening|tarde|noche/.test(tail);
-    half = isPm ? "pm" : "am";
-    i += tail.split(" ").length;
+  const end = tail(i);
+  if (end) {
+    half = /^p|afternoon|evening|tarde|noche/.test(end) ? "pm" : "am";
+    i += end.split(" ").length;
   }
-  if (!half && !led && !m?.[2]) return null;
+  if (!half && !led && !m?.[2] && !glued) return null;
+  const sure = Boolean(half) || led;
   if (half === "pm" && hour < 12) hour += 12;
   if (half === "am" && hour === 12) hour = 0;
   // "At 3" for an appointment is the afternoon.
   if (!half && hour >= 1 && hour <= 6) hour += 12;
-  return { time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`, used: i };
+  return { time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`, to: i, sure };
+}
+function minutes(t: string[], i: number): { value: number; used: number } | null {
+  if (/^[0-5]\d$/.test(t[i] ?? "")) return { value: Number(t[i]), used: 1 };
+  const n = /^\d/.test(t[i] ?? "") ? null : twoDigits(t, i);
+  return n && n.value < 60 ? n : null;
 }
 
-/** "tomorrow", "next Friday", "December 5", "el 5 de enero", "en 3 días": the day, and how many words it took. */
-export function readDate(list: string[], now = new Date()): { day: string; time?: string; used: number } | null {
-  const found = dayAt(list, now);
-  if (!found) return null;
-  const time = readTime(list.slice(found.used));
-  return { day: isoDay(found.date), time: time?.time, used: found.used + (time?.used ?? 0) };
+/** "05", "oh five", "fifteen", "forty five": two digits, however they are said. */
+function twoDigits(t: string[], i: number): { value: number; used: number } | null {
+  const w = t[i] ?? "";
+  if (/^\d{2}$/.test(w)) return { value: Number(w), used: 1 };
+  if (/^(oh|zero|cero)$/.test(w)) {
+    const one = /^[1-9]$/.test(t[i + 1] ?? "") ? Number(t[i + 1]) : (UNITS[t[i + 1] ?? ""] ?? 0);
+    return one > 0 && one < 10 ? { value: one, used: 2 } : null;
+  }
+  const ten = UNITS[w] ?? 0;
+  if (ten < 10 || ten > 99) return null;
+  const k = i + (/^(y|and)$/.test(t[i + 1] ?? "") ? 2 : 1);
+  const one = ten >= 20 && ten % 10 === 0 ? (UNITS[t[k] ?? ""] ?? 0) : 0;
+  return one > 0 && one < 10 ? { value: ten + one, used: k + 1 - i } : { value: ten, used: 1 };
 }
 
-function dayAt(list: string[], now: Date): { date: Date; used: number } | null {
-  let i = 0;
-  while (["on", "by", "for", "el", "para", "este", "this", "due", "the", "la"].includes(list[i] ?? "") && i < 3) i++;
-  const w = list[i] ?? "";
-  const w2 = list[i + 1] ?? "";
-  // "2027-01-05", as the AI writes it.
-  const iso = /^(20\d{2})-(\d{2})-(\d{2})$/.exec(w);
-  if (iso) return { date: new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])), used: i + 1 };
-  if (["today", "hoy", "tonight"].includes(w)) return { date: plus(now, 0), used: i + 1 };
-  if (w === "tomorrow") return { date: plus(now, 1), used: i + 1 };
-  if (w === "pasado" && w2 === "manana") return { date: plus(now, 2), used: i + 2 };
-  if (w === "day" && list.slice(i, i + 3).join(" ") === "day after tomorrow") return { date: plus(now, 2), used: i + 3 };
-  if (w === "manana") return { date: plus(now, 1), used: i + 1 };
-  if (["yesterday", "ayer"].includes(w)) return { date: plus(now, -1), used: i + 1 };
-  if ((w === "next" && w2 === "week") || (["proxima", "siguiente"].includes(w) && w2 === "semana")) return { date: plus(now, 7), used: i + 2 };
-  if (w === "semana" && ["proxima", "que"].includes(w2)) return { date: plus(now, 7), used: i + (w2 === "que" ? 3 : 2) };
-  if (["in", "en", "dentro"].includes(w)) {
-    const at = w === "dentro" && w2 === "de" ? i + 2 : i + 1;
-    const n = readNumber(list.slice(at)) ?? (["a", "una", "un"].includes(list[at] ?? "") ? { value: 1, used: 1 } : null);
-    const unit = n && list[at + n.used];
-    const days = unit && (/^(day|dia)s?$/.test(unit) ? 1 : /^(week|semana)s?$/.test(unit) ? 7 : /^(month|mes|months|meses)$/.test(unit) ? 30 : 0);
-    if (n && days) return { date: plus(now, n.value * days), used: at + n.used + 1 };
+/** A day or the number of a month: "12", "12th", "oh five", "twenty first", "treinta y uno". */
+function small(t: string[], i: number): { value: number; used: number } | null {
+  const w = t[i] ?? "";
+  const d = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(w);
+  if (d) return { value: Number(d[1]), used: 1 };
+  if (/^(oh|zero|cero)$/.test(w)) return twoDigits(t, i);
+  const n = NTH[w] || (UNITS[w] ?? 0);
+  if (!n || n > 31) return null;
+  if (n === 20 || n === 30) {
+    const k = i + (/^(y|and)$/.test(t[i + 1] ?? "") ? 2 : 1);
+    const one = NTH[t[k] ?? ""] || (UNITS[t[k] ?? ""] ?? 0);
+    // "Veinte, dos mil uno": those two are of the year.
+    if (one > 0 && one < 10 && n + one <= 31 && !/^(thousand|mil)$/.test(t[k + 1] ?? "")) return { value: n + one, used: k + 1 - i };
+  }
+  return { value: n, used: 1 };
+}
+
+/** "2001", "of two thousand one", "del dos mil uno", "twenty twenty six". `free`: "01" and "26" are years there as well. */
+function yearAt(c: Cut, i: number, now: Date, free: boolean): { value: number; to: number } | null {
+  const { t } = c;
+  let k = i;
+  while (k - i < 3 && /^(de|del|of|in|en|ano|year|the|el)$/.test(t[k] ?? "")) k++;
+  const w = t[k] ?? "";
+  const full = (value: number, used: number) => (value >= 1900 && value < 2100 ? { value, to: k + used } : null);
+  if (/^\d{4}$/.test(w)) return full(Number(w), 1);
+  if (w === "mil" || /^(thousand|mil)$/.test(t[k + 1] ?? "")) {
+    const n = readNumber(t.slice(k));
+    return n && full(n.value, n.used);
+  }
+  const century = { nineteen: 19, twenty: 20, "19": 19, "20": 20 }[w];
+  const rest = century && (free || !/^\d/.test(w)) ? twoDigits(t, k + 1) : null;
+  if (rest) return full(century! * 100 + rest.value, 1 + rest.used);
+  const two = free && !timeAt(c, k) ? twoDigits(t, k) : null;
+  // "85" was, "01" and "30" are of this century.
+  return two && { value: two.value + (two.value <= (now.getFullYear() % 100) + 20 ? 2000 : 1900), to: k + two.used };
+}
+
+export type Said = {
+  day: string;
+  time?: string;
+  used: number;
+  /** No day was said: "October", or "October 2001". */ month?: "alone" | "year";
+  /** Nor a year: it is the next one that comes. */ guess?: boolean;
+};
+/**
+ * "tomorrow", "next Friday", "December 5", "10 12 2001", "el 5 de enero", "en 3 días": the day, and how many words it took.
+ * Numbers are month, day, year, as on the screen; a first number that can be no month is the day.
+ * `box`: it is said to a box for a date, so "10 12", "the 15th" and "October 2001" can be nothing else.
+ */
+export function readDate(list: string[], now = new Date(), box = false): Said | null {
+  const c = cut(list);
+  // "4 30 pm" is a time, and not April 30.
+  const first = timeAt(c, 0);
+  let found = first?.sure ? null : dayAt(c, 0, now, box);
+  let time = found && timeAt(c, found.to);
+  // "3 pm tomorrow"
+  if (!found) {
+    time = first;
+    found = first && dayAt(c, first.to, now, box);
+    if (!found) return null;
+  } else if (time) found = { ...found, to: time.to };
+  const used = whole(c, found.to);
+  return used ? { day: isoDay(found.date), time: time?.time, used, ...(found.month ? { month: found.month } : {}), ...(found.guess ? { guess: true } : {}) } : null;
+}
+/** Only a year, "2001": said after the day and the month. */
+export function readYear(list: string[], now = new Date()): number | null {
+  const c = cut(list);
+  const year = yearAt(c, 0, now, false);
+  return year && year.to === c.t.length ? year.value : null;
+}
+
+const END_OF = /^(?:end of (?:the |this )?month|(?:the )?last day of (?:the |this )?month|(?:fin|final|finales|ultimo dia) (?:de|del|de este) mes)(?= |$)/;
+const END_OF_NEXT = /^(?:end of next month|(?:the )?last day of next month|(?:fin|final|finales) del proximo mes)(?= |$)/;
+const END_OF_YEAR = /^(?:end of (?:the |this )?year|(?:fin|final|finales) (?:de|del|de este) ano)(?= |$)/;
+
+function dayAt(c: Cut, from: number, now: Date, box: boolean): { date: Date; to: number; month?: Said["month"]; guess?: boolean } | null {
+  const { t, of, sep } = c;
+  let i = from;
+  while (["on", "by", "for", "el", "para", "este", "this", "due", "the", "la"].includes(t[i] ?? "") && i < from + 3) i++;
+  const w = t[i] ?? "";
+  const w2 = t[i + 1] ?? "";
+  const make = (year: number | null, m: number, d: number, to: number) => {
+    const real = (y: number) => {
+      const date = new Date(y, m, d);
+      return date.getMonth() === m && d > 0 ? date : null;
+    };
+    const y = year ?? now.getFullYear();
+    const date = real(y);
+    // Without a year it is one to come, or not long ago.
+    const next = year === null && date && date < plus(now, -60) ? real(y + 1) : date;
+    return next && { date: next, to, ...(year === null ? { guess: true } : {}) };
+  };
+  // "2027-01-05", as the AI writes it, and "2001 10 12".
+  if (/^(19|20)\d{2}$/.test(w)) {
+    const m = small(t, i + 1);
+    const d = m && small(t, i + 1 + m.used);
+    return m && d && m.value <= 12 ? make(Number(w), m.value - 1, d.value, i + 1 + m.used + d.used) : null;
+  }
+  if (["today", "hoy", "tonight"].includes(w)) return { date: plus(now, 0), to: i + 1 };
+  if (w === "tomorrow") return { date: plus(now, 1), to: i + 1 };
+  if (w === "pasado" && w2 === "manana") return { date: plus(now, 2), to: i + 2 };
+  if (w === "day" && t.slice(i, i + 3).join(" ") === "day after tomorrow") return { date: plus(now, 2), to: i + 3 };
+  if (w === "manana") return { date: plus(now, 1), to: i + 1 };
+  if (["yesterday", "ayer"].includes(w)) return { date: plus(now, -1), to: i + 1 };
+  if ((w === "next" && w2 === "week") || (["proxima", "siguiente"].includes(w) && w2 === "semana")) return { date: plus(now, 7), to: i + 2 };
+  if (w === "semana" && ["proxima", "que"].includes(w2)) return { date: plus(now, 7), to: i + (w2 === "que" ? 3 : 2) };
+  if ((w === "next" && w2 === "month") || (["proximo", "siguiente"].includes(w) && w2 === "mes")) return { date: months(now, 1), to: i + 2, month: "year" };
+  if (w === "mes" && ["proximo", "que"].includes(w2)) return { date: months(now, 1), to: i + (w2 === "que" ? 3 : 2), month: "year" };
+  if (box && w === "last" && w2 === "month") return { date: months(now, -1), to: i + 2, month: "year" };
+  if (box && w === "mes" && w2 === "pasado") return { date: months(now, -1), to: i + 2, month: "year" };
+  if (box && ["month", "mes"].includes(w) && i > from) return { date: plus(now, 0), to: i + 1, month: "year" };
+  const text = t.slice(i, i + 7).join(" ");
+  for (const [is, date] of [
+    [END_OF, new Date(now.getFullYear(), now.getMonth() + 1, 0)],
+    [END_OF_NEXT, new Date(now.getFullYear(), now.getMonth() + 2, 0)],
+    [END_OF_YEAR, new Date(now.getFullYear(), 11, 31)],
+  ] as const) {
+    const hit = is.exec(text);
+    if (hit) return { date, to: i + hit[0].split(" ").length };
+  }
+  // "In 3 days", "2 weeks from now", "10 years", "hace 3 dias"
+  const ahead = ["in", "en", "dentro"].includes(w);
+  const at = ahead || w === "hace" ? (w === "dentro" && w2 === "de" ? i + 2 : i + 1) : i;
+  const count = readNumber(t.slice(at)) ?? (["a", "an", "una", "un"].includes(t[at] ?? "") ? { value: 1, used: 1 } : null);
+  if (count && count.value < 1000) {
+    let to = at + count.used;
+    const unit = /^(?:(day|dia)s?|(week|semana)s?|(months?|mes|meses)|(year|ano)s?)$/.exec(t[to] ?? "");
+    to++;
+    const after = /^(?:from (?:now|today)|later|a partir de hoy)(?= |$)/.exec(t.slice(to, to + 4).join(" "))?.[0];
+    const ago = w === "hace" || (!ahead && /^(ago|atras)$/.test(t[to] ?? ""));
+    if (unit && (ahead || ago || after || box)) {
+      const by = ago ? -count.value : count.value;
+      if (after) to += after.split(" ").length;
+      else if (ago && w !== "hace") to++;
+      return { date: unit[3] ? months(now, by) : unit[4] ? months(now, by * 12) : plus(now, by * (unit[2] ? 7 : 1)), to };
+    }
   }
   const next = ["next", "proximo", "proxima", "siguiente"].includes(w);
-  const dayWord = next ? w2 : w;
-  const day = DAYS.findIndex((d) => d.includes(dayWord));
+  const last = w === "last" && DAYS.some((d) => d.includes(w2));
+  const day = DAYS.findIndex((d) => d.includes(next || last ? w2 : w));
   if (day >= 0) {
-    let used = i + (next ? 2 : 1);
-    const ahead = (day - now.getDay() + 7) % 7 || 7;
-    if (["proximo", "siguiente"].includes(list[used] ?? "")) used++;
+    let to = i + (next || last ? 2 : 1);
+    const days = (day - now.getDay() + 7) % 7 || 7;
+    if (["proximo", "siguiente"].includes(t[to] ?? "")) to++;
+    const past = last || t[to] === "pasado";
+    if (past && !last) to++;
     // "viernes 5 de enero", "Friday January 5": the date itself decides.
-    const exact = dayAt(list.slice(used), now);
-    if (exact) return { date: exact.date, used: used + exact.used };
-    return { date: plus(now, ahead), used };
+    return dayAt(c, to, now, false) ?? { date: plus(now, past ? days - 7 || -7 : days), to };
   }
+  // "October 12 2001", "October twenty first", and for a box "October 2001"
   const month = MONTHS.findIndex((m) => m.includes(w));
-  const nth = (x: string | undefined) => (x === undefined ? NaN : /^\d{1,2}(st|nd|rd|th)?$/.test(x) ? parseInt(x, 10) : (ORDINALS[x] ?? UNITS[x] ?? NaN));
-  const make = (m: number, d: number, used: number) => {
-    if (!(d >= 1 && d <= 31)) return null;
-    const said = /^20\d{2}$/.test(list[used] ?? "") ? used : ["de", "del", "of"].includes(list[used] ?? "") && /^20\d{2}$/.test(list[used + 1] ?? "") ? used + 1 : -1;
-    const year = said >= 0 ? Number(list[said]) : now.getFullYear();
-    let date = new Date(year, m, d);
-    if (said < 0 && date < plus(now, -60)) date = new Date(year + 1, m, d);
-    return { date, used: said >= 0 ? said + 1 : used };
-  };
-  if (month >= 0) return make(month, nth(w2), i + 2);
-  const d = nth(w);
-  if (!Number.isNaN(d)) {
-    const of = ["de", "of"].includes(w2) ? 1 : 0;
-    const m = MONTHS.findIndex((x) => x.includes(list[i + 1 + of] ?? ""));
-    if (m >= 0) return make(m, d, i + 2 + of);
+  if (month >= 0) {
+    const d = small(t, i + (w2 === "the" ? 2 : 1));
+    if (d && d.value <= 31) {
+      const to = i + (w2 === "the" ? 2 : 1) + d.used;
+      const year = yearAt(c, to, now, box);
+      return make(year?.value ?? null, month, d.value, year?.to ?? to);
+    }
+    const year = box ? yearAt(c, i + 1, now, false) : null;
+    const hit = box && (year || i + 1 === t.length) ? make(year?.value ?? null, month, 1, year?.to ?? i + 1) : null;
+    return hit && { ...hit, month: year ? "year" : "alone" };
   }
-  const slash = /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?$/.exec(w);
-  if (slash) return make(Number(slash[1]) - 1, Number(slash[2]), i + 1);
+  // "12 October 2001", "el doce de octubre del dos mil uno"
+  const a = small(t, i);
+  if (a) {
+    const to = i + a.used;
+    const joined = ["de", "del", "of"].includes(t[to] ?? "") ? (t[to + 1] === "the" ? 2 : 1) : 0;
+    const m = MONTHS.findIndex((x) => x.includes(t[to + joined] ?? ""));
+    if (m >= 0) {
+      const year = yearAt(c, to + joined + 1, now, box);
+      return make(year?.value ?? null, m, a.value, year?.to ?? to + joined + 1);
+    }
+    // "10 12 2001", "10/12/01", "ten twelve two thousand one", "doce del diez del dos mil uno"
+    const b = small(t, to + joined);
+    if (b) {
+      const then = to + joined + b.used;
+      const year = yearAt(c, then, now, box || (of[i] === of[then] && sep[then] !== ""));
+      if (!year && !box && !(sep[to] === "-" && of[then] !== of[i])) return null;
+      const dayFirst = (joined > 0 && b.value <= 12) || (a.value > 12 && b.value <= 12);
+      return make(year?.value ?? null, (dayFirst ? b : a).value - 1, (dayFirst ? a : b).value, year?.to ?? then);
+    }
+    if (!box) return null;
+    // "10/2001"
+    const year = yearAt(c, to + joined, now, false);
+    const hit = year && a.value <= 12 ? make(year.value, a.value - 1, 1, year.to) : null;
+    if (hit) return { ...hit, month: "year" };
+    // "The 15th": the next one.
+    if (to < t.length && !timeAt(c, to)) return null;
+    for (let by = a.value < now.getDate() ? 1 : 0; by < 3; by++) {
+      const on = new Date(now.getFullYear(), now.getMonth() + by, 1);
+      const hit = make(on.getFullYear(), on.getMonth(), a.value, to);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  // "10122001", "1012 2001": heard without the gaps.
+  const run = box ? /^(\d{1,2})(\d{2})((?:19|20)\d{2}|\d{2})?$/.exec(w) : null;
+  if (run) {
+    const year = run[3]
+      ? { value: Number(run[3]) + (run[3].length > 2 ? 0 : Number(run[3]) <= (now.getFullYear() % 100) + 20 ? 2000 : 1900), to: i + 1 }
+      : yearAt(c, i + 1, now, false);
+    if (!year && /^(19|20)\d{2}$/.test(w)) return null;
+    const [x, y] = [Number(run[1]), Number(run[2])];
+    return x > 12 && y <= 12 ? make(year?.value ?? null, y - 1, x, year?.to ?? i + 1) : x <= 12 ? make(year?.value ?? null, x - 1, y, year?.to ?? i + 1) : null;
+  }
   return null;
+}
+
+/** What a box for a date holds, as people say it: "October 12, 2001", "12 de octubre de 2001, 15:00". Other words stay as they are. */
+export function tellDate(value: string, place: string): string {
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?:T(\d{2}):(\d{2}))?$/.exec(value);
+  if (!m) return value;
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3] ?? 1), Number(m[4] ?? 0), Number(m[5] ?? 0));
+  return new Intl.DateTimeFormat(place, { month: "long", year: "numeric", ...(m[3] ? { day: "numeric" } : {}), ...(m[4] ? { hour: "numeric", minute: "2-digit" } : {}) }).format(
+    date,
+  );
 }
 
 /** A date at the end of the words ("call the supplier tomorrow at 3 pm"): the words before it, and the date. */

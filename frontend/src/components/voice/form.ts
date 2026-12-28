@@ -4,7 +4,7 @@
  * value, or say just the value. Pure code: it reads the words and the names of the boxes.
  */
 import { areaOf, cutParts, hasKind, isCountry, isRoad, isState, KINDS, kindOf, LONG, NEAR, ways, type FieldKind, type Part, isFirm } from "./fields";
-import { alike, email, isMail, isSmall, ordinal, plain, readDate, readDigits, readNumber, toWords, type Word } from "./words";
+import { alike, email, isMail, isoDay, isSmall, ordinal, plain, readDate, readDigits, readNumber, readTime, readYear, toWords, type Word } from "./words";
 
 export type FieldType = "text" | "long" | "number" | "date" | "choice" | "check" | "radio";
 export type Field = {
@@ -14,6 +14,7 @@ export type Field = {
   type: FieldType;
   empty: boolean;
   required?: boolean;
+  /** A box for a month, not for a day. */ month?: boolean;
   options?: string[][];
   /** What is written in it now, for the box they are at. */ text?: string;
 };
@@ -24,6 +25,8 @@ export type Form = {
   last?: Spot | null;
   /** The box the person clicked or asked for: the next words go in there. `soft`: notes that were just written, and may go on. */
   chosen?: (Spot & { soft?: boolean }) | null;
+  /** The box filled in last was that a moment ago: "10 12" and after a breath "2001". */ fresh?: boolean;
+  /** Boxes for a date on a page without a form, like the period of a report. */ days?: Field[];
   /** The form is what they are busy with: a new record, or one the voice already wrote in. */
   busy: boolean;
 };
@@ -216,7 +219,7 @@ function follows(hit: Name, next: Word[]): boolean {
     case "website":
       return n.slice(0, 5).some((w) => /\.|^(dot|punto)$/.test(w));
   }
-  if (type === "date" || ["date", "due", "start", "end"].includes(hit.kind ?? "")) return readDate(n) !== null;
+  if (type === "date" || ["date", "due", "start", "end"].includes(hit.kind ?? "")) return readDate(n, undefined, true) !== null || readTime(n) !== null;
   if (type === "number") return readNumber(n) !== null;
   if (type === "choice") return n.length <= 5;
   return true;
@@ -739,7 +742,7 @@ export function notHere(raw: Word[], form: Form): FormCommand | null {
               : ["amount", "quantity"].includes(kind)
                 ? readNumber(n) !== null
                 : ["date", "due", "start", "end"].includes(kind)
-                  ? readDate(n) !== null
+                  ? readDate(n, undefined, true) !== null
                   : Boolean(join) || (["priority", "status"].includes(kind) && value.length <= 2) || (value.length <= 4 && /^\p{Lu}/u.test(value[0]!.o));
     return fits ? { do: "fill", parts: [{ label, kind, value }] } : null;
   }
@@ -772,6 +775,130 @@ export function asksMissing(n: string[]): boolean {
   );
 }
 
+/* ------------------------------------------------------------------ dates */
+
+/** A period is about what was, not about what comes: "from October 1" in December is this October, and "to October 31" the first one after it. */
+function inPeriod(words: Word[], f: Field, from: string | null): Word[] {
+  const said = readDate(
+    words.map((w) => w.n),
+    undefined,
+    true,
+  );
+  if (!said?.guess) return words;
+  const today = isoDay(new Date());
+  const year = Number(said.day.slice(0, 4));
+  const all = [-2, -1, 0, 1].map((by) => `${year + by}${said.day.slice(4)}`);
+  const starts = /(^| )(from|desde|since)$|^(start|start date|inicio)$/.test(f.label.join(" "));
+  const gap = (day: string) => Math.abs(Date.parse(day) - Date.parse(today));
+  const day = starts ? all.findLast((d) => d <= today) : (from && all.find((d) => d >= from)) || all.toSorted((a, b) => gap(a) - gap(b))[0];
+  return day ? toWords(day) : words;
+}
+/** Is this all a date, or a time, for that box? */
+function isDay(words: Word[], box: Field): boolean {
+  const n = words.map((w) => w.n);
+  const day = readDate(n, undefined, true);
+  // "May" and "March" alone are only something where a month is asked for.
+  if (day?.used === n.length) return day.month !== "alone" || box.month === true;
+  return readTime(n)?.used === n.length;
+}
+/** "Due date 10…": the rest of the date is still to come. */
+export function dayBegun(parts: Part[]): boolean {
+  const last = parts.at(-1);
+  if (
+    last?.value.length !== 1 ||
+    !(["date", "due", "start", "end"].includes(last.kind ?? "") || /\b(date|day|fecha|dia|from|to|until|desde|hasta|when|cuando)\b/.test(last.label.join(" ")))
+  )
+    return false;
+  return /^\d{1,2}$/.test(last.value[0]!.n) || readDate([last.value[0]!.n], undefined, true)?.month === "alone";
+}
+const FROM = list("from,since,starting,beginning,start date,starting on,starting from,desde,desde el,a partir de,a partir del,del,de");
+const TILL = list("to,until,till,til,through,thru,up to,ending,end date,ending on,as of,hasta,hasta el,al,a");
+const IT_IS = list(
+  "it is,its,it was,that is,make it,change it to,set it to,set it,change it,i said,i mean,es,es el,seria,seria el,que sea,ponlo en,ponlo,cambialo a,cambialo al,la fecha es,fecha es,the date is,date is,date,fecha,day,dia",
+);
+const SHOW = list(
+  "show,show me,show me the period,show the period,the period,period,set the period,change the period,the dates,dates,everything,muestra,muestrame,el periodo,periodo,cambia el periodo,las fechas,fechas",
+);
+/** How a box for a date is called: its own name, and for a period "from" and "to". */
+const calledFor = (f: Field, days: Field[]): string[][] => {
+  const name = f.label.join(" ");
+  const own = [f.label, [...f.label, "date"], ["fecha", ...f.label], ["fecha", "de", ...f.label]];
+  if (/(^| )(from|desde|since)$|^(start|start date|inicio)$/.test(name)) return [...own, ...FROM];
+  if (/^(to|until|hasta|as of|al|end|end date|fin)$/.test(name)) return [...own, ...TILL];
+  return days.length === 1 ? [...own, ["date"], ["day"], ["fecha"], ["dia"]] : own;
+};
+/**
+ * "10 12 2001", while the calendar is open or the cursor stands in a box for a date, goes in there before anything else is made of it.
+ * And on a page without a form: "from October 1 to October 31".
+ */
+export function readDays(raw: Word[], form: Form): Part[] | null {
+  const verb = anyAt(raw, 0, WRITE);
+  const all = [raw, ...(verb && verb.length < raw.length ? [raw.slice(verb.length)] : [])];
+  const said = all.flatMap((w) => {
+    const is = anyAt(w, 0, IT_IS);
+    return is && is.length < w.length ? [w, w.slice(is.length)] : [w];
+  });
+  const part = (f: Field, value: Word[]): Part => ({ label: f.label, kind: f.kind, value, ...(f.section?.length ? { in: f.section } : {}) });
+  const boxes = [...form.fields, ...(form.days ?? [])];
+  const own = form.chosen ? boxes.find((f) => isAt(form.chosen, f)) : undefined;
+  if (own?.type === "date") {
+    const hit = said.find((w) => isDay(w, own) || readYear(w.map((x) => x.n)) !== null);
+    if (hit) return [part(own, form.fields.includes(own) ? hit : inPeriod(hit, own, null))];
+  }
+  // A moment after a day was filled in, its year is still about that box. Another day is for the next empty one, if there is any. One number alone is not.
+  const last = !own && form.fresh ? boxes.find((f) => isAt(form.last, f)) : undefined;
+  if (last?.type === "date") {
+    const hit = said.find((w) => readYear(w.map((x) => x.n)) !== null || ((w.length > 1 || w[0]!.n.length > 2) && isDay(w, last)));
+    const day =
+      hit &&
+      readDate(
+        hit.map((w) => w.n),
+        undefined,
+        true,
+      )?.day;
+    const more = !day || last.text?.slice(5, 10) === day.slice(5);
+    const to = more ? last : (boxes.slice(boxes.indexOf(last) + 1).find((f) => f.type === "date" && f.empty) ?? last);
+    if (hit) return [part(to, form.fields.includes(to) ? hit : inPeriod(hit, to, to === last ? null : (last.text ?? null)))];
+  }
+  const days = form.days ?? [];
+  if (!days.length) return null;
+  for (const words of all) {
+    const shows = anyAt(words, 0, SHOW);
+    const parts: Part[] = [];
+    let i = shows ? shows.length : 0;
+    while (i < words.length) {
+      while (i < words.length && (THE.has(words[i]!.n) || /^(and|y)$/.test(words[i]!.n))) i++;
+      const hit = days
+        .filter((f) => !parts.some((p) => same(p.label, f.label)))
+        .flatMap((f) => calledFor(f, days).map((w) => ({ f, w })))
+        .filter(({ w }) => at(words, i, w))
+        .sort((a, b) => b.w.length - a.w.length)[0];
+      if (!hit) break;
+      i += hit.w.length;
+      const join = anyAt(words, i, list("date to,date is,date,is,to,on,=,es,a,al,en"));
+      if (join) i += join.length;
+      const rest = words.slice(i);
+      const day = readDate(
+        rest.map((w) => w.n),
+        undefined,
+        true,
+      );
+      if (!day || (day.month === "alone" && !hit.f.month)) break;
+      const before =
+        parts.at(-1) &&
+        readDate(
+          parts.at(-1)!.value.map((w) => w.n),
+          undefined,
+          true,
+        );
+      parts.push(part(hit.f, inPeriod(rest.slice(0, day.used), hit.f, before?.day ?? null)));
+      i += day.used;
+    }
+    if (parts.length && i === words.length) return parts;
+  }
+  return null;
+}
+
 /* ------------------------------------------------------------------ only a value */
 
 const PRICE = /^\$\d/;
@@ -794,7 +921,9 @@ export function bareValue(raw: Word[], form: Form, known: (w: string) => boolean
   } else if (own) {
     // "john@gmail.com" while the phone is asked for goes to the e-mail box.
     const odd = (mail && own.kind !== "email" && fields.some((f) => f.kind === "email")) || (own.kind === "email" && !mail && !/^\S+$/.test(email(text)));
-    if (!odd && words.length <= 12) return [part(own)];
+    // The calendar is open, and what they say is no date at all: then it is for another box.
+    const other = own.type === "date" && !n.some((w) => /\d/.test(w)) && !n.some((_, i) => readDate(n.slice(i), undefined, true));
+    if (!odd && !other && words.length <= 12) return [part(own)];
   }
   const lastAt = fields.findIndex((f) => isAt(form.last, f));
   const inLast = lastAt >= 0 ? areaOf(fields[lastAt]!.section) : [];
