@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Help\ClaudeClient;
 use App\Support\Help\HelpAssistant;
 use App\Support\Integrations\Integrations;
+use App\Support\ModuleLock;
 use GuzzleHttp\Client as Guzzle;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -34,6 +35,7 @@ class VoiceAiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        ModuleLock::change('voice', true, null);
         Integrations::forget();
     }
 

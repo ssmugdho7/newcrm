@@ -9,6 +9,7 @@ use App\Support\Help\ClaudeClient;
 use App\Support\Help\HelpAssistant;
 use App\Support\Help\HelpGuide;
 use App\Support\Integrations\Integrations;
+use App\Support\ModuleLock;
 use App\Support\Permissions;
 use GuzzleHttp\Client as Guzzle;
 use GuzzleHttp\Handler\MockHandler;
@@ -33,6 +34,7 @@ class HelpAssistantTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        ModuleLock::change('assistant', true, null);
         Integrations::forget();
     }
 

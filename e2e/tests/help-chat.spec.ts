@@ -57,3 +57,43 @@ test("customers have no help chat", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Ask for help" })).toHaveCount(0);
   expect((await page.request.get("/help-chat")).status()).toBe(403);
 });
+
+test("the help chat and the voice disappear when they are locked, and come back with the code", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/addons");
+  const chat = page.getByRole("button", { name: "Ask for help" });
+  const voice = page.getByRole("button", { name: "Speak a command" });
+  try {
+    await page.getByRole("button", { name: "Lock Help chat" }).click();
+    await expect(chat).toHaveCount(0);
+    await page.getByRole("button", { name: "Lock Voice commands" }).click();
+    await expect(voice).toHaveCount(0);
+
+    // Hidden for the rest of the staff too, and the server refuses it.
+    const other = await browser.newPage();
+    await signIn(other, "staff", accounts.staff);
+    await expect(other).toHaveURL(/\/admin$/);
+    await expect(other.getByRole("button", { name: "Ask for help" })).toHaveCount(0);
+    await expect(other.getByRole("button", { name: "Speak a command" })).toHaveCount(0);
+    expect((await other.request.get("/help-chat")).status()).toBe(423);
+    expect((await other.request.get("/voice-think")).status()).toBe(423);
+    await other.close();
+
+    const card = page.getByRole("region", { name: "Voice commands" });
+    await card.getByLabel("Code").fill("wrong");
+    await card.getByRole("button", { name: "Unlock Voice commands" }).click();
+    await expect(card.getByRole("alert")).toHaveText("That code is not right.");
+  } finally {
+    for (const [name, button] of [["Help chat", chat], ["Voice commands", voice]] as const) {
+      const unlock = page.getByRole("button", { name: `Unlock ${name}` });
+      if (await unlock.count()) {
+        await page.getByRole("region", { name }).getByLabel("Code").fill("Demo code");
+        await unlock.click();
+      }
+      await expect(button).toBeVisible();
+    }
+  }
+  await crashes.assertHealthy();
+});

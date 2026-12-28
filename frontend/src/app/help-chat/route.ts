@@ -7,6 +7,7 @@ const problem = (status: number, message: string) => Response.json({ message }, 
 const messages: Record<number, string> = {
   401: "Your sign-in has ended. Refresh the page and sign in again.",
   403: "Help is for staff accounts.",
+  423: "Help is locked in this CRM. Refresh the page.",
   429: "That's a lot of questions at once. Wait a minute, then ask again.",
 };
 
