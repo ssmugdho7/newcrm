@@ -4,7 +4,7 @@
 Page: /admin
 Also: menú barra lateral navegación dónde está empezar nuevo aquí resumen inicio cómo funciona
 El menú de la izquierda tiene las páginas de todos los días (Resumen, Prospectos, Clientes, Proyectos, Tareas, Calendario) y grupos que se abren al presionarlos:
-- **Mi trabajo**: Mis trabajos, Mis pendientes, Recordatorios, Mis alarmas, Mis notas, Hoja de horas, Registro de trabajo, Tiempo libre
+- **Mi trabajo**: Mis trabajos, Mis pendientes, Recordatorios, Mis alarmas, Notas, Hoja de horas, Registro de trabajo, Tiempo libre
 - **Comunicación**: Chat del equipo, Teléfono y mensajes, Soporte, Anuncios
 - **Ventas**: Propuestas, Presupuestos, Facturas, Pagos, Notas de crédito, Contratos, Lista de precios, Solar
 - **Compras**: Proveedores, Órdenes de compra, Cotizaciones de proveedores, Facturas de proveedores, Subcontratos, Artículos de compra

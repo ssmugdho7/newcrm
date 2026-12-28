@@ -44,6 +44,7 @@ final class OldLinks
         ['vendors', 'notes', 'text'],
         ['projects', 'summary', 'text'],
         ['record_notes', 'body', 'text'],
+        ['record_notes', 'body_html', 'html'],
         ['staff_links', 'url', 'text'],
         ['staff_links', 'notes', 'text'],
     ];

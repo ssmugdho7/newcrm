@@ -11,6 +11,7 @@ use App\Models\CrmNotification;
 use App\Models\Lead;
 use App\Models\LeadNote;
 use App\Models\RecordActivity;
+use App\Models\RecordNote;
 use App\Models\Reminder;
 use App\Models\Task;
 use App\Models\User;
@@ -37,7 +38,7 @@ class LeadController extends Controller
         Gate::authorize('viewAny', Lead::class);
 
         $input = $request->validate(LeadList::rules() + ['page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'between:1,500']]);
-        $query = Lead::query()->visibleTo($request->user())->with(['assignees:id,name', 'customer:id,name,source_lead_id'])->withCount(['notes', 'files', 'tasks']);
+        $query = Lead::query()->visibleTo($request->user())->with(['assignees:id,name', 'customer:id,name,source_lead_id'])->withCount(['notes' => fn (Builder $notes) => RecordNote::readable($notes, $request->user()), 'files', 'tasks']);
         LeadList::apply($query, $input, $request->user());
         LeadList::sort($query, $input);
         $page = $query->paginate($input['per_page'] ?? 15)->withQueryString();
@@ -78,7 +79,7 @@ class LeadController extends Controller
         Gate::authorize('viewAny', Lead::class);
 
         $record = Lead::query()->visibleTo($request->user())->with(['assignees:id,name', 'creator:id,name', 'customer:id,name,source_lead_id'])
-            ->withCount(['notes', 'files', 'tasks'])->findOrFail($lead);
+            ->withCount(['notes' => fn (Builder $notes) => RecordNote::readable($notes, $request->user()), 'files', 'tasks'])->findOrFail($lead);
 
         return (new LeadResource($record))->additional(['meta' => ['can_update' => $request->user()->can('update', $record), 'counts' => $this->counts($record, $request->user())]]);
     }
@@ -149,7 +150,7 @@ class LeadController extends Controller
     {
         Gate::authorize('viewAny', Lead::class);
         $record = Lead::query()->visibleTo($request->user())->findOrFail($lead);
-        $notes = $record->notes()->with('author:id,name')->latest('id')->limit(200)->get();
+        $notes = $record->notes()->where(fn (Builder $notes) => RecordNote::readable($notes, $request->user()))->with('author:id,name')->latest()->latest('id')->limit(200)->get();
 
         return response()->json(['data' => $notes->map(fn (LeadNote $note) => self::note($note, $request->user()))]);
     }
@@ -164,8 +165,8 @@ class LeadController extends Controller
 
         $note = DB::transaction(function () use ($record, $request, $input): LeadNote {
             $note = new LeadNote($input);
-            $note->lead_id = $record->id;
-            $note->author_id = $request->user()->id;
+            $note->subject_id = $record->id;
+            $note->user_id = $request->user()->id;
             $note->save();
             if ($note->contacted_at !== null) {
                 self::contacted($record, $note->contacted_at);
@@ -187,7 +188,7 @@ class LeadController extends Controller
 
     public function deleteNote(Request $request, int $note): Response
     {
-        $this->ownNote($request->user(), $note)->delete();
+        RecordNote::query()->findOrFail($this->ownNote($request->user(), $note)->id)->moveToTrash($request->user());
 
         return response()->noContent();
     }
@@ -196,9 +197,9 @@ class LeadController extends Controller
     private function ownNote(User $user, int $note): LeadNote
     {
         Gate::authorize('viewAny', Lead::class);
-        $record = LeadNote::query()->with('lead')->whereIn('lead_id', Lead::query()->visibleTo($user)->select('id'))->findOrFail($note);
+        $record = LeadNote::query()->where(fn (Builder $notes) => RecordNote::readable($notes, $user))->with('lead')->whereIn('subject_id', Lead::query()->visibleTo($user)->select('id'))->findOrFail($note);
         Gate::authorize('update', $record->lead);
-        abort_unless($record->author_id === $user->id || $user->isAdmin(), 403);
+        abort_unless($record->user_id === $user->id || $user->isAdmin(), 403);
 
         return $record;
     }
@@ -215,7 +216,7 @@ class LeadController extends Controller
     {
         return [
             'contacted_at' => $note->contacted_at?->toISOString(),
-            'can_edit' => $note->author_id === $viewer->id || $viewer->isAdmin(),
+            'can_edit' => $note->user_id === $viewer->id || $viewer->isAdmin(),
             'id' => $note->id,
             'body' => $note->body,
             'author' => $note->author?->name ?? 'Former user',

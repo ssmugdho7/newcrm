@@ -23,7 +23,7 @@ const also: Record<string, [en: string, es: string]> = {
   "/admin/todos": ["My to-dos,To-do list,Todos", "Mis pendientes,Lista de pendientes,Pendientes"],
   "/admin/reminders": ["Reminders,My reminders", "Recordatorios,Mis recordatorios"],
   "/admin/alarms": ["My alarms,Alarms", "Mis alarmas,Alarmas"],
-  "/admin/notes": ["My notes", "Mis notas"],
+  "/admin/notes": ["Notes,My notes,All notes", "Notas,Mis notas,Todas las notas"],
   "/admin/time": ["Timesheet,Timesheets,My hours", "Hoja de horas,Hojas de horas,Mis horas"],
   "/admin/work-log": ["Work log", "Registro de trabajo,Diario de trabajo"],
   "/admin/time-off": ["Time off,Vacations,Days off", "Tiempo libre,Vacaciones,Días libres,Ausencias"],
@@ -85,7 +85,7 @@ const lists: Record<string, Partial<Record<FilterId, string>>> = {
   "/admin/vendor-bills": { ...states("unpaid", "overdue", "paid", "open"), cancelled: "state=void" },
   "/admin/purchase-orders": { draft: "status=draft", ordered: "status=sent", sent: "status=sent", received: "status=received", cancelled: "status=cancelled" },
   ...Object.fromEntries(
-    ["payments", "vendors", "vendor-quotes", "purchasing-items", "customers/contacts", "sales/items", "applicants", "files", "knowledge-base", "solar"].map((name) => [`/admin/${name}`, {}]),
+    ["payments", "vendors", "vendor-quotes", "purchasing-items", "customers/contacts", "sales/items", "applicants", "files", "knowledge-base", "solar", "notes"].map((name) => [`/admin/${name}`, {}]),
   ),
 };
 
@@ -124,6 +124,7 @@ const inside: [of: string, href: string, en: string, es: string][] = [
   ["/admin/accounting", "/admin/accounting/budgets", "Budgets", "Presupuestos contables,Presupuestos de gastos"],
   ["/admin/accounting", "/admin/accounting/reports", "Accounting reports,Financial reports,Balance sheet,Profit and loss", "Informes contables,Balance general,Pérdidas y ganancias"],
   ["/admin/tasks", "/admin/tasks/overview", "Task overview,Tasks overview,Overview of tasks", "Resumen de tareas"],
+  ["/admin/notes", "/admin/notes/settings", "Note settings", "Configuración de notas"],
   ["/admin/contracts", "/admin/contracts/types", "Contract types,Types of contracts", "Tipos de contrato"],
 ];
 
@@ -137,7 +138,7 @@ const made: { of: string; href?: string; access?: Permission | "admin"; names: [
   { of: "/admin/accounting", href: "/admin/accounting/checks/new", access: "accounting.manage", names: ["check", "cheque"] },
   { of: "/admin/accounting", href: "/admin/accounting/budgets", access: "accounting.manage", names: ["budget", "presupuesto de gastos,presupuesto contable"] },
   { of: "/admin/alarms", names: ["alarm,repeating reminder", "alarma,recordatorio que se repite"] },
-  { of: "/admin/notes", names: ["personal note,private note", "nota personal,nota privada"], press: "note,nota" },
+  { of: "/admin/notes", href: "/admin/notes/new", names: ["note,personal note,private note", "nota,nota personal,nota privada"] },
   { of: "/admin/time-off", names: ["time off request,vacation request,day off,vacation,time off", "solicitud de tiempo libre,solicitud de vacaciones,día libre"] },
   { of: "/admin/work-log", names: ["work log entry,log entry", "entrada del registro de trabajo,entrada del registro"] },
   { of: "/admin/chat", href: "/admin/chat/new", names: ["group chat,chat group,team chat,conversation", "chat de grupo,grupo de chat,conversación"] },

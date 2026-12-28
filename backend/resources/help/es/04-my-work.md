@@ -55,10 +55,29 @@ Also: alarma repetir sonar sonido todos los días recordatorio recurrente
 
 Para usar su propio sonido, abra la alarma después de guardarla y suba un clip de hasta 3 MB. **Quitar**, al lado, lo elimina. Una alarma puede sonar hasta unos 15 minutos tarde.
 
-## Escribir notas privadas
+## Escribir una nota
 Page: /admin/notes
-Also: mis notas cuaderno ideas
-Abra **Mi trabajo > Mis notas** y use **Agregar una nota**. Nadie más las ve, ni siquiera los administradores. Las notas en la página de un cliente o proyecto son para todo el personal que pueda abrirla, a menos que marque **Solo yo puedo ver esta nota**.
+Also: mis notas cuaderno ideas nota privada personal color prioridad asignar adjuntar
+1. Abra **Mi trabajo > Notas** y presione **Nueva nota**.
+2. Elija el **Origen**: un cliente, un proyecto, una factura, etc., y el registro del que trata. **Nota personal** es para usted: solo usted y la persona a la que se asigna la ven; los administradores tampoco.
+3. Escriba un título y la nota, y presione **Guardar nota**. El color, la prioridad, la persona y los archivos son opcionales.
+
+La lista tiene todas las notas que puede leer, también las escritas en la página de un cliente o proyecto. **Mis notas**, arriba de la lista, muestra las personales. Todos los que pueden abrir un registro ven sus notas, a menos que esté marcado **Solo yo y la persona a la que está asignada podemos ver esta nota**.
+
+## Compartir una nota con alguien fuera del CRM
+Page: /admin/notes
+Also: enlace público enviar nota sin iniciar sesión dejar de compartir
+Presione **Compartir** debajo de la nota, luego **Crear el enlace** y **Copiar enlace**. Quien tenga el enlace puede leer el título y el texto, no los archivos. **Dejar de compartir** inutiliza el enlace.
+
+## Exportar o importar notas
+Page: /admin/notes
+Also: csv excel pdf hoja de cálculo descargar notas eliminar varias
+**Exportar**, arriba de la lista, crea un archivo CSV, Excel o PDF con las notas que hay en ella. Marque notas para exportar o eliminar solo esas. **Importar** acepta un archivo CSV: descargue allí la plantilla, complétela, presione **Revisar archivo** y luego **Importar notas**.
+
+## Cambiar los colores, orígenes y tipos de las notas
+Page: /admin/notes/settings
+Also: configuración de notas color predeterminado origen tipo propio
+Los administradores abren **Notas > Configuración** para elegir el color con el que empieza una nota nueva y para agregar, renombrar o desactivar orígenes y tipos.
 
 ## Registrar en qué trabajó
 Page: /admin/work-log

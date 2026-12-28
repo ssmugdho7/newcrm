@@ -25,8 +25,8 @@ export const appointmentStatuses: Record<AppointmentStatus, string> = { requeste
 
 export type SubjectType = "lead" | "customer" | "project" | "task" | "agreement" | "sales_document" | "expense" | "ticket";
 export type Subject = { type: SubjectType; id: number };
-/** What a note can be on: a record, a team member (for people who manage the team) or the signed-in person's own notes. */
-export type NoteSubject = { type: "customer" | "project" | "agreement" | "sales_document" | "ticket" | "staff" | "personal"; id: number };
+/** What a note can be on: a record, or a team member (for people who manage the team). Personal notes are on the Notes page. */
+export type NoteSubject = { type: "customer" | "project" | "agreement" | "sales_document" | "ticket" | "staff"; id: number };
 export type Reminder = {
   id: number; note: string; remind_at: string; due: boolean; done: boolean;
   subject: Subject & { name: string; url: string }; for: Ref | null; set_by: string | null; mine: boolean;
@@ -43,7 +43,7 @@ export const callOutcomes: Record<CallOutcome, string> = { answered: "Answered",
 
 export type RecordNote = {
   id: number; title: string | null; body: string; private: boolean; pinned: boolean; created_at: string; edited_at: string | null;
-  by: string | null; can_edit: boolean; can_delete: boolean;
+  by: string | null; can_edit: boolean; can_delete: boolean; color: string; /** Written with headings, lists or links: the small form here would lose them. */ formatted: boolean;
 };
 
 export type CrmNotice = { id: number; kind: string; title: string; body: string | null; url: string | null; read: boolean; created_at: string };

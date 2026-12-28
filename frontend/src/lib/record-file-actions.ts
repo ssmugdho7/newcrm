@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { ApiError, crmApi, requirePermission, requireUser } from "./api";
 
-export type RecordFileType = "agreement" | "sales-document" | "expense" | "lead" | "task";
+export type RecordFileType = "agreement" | "sales-document" | "expense" | "lead" | "task" | "note";
 type RecordFileState = { message?: string; saved?: boolean };
 
-const pages: Record<RecordFileType, string> = { agreement: "/admin/agreements", "sales-document": "/admin/sales", expense: "/admin/expenses", lead: "/admin/leads", task: "/admin/tasks" };
-/** Files on leads and tasks belong to whoever works on them. The rest are sales papers. */
-const mayTouch = (type: RecordFileType) => type === "lead" || type === "task" ? requireUser("staff") : requirePermission("sales.manage");
+const pages: Record<RecordFileType, string> = { agreement: "/admin/agreements", "sales-document": "/admin/sales", expense: "/admin/expenses", lead: "/admin/leads", task: "/admin/tasks", note: "/admin/notes" };
+/** Files on leads, tasks and notes belong to whoever works on them. The rest are sales papers. */
+const mayTouch = (type: RecordFileType) => type === "lead" || type === "task" || type === "note" ? requireUser("staff") : requirePermission("sales.manage");
 const maxBytes = 10 * 1024 * 1024;
 const valid = (type: string, id: number): type is RecordFileType => type in pages && Number.isSafeInteger(id) && id > 0;
 
@@ -27,7 +27,7 @@ function refresh(type: RecordFileType, id: number) {
   revalidatePath("/admin/trash");
 }
 
-/** Attach a file to a contract, proposal, estimate, invoice, expense, lead or task. The API checks access, type and size. */
+/** Attach a file to a contract, proposal, estimate, invoice, expense, lead, task or note. The API checks access, type and size. */
 export async function uploadRecordFile(type: RecordFileType, id: number, _: RecordFileState, data: FormData): Promise<RecordFileState> {
   await mayTouch(type);
   const file = data.get("file");

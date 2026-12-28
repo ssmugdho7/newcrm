@@ -6,7 +6,7 @@ import { accounts, assertNoHorizontalScroll, demoPassword, demoTotpSecret, signI
 // Every page in the staff navigation and customer portal must render without the error
 // boundary or a browser exception. Add new top-level pages here when you add them.
 const adminPages = [
-  "/admin", "/admin/settings", "/admin/notes", "/admin/links", "/admin/leads", "/admin/leads?view=board", "/admin/leads/new", "/admin/projects", "/admin/projects?view=timeline", "/admin/projects/new", "/admin/project-statuses",
+  "/admin", "/admin/settings", "/admin/notes", "/admin/notes/new", "/admin/notes/import", "/admin/notes/settings", "/admin/links", "/admin/leads", "/admin/leads?view=board", "/admin/leads/new", "/admin/projects", "/admin/projects?view=timeline", "/admin/projects/new", "/admin/project-statuses",
   "/admin/tasks", "/admin/tasks?view=board", "/admin/tasks/overview", "/admin/support", "/admin/customers", "/admin/customers/new", "/admin/customers/contacts", "/admin/customers/import", "/admin/estimates", "/admin/invoices", "/admin/payments", "/admin/credit-notes",
   "/admin/sales/new", "/admin/files", "/admin/addons", "/admin/appearance", "/admin/upload-types", "/admin/trash",
   "/admin/expenses", "/admin/expenses/new", "/admin/expenses/import", "/admin/expense-categories", "/admin/reports", "/admin/staff", "/admin/profile",
@@ -2607,28 +2607,95 @@ test("a staff member keeps personal notes on a phone that nobody else sees", asy
   await signIn(page, "staff", accounts.staff);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/notes");
-  await expect(page.getByRole("heading", { name: "My notes" })).toBeVisible();
-  await page.getByRole("button", { name: "Add a note" }).click();
+  await expect(page.getByRole("heading", { name: "Notes", exact: true })).toBeVisible();
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("link", { name: "New note" }).click();
+  await expect(page.locator('select[name="source"]')).toHaveValue("personal_note");
   await expect(page.locator('input[name="private"]')).toHaveCount(0);
   await page.locator('input[name="title"]').fill(title);
-  await page.locator('textarea[name="body"]').fill("Ask the supplier about the blue shingles");
+  await page.getByRole("textbox", { name: "Note", exact: true }).fill("Ask the supplier about the blue shingles");
+  await assertNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.locator(".note-sheet")).toContainText("Ask the supplier about the blue shingles");
   await assertNoHorizontalScroll(page);
+  const address = page.url().split("?")[0];
 
   const admin = await browser.newPage();
   await signIn(admin, "staff", accounts.admin);
   await expect(admin).toHaveURL(/\/admin$/);
-  await admin.goto("/admin/notes");
-  await expect(admin.getByRole("heading", { name: "My notes" })).toBeVisible();
+  await admin.goto(`/admin/notes?q=${encodeURIComponent(title)}`);
+  await expect(admin.getByRole("heading", { name: "No notes match" })).toBeVisible();
+  await expect(admin.getByText(title)).toHaveCount(0);
+  await admin.goto(address);
   await expect(admin.getByText(title)).toHaveCount(0);
   await admin.close();
 
-  const note = page.getByRole("listitem").filter({ hasText: title });
-  await note.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
   await page.locator('dialog input[name="confirmation"]').fill("DELETE");
   await page.locator("dialog").getByRole("button", { name: /Delete/ }).click();
+  await expect(page).toHaveURL(/\/admin\/notes\?saved=deleted/);
   await expect(page.getByText(title)).toHaveCount(0);
+  await crashes.assertHealthy();
+});
+
+test("a note about a customer is written, found, changed, shared by link and exported like in the old module", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const title = `E2E agreed ${Date.now() % 100000}`;
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/notes/new");
+  await page.locator('select[name="source"]').selectOption("customer");
+  await page.getByRole("combobox", { name: /^Related record/ }).fill("a");
+  await page.locator(".party-list [role=option]").first().click();
+  const customer = await page.locator(".party-chosen strong").innerText();
+  await page.locator('select[name="priority"]').selectOption("urgent");
+  await page.locator('select[name="color"]').selectOption("#F96302");
+  await page.locator('input[name="title"]').fill(title);
+  await page.getByRole("textbox", { name: "Note", exact: true }).fill("White gutters, no downspout at the porch");
+  await page.locator('input[name="files"]').setInputFiles({ name: "gutters.txt", mimeType: "text/plain", buffer: Buffer.from("White") });
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.locator(".note-facts")).toContainText(customer);
+  await expect(page.getByRole("link", { name: "gutters.txt" })).toBeVisible();
+
+  // In the list, with the whole text over it.
+  await page.goto(`/admin/notes?source=customer&priority=urgent&q=${encodeURIComponent(title)}`);
+  const row = page.getByRole("row").filter({ hasText: title });
+  await expect(row).toContainText("Urgent");
+  await row.getByRole("button", { name: /White gutters/ }).click();
+  await expect(page.locator("dialog[open]")).toContainText("no downspout at the porch");
+  await page.locator("dialog[open]").getByRole("button", { name: "Close" }).click();
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("link", { name: "Excel" }).click();
+  expect((await file).suggestedFilename()).toMatch(/\.xlsx$/);
+
+  // Somebody without an account reads it with the link, until sharing stops.
+  await row.getByRole("button", { name: "Share" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Create the link" }).click();
+  const link = await page.locator("dialog[open]").getByLabel("Link", { exact: true }).inputValue();
+  const outside = await browser.newContext();
+  const visitor = await outside.newPage();
+  await visitor.goto(link);
+  await expect(visitor.getByRole("heading", { name: title })).toBeVisible();
+  await expect(visitor.getByText(customer)).toHaveCount(0);
+  await page.locator("dialog[open]").getByRole("button", { name: "Stop sharing" }).click();
+  await expect(page.locator("dialog[open]").getByRole("button", { name: "Create the link" })).toBeVisible();
+  expect((await visitor.goto(link))?.status()).toBe(404);
+  await outside.close();
+  await page.locator("dialog[open]").getByRole("button", { name: "Cancel" }).click();
+
+  await row.getByRole("link", { name: "Edit" }).click();
+  await page.locator('select[name="priority"]').selectOption("low");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.locator(".note-facts")).toContainText("Low");
+  await page.goto(`/admin/notes?q=${encodeURIComponent(title)}`);
+  await page.getByRole("checkbox", { name: new RegExp(title) }).check();
+  await page.getByRole("button", { name: "Delete selected" }).click();
+  await page.locator('dialog input[name="confirmation"]').fill("DELETE");
+  await page.locator("dialog[open]").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No notes match" })).toBeVisible();
   await crashes.assertHealthy();
 });
 

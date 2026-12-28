@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\LeadController;
 use App\Http\Controllers\Api\V1\LeadFormController;
 use App\Http\Controllers\Api\V1\LeadImportController;
 use App\Http\Controllers\Api\V1\LeadWorkspaceController;
+use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\StaffMemberController;
 use App\Http\Controllers\Api\V1\TrashController;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function (): void {
     require __DIR__.'/features/public-appearance.php';
     require __DIR__.'/features/solar-public.php';
+    // A note somebody shared by its private link.
+    Route::get('public/notes/{token}', [NoteController::class, 'shared'])->where('token', '[a-f0-9]{48}')->middleware(['throttle:60,1', 'cache.headers:private;no_store']);
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:crm-login');
     Route::post('auth/two-factor-challenge', [AuthController::class, 'twoFactorChallenge'])->middleware('throttle:crm-two-factor');
@@ -106,6 +109,7 @@ Route::prefix('v1')->group(function (): void {
         require __DIR__.'/features/chat.php';
         require __DIR__.'/features/task-work.php';
         require __DIR__.'/features/follow-up.php';
+        require __DIR__.'/features/notes.php';
         require __DIR__.'/features/media-library.php';
         require __DIR__.'/features/accounting.php';
         require __DIR__.'/features/phone.php';

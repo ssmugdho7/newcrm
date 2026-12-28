@@ -38,7 +38,7 @@ trait CompletesLeadsAndTasks
         if (! $this->has('notes')) {
             return;
         }
-        $notes = $this->targets('notes', 'lead_notes');
+        $notes = $this->targets('notes', 'record_notes');
         foreach ($this->legacy->table($this->option('prefix').'notes')->where('rel_type', 'lead')->whereNotNull('date_contacted')->get() as $row) {
             if ($at = $this->moment($row->date_contacted)) {
                 $this->done['Lead notes that were contacts'] += LeadNote::query()->whereKey($notes[$row->id] ?? 0)->whereNull('contacted_at')->toBase()->update(['contacted_at' => $at]);

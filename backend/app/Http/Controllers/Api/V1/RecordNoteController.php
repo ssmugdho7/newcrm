@@ -44,7 +44,7 @@ class RecordNoteController extends Controller
         $input = $request->validate([
             'subject_type' => ['required', Rule::in(RecordNote::SUBJECTS)],
             'subject_id' => ['required', 'integer'],
-            'title' => ['nullable', 'string', 'max:150'],
+            'title' => ['nullable', 'string', 'max:191'],
             'body' => ['required', 'string', 'max:10000'],
             'private' => ['sometimes', 'boolean'],
         ]);
@@ -66,20 +66,24 @@ class RecordNoteController extends Controller
         return response()->json(['data' => $this->present($note->load('author:id,name'), $request->user())], 201);
     }
 
-    /** The author edits the note. Anyone who can read it may pin it. */
+    /** The author edits the note, and so can an administrator unless it is private. Anyone who can read it may pin it. */
     public function update(Request $request, int $note): JsonResponse
     {
         $record = $this->readable($request, $note);
         $input = $request->validate([
-            'title' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'title' => ['sometimes', 'nullable', 'string', 'max:191'],
             'body' => ['sometimes', 'required', 'string', 'max:10000'],
             'private' => ['sometimes', 'boolean'],
             'pinned' => ['sometimes', 'boolean'],
         ]);
         if (array_intersect(['title', 'body', 'private'], array_keys($input)) !== []) {
-            abort_unless($record->user_id === $request->user()->id, 403);
+            abort_unless($record->editableBy($request->user()), 403);
             $record->title = array_key_exists('title', $input) ? (trim((string) $input['title']) ?: null) : $record->title;
-            $record->body = isset($input['body']) ? trim($input['body']) : $record->body;
+            if (isset($input['body']) && trim($input['body']) !== $record->body) {
+                // Typed here as plain text, so the formatted version no longer says the same.
+                $record->body = trim($input['body']);
+                $record->body_html = null;
+            }
             $record->is_private = $record->subject_type === 'personal' || ($input['private'] ?? $record->is_private);
             if ($record->isDirty(['title', 'body'])) {
                 $record->edited_at = now();
@@ -94,7 +98,7 @@ class RecordNoteController extends Controller
     public function destroy(Request $request, int $note): Response
     {
         $record = $this->readable($request, $note);
-        abort_unless($this->canDelete($record, $request->user()), 403);
+        abort_unless($record->deletableBy($request->user()), 403);
         if ($request->input('confirmation') !== 'DELETE') {
             throw ValidationException::withMessages(['confirmation' => 'Type DELETE exactly to delete this note.']);
         }
@@ -136,11 +140,6 @@ class RecordNoteController extends Controller
         return [$subject->type, (int) $subject->record->getKey()];
     }
 
-    private function canDelete(RecordNote $note, User $user): bool
-    {
-        return $note->user_id === $user->id || $user->isAdmin();
-    }
-
     /** @return array<string, mixed> */
     private function present(RecordNote $note, User $viewer): array
     {
@@ -148,13 +147,16 @@ class RecordNoteController extends Controller
             'id' => $note->id,
             'title' => $note->title,
             'body' => $note->body,
+            'color' => $note->color,
+            // Written with bold, lists or links on the Notes page: changed there, so they aren't lost.
+            'formatted' => $note->body_html !== null && preg_match('/<(?!\/?(?:p|br)\b)[a-z]/i', $note->body_html) === 1,
             'private' => $note->is_private,
             'pinned' => $note->is_pinned,
             'created_at' => $note->created_at->toISOString(),
             'edited_at' => $note->edited_at?->toISOString(),
             'by' => $note->author?->name,
-            'can_edit' => $note->user_id === $viewer->id,
-            'can_delete' => $this->canDelete($note, $viewer),
+            'can_edit' => $note->editableBy($viewer),
+            'can_delete' => $note->deletableBy($viewer),
         ];
     }
 }

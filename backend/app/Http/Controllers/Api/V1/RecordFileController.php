@@ -9,6 +9,7 @@ use App\Models\Expense;
 use App\Models\Lead;
 use App\Models\ProjectActivity;
 use App\Models\RecordActivity;
+use App\Models\RecordNote;
 use App\Models\SalesDocument;
 use App\Models\Task;
 use App\Support\Permissions;
@@ -28,12 +29,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
- * Attachments on contracts and proposals, estimates and invoices, expenses (receipts), leads and tasks.
+ * Attachments on contracts and proposals, estimates and invoices, expenses (receipts), leads, tasks and notes.
  * Staff with sales.view (or sales.manage) see them on the record. Files shared with the customer also show in
  * the customer's Files, through the usual customer file rules. Staff with sales.manage add files,
  * and move them to Trash with a typed confirmation. On a contract or proposal a file can say what it is, such as an
  * exhibit: shared ones with a label are on the page where the customer signs, and are kept once it is signed.
- * On a lead or a task, whoever can work on it sees and adds them, whatever their sales rights.
+ * On a lead or a task, whoever can work on it sees and adds them, whatever their sales rights. On a note, whoever reads the note
+ * sees them, and whoever may change it adds them; the customer never does.
  */
 class RecordFileController extends Controller
 {
@@ -156,6 +158,7 @@ class RecordFileController extends Controller
         return match (true) {
             $owner instanceof Lead => $owner->customer()->value('id'),
             $owner instanceof Task => $owner->customer_account_id ?? $owner->project?->customer_account_id,
+            $owner instanceof RecordNote => null,
             default => $owner->getAttribute('customer_account_id'),
         };
     }
@@ -182,6 +185,12 @@ class RecordFileController extends Controller
         }
         if ($type === 'task') {
             return TaskWorkController::visibleTasks(auth()->user())->findOrFail($id);
+        }
+        if ($type === 'note') {
+            $note = RecordNote::query()->visibleTo(auth()->user())->findOrFail($id);
+            abort_unless(auth()->user()->isStaff() && ($ability === Permissions::SALES_VIEW || $note->editableBy(auth()->user())), 403);
+
+            return $note;
         }
         Gate::authorize($ability);
         $model = ['agreement' => Agreement::class, 'sales-document' => SalesDocument::class, 'expense' => Expense::class][$type] ?? abort(404);

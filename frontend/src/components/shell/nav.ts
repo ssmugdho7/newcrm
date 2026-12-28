@@ -36,7 +36,7 @@ const parents: (Omit<NavGroup, "links"> & { links: (NavLink & Need)[] })[] = [
     { href: "/admin/todos", label: "My to-dos", icon: ListTodo },
     { href: "/admin/reminders", label: "Reminders", icon: BellRing },
     { href: "/admin/alarms", label: "My alarms", icon: AlarmClock },
-    { href: "/admin/notes", label: "My notes", icon: StickyNote },
+    { href: "/admin/notes", label: "Notes", icon: StickyNote },
     { href: "/admin/time", label: "Timesheet", icon: Timer },
     { href: "/admin/work-log", label: "Work log", icon: NotebookPen },
     { href: "/admin/time-off", label: "Time off", icon: Plane },

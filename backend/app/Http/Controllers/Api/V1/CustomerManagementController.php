@@ -268,10 +268,11 @@ class CustomerManagementController extends Controller
         $lead->files()->whereNull('customer_account_id')->update(['customer_account_id' => $customer->id]);
         $lead->tasks()->whereNull('project_id')->whereNull('customer_account_id')->update(['customer_account_id' => $customer->id]);
         if ($input['copy_notes'] ?? false) {
-            foreach ($lead->notes()->orderBy('id')->get() as $note) {
+            foreach ($lead->notes()->where('is_private', false)->orderBy('id')->get() as $note) {
                 $copy = new RecordNote;
                 $copy->timestamps = false;
-                $copy->forceFill(['subject_type' => 'customer', 'subject_id' => $customer->id, 'body' => $note->body, 'user_id' => $note->author_id ?? $by->id, 'created_at' => $note->created_at, 'updated_at' => $note->created_at])->save();
+                $copy->forceFill(['subject_type' => 'customer', 'subject_id' => $customer->id, 'title' => $note->title, 'body' => $note->body, 'body_html' => $note->body_html, 'kind' => $note->kind, 'priority' => $note->priority, 'color' => $note->color,
+                    'user_id' => $note->user_id ?? $by->id, 'created_at' => $note->created_at, 'updated_at' => $note->created_at])->save();
             }
         }
         $values = $this->leadFields($lead);
