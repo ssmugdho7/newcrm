@@ -14,6 +14,13 @@
 
     RewriteEngine On
 
+    # Always encrypted. The certificate's own check (.well-known) comes without.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+    RewriteCond %{HTTP_HOST} \.justsmartchoice\.com$ [NC]
+    RewriteCond %{THE_REQUEST} !\s/\.well-known/
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301,NE]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

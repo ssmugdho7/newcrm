@@ -98,7 +98,7 @@ if [ -e "$rules" ]; then
     grep -q 'END cPanel-generated handler' "$web/.htaccess.new"
     chmod 644 "$web/.htaccess.new"
     mv -f "$web/.htaccess.new" "$rules"
-    if ! curl -fsS --max-time 20 https://newcrm.justsmartchoice.com/up -o /dev/null; then
+    if [ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' https://newcrm.justsmartchoice.com/up)" != 200 ]; then
         install -m 644 "$root/backups/$release.htaccess" "$rules"
         echo 'The new .htaccess did not work. The one before is back, and nothing else changed.' >&2
         exit 1
