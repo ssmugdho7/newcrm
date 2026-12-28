@@ -58,6 +58,7 @@ import {
   unsaved,
   until,
   wait,
+  whoAmI,
   windowOnTop,
   workInLine,
   newLine,
@@ -241,6 +242,7 @@ const shutting = (at: string) => {
 };
 /** Small talk, and "what page is this?". */
 export function talkBack(chat: Chat, app: App, lang: Lang): string {
+  if (chat === "me") return whoAmI() ? text(lang, "youAre", { name: whoAmI() }) : text(lang, "youUnknown");
   if (chat !== "where") return chatLine(chat, lang);
   const page = pageAt(location.pathname, app.catalog);
   const list = page ? (page.names[lang][0] ?? page.names.en[0]!) : "";

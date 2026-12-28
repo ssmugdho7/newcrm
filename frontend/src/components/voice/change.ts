@@ -472,6 +472,7 @@ export async function add(command: Extract<RecordCommand, { do: "add" }>, tell: 
     if (button && !("text" in button)) button = undefined;
   }
   let line: string[] = [];
+  let opened = false;
   // "Add note" under the place to write is the save button, not the way in.
   const form = button?.el.closest("form");
   /** It folds open and shut: open is what they want. */
@@ -483,12 +484,17 @@ export async function add(command: Extract<RecordCommand, { do: "add" }>, tell: 
       pointAt(button.el);
       return { line: tell("yourself", { name: nameOf(button) }), tone: "care" };
     }
+    const from = location.href;
     pressIt(button.el);
     const at = performance.now();
-    const from = location.href;
     // "New report" only empties the form that is here already.
     await until(() => top() !== layer || location.href !== from || boxes().length > before.length || (open() && performance.now() - at > 900 && before.length > 1), SLOW);
     await wait(80);
+    // The page's own boxes may still be coming in: words go nowhere before there is a place for them.
+    if (command.parts.some((p) => p.kind === "notes"))
+      await until(() => boxes().some((b) => (b.kind === "title" && b.required) || b.el instanceof HTMLTextAreaElement || b.el.isContentEditable), 3000);
+    // Here the form for a note is a page of its own.
+    opened = top() !== layer || location.href !== from;
     // Another line on the same form: its first box is next.
     const fresh = top() === layer ? boxes().find((b) => !before.includes(b.el)) : undefined;
     if (fresh && /\d$/.test(fresh.section)) line = words(fresh.section);
@@ -497,7 +503,10 @@ export async function add(command: Extract<RecordCommand, { do: "add" }>, tell: 
       return { line: tell("sayValue", { name: nameOfBox(fresh) }), tone: "ok" };
     }
   }
-  const parts: Part[] = command.lead.length ? [{ label: ["name"], kind: "name", value: command.lead }, ...command.parts] : command.parts;
+  let parts: Part[] = command.lead.length ? [{ label: ["name"], kind: "name", value: command.lead }, ...command.parts] : command.parts;
+  // "Add a note call back on Monday", and the window that opened asks for a title first: those words are its title.
+  if (opened && boxes().some((b) => b.kind === "title" && b.required))
+    parts = parts.map((p) => (p.kind === "notes" && p.label[0] === "note" ? { ...p, label: ["title"], kind: "title" } : p));
   // "Add another item gutters price 300": into the new line, not into the first one.
   if (line.length) for (const part of parts) Object.assign(part, { in: line, ...(part.kind === "name" ? { label: ["description"], kind: "description" } : {}) });
   return parts.length ? filled(await fillAll(parts, true), tell) : { line: tell("newRecord", { name: command.said }), tone: "ok" };

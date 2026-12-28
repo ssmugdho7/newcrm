@@ -183,6 +183,8 @@ const TEXT = {
   payForm: { en: "This is the payment form. Check the amount, then say “save it”.", es: "Este es el formulario de pago. Revisa la cantidad y di «guárdalo»." },
   hereIs: { en: "This is {name}.", es: "Estás en {name}." },
   hereRecord: { en: "This is {name}, in {list}.", es: "Estás en {name}, en {list}." },
+  youAre: { en: "You are signed in as {name}.", es: "Entraste como {name}." },
+  youUnknown: { en: "I can't see your name from here.", es: "Desde aquí no veo tu nombre." },
   hereSettings: { en: "Here you can change how I sound.", es: "Aquí puedes cambiar cómo sueno." },
   asked: { en: "The answer is in the help chat.", es: "La respuesta está en el chat de ayuda." },
   closeFirst: { en: "Save or close this window first, then ask again.", es: "Primero guarda o cierra esta ventana y pregunta otra vez." },

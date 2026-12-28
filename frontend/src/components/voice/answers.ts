@@ -133,17 +133,17 @@ const TOPICS: Array<[About, RegExp]> = (
     ],
     [
       "overdue",
-      "(?:what|whats|which|anything|something) (?:is |are |else is )?(?:overdue|late|past due|behind),(?:que|algo|cual(?:es)?) (?:es |esta |estan |hay |tengo |tenemos )?(?:vencid[oa]s?|atrasad[oa]s?),(?:overdue|late|past due) (?:invoices?|payments?|bills?|balances?|money),invoices? (?:that |which )?(?:are |is )?(?:overdue|late|past due),(?:money |amount |balance )(?:is |that is )?overdue,(?:who|customers?|clients?) (?:is|are) (?:late|overdue|behind)(?: on payments?| with payments?| paying)?,facturas? (?:que )?(?:estan |esta |hay |tengo |tenemos )?(?:vencidas?|atrasadas?),vencidas,quien(?:es)? (?:esta|estan) (?:atrasados?|atrasadas?|vencidos?)",
+      "(?:what|whats|which|anything|something|how much) (?:is |are |else is )?(?:overdue|late|past due|behind),(?:que|algo|cual(?:es)?) (?:es |esta |estan |hay |tengo |tenemos )?(?:vencid[oa]s?|atrasad[oa]s?),(?:overdue|late|past due) (?:invoices?|payments?|bills?|balances?|money),invoices? (?:that |which )?(?:are |is )?(?:overdue|late|past due),(?:money |amount |balance )(?:is |that is )?overdue,(?:who|customers?|clients?) (?:is|are) (?:late|overdue|behind)(?: on payments?| with payments?| paying)?,facturas? (?:que )?(?:estan |esta |hay |tengo |tenemos )?(?:vencidas?|atrasadas?),vencidas,quien(?:es)? (?:esta|estan) (?:atrasados?|atrasadas?|vencidos?)",
     ],
     [
       "owed",
-      "who(?: else| still| all)* (?:owes?|hasnt paid|havent paid|has not paid|have not paid|didnt pay|did not pay|needs to pay|need to pay),(?:owes?|owed|owing)(?: to)?(?: us| me)?,(?:unpaid|outstanding|open) (?:invoices?|balances?|bills?|money|payments?),invoices? (?:that |which )?(?:are |is )?(?:unpaid|outstanding|not paid|still open|open),outstanding,receivables?,to collect,left to collect,quien(?:es)?(?: todavia| aun)?(?: me| nos)? deben?,(?:me|nos) deben?,deben?,no(?: me| nos)? ha(?:n)? pagado,por cobrar,sin cobrar,facturas? (?:que )?(?:estan |esta |hay |tengo |tenemos )?(?:sin pagar|pendientes?|abiertas?|no pagadas?|por pagar|impagas?)",
+      "who(?: else| still| all)* (?:owes?|hasnt paid|havent paid|has not paid|have not paid|didnt pay|did not pay|needs to pay|need to pay),(?:owes?|owed|owing)(?: to)?(?: us| me)?,(?:unpaid|outstanding|open) (?:invoices?|balances?|bills?|money|payments?),invoices? (?:that |which )?(?:are |is )?(?:unpaid|outstanding|not paid|still open|open),how much is (?:still )?(?:unpaid|open),outstanding,receivables?,to collect,left to collect,quien(?:es)?(?: todavia| aun)?(?: me| nos)? deben?,(?:me|nos) deben?,deben?,no(?: me| nos)? ha(?:n)? pagado,por cobrar,sin cobrar,facturas? (?:que )?(?:estan |esta |hay |tengo |tenemos )?(?:sin pagar|pendientes?|abiertas?|no pagadas?|por pagar|impagas?)",
     ],
     ["profit", "profits?,profitable,net income,left over,bottom line,margins?,make a profit,made a profit,ganancias?,utilidad(?:es)?,beneficios?,margen(?:es)?,rentabilidad"],
     ["spent", "spend,spent,spending,expenses?,(?:our|my|the|total) costs,costs,went out,go out,gastos?,gastado,gastamos,gaste,gastaron,gastando,egresos,salio,salieron"],
     [
       "received",
-      "received?,receive,collect(?:ed)?,collections?,came in,come in,comes in,coming in,brought in,bring in,took in,take in,payments?,paid,pay,pays,income,earn(?:ed|ings)?,cash in,money in,deposits?,(?:did|have|do|had) (?:we|i|you) (?:make|made),(?:we|i) (?:make|made),recibi(?:mos|do|o|eron)?,cobr(?:e|amos|ado|aron|os?),cobranza,entro,entraron,entrado,ingres(?:o|os|aron|ado),pagos?,(?:me|nos) pagaron,(?:me|nos) pago,pagaron,pago,ganamos,gane,ganado",
+      "received?,receive,collect(?:ed)?,collections?,came in,come in,comes in,coming in,brought in,bring in,took in,take in,payments?,paid,pay,pays,income,earn(?:ed|ings)?,cash in,money in,deposits?,(?:did|have|do|had) (?:we|i|you) (?:make|made|get|got),(?:we|i) (?:make|made),how much (?:money )?(?:we|i) (?:have )?(?:got|get),recibi(?:mos|do|o|eron)?,cobr(?:e|amos|ado|aron|os?),cobranza,entro,entraron,entrado,ingres(?:o|os|aron|ado),pagos?,(?:me|nos) pagaron,(?:me|nos) pago,pagaron,pago,ganamos,gane,ganado",
     ],
     ["invoiced", "invoiced,billed,bill,sales,sold,sell,revenue,turnover,invoices?,factur(?:e|amos|ado|aron|a|as|acion),ventas?,vendi(?:mos|do|o|eron)?"],
     ["leads", "leads?,prospects?,inquir(?:y|ies),enquir(?:y|ies),prospectos?,interesados?,clientes? potencial(?:es)?"],
@@ -174,7 +174,7 @@ const DAY = whole(
 const DAY_ALONE =
   /\bday\b|\bdia\b|\bplan\b|brief|summar|catch me|fill me|up to|update|\bnew\b|\bnews\b|did i miss|should i do|needs|resumen|corriente|tanto|noved|nuevo|actualizame|toca|debo hacer|que hacer|me perdi/;
 const BUSINESS = whole(
-  `${GIVE}(?:how|hows) (?:is |are |was |were |did |have |has )?(?:(?:the |our |my )?(?:business|company|firm|shop|numbers)|we|i|things|money)(?: doing| going| do| been doing| been| looking| run| running)*,how is everything(?: going)?,` +
+  `${GIVE}(?:how|hows) (?:is |are |was |were |did |have |has )?(?:(?:the |our |my )?(?:business|company|firm|shop|numbers)|we|i|things|money)(?: doing| going| do| been doing| been| looking| run| running)*,how is everything(?: going)?,(?:how much|what) money (?:(?:do )?(?:we|i) have|have (?:we|i))(?: got)?(?: in the bank| now| left)?,cuanto dinero (?:tenemos|tengo|hay)(?: en el banco| ahora)?,` +
     `${GIVE}(?:how is|hows) (?:business|the business) (?:doing |going )?(?:so far|lately),${GIVE}(?:(?:what are|what were|whats|what is|cuales son|cuales fueron) )?(?:my |our |the |los |las |mis |nuestros )*(?:business )?(?:numbers|figures|results|numeros|cifras|resultados)(?: for| of| de| del)?,` +
     "como (?:va|esta|estuvo|anda|marcha|le va a|fue|le fue a) (?:el |la |mi |nuestro |nuestra )?(?:negocio|empresa|compania),como (?:vamos|estamos|andamos|nos va|nos fue|nos esta yendo|me fue|me va|van las cosas|va todo)",
 );
@@ -198,13 +198,16 @@ const STATES =
 
 const FILLERS = new Set(
   (
-    "how many much next what whats which whose who whos when whens is are was were be been being do does did have has had having i we you they he she it its us me my mine our ours your the a an of in on at for from to by with there here any anyone anybody anything something tell show give get got gotten let know see check say so far right now currently actually exactly total totals number amount money cash dollars worth value new more all still yet that this these those please and or going come comes came coming up left made make makes making just only really altogether overall sum look looks looking like doing also again ok okay well then about already first last latest newest recent recently most ones one open active pending waiting current late overdue due customer customers client clients invoice invoices lead leads team everyone everybody people person persons together planned booked scheduled today list everything bring brought send sent issue issued create created write written add added start started begin began receive received receives running underway ongoing progress answer answers reply replies response respond customer's his her their theirs business company days job want need have take taken needs time so really " +
+    "working work how many much next what whats which whose who whos when whens is are was were be been being do does did have has had having i we you they he she it its us me my mine our ours your the a an of in on at for from to by with there here any anyone anybody anything something tell show give get got gotten let know see check say so far right now currently actually exactly total totals number amount money cash dollars worth value new more all still yet that this these those please and or going come comes came coming up left made make makes making just only really altogether overall sum look looks looking like doing also again ok okay well then about already first last latest newest recent recently most ones one open active pending waiting current late overdue due customer customers client clients invoice invoices lead leads team everyone everybody people person persons together planned booked scheduled today list everything bring brought send sent issue issued create created write written add added start started begin began receive received receives running underway ongoing progress answer answers reply replies response respond customer's his her their theirs business company days job want need have take taken needs time so really " +
     "cuantos cuantas cuanto cuanta que quien quienes cual cuales cuando es son fue fueron era hay hubo tengo tenemos tiene tienen tenia he hemos ha han habia me nos mi mis nuestro nuestra nuestros nuestras su sus suyo el la los las lo le les un una unos unas de del en por para con a al y o se dime dame muestra muestrame cuentame quiero queremos saber ver necesito total totales numero cantidad monto suma dinero plata efectivo dolares valor nuevo nueva nuevos nuevas mas todo toda todos todas todavia aun ya ahora mismo hasta esta estan estamos este esto eso esa ese va van vamos como ido algun alguna algunos algunas alguien algo ultimo ultima ultimos primero primera proxima proximas proximo proximos siguiente reciente recientes abiertos abiertas abierto abierta activos activas activo pendiente pendientes esperando espera atrasados atrasadas atrasado atrasada vencidos vencidas cliente clientes factura facturas equipo gente personas entre llegaron llego llegado entraron entro hicimos hecho enviamos enviado mandamos creamos creado empezamos iniciamos recibimos recibido favor aqui programado programada programados programadas agendado agendada marcha curso respuesta respuestas contestar responder negocio empresa trabajo dia dias hora sido"
   ).split(/\s+/),
 );
 const MOST =
   /^(?:big|bigger|biggest|large|larger|largest|high|higher|highest|main|top|major|costliest|expensive|mayor(?:es)?|principal(?:es)?|grandes?|altos?|car[oa]s?|category|categories|categoria|categorias|kind|type|tipo)$/;
 const LAST = / (?:last|latest|newest|most recent|ultim[oa]|mas recientes?) /;
+/** "Latest lead": a question without a question word. "Latest invoices" are a list. */
+const NEWEST =
+  /^ (?:(?:the|my|our|el|la|mi|nuestro) )?(?:(?:latest|newest|most recent) (?:lead|prospect|customer|client)|(?:prospecto|cliente|lead) mas (?:reciente|nuevo)|(?:ventas|ingresos|gastos) totales) $/;
 const LATE = / (?:late|overdue|past due|behind|atrasad[oa]s?|vencid[oa]s?) /;
 const TEAM = / (?:we|us|our|there|team|everyone|everybody|altogether|tenemos|hay|equipo|nuestr[oa]s|entre todos) /;
 const MUCH = / (?:how much|cuanto|cuanta|total|sum|amount|monto|suma|value|worth) /;
@@ -269,7 +272,7 @@ export function readQuestion(said: Word[], lang: Lang, before: Ask | null = null
   if (reach) return null;
   const { period, rest } = takePeriod(said);
   const text = ` ${rest.map((w) => w.n).join(" ")} `;
-  const clear = politely || ASKS.test(all);
+  const clear = politely || ASKS.test(all) || NEWEST.test(all);
   const done = (ask: Ask): Asked => ({ ask: Object.fromEntries(Object.entries(ask).filter(([, v]) => v !== undefined && v !== false)) as Ask, lang: spoken, clear });
 
   // "How is my day?", "what do I have today?". Other days are about the calendar.
