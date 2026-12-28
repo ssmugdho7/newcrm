@@ -1,10 +1,12 @@
 import "server-only";
 import type { ComponentType, ReactNode } from "react";
 import { loadServerAction, renderToReadableStream } from "@vitejs/plugin-rsc/rsc";
-import { forget, saving, takeChanged } from "./cache";
+import { doubts, forget, saving, takeChanged } from "./cache";
+import * as rootLayout from "@/app/layout";
 import { matcher } from "./match";
 import { Missing, Redirect } from "./navigation";
 import { Outlet } from "./router";
+import { sectionOf } from "./section";
 import type { ActionResult, Match, Metadata, Outcome, Pages, Params, Search } from "./types";
 
 /**
@@ -19,7 +21,12 @@ const layouts = import.meta.glob<PageModule>("/src/app/**/layout.tsx");
 // Most actions are only named in forms and buttons, which are built apart from this. Naming them here takes them all along.
 import.meta.glob("/src/**/*actions.ts");
 const match = matcher(Object.keys(pages), Object.keys(layouts), "/src/app");
+// Around every page, so it comes along with this file.
+layouts["/src/app/layout.tsx"] = async () => rootLayout as PageModule;
 const load = (file: string) => (pages[file] ?? layouts[file])();
+/** The files with what is drawn in each part of the CRM (filled in by vite/pages.ts). They are fetched together with its pages, not after them. */
+const drawn = JSON.parse("CRM_DRAWN") as Record<string, string[]>;
+const loadAll = (file: string) => Promise.all([load(file), ...(drawn[sectionOf(file) ?? ""] ?? []).map((part) => import(/* @vite-ignore */ part) as Promise<unknown>)]);
 
 const outcomeOf = (error: unknown): Outcome => error instanceof Redirect ? { kind: "redirect", to: error.to }
   : error instanceof Missing ? { kind: "missing" } : { kind: "failed", error };
@@ -34,8 +41,15 @@ function propsFor({ params }: Match, search: string): PageProps {
 }
 
 async function render(at: Match, level: number, search: string): Promise<Outcome> {
+  const before = doubts.times;
+  const outcome = await renderOnce(at, level, search);
+  // The server didn't agree with who was thought to be signed in. That is known now.
+  return doubts.times === before ? outcome : renderOnce(at, level, search);
+}
+
+async function renderOnce(at: Match, level: number, search: string): Promise<Outcome> {
   const { file } = at.segments[level];
-  const { default: Part } = await load(file);
+  const [{ default: Part }] = await loadAll(file);
   const props = propsFor(at, search);
   // A redirect or a problem anywhere in it counts for all of it.
   let end: Outcome | null = null;
@@ -80,7 +94,7 @@ function act(id: string, args: unknown[]): Promise<ActionResult> {
 
 export default {
   match,
-  preload: (at) => Promise.all(at.segments.map(({ file }) => load(file))),
+  preload: (at) => Promise.all(at.segments.map(({ file }) => loadAll(file))),
   render,
   metadata,
   act,

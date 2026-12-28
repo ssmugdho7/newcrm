@@ -1,5 +1,5 @@
 import "server-only";
-import { cache, isSaving, revalidatePath } from "@/platform/cache";
+import { cache, doubts, isSaving, revalidatePath } from "@/platform/cache";
 import { cookies } from "@/platform/cookies";
 import { redirect } from "@/platform/navigation";
 import { can, portalCan, type Area, type Permission, type PortalPermission, type User } from "./crm";
@@ -57,18 +57,29 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
   }
   if (!response) throw new ApiError(503);
   if (!response.ok) {
-    if (response.status === 401 && options.authenticated !== false) {
-      // Their session is over. After a save the page is read again, and that leads to the sign-in.
-      lastUser = null;
-      if (isSaving()) revalidatePath("/");
+    if ([401, 403].includes(response.status) && options.authenticated !== false && path !== "/auth/me") {
+      // Their session is over, or a right is gone. Pages find out who they are and try again.
+      if (response.status === 401 || method === "GET") lastUser = null;
+      if (method === "GET") doubts.times++;
+      // After a save the page is read again, and that leads to the sign-in.
+      else if (response.status === 401 && isSaving()) revalidatePath("/");
     }
     const details = [409, 422].includes(response.status) ? await response.json().catch(() => ({})) : {};
     throw new ApiError(response.status, details.errors, response.status === 409 && typeof details.message === "string" ? details.message : "");
   }
+  // They changed their own name, language or sign-in.
+  if (method !== "GET" && path.startsWith("/auth/")) lastUser = null;
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
+/** Who was signed in at the last answer, and when it was asked. */
+let lastUser: User | null = null;
+let lastAsked = 0;
+/** The answer that was compared with the one before: every part of a page asks, the page is read again once. */
+let compared: Promise<User | null> | null = null;
+
 const askWho = cache(async () => {
+  lastAsked = Date.now();
   try {
     return (lastUser = (await crmApi<{ data: User }>("/auth/me")).data);
   } catch (error) {
@@ -77,14 +88,30 @@ const askWho = cache(async () => {
   }
 }, 20);
 
-/** Who was signed in at the last answer. */
-let lastUser: User | null = null;
-
 /**
- * Who is signed in. A save doesn't ask first: it leaves at once, so it also arrives when somebody ticks a task and is
- * already on their way to the next page. Laravel checks who they are and what they may do with every call.
+ * Who is signed in. Known from before, a page doesn't wait for the answer: it is asked for along with the page's own data,
+ * and when something about the person is different by then, the page is read again. A save doesn't ask at all and leaves at
+ * once, so it also arrives when somebody ticks a task and is already on their way to the next page. Laravel checks who
+ * they are and what they may do with every call.
  */
-const currentUser = async () => isSaving() && lastUser && (await cookies()).has(signedInCookie) ? lastUser : askWho();
+async function currentUser(): Promise<User | null> {
+  const known = (await cookies()).has(signedInCookie) ? lastUser : null;
+  if (!known || Date.now() - lastAsked > 15 * 60_000) return askWho();
+  if (isSaving()) return known;
+  const answer = askWho();
+  if (answer !== compared) {
+    compared = answer;
+    answer.then((now) => { if (JSON.stringify(now) !== JSON.stringify(known)) dispatchEvent(new Event("crm:person")); }, () => undefined);
+  }
+  return known;
+}
+
+/** The person, if they may come in here. A no is only given after asking. */
+async function whoMay(may: (user: User) => boolean): Promise<{ user: User | null; ok: boolean }> {
+  let user = await currentUser();
+  if (user && !may(user)) user = await askWho();
+  return { user, ok: user !== null && may(user) };
+}
 
 /** The signed-in person's language (their profile setting), English when signed out. */
 export async function currentLocale(): Promise<Locale> {
@@ -104,7 +131,8 @@ export const translatorFor = async (locale: Locale): Promise<T> => locale === "e
 export const getT = cache(async (): Promise<T> => translatorFor(await currentLocale()));
 
 export async function requireUser(area: Area) {
-  const user = await currentUser();
+  const { user, ok } = await whoMay((person) => (area === "staff" ? !person.portal_visit && person.role !== "customer" : person.role === "customer"));
+  if (user && ok) return user;
   // The look at the portal is over, by time or by going to a staff page: back to their own session.
   if ((!user || (area === "staff" && user.portal_visit)) && (await cookies()).has(visitingCookie)) redirect("/portal-visit/end");
   if (!user) redirect(area === "staff" ? "/admin/sign-in" : "/sign-in");
@@ -115,20 +143,23 @@ export async function requireUser(area: Area) {
 
 /** Staff page or action guard for one feature grant. The API enforces the same rule. */
 export async function requirePermission(permission: Permission) {
-  const user = await requireUser("staff");
-  if (!can(user, permission)) redirect(`/admin?denied=${encodeURIComponent(permission)}`);
+  await requireUser("staff");
+  const { user, ok } = await whoMay((person) => can(person, permission));
+  if (!user || !ok) redirect(`/admin?denied=${encodeURIComponent(permission)}`);
   return user;
 }
 
 export async function requireAdmin() {
-  const user = await requireUser("staff");
-  if (user.role !== "admin") redirect("/admin?denied=admin");
+  await requireUser("staff");
+  const { user, ok } = await whoMay((person) => person.role === "admin");
+  if (!user || !ok) redirect("/admin?denied=admin");
   return user;
 }
 
 /** Customer page guard: the contact needs at least one of these portal rights. The API enforces the same rule. */
 export async function requirePortal(...rights: PortalPermission[]) {
-  const user = await requireUser("customer");
-  if (!rights.some((right) => portalCan(user, right))) redirect(`/portal?unavailable=${rights[0]}`);
+  await requireUser("customer");
+  const { user, ok } = await whoMay((person) => rights.some((right) => portalCan(person, right)));
+  if (!user || !ok) redirect(`/portal?unavailable=${rights[0]}`);
   return user;
 }

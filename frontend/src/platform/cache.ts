@@ -45,3 +45,6 @@ export function saving(now: boolean) {
   working = now;
 }
 export const isSaving = () => working;
+
+/** How often the server said no to somebody who was thought to be signed in, or to have a right. */
+export const doubts = { times: 0 };

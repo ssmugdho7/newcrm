@@ -50,6 +50,29 @@ test("signing out ends the staff session", async ({ page }) => {
   await crashes.assertHealthy();
 });
 
+test("a tab that was left open notices at the next click that somebody signed out in another one, or signed in as someone else", async ({ page, context }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  const menu = page.getByRole("navigation").first();
+  const other = await context.newPage();
+  await other.goto("/admin");
+  await other.getByRole("button", { name: "Sign out" }).click();
+  await expect(other).toHaveURL(/\/admin\/sign-in$/);
+  await signIn(other, "staff", accounts.bookkeeper);
+  await expect(other).toHaveURL(/\/admin$/);
+  // The menu and the page are those of the person who is signed in now.
+  await menu.getByRole("link", { name: "Leads" }).first().click();
+  await expect(page).toHaveURL(/\/admin\/leads$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Leads" })).toBeVisible();
+  await expect(page.locator('nav a[href="/admin/customers"]')).toHaveCount(0);
+  await other.getByRole("button", { name: "Sign out" }).click();
+  await expect(other).toHaveURL(/\/admin\/sign-in$/);
+  await menu.getByRole("link", { name: "Tasks" }).first().click();
+  await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  await crashes.assertHealthy();
+});
+
 test("a contact without invoice rights cannot open the account's documents", async ({ page }) => {
   await signIn(page, "customer", accounts.siteContact);
   await expect(page).toHaveURL(/\/portal$/);

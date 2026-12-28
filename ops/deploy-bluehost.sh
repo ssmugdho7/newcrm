@@ -98,7 +98,7 @@ if [ -e "$rules" ]; then
     grep -q 'END cPanel-generated handler' "$web/.htaccess.new"
     chmod 644 "$web/.htaccess.new"
     mv -f "$web/.htaccess.new" "$rules"
-    if ! curl -fsS --max-time 20 https://newcrm.justsmartchoice.com/up -o /dev/null; then
+    if [ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' https://newcrm.justsmartchoice.com/up)" != 200 ]; then
         install -m 644 "$root/backups/$release.htaccess" "$rules"
         echo 'The new .htaccess did not work. The one before is back, and nothing else changed.' >&2
         exit 1
@@ -126,9 +126,16 @@ REMOTE
 curl -fsS --max-time 12 https://newcrm.justsmartchoice.com/up -o /dev/null
 curl -fsS --max-time 12 https://newcrm.justsmartchoice.com/api/v1/public/appearance -o /dev/null
 printf '%s\n' 'Public health and appearance checks passed.'
-page="$(curl -fsS --max-time 12 https://newcrm.justsmartchoice.com/sign-in)"
-script="$(grep -oE 'id="crm-pages" href="[^"]+' <<< "$page" | cut -d'"' -f4)"
-test -n "$script" && grep -qF "$script" "$screens/index.html"
+# PHP on the server remembers for up to two minutes where "current" pointed. Until then some answers come from the release before.
+script=''
+for _ in $(seq 1 30); do
+    page="$(curl -sS --max-time 12 https://newcrm.justsmartchoice.com/sign-in || true)"
+    script="$(grep -oE 'id="crm-pages" href="[^"]+' <<< "$page" | cut -d'"' -f4 || true)"
+    if [ -n "$script" ] && grep -qF "$script" "$screens/index.html"; then break; fi
+    script=''
+    sleep 5
+done
+test -n "$script"
 answer="$(curl -fsS --max-time 12 -D - -o /dev/null -H 'Accept-Encoding: br' "https://newcrm.justsmartchoice.com$script" | tr -d '\r')"
 grep -qi '^content-type: text/javascript' <<< "$answer" && grep -qi '^content-encoding: br' <<< "$answer" && grep -qi '^cache-control:.*immutable' <<< "$answer"
 printf '%s\n' 'The sign-in page and its files are the new ones.'
