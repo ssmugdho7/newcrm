@@ -106,6 +106,14 @@ Page: /admin
 Also: permission denied access missing menu item grant not allowed hidden
 Each page needs a permission that an administrator gives you. If a page isn't in your menu, ask an administrator to open **Settings > Staff and permissions**, open your card and tick the feature. The change shows the next time you load a page. Some pages, such as Appearance and Add-ons, are for administrators only.
 
+## When a page does not load
+Page: /admin
+Also: error message something went wrong blank page stuck broken not loading reload refresh updated new version workspace unavailable
+1. Press **Load the page again**.
+2. If you were saving something, look for it in its list before you type it a second time. It is often there already.
+
+**The CRM was updated** means a newer version went live while the tab was open. The page loads itself again; if it doesn't, press the same button. If a page still fails after a few minutes, tell an administrator which page it is and what you pressed.
+
 ## Delete a lead, project, task or other record
 Page: /admin
 Also: remove erase trash get rid of cancel record

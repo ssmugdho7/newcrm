@@ -7,17 +7,19 @@ import { createLead } from "@/lib/actions";
 import type { StaffMember } from "@/lib/crm";
 import { listError, PeoplePicker } from "@/components/people-picker";
 import type { LeadCatalog } from "@/lib/leads";
+import { listChoices } from "@/lib/managed-lists";
 import { LeadDetailFields } from "./lead-detail-fields";
+import { ManagedField } from "@/components/lists/managed-field";
 import { useT } from "@/components/i18n-provider";
 
 export function CreateLeadForm({ staff, catalog }: { staff: StaffMember[]; catalog: LeadCatalog }) {
   const t = useT();
   const [state, action, pending] = useActionState(createLead, {});
-  const [values, setValues] = useState({ name: "", email: "", phone: "", status: catalog.statuses[0]?.key ?? "new", source: catalog.sources[0]?.key ?? "referral" });
+  const [values, setValues] = useState({ name: "", email: "", phone: "" });
   function control(name: keyof typeof values) {
     return {
       value: values[name],
-      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setValues({ ...values, [name]: event.target.value }),
+      onChange: (event: React.ChangeEvent<HTMLInputElement>) => setValues({ ...values, [name]: event.target.value }),
       "aria-invalid": Boolean(state.fields?.[name]),
       "aria-describedby": state.fields?.[name] ? `error-${name}` : undefined,
     };
@@ -36,8 +38,8 @@ export function CreateLeadForm({ staff, catalog }: { staff: StaffMember[]; catal
     </div>
     <h2>{t("Pipeline details")}</h2>
     <div className="form-grid">
-      <div className="field"><label htmlFor="lead-status">{t("Status")}</label><select id="lead-status" name="status" {...control("status")}>{catalog.statuses.map((option) => <option value={option.key} key={option.key}>{option.name}</option>)}</select>{error("status")}</div>
-      <div className="field"><label htmlFor="lead-source">{t("Source")}</label><select id="lead-source" name="source" {...control("source")}>{catalog.sources.map((option) => <option value={option.key} key={option.key}>{option.name}</option>)}</select>{error("source")}</div>
+      <ManagedField list="lead-statuses" id="lead-status" label={t("Status")} name="status" options={listChoices(catalog.statuses)} start={catalog.statuses[0]?.key ?? "new"} invalid={Boolean(state.fields?.status)} describedBy={state.fields?.status ? "error-status" : undefined}>{error("status")}</ManagedField>
+      <ManagedField list="lead-sources" id="lead-source" label={t("Source")} name="source" options={listChoices(catalog.sources)} start={catalog.sources[0]?.key ?? "referral"} invalid={Boolean(state.fields?.source)} describedBy={state.fields?.source ? "error-source" : undefined}>{error("source")}</ManagedField>
     </div>
     <h2>{t("Company and project")}</h2>
     <LeadDetailFields errors={state.fields} />

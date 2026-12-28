@@ -7,6 +7,7 @@ import { ListChecks, Paperclip, Repeat } from "lucide-react";
 import { DeletePrompt } from "@/components/delete-dialog";
 import { useT } from "@/components/i18n-provider";
 import { ListTable, type ListColumn } from "@/components/list-table";
+import { ManagedField } from "@/components/lists/managed-field";
 import { Menu } from "@/components/menu";
 import { FormDialog } from "@/components/projects/form-dialog";
 import { Button } from "@/components/ui";
@@ -14,6 +15,7 @@ import { changeExpenses, deleteExpenses } from "@/lib/expense-actions";
 import { expenseParams, type ExpenseFilters } from "@/lib/expense-list";
 import { expenseMethods, type Expense, type ExpenseCategory, type PaidWith } from "@/lib/finance";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
+import { listChoices } from "@/lib/managed-lists";
 import { formatDay, usd } from "@/lib/sales";
 
 type Props = { rows: Expense[]; categories: ExpenseCategory[]; accounts: PaidWith[]; meta: ListMeta; per: number; filters: ExpenseFilters; prefs: ListPrefs; editable: boolean; search: ReactNode; empty: ReactNode };
@@ -59,7 +61,7 @@ export function ExpensesTable({ rows, categories, accounts, meta, per, filters, 
     {asking?.what === "change" && createPortal(<FormDialog title={asking.rows.length === 1 ? t("Change 1 expense") : t("Change {count} expenses", { count: asking.rows.length })} submit={t("Save changes")} onClose={() => setAsking(null)}
       action={async (state, data) => { const result = await changeExpenses(asking.rows.map(({ id }) => id), state, data); if (result.saved) asking.clear?.(); return result; }}>
       <div className="form-grid">
-        <label className="field">{t("Category")}<select name="category">{same}{categories.map(({ key, name }) => <option key={key} value={key}>{t(name)}</option>)}</select></label>
+        <ManagedField list="expense-categories" label={t("Category")} name="category" first={same} options={listChoices(categories, t)} />
         <label className="field">{t("Payment method")}<select name="payment_method">{same}{Object.entries(expenseMethods).map(([key, name]) => <option key={key} value={key}>{t(name)}</option>)}</select></label>
         {accounts.length > 0 && <label className="field">{t("Paid with")}<select name="paid_with">{same}{accounts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>}
         <label className="field">{t("Billable")}<select name="billable">{same}<option value="yes">{t("Yes")}</option><option value="no">{t("No")}</option></select></label>

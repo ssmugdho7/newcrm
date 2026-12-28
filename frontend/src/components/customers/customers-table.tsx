@@ -5,6 +5,7 @@ import { useActionState, useEffect, useId, useRef, useState, type ReactNode } fr
 import { createPortal } from "react-dom";
 import { ListChecks } from "lucide-react";
 import { ActiveSwitch } from "./active-switch";
+import { GroupsField } from "./groups-field";
 import { DeletePrompt } from "@/components/delete-dialog";
 import { useT } from "@/components/i18n-provider";
 import { ListTable, type ListColumn } from "@/components/list-table";
@@ -64,7 +65,7 @@ export function CustomersTable({ rows, fields, groups, meta, per, filters, prefs
       bulk={(chosen, clear) => <Menu label={t("Change selected")} icon={<ListChecks size={15} aria-hidden="true" />} size="compact" align="start">
         <button type="button" className="menu-item" onClick={() => void apply(chosen, "activate", clear)}>{t("Make active")}</button>
         <button type="button" className="menu-item" onClick={() => void apply(chosen, "deactivate", clear)}>{t("Make inactive")}</button>
-        {groups.length > 0 && <button type="button" className="menu-item" onClick={() => setAsking({ what: "groups", rows: chosen, clear })}>{t("Set groups…")}</button>}
+        <button type="button" className="menu-item" onClick={() => setAsking({ what: "groups", rows: chosen, clear })}>{t("Set groups…")}</button>
         <a className="menu-item" href={`/customer-export?${params}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
         <button type="button" className="menu-item danger-text" onClick={() => setAsking({ what: "delete", rows: chosen, clear })}>{t("Delete selected")}</button></Menu>}
       exportHref={`/customer-export?${params}`} search={search} empty={empty} />
@@ -94,7 +95,7 @@ function GroupsPrompt({ count, groups, action, onClose }: { count: number; group
   return <dialog ref={dialog} className="send-dialog panel" aria-labelledby={title} onClose={onClose} onCancel={(event) => { if (pending) event.preventDefault(); }}>
     <h2 id={title}>{count === 1 ? t("Set the groups of 1 customer") : t("Set the groups of {count} customers", { count })}</h2>
     <form action={submit} className="form-stack">
-      <fieldset className="staff-picker"><legend>{t("Groups")}</legend><div className="staff-options">{groups.map((group) => <label key={group.id} className="staff-option"><input type="checkbox" name="group_ids" value={group.id} /> {group.name}</label>)}</div></fieldset>
+      <GroupsField groups={groups} />
       <p className="field-hint">{t("These replace the groups they are in now. Tick nothing to take them out of every group.")}</p>
       {state.message && !state.saved && <p className="notice error" role="alert">{t(state.message)}</p>}
       <div className="form-actions"><Button type="button" disabled={pending} onClick={() => dialog.current?.close()}>{t("Cancel")}</Button><Button variant="primary" disabled={pending}>{pending ? t("Saving…") : t("Save")}</Button></div>

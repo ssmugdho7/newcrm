@@ -4,7 +4,7 @@
 Page: /admin/leads/new
 Also: new inquiry prospect create lead
 1. Open **Leads** and press **New lead**.
-2. Fill in the name and contact details, then the status, source and assigned staff (one person or several).
+2. Fill in the name and contact details, then the status, source and assigned staff (one person or several). Administrators see a **+** beside the status and the source.
 3. Press **Create lead**.
 
 Tick **Public lead** if every staff member should see it. The people you assign get a notice.
@@ -64,6 +64,8 @@ Also: pipeline stages rename add status source colour
 1. Open **Settings > Lead statuses and sources**.
 2. Add, rename or recolour a status or source and save it.
 
+Or stay on the lead: the **+** beside **Status** and **Source** adds one or changes a name, and what you typed stays.
+
 Won and Lost always exist. A status or source that any lead uses can't be removed.
 
 ## Put a lead form on the website
@@ -92,7 +94,7 @@ Page: /admin/customers/new
 Needs: customers.manage
 Also: new customer account client create website home business
 1. Open **Customers** and press **New customer**.
-2. Type the name. Phone, website, home or business, billing address and service address are optional. Save.
+2. Type the name. Phone, website, home or business, groups, billing address and service address are optional. Save.
 3. On the customer's page, open **Contacts** and press **Add contact** to add the people there. The first one is the primary contact, shown on the list.
 
 ## Import customers from a spreadsheet
@@ -138,9 +140,9 @@ Open the customer. **Edit customer** changes the account details. Under **Contac
 ## Sort customers into groups and set account managers
 Page: /admin/customers/groups
 Needs: customers.manage
-Also: customer groups segment category account manager owner
-1. Open **Settings > Customer groups** (or **Customers > Groups**) and add the group.
-2. Open a customer, find **Account managers and groups**, make your choices and press **Save account managers and groups**.
+Also: customer groups segment category account manager owner add rename new group on the form
+1. Tick the groups when you add a customer or press **Edit customer**. **Add group** beside them makes a new one or changes a name. **Settings > Customer groups** (or **Customers > Groups**) has the whole list.
+2. For the account managers, open a customer, find **Account managers and groups**, make your choices and press **Save account managers and groups**.
 
 **Filters** on the Customers page finds customers by group or account manager. To set the groups of many customers at once, tick them and press **Change selected**.
 

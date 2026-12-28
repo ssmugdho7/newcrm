@@ -128,6 +128,9 @@ class KnowledgeBaseTest extends TestCase
 
         $this->postJson('/api/v1/knowledge-base/groups', ['name' => 'Full'])->assertJsonValidationErrors('name');
         $this->postJson('/api/v1/knowledge-base/groups', ['name' => 'Odd', 'color' => 'red'])->assertJsonValidationErrors('color');
+        $this->patchJson("/api/v1/knowledge-base/groups/{$empty->id}", ['name' => 'Empty', 'description' => 'Nothing here', 'color' => '#FDAB00'])->assertOk();
+        $this->patchJson("/api/v1/knowledge-base/groups/{$empty->id}", ['name' => 'Still empty'])->assertOk()
+            ->assertJsonPath('data.name', 'Still empty')->assertJsonPath('data.description', 'Nothing here')->assertJsonPath('data.color', '#fdab00');
         $this->patchJson("/api/v1/knowledge-base/groups/{$empty->id}", ['name' => 'Empty for now', 'active' => false, 'position' => 3])->assertOk()
             ->assertJsonPath('data.active', false)->assertJsonPath('data.position', 3)->assertJsonPath('data.slug', 'empty');
         $this->deleteJson("/api/v1/knowledge-base/groups/{$full->id}", ['confirmation' => 'DELETE'])->assertJsonValidationErrors('group');

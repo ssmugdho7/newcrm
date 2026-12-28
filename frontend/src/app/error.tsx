@@ -1,10 +1,10 @@
 "use client";
 
-import { Button, Panel } from "@/components/ui";
+import { ErrorScreen } from "@/components/error-screen";
 
-export default function ErrorPage({ reset }: { reset: () => void }) {
-  return <main className="error-page" id="main-content"><Panel className="empty-state">
-    <h1>Workspace unavailable</h1><p>We couldn’t complete that request right now.</p>
-    <Button variant="primary" onClick={reset}>Try again</Button>
-  </Panel></main>;
+/** For pages outside the workspace and the portal, or when one of those could not start. Nobody's language is known here. */
+export default function RootError({ error }: { error: Error }) {
+  return <main className="error-page" id="main-content"><ErrorScreen error={error} home="/">
+    <p lang="es">Esta página no se cargó. Vuelva a cargarla. Si estaba guardando algo, búsquelo antes de escribirlo otra vez: puede que ya esté guardado.</p>
+  </ErrorScreen></main>;
 }

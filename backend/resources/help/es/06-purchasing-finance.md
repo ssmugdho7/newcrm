@@ -87,7 +87,7 @@ Las tarjetas de arriba suman el año: todo, facturable, no facturable, sin factu
 Page: /admin/expense-categories
 Needs: admin
 Also: renombrar categoría agregar tipo de costo orden materiales mano de obra
-Abra **Configuración > Categorías de gastos**. Cambie un nombre y presione **Guardar**, o agregue una nueva al final. Las flechas fijan el orden en que se ofrecen. Una categoría que ya tiene gastos se puede renombrar, pero no quitar.
+Abra **Configuración > Categorías de gastos**. Cambie un nombre y presione **Guardar**, o agregue una nueva al final. Las flechas fijan el orden en que se ofrecen. Una categoría que ya tiene gastos se puede renombrar, pero no quitar. El **+** junto a la categoría, en el formulario del gasto, también agrega una o cambia un nombre.
 
 ## Ver ingresos, gastos y quién debe dinero
 Page: /admin/reports

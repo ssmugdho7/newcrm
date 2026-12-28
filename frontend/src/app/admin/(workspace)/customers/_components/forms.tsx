@@ -3,10 +3,12 @@
 import { localeNames, type Locale } from "@/lib/i18n";
 import { useActionState, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { listError } from "@/components/people-picker";
 import { Button, buttonClass, Panel } from "@/components/ui";
 import { convertLead, saveAccount, saveContact, type CustomerFormState } from "./actions";
 import { portalPermissions } from "@/lib/crm";
 import { customerKinds } from "@/lib/customer-list";
+import { GroupsField } from "@/components/customers/groups-field";
 import type { Account, Contact, Conversion } from "./types";
 import styles from "./workspace.module.css";
 import { useT } from "@/components/i18n-provider";
@@ -28,13 +30,16 @@ function TextField({ name, label, initial = "", error, required, type = "text", 
   </div>;
 }
 
-function AccountFields({ account, state }: { account?: Partial<Account>; state: CustomerFormState }) {
+type Group = { id: number; name: string };
+
+function AccountFields({ account, groups, state }: { account?: Partial<Account>; groups: Group[]; state: CustomerFormState }) {
   const t = useT();
   return <>
     <TextField name="name" label={t("Customer name")} max={200} required initial={account?.name} error={state.fields?.name?.[0]} />
     <TextField name="phone" label={t("Main phone")} type="tel" max={50} initial={account?.phone ?? ""} error={state.fields?.phone?.[0]} />
     <TextField name="website" label={t("Website")} max={255} initial={account?.website ?? ""} error={state.fields?.website?.[0]} />
     <label className="field">{t("Home or business")}<select name="kind" defaultValue={account?.kind ?? ""}><option value="">{t("Not set")}</option>{Object.entries(customerKinds).map(([kind, label]) => <option key={kind} value={kind}>{t(label)}</option>)}</select></label>
+    <GroupsField groups={groups} current={account?.groups} error={listError(state.fields, "group_ids")} />
     <TextField name="billing_address" label={t("Billing address")} max={1000} multiline initial={account?.billing_address ?? ""} error={state.fields?.billing_address?.[0]} />
     <TextField name="service_address" label={t("Service address")} max={1000} multiline initial={account?.service_address ?? ""} error={state.fields?.service_address?.[0]} />
   </>;
@@ -95,11 +100,11 @@ function FormShell({ action, pending, state, cancel, button, children }: {
   </Panel>;
 }
 
-export function AccountForm({ account }: { account?: Account }) {
+export function AccountForm({ account, groups }: { account?: Account; /** Every group there is. */ groups: Group[] }) {
   const t = useT();
   const [state, action, pending] = useActionState(saveAccount.bind(null, account?.id ?? null), {});
   return <FormShell action={action} pending={pending} state={state} cancel={account ? `/admin/customers/${account.id}` : "/admin/customers"} button={account ? t("Save customer") : t("Create customer")}>
-    <AccountFields account={account} state={state} />
+    <AccountFields account={account} groups={groups} state={state} />
   </FormShell>;
 }
 
@@ -111,14 +116,14 @@ export function ContactForm({ customerId, contact, primary }: { customerId: numb
   </FormShell>;
 }
 
-export function ConversionForm({ lead }: { lead: Conversion }) {
+export function ConversionForm({ lead, groups }: { lead: Conversion; groups: Group[] }) {
   const t = useT();
   const [state, action, pending] = useActionState(convertLead.bind(null, lead.id), {});
   const [createContact, setCreateContact] = useState(false);
   // A field of the contact needs a contact.
   const targets = lead.targets.filter(({ record_type }) => createContact || record_type === "customer");
   return <FormShell action={action} pending={pending} state={state} cancel={`/admin/leads/${lead.id}`} button={t("Convert lead")}>
-    <AccountFields account={{ name: lead.company ?? lead.name, phone: lead.phone, website: lead.website, billing_address: lead.address, service_address: lead.address }} state={state} />
+    <AccountFields account={{ name: lead.company ?? lead.name, phone: lead.phone, website: lead.website, billing_address: lead.address, service_address: lead.address }} groups={groups} state={state} />
     <label className={styles.check}><input type="checkbox" name="create_contact" checked={createContact}
       onChange={(event) => setCreateContact(event.target.checked)} /> {t("Add a customer contact now")}</label>
     {createContact && <ContactFields contact={{ name: lead.name, email: lead.email ?? "", phone: lead.phone, title: lead.title }} state={state} prefix="contact." />}

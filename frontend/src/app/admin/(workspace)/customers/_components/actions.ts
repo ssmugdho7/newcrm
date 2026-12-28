@@ -31,6 +31,7 @@ function accountBody(form: FormData) {
     service_address: optional(form, "service_address"),
     ...(form.has("website") ? { website: webAddress(value(form, "website")) } : {}),
     ...(form.has("kind") ? { kind: optional(form, "kind") } : {}),
+    ...(form.has("has_groups") ? { group_ids: form.getAll("group_ids").map(Number).filter((id) => Number.isSafeInteger(id) && id > 0) } : {}),
   };
 }
 

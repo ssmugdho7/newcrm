@@ -7,12 +7,15 @@ import { ListChecks } from "lucide-react";
 import { DeletePrompt } from "@/components/delete-dialog";
 import { useT } from "@/components/i18n-provider";
 import { ListTable, type ListColumn } from "@/components/list-table";
+import { ManagedField } from "@/components/lists/managed-field";
 import { Menu } from "@/components/menu";
 import { PeoplePicker } from "@/components/people-picker";
 import { FormDialog } from "@/components/projects/form-dialog";
 import { Button } from "@/components/ui";
+import { useMay } from "@/components/viewer-context";
 import { formatDate, type StaffMember } from "@/lib/crm";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
+import { listChoices } from "@/lib/managed-lists";
 import { ticketPriorities, ticketStatuses, type DepartmentOption, type SupportService, type TicketRow } from "@/lib/support";
 import { changeTickets, deleteTickets, mergeTickets } from "@/lib/support-actions";
 import { ticketParams, type TicketFilters } from "@/lib/ticket-list";
@@ -25,6 +28,7 @@ const dash = <span className="muted">—</span>;
 /** The legacy columns, in the legacy order. */
 export function TicketsTable({ rows, departments, services, staff, tags, meta, per, filters, prefs, manage, customers, search, empty }: Props) {
   const t = useT();
+  const adds = useMay("admin");
   const [asking, setAsking] = useState<Asking | null>(null);
   const columns: ListColumn<TicketRow>[] = [
     { id: "tags", label: t("Tags"), cell: (row) => row.tags.length ? <span className="pill-row">{row.tags.map((tag) => <Link key={tag} className="pill" href={`${base}?${new URLSearchParams({ tag })}`}>{tag}</Link>)}</span> : dash },
@@ -62,8 +66,8 @@ export function TicketsTable({ rows, departments, services, staff, tags, meta, p
       <div className="form-grid">
         <label className="field">{t("Status")}<select name="status">{same}{statuses}</select></label>
         <label className="field">{t("Priority")}<select name="priority">{same}{Object.entries(ticketPriorities).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
-        {manage && departments.length > 0 && <label className="field">{t("Department")}<select name="support_department_id">{same}{departments.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>}
-        {services.length > 0 && <label className="field">{t("Service")}<select name="support_service_id">{same}{services.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>}
+        {manage && (departments.length > 0 || adds) && <ManagedField list="departments" label={t("Department")} name="support_department_id" first={same} options={listChoices(departments)} />}
+        {(services.length > 0 || adds) && <ManagedField list="services" label={t("Service")} name="support_service_id" first={same} options={listChoices(services)} />}
         <label className="field">{t("Add tags (comma separated)")}<input name="tags" maxLength={400} list="ticket-tags" autoComplete="off" /><datalist id="ticket-tags">{tags.map((tag) => <option key={tag} value={tag} />)}</datalist></label>
       </div>
       {manage && staff.length > 0 && <PeoplePicker name="assignee_ids" legend={t("Assign to")} options={staff} hint={t("They take the place of whoever is on these tickets now. Choose nobody to leave that as it is.")} />}

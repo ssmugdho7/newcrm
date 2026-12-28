@@ -56,7 +56,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         <p className="record-reach">{lead.phone && <a href={`tel:${lead.phone.replace(/[^+\d]/g, "")}`}><Phone size={14} aria-hidden="true" />{lead.phone}</a>}{lead.email && <a href={`mailto:${lead.email}`}><Mail size={14} aria-hidden="true" />{lead.email}</a>}
           {place && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`} target="_blank" rel="noopener noreferrer"><MapPin size={14} aria-hidden="true" />{place}<span className="visually-hidden"> {t("(opens in a new tab)")}</span></a>}</p></div>
       <div className="heading-actions no-print">
-        {editable && <LeadStatusForm lead={lead} catalog={catalog} />}
+        {editable && <LeadStatusForm lead={lead} catalog={catalog} plus />}
         {can(viewer, "customers.manage") && !lead.customer && !lost && <Link className={buttonClass({ variant: "primary" })} href={`/admin/customers/convert/${lead.id}`}><UserCheck size={16} aria-hidden="true" />{t("Convert to customer")}</Link>}
         <LeadMenu lead={{ id: lead.id, name: lead.name, lost, junk: Boolean(lead.junk) }} editable={editable} canDelete={can(viewer, "leads.delete")} solar={can(viewer, "solar.manage")} /></div>
     </header>

@@ -4,6 +4,8 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # A tab that was open during an update goes on with the files and actions of the version it started with.
+  NETLIFY_NEXT_SKEW_PROTECTION = "true"
 
 [[headers]]
   for = "/*"

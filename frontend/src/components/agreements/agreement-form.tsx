@@ -5,15 +5,16 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, MapPin, Save } from "lucide-react";
 import { AgreementEditorTools, TemplatePicker } from "./agreement-editor-tools";
 import { ContractTextEditor, type ContractEditorApi } from "./contract-text-editor";
-import { AddContractType } from "./contract-types";
 import { PartyPicker } from "./party-picker";
+import { ManagedField } from "../lists/managed-field";
 import { listError, PeoplePicker } from "../people-picker";
 import { LineItemsEditor } from "../sales/line-items-editor";
 import { changes, FieldInput, inputName } from "../custom-fields/panel";
 import { Button, Panel } from "../ui";
 import { agreementOptions, liveFields, saveAgreement, type AgreementState, type Party } from "@/lib/agreement-actions";
-import { agreementBase, type Agreement, type AgreementKind, type AgreementOptions, type LiveFields, type NamedRef } from "@/lib/agreements";
+import { agreementBase, type Agreement, type AgreementKind, type AgreementOptions, type LiveFields } from "@/lib/agreements";
 import type { CustomFieldValue } from "@/lib/custom-fields";
+import { listChoices } from "@/lib/managed-lists";
 import type { TaxRate } from "@/lib/sales";
 import { fieldsIn, isInitials } from "@/lib/document-html";
 import { useT } from "@/components/i18n-provider";
@@ -172,9 +173,7 @@ export function AgreementForm({ kind, agreement, party: startParty, project: sta
             <small className="field-hint">{t("The customer sees the subject too.")}</small>{problem("title")}</label>
           <div className="form-grid">
             {contract && <label className="field">{t("Contract value (USD)")}<span className="money-box"><span aria-hidden="true">$</span><input name="value" inputMode="decimal" maxLength={16} disabled={!open} defaultValue={agreement?.value_cents ? (agreement.value_cents / 100).toFixed(2) : ""} placeholder="12500.00" aria-invalid={Boolean(error("value_cents")) || undefined} /></span>{problem("value_cents")}</label>}
-            {contract ? <div className="field"><label htmlFor="contract-type">{t("Contract type")}</label><span className="beside"><select id="contract-type" name="type" value={type} onChange={(event) => setType(event.target.value)}>
-              <option value="">{t("Not set")}</option>{options.types.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-              {editable && <AddContractType onAdded={(added: NamedRef) => { setOptions((now) => ({ ...now, types: [...now.types, added] })); setType(String(added.id)); touched(); }} />}</span></div>
+            {contract ? <ManagedField list="contract-types" id="contract-type" label={t("Contract type")} name="type" disabled={!editable} first={<option value="">{t("Not set")}</option>} options={listChoices(options.types)} value={type} onChange={(next) => { setType(next); touched(); }} />
               : <ProposalDetails agreement={agreement} options={options} open={open} today={today} problem={problem} />}
             {contract && <>
               <label className="field"><span>{t("Start date")} <span className="required-mark" aria-hidden="true">*</span></span><input type="date" name="starts_on" required={open} disabled={!open} defaultValue={agreement ? agreement.starts_on ?? "" : today} /></label>

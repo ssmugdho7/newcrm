@@ -140,6 +140,9 @@ class HelpAssistantTest extends TestCase
             'connect our bank' => 'Bring in bank and card transactions',
             'how to delete a lead' => 'Delete a lead',
             'how do i call a coworker' => 'Call a teammate',
+            'rename a lead status' => 'Change the lead statuses',
+            'add a customer group from the form' => 'Sort customers into groups',
+            'the page says something went wrong' => 'When a page does not load',
         ] as $question => $title) {
             $this->assertStringStartsWith($title, HelpGuide::search($question)[0]['guide']->title, $question);
         }
@@ -278,6 +281,8 @@ class HelpAssistantTest extends TestCase
             'registrar un pago' => 'Record a payment',
             'pedir vacaciones' => 'Ask for time off',
             'cambiar mi contraseña' => 'Change your password',
+            'agregar un grupo de clientes' => 'Sort customers into groups',
+            'la página no carga' => 'When a page does not load',
         ] as $question => $key) {
             $this->assertStringStartsWith($key, HelpGuide::search($question, 'es')[0]['guide']->key, $question);
         }

@@ -171,13 +171,16 @@ class KnowledgeBaseController extends Controller
             'position' => ['sometimes', 'integer', 'min:0', 'max:100000'],
         ]);
 
-        return array_filter([
+        $fields = array_filter([
             'name' => trim($input['name']),
             'description' => filled($input['description'] ?? null) ? trim($input['description']) : null,
             'color' => isset($input['color']) ? strtolower($input['color']) : null,
             'active' => (bool) ($input['active'] ?? true),
             'position' => $input['position'] ?? null,
         ], fn ($value, string $key) => $key !== 'position' || $value !== null, ARRAY_FILTER_USE_BOTH);
+
+        // What a change leaves out stays as it is.
+        return $group === null ? $fields : array_intersect_key($fields, $input);
     }
 
     /** @return array<string, mixed> */

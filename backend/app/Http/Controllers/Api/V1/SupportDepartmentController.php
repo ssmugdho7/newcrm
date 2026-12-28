@@ -56,8 +56,11 @@ class SupportDepartmentController extends Controller
         Gate::authorize('manage-crm');
         DB::transaction(function () use ($request, $department): void {
             $input = $this->input($request, $department);
-            $department->fill($input['fields'])->forceFill($input['secret'])->save();
-            $department->members()->sync($input['members']);
+            // What a change leaves out stays as it is, such as the mailbox when only the name is new.
+            $department->fill(array_intersect_key($input['fields'], $request->all()))->forceFill($input['secret'])->save();
+            if ($request->has('member_ids')) {
+                $department->members()->sync($input['members']);
+            }
         });
 
         return response()->json(['data' => $this->present($department->load('members:id,name')->loadCount('tickets'))]);

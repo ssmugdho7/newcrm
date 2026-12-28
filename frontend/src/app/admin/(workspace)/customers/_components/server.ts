@@ -21,6 +21,7 @@ async function fetchRecord<T>(path: string) {
     throw error;
   }
 }
+export const fetchGroups = async () => (await crmApi<{ data: { id: number; name: string }[] }>("/customer-groups")).data.map(({ id, name }) => ({ id, name }));
 export const fetchAccount = (customer: number) => fetchRecord<Account>(`/customers/${customer}`);
 export const fetchContact = (customer: number, contact: number) => fetchRecord<Contact>(`/customers/${customer}/contacts/${contact}`);
 export const fetchConversion = (lead: number) => fetchRecord<Conversion>(`/leads/${lead}/conversion`);

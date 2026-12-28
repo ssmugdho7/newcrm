@@ -48,7 +48,7 @@ export function watchForCrashes(page: Page) {
   });
   return {
     async assertHealthy() {
-      await expect(page.getByText("Workspace unavailable")).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: /^(This page did not load|The CRM was updated)$/ })).toHaveCount(0);
       expect(errors, "uncaught browser errors").toEqual([]);
     },
   };

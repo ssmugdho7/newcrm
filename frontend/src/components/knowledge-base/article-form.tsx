@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button, Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
+import { ManagedField } from "@/components/lists/managed-field";
 import { RichTextEditor } from "./rich-text-editor";
 import { deleteArticle, saveArticle } from "@/lib/knowledge-base-actions";
 import type { KbArticle, KbGroup } from "@/lib/knowledge-base";
@@ -16,12 +17,9 @@ export function ArticleForm({ article, groups, defaultGroup }: { article?: KbArt
     <label className="field">{t("Title")}<input name="subject" required maxLength={191} defaultValue={article?.subject} placeholder={t("How do I pay an invoice online?")}
       aria-invalid={Boolean(error("subject")) || undefined} />
       {error("subject") && <small className="field-error">{t(error("subject"))}</small>}</label>
-    <label className="field">{t("Group")}
-      <select name="knowledge_base_group_id" required defaultValue={article?.group.id ?? defaultGroup ?? ""} aria-invalid={Boolean(error("knowledge_base_group_id")) || undefined}>
-        <option value="" disabled>{t("Pick a group")}</option>
-        {groups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.active ? "" : ` ${t("(hidden)")}`}</option>)}
-      </select>
-      {error("knowledge_base_group_id") && <small className="field-error">{t(error("knowledge_base_group_id"))}</small>}</label>
+    <ManagedField list="article-groups" label={t("Group")} name="knowledge_base_group_id" required start={String(article?.group.id ?? defaultGroup ?? "")} invalid={Boolean(error("knowledge_base_group_id"))}
+      first={<option value="" disabled>{t("Pick a group")}</option>} options={groups.map((group) => ({ value: String(group.id), label: group.active ? group.name : `${group.name} ${t("(hidden)")}` }))}>
+      {error("knowledge_base_group_id") && <small className="field-error">{t(error("knowledge_base_group_id"))}</small>}</ManagedField>
     <RichTextEditor name="body" label={t("Article")} defaultValue={article?.body ?? ""} invalid={Boolean(error("body"))} describedBy={error("body") ? "article-body-error" : "article-body-hint"} />
     {error("body") ? <small className="field-error" id="article-body-error">{t(error("body"))}</small>
       : <small className="field-hint" id="article-body-hint">{t("Pasted text arrives without formatting. Links open in a new tab for readers.")}</small>}

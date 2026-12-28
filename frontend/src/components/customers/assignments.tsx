@@ -2,6 +2,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { Button, Panel } from "@/components/ui";
+import { GroupsField } from "@/components/customers/groups-field";
 import { PeoplePicker } from "@/components/people-picker";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { deleteGroup, saveAssignments, saveGroup, type GroupState } from "@/lib/customer-group-actions";
@@ -27,11 +28,7 @@ export function CustomerAssignments({ customer, managers, groups, staff, allGrou
     <details><summary>{t("Change account managers and groups")}</summary>
       <form action={action} className="form-stack">
         <PeoplePicker name="manager_ids" legend={t("Account managers")} options={staff} current={managers} />
-        <fieldset className="staff-picker"><legend>{t("Groups")}</legend>
-          {allGroups.length ? <div className="staff-options">{allGroups.map((group) => <label className="staff-option" key={group.id}>
-            <input type="checkbox" name="group_ids" value={group.id} defaultChecked={groups.some(({ id }) => id === group.id)} /> {group.name}
-          </label>)}</div> : <p>{t("No groups yet.")} <Link href="/admin/customers/groups">{t("Add groups")}</Link> {t("to sort customers.")}</p>}
-        </fieldset>
+        <GroupsField groups={allGroups} current={groups} />
         <Notice state={state} />
         <div><Button variant="primary" disabled={busy}>{busy ? t("Saving…") : t("Save account managers and groups")}</Button></div>
       </form>

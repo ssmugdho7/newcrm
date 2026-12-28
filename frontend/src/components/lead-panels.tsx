@@ -7,9 +7,11 @@ import { DeleteDialog } from "@/components/delete-dialog";
 import { addLeadActivity, addLeadNote, assignLead, deleteLeadNote, updateLeadDetails, updateLeadNote } from "@/lib/lead-actions";
 import { initials, type Lead, type StaffMember } from "@/lib/crm";
 import type { LeadCatalog, LeadNote } from "@/lib/leads";
+import { listChoices } from "@/lib/managed-lists";
 import { dateTime, toLocalInput } from "@/lib/follow-up";
 import { timeAgo } from "@/lib/work";
 import { LeadDetailFields } from "./lead-detail-fields";
+import { ManagedField } from "@/components/lists/managed-field";
 import { useT } from "@/components/i18n-provider";
 
 /** What is known about the lead (the children), and the form that changes it in place. */
@@ -17,7 +19,7 @@ export function LeadDetailsPanel({ lead, catalog, editable, start, children }: {
   const t = useT();
   const [open, setOpen] = useState(Boolean(start) && editable);
   const [name, setName] = useState(lead.name);
-  const [contact, setContact] = useState({ email: lead.email ?? "", phone: lead.phone ?? "", source: lead.source });
+  const [contact, setContact] = useState({ email: lead.email ?? "", phone: lead.phone ?? "" });
   const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof updateLeadDetails>>, data: FormData) => {
     const result = await updateLeadDetails(lead.id, previous, data);
     if (result.saved) setOpen(false);
@@ -35,8 +37,7 @@ export function LeadDetailsPanel({ lead, catalog, editable, start, children }: {
         <label className="field field-wide">{t("Full name")}<input name="name" required maxLength={255} value={name} onChange={(event) => setName(event.target.value)} />{err("name")}</label>
         <label className="field">{t("Email address")}<input name="email" type="email" maxLength={254} value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} />{err("email")}</label>
         <label className="field">{t("Phone number")}<input name="phone" type="tel" maxLength={50} value={contact.phone} onChange={(event) => setContact({ ...contact, phone: event.target.value })} />{err("phone")}</label>
-        <label className="field">{t("Source")}<select name="source" value={contact.source} onChange={(event) => setContact({ ...contact, source: event.target.value })}>
-          {catalog.sources.map((option) => <option key={option.key} value={option.key}>{option.name}</option>)}</select>{err("source")}</label>
+        <ManagedField list="lead-sources" label={t("Source")} name="source" options={listChoices(catalog.sources)} start={lead.source}>{err("source")}</ManagedField>
       </div>
       <LeadDetailFields lead={lead} errors={state.fields} />
       {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}

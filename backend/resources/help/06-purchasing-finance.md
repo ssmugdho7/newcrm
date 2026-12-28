@@ -87,7 +87,7 @@ The cards on top add up the year: everything, billable, non billable, not invoic
 Page: /admin/expense-categories
 Needs: admin
 Also: rename category add cost type order materials labor
-Open **Settings > Expense categories**. Change a name and press **Save**, or add a new one at the end. The arrows set the order in which they are offered. A category that expenses use can be renamed but not removed.
+Open **Settings > Expense categories**. Change a name and press **Save**, or add a new one at the end. The arrows set the order in which they are offered. A category that expenses use can be renamed but not removed. The **+** beside the category on the expense form adds one or changes a name too.
 
 ## See income, spending and who owes money
 Page: /admin/reports

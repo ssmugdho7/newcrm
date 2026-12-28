@@ -53,6 +53,21 @@ class SupportDepartmentsTest extends TestCase
         $this->assertDatabaseMissing('support_departments', ['id' => $billing]);
     }
 
+    public function test_a_new_name_alone_leaves_the_rest_of_a_department_as_it_was(): void
+    {
+        $this->as(User::factory()->create(['role' => UserRole::Admin]));
+        $tech = User::factory()->create(['role' => UserRole::Staff]);
+        $id = $this->postJson('/api/v1/support/departments', ['name' => 'Roofing', 'email' => 'roof@example.test', 'hidden_from_customers' => true, 'member_ids' => [$tech->id],
+            'mail_enabled' => true, 'imap_host' => 'mail.example.test', 'imap_username' => 'roof', 'imap_password' => 'S3cret-pass'])->assertCreated()->json('data.id');
+
+        $this->patchJson("/api/v1/support/departments/{$id}", ['name' => 'Roofs and gutters'])->assertOk()
+            ->assertJsonPath('data.name', 'Roofs and gutters')->assertJsonPath('data.email', 'roof@example.test')->assertJsonPath('data.hidden_from_customers', true)
+            ->assertJsonPath('data.members.0.id', $tech->id)->assertJsonPath('data.mail.enabled', true)->assertJsonPath('data.mail.host', 'mail.example.test')->assertJsonPath('data.mail.password_set', true);
+        // The form sends everything, so what is emptied there goes.
+        $this->patchJson("/api/v1/support/departments/{$id}", ['name' => 'Roofs and gutters', 'email' => null, 'hidden_from_customers' => false, 'member_ids' => [], 'mail_enabled' => false])->assertOk()
+            ->assertJsonPath('data.email', null)->assertJsonPath('data.hidden_from_customers', false)->assertJsonPath('data.members', [])->assertJsonPath('data.mail.enabled', false);
+    }
+
     public function test_department_members_see_work_and_hear_about_its_tickets_and_nobody_else_does(): void
     {
         Notification::fake();

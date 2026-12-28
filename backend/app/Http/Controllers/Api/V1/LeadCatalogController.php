@@ -9,6 +9,7 @@ use App\Models\LeadStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -30,10 +31,10 @@ class LeadCatalogController extends Controller
     {
         Gate::authorize('manage-crm');
         $input = $request->validate($this->statusRules());
-        $status = LeadStatus::create($input + [
+        $status = DB::transaction(fn (): LeadStatus => LeadStatus::create($input + [
             'key' => $this->uniqueKey(LeadStatus::class, $input['name']),
-            'position' => (int) LeadStatus::max('position') + 1,
-        ]);
+            'position' => $this->newPosition($input['outcome']),
+        ]));
 
         return response()->json(['data' => $status], 201);
     }
@@ -42,7 +43,7 @@ class LeadCatalogController extends Controller
     {
         Gate::authorize('manage-crm');
         $record = LeadStatus::findOrFail($status);
-        $input = $request->validate($this->statusRules(true));
+        $input = $request->validate($this->statusRules($record));
         if (in_array($record->key, LeadStatus::SYSTEM_KEYS, true) && isset($input['outcome']) && $input['outcome'] !== $record->outcome) {
             abort(409, 'Won and Lost keep their outcome. Rename them instead.');
         }
@@ -65,7 +66,7 @@ class LeadCatalogController extends Controller
     public function storeSource(Request $request): JsonResponse
     {
         Gate::authorize('manage-crm');
-        $input = $request->validate(['name' => ['required', 'string', 'max:80']]);
+        $input = $request->validate(['name' => ['required', 'string', 'max:80', Rule::unique('lead_sources', 'name')]]);
         $source = LeadSource::create($input + [
             'key' => $this->uniqueKey(LeadSource::class, $input['name']),
             'position' => (int) LeadSource::max('position') + 1,
@@ -79,7 +80,7 @@ class LeadCatalogController extends Controller
         Gate::authorize('manage-crm');
         $record = LeadSource::findOrFail($source);
         $record->update($request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:80'],
+            'name' => ['sometimes', 'required', 'string', 'max:80', Rule::unique('lead_sources', 'name')->ignore($record->id)],
             'position' => ['sometimes', 'integer', 'between:0,1000'],
         ]));
 
@@ -96,12 +97,27 @@ class LeadCatalogController extends Controller
         return response()->noContent();
     }
 
-    private function statusRules(bool $updating = false): array
+    /** A status leads are still worked in goes after the last one like it, so Won and Lost stay at the end. */
+    private function newPosition(string $outcome): int
     {
-        $sometimes = $updating ? ['sometimes'] : [];
+        if ($outcome !== 'open') {
+            return (int) LeadStatus::max('position') + 1;
+        }
+        $position = (int) LeadStatus::where('outcome', 'open')->max('position') + 1;
+        if (LeadStatus::where('position', $position)->exists()) {
+            LeadStatus::where('position', '>=', $position)->increment('position');
+        }
+
+        return $position;
+    }
+
+    /** @return array<string, mixed> */
+    private function statusRules(?LeadStatus $record = null): array
+    {
+        $sometimes = $record === null ? [] : ['sometimes'];
 
         return [
-            'name' => [...$sometimes, 'required', 'string', 'max:80'],
+            'name' => [...$sometimes, 'required', 'string', 'max:80', Rule::unique('lead_statuses', 'name')->ignore($record?->id)],
             'color' => [...$sometimes, 'required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'outcome' => [...$sometimes, 'required', 'string', Rule::in(LeadStatus::OUTCOMES)],
             'position' => ['sometimes', 'integer', 'between:0,1000'],

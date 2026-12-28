@@ -2,11 +2,13 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { FileField } from "@/components/file-field";
+import { ManagedField } from "@/components/lists/managed-field";
 import { useUploadTypes } from "@/components/upload-types-context";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { repeatUnits } from "@/lib/delivery";
 import { saveExpense } from "@/lib/expense-actions";
 import { expenseMethods, paidWithTypes, type Expense, type ExpenseCategory, type PaidWith } from "@/lib/finance";
+import { listChoices } from "@/lib/managed-lists";
 import { parseCents, taxLabel, todayInNewYork, usd, type LineTax } from "@/lib/sales";
 import { useT } from "@/components/i18n-provider";
 
@@ -42,8 +44,7 @@ export function ExpenseForm({ expense, options, copy, customer, project }: Props
       {!expense && <FileField name="receipts" multiple maxFiles={5} maxTotalBytes={10 * 1024 * 1024} label={t("Receipt")} accept={types.accept} hint={types.hint} maxBytes={types.maxBytes} />}
       <div className="form-grid">
         <label className="field">{t("What was it for?")}<input name="title" required maxLength={160} value={values.title} onChange={set("title")} placeholder={t("Composite deck boards")} />{error("title")}</label>
-        <label className="field">{t("Category")}<select name="category" required value={values.category} onChange={set("category")}>
-          {options.categories.map(({ key, name }) => <option key={key} value={key}>{t(name)}</option>)}</select>{error("category")}</label>
+        <ManagedField list="expense-categories" label={t("Category")} name="category" required options={listChoices(options.categories, t)} value={values.category} onChange={(category) => setValues((now) => ({ ...now, category }))}>{error("category")}</ManagedField>
         <label className="field">{t("Amount")}<span className="money-input"><span aria-hidden="true">$</span><input name="amount" inputMode="decimal" required maxLength={12} value={values.amount} onChange={set("amount")} placeholder="0.00" /></span>{error("amount_cents")}</label>
         <label className="field">{t("Date")}<input type="date" name="spent_on" required value={values.spent_on} onChange={set("spent_on")} />{error("spent_on")}</label>
         <label className="field">{t("Vendor")}<input name="vendor" maxLength={120} value={values.vendor} onChange={set("vendor")} placeholder={t("Where you paid")} />{error("vendor")}</label>

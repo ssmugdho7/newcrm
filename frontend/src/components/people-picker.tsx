@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Search, X } from "lucide-react";
 import { initials } from "@/lib/crm";
 import { useT } from "@/components/i18n-provider";
+import { useAfterReset } from "@/lib/use-after-reset";
 
 type Person = { id: number; name: string };
 type Props = {
@@ -71,17 +72,7 @@ export function PeoplePicker({ name, legend, options, selected, current = [], hi
     }
   }
 
-  // A form that empties itself after an action unticks the boxes behind React's back: tick them again.
-  const latest = useRef(chosen);
-  useLayoutEffect(() => { latest.current = chosen; }, [chosen]);
-  useEffect(() => {
-    const form = box.current?.form;
-    if (!form) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const onReset = () => { timer = setTimeout(() => box.current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((row) => { row.checked = latest.current.includes(Number(row.value)); })); };
-    form.addEventListener("reset", onReset);
-    return () => { clearTimeout(timer); form.removeEventListener("reset", onReset); };
-  }, []);
+  useAfterReset(box, () => box.current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((row) => { row.checked = chosen.includes(Number(row.value)); }));
 
   return <fieldset className="people-picker" ref={box}>
     <legend>{legend}{picked.length > 0 && <span className="people-count">{t("{count} chosen", { count: picked.length })}</span>}</legend>

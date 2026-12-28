@@ -4,7 +4,7 @@
 Page: /admin/leads/new
 Also: consulta nueva crear prospecto nuevo lead
 1. Abra **Prospectos** y presione **Nuevo prospecto**.
-2. Complete el nombre y los datos de contacto, y luego el estado, el origen y el personal asignado (una persona o varias).
+2. Complete el nombre y los datos de contacto, y luego el estado, el origen y el personal asignado (una persona o varias). Los administradores ven un **+** junto al estado y al origen.
 3. Presione **Crear prospecto**.
 
 Marque **Prospecto público** si todo el personal debe verlo. Las personas asignadas reciben un aviso.
@@ -64,6 +64,8 @@ Also: etapas del embudo renombrar agregar estado origen color
 1. Abra **Configuración > Estados y orígenes de prospectos**.
 2. Agregue, renombre o cambie el color de un estado u origen y guárdelo.
 
+O quédese en el prospecto: el **+** junto a **Estado** y **Origen** agrega uno o cambia un nombre, y lo que escribió se queda.
+
 Siempre existen los estados de ganado y perdido. No se puede quitar un estado u origen que use algún prospecto.
 
 ## Poner un formulario de prospectos en el sitio web
@@ -92,7 +94,7 @@ Page: /admin/customers/new
 Needs: customers.manage
 Also: cliente nuevo cuenta crear sitio web hogar empresa
 1. Abra **Clientes** y presione **Nuevo cliente**.
-2. Escriba el nombre. El teléfono, el sitio web, hogar o empresa, la dirección de facturación y la dirección del servicio son opcionales. Guarde.
+2. Escriba el nombre. El teléfono, el sitio web, hogar o empresa, los grupos, la dirección de facturación y la dirección del servicio son opcionales. Guarde.
 3. En la página del cliente, abra **Contactos** y presione **Agregar contacto** para agregar a las personas. La primera es el contacto principal, que aparece en la lista.
 
 ## Importar clientes desde una hoja de cálculo
@@ -138,9 +140,9 @@ Abra el cliente. **Editar cliente** cambia los datos de la cuenta. En **Contacto
 ## Organizar clientes en grupos y asignar responsables de cuenta
 Page: /admin/customers/groups
 Needs: customers.manage
-Also: grupos de clientes segmento categoría responsable gerente de cuenta encargado
-1. Abra **Configuración > Grupos de clientes** (o **Clientes > Grupos**) y agregue el grupo.
-2. Abra un cliente, busque **Encargados y grupos de la cuenta**, elija y presione **Guardar encargados y grupos**.
+Also: grupos de clientes segmento categoría responsable gerente de cuenta encargado agregar renombrar grupo nuevo en el formulario
+1. Marque los grupos al agregar un cliente o al presionar **Editar cliente**. **Agregar grupo**, junto a ellos, crea uno nuevo o cambia un nombre. **Configuración > Grupos de clientes** (o **Clientes > Grupos**) tiene la lista completa.
+2. Para los encargados, abra un cliente, busque **Encargados y grupos de la cuenta**, elija y presione **Guardar encargados y grupos**.
 
 **Filtros** en la página de clientes busca por grupo o responsable. Para elegir los grupos de muchos clientes a la vez, márquelos y presione **Cambiar los seleccionados**.
 
