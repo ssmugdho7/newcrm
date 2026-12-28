@@ -192,3 +192,6 @@ const SOON = { en: ["Let me check.", "One second.", "Let me look."], es: ["Déja
 const STILL = { en: ["Still on it, one more moment.", "Almost there."], es: ["Sigo en eso, un momento más.", "Ya casi."] };
 export const soon = (lang: Lang) => inTurn(`soon${lang}`, SOON[lang]);
 export const still = (lang: Lang) => inTurn(`still${lang}`, STILL[lang]);
+const WAITING = new Set([SOON, STILL].flatMap((x) => [...x.en, ...x.es]).map(plain));
+/** Exactly what the CRM says while it is looking something up. */
+export const isWaiting = (said: string) => WAITING.has(plain(said));
