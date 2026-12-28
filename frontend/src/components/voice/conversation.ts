@@ -32,6 +32,8 @@ const GONE = 300_000;
 const HALF_WAITS = 9000;
 const REGRET = 25_000;
 const RECENT = 90_000;
+/** Filling in a form people stop to think, and go on: it does not talk in between. In ms. */
+const THINKS = 1200;
 /** An answer without a card goes away after it was said. */
 const FADES = 10_000;
 
@@ -134,8 +136,6 @@ export class Conversation {
   /** "Stop": this job and the ones before it, and what was said meanwhile. */
   private halted = 0;
   private halts = 0;
-  /** The last command. */
-  private lately = "";
   /** What was done before a sentence was over: its first command, and the form that was opened for it. `from`: the page it was said on. */
   private readonly did = new WeakMap<object, { early?: string; form?: string; from?: string }>();
   /** That page, while the sentence is read: "open the invoices" means only the open ones once the invoices are there. */
@@ -148,8 +148,7 @@ export class Conversation {
   private told?: { out: Outcome; lang: Lang };
 
   private alive = 0;
-  /** When somebody spoke up while the CRM was speaking, and when it was silent again. */
-  private cutIn = 0;
+  /** When the CRM was silent again. */
   private spoke = 0;
   private away = 0;
   /** Sentences in a row that were nothing for the CRM, and whether it said so. */
@@ -167,17 +166,25 @@ export class Conversation {
     this.app = app;
     const choice = savedChoice();
     this.mouth = new Mouth({
-      calm: () => this.ears?.calm ?? true,
+      calm: (breath) => this.ears?.calm(breath) ?? true,
+      // People and the CRM take turns: it listens again when it has finished.
       on: (saying) => {
-        this.ears?.saying(saying);
         this.alive = Date.now();
-        if (!saying) this.spoke = Date.now();
-        this.set({ speaking: saying !== null });
-        if (!saying) this.fade();
+        if (saying) {
+          this.never("words");
+          this.set({ speaking: true, hearing: false });
+          return this.ears?.hold(saying);
+        }
+        this.spoke = Date.now();
+        const over = () => {
+          this.set({ speaking: this.mouth.speaking });
+          this.fade();
+        };
+        if (this.ears) this.ears.release(over);
+        else over();
       },
-      read: (part, sure, first) => {
-        // Its own voice is heard by the microphone, also when it only says "one second".
-        this.ears?.reached(part, sure);
+      begun: () => this.ears?.sounding(),
+      read: (part, _sure, first) => {
         if (!first) this.set({ read: Math.min(1, part / this.shown) });
       },
       beat: (loud) => this.events.beat(loud),
@@ -239,15 +246,6 @@ export class Conversation {
       onWords: (take, quiet, of) => this.onWords(take, quiet, of),
       onSentence: (takes, of) => this.onSentence(takes, of),
       onLevel: (loud) => this.events.level(loud),
-      real: (said, lang, strict) => {
-        const h = strict ? this.knowStrictly(said, lang) : this.know(said, lang);
-        // "Opening Calendar" must not open the calendar once more.
-        return Boolean(h?.sure && !h.weak && !(strict && keyOf(h) === this.lately));
-      },
-      onSpeakUp: () => {
-        this.cutIn = Date.now();
-        this.mouth.hush();
-      },
       onTrouble: (trouble) => {
         this.set({ trouble, power: "off", reply: null, hearing: false });
         this.events.level(0);
@@ -314,8 +312,8 @@ export class Conversation {
 
   /** The ball was pressed: the one thing that makes sense now. */
   press() {
-    const { speaking, working, power, lang } = this.view;
-    if (speaking) this.mouth.hush();
+    const { speaking, hearing, working, power, lang } = this.view;
+    if (speaking && !hearing) this.mouth.hush();
     else if (working) this.halt(lang);
     else if (power === "on") this.sleep("paused");
     else if (power !== "starting") void this.wake();
@@ -365,8 +363,8 @@ export class Conversation {
 
   /* ---------------------------------------------------------------- answering */
 
-  /** Show what happened, and say it. `aside`: about the voice itself, so the card and the choices stay. `whole`: say all of it once more. */
-  answer(out: Outcome, lang: Lang, aside = false, whole = false) {
+  /** Show what happened, and say it. `aside`: about the voice itself, so the card and the choices stay. `whole`: say all of it once more. `breath`: see mouth.ts. */
+  answer(out: Outcome, lang: Lang, aside = false, whole = false, breath?: number) {
     const mine = ++this.answers;
     this.never("soon", "still", "fade");
     if (out.later) {
@@ -386,10 +384,10 @@ export class Conversation {
     const old = aside ? this.view.reply : null;
     const few = out.choices && out.choices.length <= 4 ? out.choices.map((c, i) => ` ${i + 1}, ${c.title}.`).join("") : "";
     // All of the choices, also when some of them were read out a moment ago.
-    const spoken = this.mouth.say(out.line + few, lang, { whole: whole || few !== "" });
+    const spoken = this.mouth.say(out.line + few, lang, { whole: whole || few !== "", breath });
     if (!aside) this.told = { out, lang };
     this.shown = out.line.length / (out.line.length + few.length);
-    this.set({ lang, fresh: false, read: spoken ? 0 : 1, reply: old ? { ...old, line: out.line, tone: out.tone } : out });
+    this.set({ lang, fresh: false, speaking: this.mouth.speaking, read: spoken ? 0 : 1, reply: old ? { ...old, line: out.line, tone: out.tone } : out });
     if (out.done) {
       this.set({ done: true });
       this.after("done", 1800, () => this.set({ done: false }));
@@ -412,12 +410,10 @@ export class Conversation {
 
   /** "Stop": what it is saying, else what it is doing. False when there was nothing to stop. */
   private halt(lang: Lang): boolean {
-    const now = Date.now();
-    if (this.view.speaking || now - this.cutIn < 3000 || now - this.spoke < 2500) {
-      this.mouth.hush();
-      return true;
-    }
-    if (!this.busy && !this.view.working) return false;
+    // "Stop" to a voice that has just finished means only that.
+    const talking = this.view.speaking || Date.now() - this.spoke < 2500;
+    this.mouth.hush();
+    if (!this.busy && !this.view.working) return talking;
     this.halted = this.jobs;
     this.halts++;
     this.turn++;
@@ -445,8 +441,7 @@ export class Conversation {
     // About the voice itself. What is on the page, and what was offered, stays.
     switch (c.do) {
       case "stop":
-        // "Stop" to a voice that is speaking means only that.
-        return Date.now() - this.cutIn < 3000 ? undefined : this.events.close();
+        return this.events.close();
       case "halt":
         return this.halt(lang) ? undefined : this.events.close();
       case "pause":
@@ -493,7 +488,6 @@ export class Conversation {
     }
 
     this.set({ fresh: false });
-    this.lately = keyOf(h);
     // "Opening Customers" was only the half of "open customer Parker".
     if (!started) this.mouth.hush();
     const { turn } = this;
@@ -538,7 +532,13 @@ export class Conversation {
             told.push(out.line);
             continue;
           }
-          this.answer(told.length ? { ...out, line: [...told.splice(0), out.line].join(" ") } : out, lang);
+          this.answer(
+            told.length ? { ...out, line: [...told.splice(0), out.line].join(" ") } : out,
+            lang,
+            false,
+            false,
+            command.do === "fill" || command.do === "create" ? THINKS : undefined,
+          );
           // Not done, or not all of it: do not go on (and never save half of it). A question is for them to answer first.
           const next = all[i + 1];
           if (out.tone !== "ok") break;
@@ -614,8 +614,6 @@ export class Conversation {
   /* ---------------------------------------------------------------- understanding */
 
   private know = (said: string, lang: Lang) => understand(said, this.app.catalog, lang, this.screen);
-  /** Without the box somebody clicked in, which takes any words. */
-  private knowStrictly = (said: string, lang: Lang) => understand(said, this.app.catalog, lang, { ...this.screen, form: () => ({ ...readScreen(), chosen: null }) });
   private get main(): Lang {
     return this.view.choice === "auto" ? (learned ?? this.speak) : this.view.choice;
   }
@@ -718,8 +716,8 @@ export class Conversation {
     const said = takes[at]!.texts[0]!;
     // "Okay", "um", "well": they are thinking.
     if (isHush(said) && !this.rest) return this.forget();
-    // A piece of the CRM's own voice, misheard.
-    if (takes[at]!.echo && (!alone || alone.weak) && !said.includes(" ")) return this.forget();
+    // The end of the CRM's own voice, from a loudspeaker that is late.
+    if (takes[at]!.mine && (!alone?.sure || alone.weak)) return this.forget();
     // "Okay" and names sound the same in both languages: then the language stays as it was.
     const spoken = languageOf(words(said), alone ? takes[at]!.lang : this.main);
     // "Open the…" and then "customers": together they are one command.
@@ -744,7 +742,7 @@ export class Conversation {
       this.turn++;
       return;
     }
-    // "Yes, delete it" has to come from a person, and the CRM says those words itself when it asks.
+    // "Yes, delete it" has to come from a person, and the CRM's own question ends with those words.
     if (h?.command.do === "agree" && takes[at]!.mine && (this.agree || this.app.deletes)) {
       heard();
       return this.answer({ line: text(h.lang, "onceMore"), tone: "care" }, h.lang, true);
