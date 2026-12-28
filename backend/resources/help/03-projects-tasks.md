@@ -66,7 +66,7 @@ Hours and expenses on an invoice aren't offered again. If you delete the draft, 
 Page: /admin/project-statuses
 Needs: admin
 Also: rename add project stage step color order workflow
-Open **Settings > Project statuses**. Add, rename, recolour or reorder the steps. **Stands for** says whether its projects count as planned, in progress, completed or cancelled. A status that any project uses can't be removed.
+Open **Settings > Project statuses**. Add, rename, recolour or reorder the steps. **Stands for** says whether its projects count as planned, in progress, completed or cancelled. A status that any project uses can't be removed. The **+** beside the status on the project form adds one or changes a name too.
 
 ## Create a task on a project
 Page: /admin/projects

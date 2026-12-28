@@ -9,6 +9,7 @@ import { NotificationBell } from "@/components/follow-up/notification-bell";
 import type { CrmNotice } from "@/lib/follow-up";
 import type { RingingAlarm } from "@/lib/alarms";
 import { requestTime, type TimeEntry } from "@/lib/work";
+import { ViewerProvider } from "@/components/viewer-context";
 import { ActivityTracker } from "@/components/views/activity-tracker";
 import { crmApi, getT, requireUser } from "@/lib/api";
 import { signOut } from "@/lib/actions";
@@ -34,7 +35,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     user={{ name: user.name, initials: initials(user.name), role: user.role === "admin" ? t("Administrator") : t("Staff") }}
     signOut={signOut.bind(null, "staff")}>
     <ActivityTracker />
-    <UploadTypesProvider value={uploads}>{user.browser_phone ? <BrowserPhone>{children}</BrowserPhone> : children}</UploadTypesProvider>
+    <ViewerProvider viewer={{ role: user.role, permissions: user.permissions ?? [] }}><UploadTypesProvider value={uploads}>{user.browser_phone ? <BrowserPhone>{children}</BrowserPhone> : children}</UploadTypesProvider></ViewerProvider>
     <HelpChat userId={user.id} isAdmin={user.role === "admin"} />
     <Voice locale={locale} isAdmin={user.role === "admin"} permissions={user.permissions ?? []} addons={addons.map(({ href, label }) => ({ href, label }))} />
   </WorkspaceFrame></I18nProvider>;

@@ -5,11 +5,14 @@ import { UserPlus, UserRound } from "lucide-react";
 import { PartyPicker } from "@/components/agreements/party-picker";
 import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";
+import { ManagedField } from "@/components/lists/managed-field";
 import { listError, PeoplePicker } from "@/components/people-picker";
 import { Button } from "@/components/ui";
 import { useUploadTypes } from "@/components/upload-types-context";
+import { useMay } from "@/components/viewer-context";
 import type { Party } from "@/lib/agreement-actions";
 import type { Area, StaffMember } from "@/lib/crm";
+import { listChoices, managedLists } from "@/lib/managed-lists";
 import { fillMergeFields, type ReplyContext } from "@/lib/saved-replies";
 import { createTicket, findContacts, sendTicketReply, ticketProjects, updateTicket } from "@/lib/support-actions";
 import { attachmentLimits, ticketPriorities, ticketStatuses, type DepartmentOption, type StaffTicket, type SupportContact, type SupportService, type TicketActionState } from "@/lib/support";
@@ -42,18 +45,17 @@ function PriorityField({ id, defaultValue = "normal" }: { id: string; defaultVal
 
 function DepartmentField({ id, departments, defaultValue }: { id: string; departments?: DepartmentOption[]; defaultValue?: number | null }) {
   const t = useT();
-  if (!departments?.length) return null;
-  return <div className="field"><label htmlFor={id}>{t("Department")}</label>
-    <select id={id} name="support_department_id" defaultValue={defaultValue ?? ""}>
-      <option value="">{t("No department")}</option>
-      {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
-    </select></div>;
+  // Without any departments only whoever can add the first one has a use for the field.
+  const adds = useMay(managedLists.departments.may);
+  if (!departments || (!departments.length && !adds)) return null;
+  return <ManagedField list="departments" id={id} label={t("Department")} name="support_department_id" first={<option value="">{t("No department")}</option>} options={listChoices(departments)} start={String(defaultValue ?? "")} />;
 }
 
 function ServiceField({ services, defaultValue }: { services: SupportService[]; defaultValue?: number | null }) {
   const t = useT();
-  if (!services.length) return null;
-  return <label className="field">{t("Service")}<select name="support_service_id" defaultValue={defaultValue ?? ""}><option value="">{t("Not said")}</option>{services.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>;
+  const adds = useMay(managedLists.services.may);
+  if (!services.length && !adds) return null;
+  return <ManagedField list="services" label={t("Service")} name="support_service_id" first={<option value="">{t("Not said")}</option>} options={listChoices(services)} start={String(defaultValue ?? "")} />;
 }
 
 const CopyField = ({ value }: { value?: string }) => {

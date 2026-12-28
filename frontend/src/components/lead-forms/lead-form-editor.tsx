@@ -2,10 +2,12 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui";
+import { ManagedField } from "@/components/lists/managed-field";
 import { listError, PeoplePicker } from "@/components/people-picker";
 import { saveLeadForm } from "@/lib/lead-form-actions";
 import type { FieldOption, LeadFormRecord } from "@/lib/lead-forms";
 import type { LeadCatalog } from "@/lib/leads";
+import { listChoices } from "@/lib/managed-lists";
 import type { StaffMember } from "@/lib/crm";
 import { useT } from "@/components/i18n-provider";
 
@@ -31,14 +33,8 @@ export function LeadFormEditor({ form, options, catalog, staff }: Props) {
     {!web && <label className="field">{t("Facebook form ID (optional)")}<input name="facebook_form_id" inputMode="numeric" pattern="[0-9]{1,40}" maxLength={40} defaultValue={form?.facebook_form_id ?? ""} aria-invalid={Boolean(error("facebook_form_id"))} />
       <small className="field-hint">{t("Leave empty to take leads from every Facebook lead form. A route with a form ID wins over the catch-all for that form.")}</small></label>}
     <div className="form-grid">
-      <label className="field">{t("New leads get the status")}
-        <select name="status" required defaultValue={form?.status ?? catalog.statuses[0]?.key}>
-          {catalog.statuses.map((status) => <option key={status.key} value={status.key}>{status.name}</option>)}
-        </select></label>
-      <label className="field">{t("Source")}
-        <select name="source" required defaultValue={form?.source ?? (catalog.sources.some((source) => source.key === "website") ? "website" : catalog.sources[0]?.key)}>
-          {catalog.sources.map((source) => <option key={source.key} value={source.key}>{source.name}</option>)}
-        </select></label>
+      <ManagedField list="lead-statuses" label={t("New leads get the status")} name="status" required options={listChoices(catalog.statuses)} start={form?.status ?? catalog.statuses[0]?.key} />
+      <ManagedField list="lead-sources" label={t("Source")} name="source" required options={listChoices(catalog.sources)} start={form?.source ?? (catalog.sources.some((source) => source.key === "website") ? "website" : catalog.sources[0]?.key)} />
       {web && <label className="field">{t("Button text")}<input name="submit_label" maxLength={60} defaultValue={form?.submit_label ?? "Send"} /></label>}
     </div>
     <PeoplePicker name="assignee_ids" legend={t("Assign new leads to")} options={staff} current={form?.assignees} error={listError(state.fields, "assignee_ids")}

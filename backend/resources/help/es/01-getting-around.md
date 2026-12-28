@@ -106,6 +106,14 @@ Page: /admin
 Also: permiso denegado acceso falta menú no aparece oculto autorizado
 Cada página necesita un permiso que le da un administrador. Si una página no está en su menú, pida a un administrador que abra **Configuración > Personal y permisos**, abra su tarjeta y marque la función. El cambio se ve la próxima vez que cargue una página. Algunas páginas, como Apariencia y Complementos y conexiones, son solo para administradores.
 
+## Cuando una página no se carga
+Page: /admin
+Also: error mensaje algo salió mal página en blanco trabada no carga recargar actualizar actualizado versión nueva
+1. Presione **Volver a cargar la página**.
+2. Si estaba guardando algo, búsquelo en su lista antes de escribirlo otra vez. Muchas veces ya está ahí.
+
+**El CRM se actualizó** significa que se publicó una versión nueva mientras la pestaña estaba abierta. La página se vuelve a cargar sola; si no lo hace, presione el mismo botón. Si una página sigue fallando después de unos minutos, diga a un administrador qué página es y qué presionó.
+
 ## Eliminar un prospecto, proyecto, tarea u otro registro
 Page: /admin
 Also: borrar quitar papelera cancelar registro eliminar

@@ -46,6 +46,30 @@ class LeadDetailsTest extends TestCase
         $this->deleteJson('/api/v1/lead-statuses/'.$status['id'])->assertNoContent();
     }
 
+    public function test_a_new_status_goes_before_won_and_lost_and_a_name_is_only_used_once(): void
+    {
+        $this->signIn(User::factory()->create(['role' => UserRole::Admin]));
+        $names = fn (string $list): array => $this->getJson('/api/v1/lead-catalog')->assertOk()->json("data.{$list}.*.name");
+
+        $insurance = $this->postJson('/api/v1/lead-statuses', ['name' => 'Waiting for insurance', 'color' => '#0ea5e9', 'outcome' => 'open'])->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/lead-statuses', ['name' => 'Junk', 'color' => '#999999', 'outcome' => 'lost'])->assertCreated();
+        $this->assertSame(['New', 'Contacted', 'Qualified', 'Waiting for insurance', 'Won', 'Lost', 'Junk'], $names('statuses'));
+
+        // A new name alone leaves the colour, the place and what it stands for as they were.
+        $this->patchJson("/api/v1/lead-statuses/{$insurance}", ['name' => 'Insurance claim'])->assertOk()
+            ->assertJsonPath('data.color', '#0ea5e9')->assertJsonPath('data.outcome', 'open')->assertJsonPath('data.key', 'waiting_for_insurance');
+        $this->assertSame('Insurance claim', $names('statuses')[3]);
+        $this->patchJson("/api/v1/lead-statuses/{$insurance}", ['name' => 'Insurance claim', 'color' => '#111111'])->assertOk();
+        $this->patchJson("/api/v1/lead-statuses/{$insurance}", ['name' => 'Won'])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->postJson('/api/v1/lead-statuses', ['name' => 'Contacted', 'color' => '#111111', 'outcome' => 'open'])->assertUnprocessable()->assertJsonValidationErrors('name');
+
+        $sign = $this->postJson('/api/v1/lead-sources', ['name' => 'Yard sign'])->assertCreated()->json('data.id');
+        $this->patchJson("/api/v1/lead-sources/{$sign}", ['name' => 'Yard signs'])->assertOk();
+        $this->postJson('/api/v1/lead-sources', ['name' => 'Referral'])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->patchJson("/api/v1/lead-sources/{$sign}", ['name' => 'Website'])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->assertSame(['Referral', 'Website', 'Phone', 'Other', 'Yard signs'], $names('sources'));
+    }
+
     public function test_leads_keep_legacy_details_and_custom_statuses(): void
     {
         $staff = User::factory()->create(['role' => UserRole::Staff]);

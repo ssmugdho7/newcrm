@@ -53,19 +53,26 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
   if (typeof body === "string") headers.set("Content-Type", "application/json");
   await forwardClientIp(headers);
 
-  let response: Response;
-  try {
-    response = await fetch(new URL(`/api/v1${path}`, origin), {
-      method: options.method ?? "GET",
-      body,
-      headers,
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
-    });
-  } catch {
-    throw new ApiError(503);
+  const method = options.method ?? "GET";
+  const ask = () => fetch(new URL(`/api/v1${path}`, origin), {
+    method,
+    body,
+    headers,
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
+  }).catch((error: unknown) => {
+    // Whoever waited this long already is not sent back to the end of the line.
+    if (error instanceof Error && error.name === "TimeoutError") throw new ApiError(503);
+    return null;
+  });
+  let response = await ask();
+  // The server was busy or in the middle of an update. Reading can be asked once more; a change could be made twice.
+  if (method === "GET" && (!response || [502, 503, 504].includes(response.status))) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    response = await ask();
   }
+  if (!response) throw new ApiError(503);
   if (!response.ok) {
     const details = [409, 422].includes(response.status) ? await response.json().catch(() => ({})) : {};
     throw new ApiError(response.status, details.errors, response.status === 409 && typeof details.message === "string" ? details.message : "");

@@ -39,6 +39,10 @@ class CustomerManagementController extends Controller
 {
     private const LABELS = ['groups:id,name', 'managers:id,name'];
 
+    private const GROUP_LIST = ['array', 'list', 'max:50'];
+
+    private const GROUP = ['integer', 'distinct', 'exists:customer_groups,id'];
+
     public function index(Request $request): AnonymousResourceCollection
     {
         Gate::authorize('pick-customers');
@@ -85,8 +89,7 @@ class CustomerManagementController extends Controller
     public function store(Request $request): JsonResponse
     {
         Gate::authorize(Permissions::CUSTOMERS_MANAGE);
-        $account = new CustomerAccount;
-        $account->forceFill($request->validate($this->accountRules()))->save();
+        $account = $this->saveAccount(new CustomerAccount, $request->validate($this->accountRules()));
 
         return (new CustomerAccountResource($account))->response()->setStatusCode(201);
     }
@@ -104,8 +107,8 @@ class CustomerManagementController extends Controller
     {
         Gate::authorize(Permissions::CUSTOMERS_MANAGE);
         $input = $request->validate([
-            'group_ids' => ['present', 'array', 'list', 'max:50'],
-            'group_ids.*' => ['integer', 'distinct', 'exists:customer_groups,id'],
+            'group_ids' => ['present', ...self::GROUP_LIST],
+            'group_ids.*' => self::GROUP,
             'manager_ids' => ['present', 'array', 'list', 'max:50'],
             'manager_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->whereNull('disabled_at')],
         ]);
@@ -129,10 +132,9 @@ class CustomerManagementController extends Controller
     public function update(Request $request, int $customer): CustomerAccountResource
     {
         Gate::authorize(Permissions::CUSTOMERS_MANAGE);
-        $customer = CustomerAccount::findOrFail($customer);
-        $customer->forceFill($request->validate($this->accountRules()))->save();
+        $account = $this->saveAccount(CustomerAccount::findOrFail($customer), $request->validate($this->accountRules()));
 
-        return new CustomerAccountResource($customer);
+        return new CustomerAccountResource($account);
     }
 
     public function contacts(Request $request, int $customer): AnonymousResourceCollection
@@ -232,8 +234,7 @@ class CustomerManagementController extends Controller
                 'contact' => ['nullable', 'array:name,email,phone,title,password,portal_enabled,portal_permissions,locale,send_invite'],
             ] + $this->contactRules($request, prefix: 'contact.', conditional: true));
 
-            $customer = new CustomerAccount;
-            $customer->forceFill(Arr::except($input, ['contact', 'copy_notes', 'fields']) + ['source_lead_id' => $record->id])->save();
+            $customer = $this->saveAccount(new CustomerAccount, Arr::except($input, ['contact', 'copy_notes', 'fields']) + ['source_lead_id' => $record->id]);
             $contact = null;
             if (! empty($input['contact'])) {
                 $contact = new User;
@@ -290,6 +291,19 @@ class CustomerManagementController extends Controller
         return User::query()->where('customer_account_id', $customer->id)->where('role', UserRole::Customer)->whereNull('disabled_at');
     }
 
+    /** @param  array<string, mixed>  $values  What accountRules() let through */
+    private function saveAccount(CustomerAccount $account, array $values): CustomerAccount
+    {
+        return DB::transaction(function () use ($account, $values): CustomerAccount {
+            $account->forceFill(Arr::except($values, 'group_ids'))->save();
+            if (isset($values['group_ids'])) {
+                $account->groups()->sync($values['group_ids']);
+            }
+
+            return $account;
+        });
+    }
+
     private function accountRules(): array
     {
         return [
@@ -299,6 +313,9 @@ class CustomerManagementController extends Controller
             'service_address' => ['nullable', 'string', 'max:1000'],
             'website' => ['sometimes', 'nullable', 'string', 'max:255', 'url:http,https'],
             'kind' => ['sometimes', 'nullable', Rule::in(CustomerList::KINDS)],
+            // The groups the customer is in. Left out, they stay as they are.
+            'group_ids' => ['sometimes', ...self::GROUP_LIST],
+            'group_ids.*' => self::GROUP,
         ];
     }
 

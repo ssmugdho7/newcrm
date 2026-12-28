@@ -18,7 +18,7 @@ import type { CallLog, RecordNote, Reminder } from "@/lib/follow-up";
 import { usd } from "@/lib/sales";
 import { requestTime } from "@/lib/work";
 import { AccountForm } from "../_components/forms";
-import { fetchAccount, pageNumber, validId } from "../_components/server";
+import { fetchAccount, fetchGroups, pageNumber, validId } from "../_components/server";
 import type { Account } from "../_components/types";
 import styles from "../_components/workspace.module.css";
 
@@ -39,7 +39,7 @@ export default async function CustomerPage({ params, searchParams }: {
   if (query.edit === "1") return <>
     <Link className="back-link" href={base}><ArrowLeft size={16} /> {t("Back to customer")}</Link>
     <div className="page-heading"><div><h1>{t("Edit customer")}</h1><p>{account.name}</p></div></div>
-    <AccountForm account={account} />
+    <AccountForm account={account} groups={await fetchGroups()} />
   </>;
 
   const [{ counts, money, active_projects: projects }, visit] = await Promise.all([

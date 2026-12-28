@@ -573,4 +573,10 @@ export const es: Record<string, string> = {
   "Expected to finish": "Fin previsto",
   "On hold": "En espera",
   "The team joined this request with another one.": "El equipo unió esta solicitud con otra.",
+  "The CRM was updated": "El CRM se actualizó",
+  "Load the page again to go on with the new version.": "Vuelva a cargar la página para seguir con la versión nueva.",
+  "This page did not load": "Esta página no se cargó",
+  "Load it again. If you were saving something, look for it before you type it a second time: it may be there already.": "Vuelva a cargarla. Si estaba guardando algo, búsquelo antes de escribirlo otra vez: puede que ya esté guardado.",
+  "Go to the start page": "Ir a la página de inicio",
+  "Load the page again": "Volver a cargar la página",
 };

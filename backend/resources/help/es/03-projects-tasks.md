@@ -66,7 +66,7 @@ Las horas y los gastos que ya están en una factura no se vuelven a ofrecer. Si 
 Page: /admin/project-statuses
 Needs: admin
 Also: renombrar agregar etapa paso del proyecto color orden flujo
-Abra **Configuración > Estados de proyecto**. Agregue, renombre, cambie el color o reordene los pasos. **Equivale a** dice si sus proyectos cuentan como planificados, en curso, completados o cancelados. Un estado que algún proyecto usa no se puede quitar.
+Abra **Configuración > Estados de proyecto**. Agregue, renombre, cambie el color o reordene los pasos. **Equivale a** dice si sus proyectos cuentan como planificados, en curso, completados o cancelados. Un estado que algún proyecto usa no se puede quitar. El **+** junto al estado, en el formulario del proyecto, también agrega uno o cambia un nombre.
 
 ## Crear una tarea en un proyecto
 Page: /admin/projects

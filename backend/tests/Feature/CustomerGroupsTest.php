@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\CrmNotification;
 use App\Models\CustomerAccount;
 use App\Models\CustomerGroup;
+use App\Models\Lead;
 use App\Models\User;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,6 +49,33 @@ class CustomerGroupsTest extends TestCase
         $this->deleteJson("/api/v1/customer-groups/{$vip['id']}", ['confirmation' => 'DELETE'])->assertNoContent();
         $this->assertModelExists($customer);
         $this->assertSame(0, DB::table('customer_group_members')->count());
+    }
+
+    public function test_the_customer_form_sets_the_groups_and_leaves_them_alone_when_they_are_not_on_it(): void
+    {
+        $manager = User::factory()->create(['role' => UserRole::Staff, 'permissions' => [Permissions::CUSTOMERS_MANAGE]]);
+        [$roofing, $repeat] = [CustomerGroup::create(['name' => 'Roofing']), CustomerGroup::create(['name' => 'Repeat customers'])];
+        $groups = fn (int $customer): array => $this->getJson("/api/v1/customers/{$customer}")->assertOk()->json('data.groups.*.name');
+        $this->authenticate($manager);
+
+        // A name is all a customer needs.
+        $plain = $this->postJson('/api/v1/customers', ['name' => 'Only a name'])->assertCreated()->json('data.id');
+        $this->assertSame([], $groups($plain));
+        $this->postJson('/api/v1/customers', ['name' => 'Harbor Homes', 'group_ids' => [$roofing->id, 999]])->assertUnprocessable()->assertJsonValidationErrors('group_ids.1');
+        $this->assertDatabaseMissing('customer_accounts', ['name' => 'Harbor Homes']);
+
+        $harbor = $this->postJson('/api/v1/customers', ['name' => 'Harbor Homes', 'group_ids' => [$roofing->id]])->assertCreated()->json('data.id');
+        $this->assertSame(['Roofing'], $groups($harbor));
+        $this->patchJson("/api/v1/customers/{$harbor}", ['name' => 'Harbor Homes LLC'])->assertOk()->assertJsonPath('data.name', 'Harbor Homes LLC');
+        $this->assertSame(['Roofing'], $groups($harbor));
+        $this->patchJson("/api/v1/customers/{$harbor}", ['name' => 'Harbor Homes LLC', 'group_ids' => [$repeat->id]])->assertOk();
+        $this->assertSame(['Repeat customers'], $groups($harbor));
+        $this->patchJson("/api/v1/customers/{$harbor}", ['name' => 'Harbor Homes LLC', 'group_ids' => []])->assertOk();
+        $this->assertSame([], $groups($harbor));
+
+        $lead = Lead::factory()->create();
+        $converted = $this->postJson("/api/v1/leads/{$lead->id}/conversion", ['name' => 'Dana Reyes', 'group_ids' => [$roofing->id, $repeat->id]])->assertCreated()->json('data.id');
+        $this->assertEqualsCanonicalizing(['Roofing', 'Repeat customers'], $groups($converted));
     }
 
     public function test_account_managers_are_assigned_notified_once_and_filter_the_list(): void

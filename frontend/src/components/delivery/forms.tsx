@@ -4,9 +4,11 @@ import { useActionState, useId, useState } from "react";
 import type { StaffMember } from "@/lib/crm";
 import { repeatUnits, taskPriorities, taskStatuses, type Project, type RelatedKind, type Task } from "@/lib/delivery";
 import { saveProject, saveTask, type DeliveryState } from "@/lib/delivery-actions";
+import { listChoices } from "@/lib/managed-lists";
 import type { RelatedChoice } from "@/lib/task-list";
 import { billingTypes, projectPhases, type ProjectStatusOption } from "@/lib/project-list";
 import { FileField } from "@/components/file-field";
+import { ManagedField } from "@/components/lists/managed-field";
 import { PeoplePicker } from "@/components/people-picker";
 import { RelatedPicker } from "@/components/tasks/related-picker";
 import { useUploadTypes } from "@/components/upload-types-context";
@@ -51,11 +53,8 @@ export function ProjectForm({ project, staff, statuses, accounts = [], from, cus
     </div>}
     <label className="field">{t("Project name")}<input name="name" required maxLength={180} defaultValue={project?.name ?? from?.title} /></label>
     <div className="form-grid">
-      <div className="field"><label htmlFor={`${id}-status`}>{t("Project status")}</label>
-        <input type="hidden" name="status" value={project?.status ?? "planning"} />
-        <select id={`${id}-status`} name="project_status_id" defaultValue={chosen}>
-          {chosen === "" && <option value="">{t(projectPhases[project?.status ?? "planning"])}</option>}
-          {statuses.map((status) => <option key={status.id} value={status.id}>{t(status.name)}</option>)}</select></div>
+      <ManagedField list="project-statuses" label={t("Project status")} name="project_status_id" start={String(chosen)} options={listChoices(statuses, t)}
+        first={chosen === "" && <option value="">{t(projectPhases[project?.status ?? "planning"])}</option>}><input type="hidden" name="status" value={project?.status ?? "planning"} /></ManagedField>
       <label className="field">{t("Start date (optional)")}<input type="date" name="starts_on" defaultValue={project?.starts_on ?? from?.starts_on ?? ""} /></label>
       <label className="field">{t("Deadline (optional)")}<input type="date" name="deadline_on" defaultValue={project?.deadline_on ?? ""} /></label>
     </div>

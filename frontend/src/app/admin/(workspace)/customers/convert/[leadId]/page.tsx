@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getT, requirePermission, translatedTitle } from "@/lib/api";
 import { ConversionForm } from "../../_components/forms";
-import { fetchConversion, validId } from "../../_components/server";
+import { fetchConversion, fetchGroups, validId } from "../../_components/server";
 
 export const generateMetadata = translatedTitle("Convert lead to customer");
 export default async function ConvertLeadPage({ params }: { params: Promise<{ leadId: string }> }) {
@@ -14,6 +14,6 @@ export default async function ConvertLeadPage({ params }: { params: Promise<{ le
   return <>
     <Link className="back-link" href="/admin/leads"><ArrowLeft size={16} /> {t("Back to leads")}</Link>
     <div className="page-heading"><div><h1>{t("Convert lead to customer")}</h1><p>{t("Review the account details. Converting marks the lead as won.")}</p></div></div>
-    <ConversionForm lead={lead} />
+    <ConversionForm lead={lead} groups={await fetchGroups()} />
   </>;
 }

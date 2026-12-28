@@ -3,8 +3,10 @@
 import { useActionState, useState } from "react";
 import { Copy } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
+import { ManagedField } from "@/components/lists/managed-field";
 import { Button } from "@/components/ui";
 import type { StaffMember } from "@/lib/crm";
+import { listChoices } from "@/lib/managed-lists";
 import { copyProject } from "@/lib/project-actions";
 import type { ProjectStatusOption } from "@/lib/project-list";
 
@@ -22,7 +24,7 @@ export function CopyProjectForm({ project, accounts, statuses, today }: { projec
     <div className="form-grid">
       <label className="field">{t("Start date")}<input type="date" name="starts_on" required defaultValue={today} /></label>
       <label className="field">{t("Deadline (optional)")}<input type="date" name="deadline_on" /></label>
-      <label className="field">{t("Project status")}<select name="project_status_id" defaultValue={statuses.find(({ phase }) => phase === "planning")?.id ?? ""}><option value="">{t("Planning")}</option>{statuses.map((status) => <option key={status.id} value={status.id}>{t(status.name)}</option>)}</select></label>
+      <ManagedField list="project-statuses" label={t("Project status")} name="project_status_id" first={<option value="">{t("Planning")}</option>} options={listChoices(statuses, t)} start={String(statuses.find(({ phase }) => phase === "planning")?.id ?? "")} />
     </div>
     <fieldset className="staff-picker"><legend>{t("Bring along")}</legend>
       {Object.entries(parts).map(([name, label]) => <label key={name} className="staff-option"><input type="checkbox" name={name} {...(name === "tasks" ? { checked: tasks, onChange: (event) => setTasks(event.target.checked) } : { defaultChecked: true })} /> {t(label)}</label>)}

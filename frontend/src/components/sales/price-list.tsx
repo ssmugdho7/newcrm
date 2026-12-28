@@ -4,6 +4,8 @@ import { useActionState } from "react";
 import { Plus } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 import { DeleteDialog } from "@/components/delete-dialog";
+import { ManagedField } from "@/components/lists/managed-field";
+import { listChoices } from "@/lib/managed-lists";
 import { deletePriceGroup, deletePriceItem, savePriceGroup, savePriceItem } from "@/lib/price-list-actions";
 import type { PriceGroup, PriceItem, PriceListState } from "@/lib/price-list";
 import { usd } from "@/lib/sales";
@@ -25,10 +27,7 @@ function ItemFields({ item, groups, idPrefix, state }: { item?: PriceItem; group
       <label className="field">{t("Price")}<span className="money-input"><span aria-hidden="true">$</span><input name="rate" inputMode="decimal" required maxLength={12} placeholder="0.00"
         defaultValue={item ? (item.rate_cents / 100).toFixed(2) : ""} aria-invalid={Boolean(error("rate") || error("rate_cents")) || undefined} /></span></label>
       <label className="field">{t("Unit (optional)")}<input name="unit" maxLength={40} defaultValue={item?.unit ?? ""} placeholder={t("Hour, Each, Sqft")} /></label>
-      <label className="field">{t("Group")}<select name="sales_item_group_id" defaultValue={item?.group?.id ?? ""}>
-        <option value="">{t("No group")}</option>
-        {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-      </select></label>
+      <ManagedField list="price-groups" label={t("Group")} name="sales_item_group_id" first={<option value="">{t("No group")}</option>} options={listChoices(groups)} start={String(item?.group?.id ?? "")} />
     </div>
     {item && <label className="checkbox-row" htmlFor={`${idPrefix}-active`}><input id={`${idPrefix}-active`} type="checkbox" name="active" defaultChecked={item.active} /> {t("Offered when adding lines (turn off to retire it without deleting)")}</label>}
   </>;

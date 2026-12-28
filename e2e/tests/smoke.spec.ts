@@ -143,6 +143,82 @@ test("staff can create a lead and see it in the list", async ({ page }) => {
   await expect(page.locator(".lead-notes")).toContainText("Asked for a site visit next week");
 });
 
+test("an administrator adds and renames statuses, sources and groups without leaving the form", async ({ page, browser }) => {
+  const crashes = watchForCrashes(page);
+  const stamp = Date.now() % 100000, lead = `E2E adjuster ${stamp}`, group = `E2E landlords ${stamp}`;
+  const list = page.locator("dialog.list-window");
+  const add = async (button: string, name: string) => {
+    await page.getByRole("button", { name: button }).click();
+    await list.locator('input[name="name"]').fill(name);
+    await list.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(list).toHaveCount(0);
+  };
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/leads/new");
+  await page.locator('input[name="name"]').fill(lead);
+  await add("Add or rename statuses", `E2E waiting ${stamp}`);
+  await expect(page.locator('select[name="status"]').locator("option:checked")).toHaveText(`E2E waiting ${stamp}`);
+  await add("Add or rename sources", `E2E yard sign ${stamp}`);
+  await expect(page.locator('select[name="source"]').locator("option:checked")).toHaveText(`E2E yard sign ${stamp}`);
+
+  // Another name for the status. The form behind the window stays as it is.
+  await page.getByRole("button", { name: "Add or rename statuses" }).click();
+  const row = list.getByLabel(`Name for E2E waiting ${stamp}`);
+  await row.fill(`E2E adjuster visit ${stamp}`);
+  await row.press("Enter");
+  await expect(list.getByText("Saved", { exact: true })).toBeVisible();
+  await list.locator('input[name="name"]').fill("Contacted");
+  await list.locator('input[name="name"]').press("Enter");
+  await expect(list.getByRole("alert")).toBeVisible();
+  await list.getByRole("button", { name: "Close" }).click();
+  await expect(list).toHaveCount(0);
+  await expect(page.locator('select[name="status"]').locator("option:checked")).toHaveText(`E2E adjuster visit ${stamp}`);
+  await expect(page.locator('input[name="name"]')).toHaveValue(lead);
+  await page.getByRole("button", { name: "Create lead" }).click();
+  await expect(page).toHaveURL(/created=1/);
+  await page.goto(`/admin/leads?q=${encodeURIComponent(lead)}`);
+  await expect(page.getByLabel(`Status for ${lead}`).locator("option:checked")).toHaveText(`E2E adjuster visit ${stamp}`);
+
+  // A customer with nothing but a name and a group made on the spot.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/admin/customers/new");
+  await page.locator('input[name="name"]').fill(`E2E rentals ${stamp}`);
+  await add("Add group", group);
+  await expect(page.getByLabel(group, { exact: true })).toBeChecked();
+  await assertNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Create customer" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: `E2E rentals ${stamp}` })).toBeVisible();
+  await expect(page.locator(".record-header").getByText(group)).toBeVisible();
+  await crashes.assertHealthy();
+
+  // Whoever may not change the lists doesn't get the button.
+  const context = await browser.newContext();
+  const staff = await context.newPage();
+  await signIn(staff, "staff", accounts.staff);
+  await expect(staff).toHaveURL(/\/admin$/);
+  await staff.goto("/admin/leads/new");
+  await expect(staff.locator('select[name="status"]')).toBeVisible();
+  await expect(staff.getByRole("button", { name: /^Add or rename/ })).toHaveCount(0);
+  await context.close();
+});
+
+test("a tab that is older than the site loads itself again and goes on", async ({ page }) => {
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.waitForLoadState("networkidle");
+  // The files of the version in this tab are gone from the server, until the page is loaded anew.
+  const files = "**/_next/static/chunks/**";
+  let missing = 0;
+  await page.route(files, async (route) => { missing++; await route.fulfill({ status: 404, body: "" }); });
+  page.on("request", (request) => { if (request.isNavigationRequest()) void page.unroute(files); });
+  await page.getByRole("navigation", { name: "Staff navigation" }).getByRole("link", { name: "Leads", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Leads" })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/leads$/);
+  expect(missing, "files asked for that are gone").toBeGreaterThan(0);
+  await watchForCrashes(page).assertHealthy();
+});
+
 test.describe("phone width", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
@@ -1014,9 +1090,9 @@ test("the contracts page has the legacy counters, charts, filters and row tools"
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await startContract(page, "E2E gutters contract");
-  await page.getByRole("button", { name: "New contract type" }).click();
-  await page.locator("dialog").getByLabel("Name").fill("E2E gutters");
-  await page.locator("dialog").getByRole("button", { name: "Add type" }).click();
+  await page.getByRole("button", { name: "Add or rename contract types" }).click();
+  await page.locator('dialog input[name="name"]').fill("E2E gutters");
+  await page.locator("dialog").getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByLabel("Contract type", { exact: true })).toContainText("E2E gutters");
   await page.locator('input[name="value"]').fill("900");
   await page.locator('input[name="ends_on"]').fill("2020-01-01");
@@ -2244,7 +2320,7 @@ test("an administrator groups a customer, becomes its account manager and filter
   await signIn(page, "staff", accounts.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto("/admin/customers/groups");
-  await page.locator('input[name="name"]').fill(group);
+  await page.getByRole("textbox", { name: "New group name" }).fill(group);
   await page.getByRole("button", { name: "Add group" }).click();
   await expect(page.getByText(`Group "${group}" added.`)).toBeVisible();
 

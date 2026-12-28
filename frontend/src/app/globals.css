@@ -352,6 +352,7 @@ tbody tr:hover { background: var(--table-row-hover); }
 .empty-state { display: grid; justify-items: center; text-align: center; padding: 44px 16px; gap: 9px; color: var(--muted); }
 .empty-state > svg { width: 52px; height: 52px; padding: 13px; border-radius: 16px; background: var(--accent-soft); color: var(--accent); }
 .empty-state h1, .empty-state h3 { color: var(--ink); }
+.empty-state .form-actions { justify-content: center; }
 .back-link { display: inline-flex; gap: 6px; align-items: center; justify-self: start; margin-bottom: 12px; color: var(--muted); font-weight: 600; font-size: 13px; transition: color var(--dur-1) var(--ease); }
 .back-link::before { content: "←"; transition: transform var(--dur-2) var(--ease); }
 .back-link:hover { color: var(--accent); text-decoration: none; }
@@ -2418,6 +2419,19 @@ ul.solar-list details[open] summary { margin-bottom: 12px; }
 .beside { display: flex; gap: 6px; }
 .beside select { flex: 1; min-width: 0; }
 .add-beside { padding-inline: 11px; }
+.list-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.list-new .field:first-child { flex: 1 1 200px; min-width: 0; }
+.list-new input[type="color"] { width: 48px; height: 42px; padding: 3px; }
+.list-window h3 { margin: 18px 0 8px; font-size: 14px; }
+.list-window > .notice { margin-top: 12px; }
+.list-window > .form-actions { align-items: center; margin-top: 16px; }
+.list-window .button.ghost { margin-right: auto; }
+.list-names { display: grid; gap: 7px; max-height: min(320px, 40dvh); margin: 0; padding: 2px; overflow-y: auto; list-style: none; }
+.list-names form { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.list-names input { flex: 1 1 180px; min-width: 0; }
+.list-names small { flex-basis: 100%; }
+.list-names .list-saved { flex: none; color: var(--green-ink); font-weight: 600; }
+.groups-field .staff-options .button { border-radius: 999px; }
 .money-box { position: relative; display: block; }
 .money-box > span { position: absolute; left: 12px; top: 50%; color: var(--muted); transform: translateY(-50%); }
 .field .money-box input:not([type=checkbox]) { padding-left: 26px; }
