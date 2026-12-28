@@ -68,7 +68,7 @@ function NotePopup({ note, onClose }: { note: NoteRow; onClose: () => void }) {
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
   return <dialog ref={dialog} className="send-dialog panel note-popup" aria-labelledby="note-popup-title" onClose={onClose}>
     <h2 id="note-popup-title">{note.title}</h2>
-    <div className="kb-body" dangerouslySetInnerHTML={{ __html: note.html }} />
+    <div className="kb-body note-text" dangerouslySetInnerHTML={{ __html: note.html }} />
     <div className="form-actions"><Button type="button" onClick={() => dialog.current?.close()}>{t("Close")}</Button><Link href={`${base}/${note.id}`} className={buttonClass({ variant: "primary" })}>{t("Open the note")}</Link></div>
   </dialog>;
 }

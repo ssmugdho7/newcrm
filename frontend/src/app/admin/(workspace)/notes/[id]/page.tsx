@@ -30,7 +30,7 @@ export default async function NotePage({ params, searchParams }: { params: Promi
     <div className="page-heading contract-heading"><div><p className="eyebrow">{t("Note")} #{note.id}</p><h1>{note.title}</h1></div><NoteButtons note={note} /></div>
     {saved && notices[saved] && <p className={`notice ${saved === "no_file" ? "error" : "success"} no-print`} role="status">{t(notices[saved])}</p>}
     <div className="note-page">
-      <Panel className="note-sheet" style={{ borderTopColor: note.color }}><div className="kb-body" dangerouslySetInnerHTML={{ __html: note.html }} /></Panel>
+      <Panel className="note-sheet" style={{ borderTopColor: note.color }}><div className="kb-body note-text" dangerouslySetInnerHTML={{ __html: note.html }} /></Panel>
       <div className="note-side"><Panel className="note-facts"><dl>{facts.filter(([, value]) => value).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></Panel>
         <RecordFiles type="note" id={note.id} shareable={false} editable={note.can_edit} /></div>
     </div>

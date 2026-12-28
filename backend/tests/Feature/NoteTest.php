@@ -115,6 +115,32 @@ class NoteTest extends TestCase
         $this->as(User::factory()->create(['role' => UserRole::Customer, 'customer_account_id' => $customer->id]))->getJson(self::API)->assertForbidden();
     }
 
+    public function test_the_type_private_hides_a_note_from_everybody_else(): void
+    {
+        $this->as($this->member);
+        $note = $this->make(['source' => 'crm_note', 'title' => 'Between us', 'type' => 'private']);
+        $this->assertTrue($note['private']);
+
+        $this->as($this->admin);
+        $this->assertSame([], $this->titles());
+        $this->getJson(self::API."/{$note['id']}")->assertNotFound();
+
+        $this->as($this->member);
+        $this->patchJson(self::API."/{$note['id']}", ['type' => 'general', 'private' => false])->assertOk()->assertJsonPath('data.private', false);
+        $this->as($this->admin);
+        $this->assertSame(['Between us'], $this->titles());
+    }
+
+    public function test_the_look_of_the_text_stays_and_nothing_harmful_does(): void
+    {
+        $this->as($this->admin);
+        $kept = '<p style="text-align: center">Big <span style="color: #f96302; font-size: 18pt; background-color: #fff3a3">roof</span></p><table border="1" style="width: 100%"><tbody><tr><td>Area</td></tr></tbody></table>';
+        $this->assertSame($kept, $this->getJson(self::API.'/'.$this->make(['body' => $kept])['id'])->assertOk()->json('data.html'));
+
+        $html = $this->make(['body' => '<p style="position: fixed; background: url(https://x.test/a.png)" onclick="x()">Hi<script>alert(1)</script></p>'])['html'];
+        $this->assertSame('<p>Hi</p>', $html);
+    }
+
     public function test_filters_and_sorting(): void
     {
         $customer = CustomerAccount::factory()->create();
@@ -260,12 +286,12 @@ class NoteTest extends TestCase
         $this->as($this->member);
         $this->putJson(self::API.'/color', ['color' => '#0077cc'])->assertForbidden();
         $this->postJson(self::API.'/labels/source', ['name' => 'Job site', 'color' => '#0077cc'])->assertForbidden();
-        $this->getJson(self::API.'/setup')->assertOk()->assertJsonPath('data.default_color', '#00A651')->assertJsonCount(11, 'data.sources')->assertJsonCount(4, 'data.types');
+        $this->getJson(self::API.'/setup')->assertOk()->assertJsonPath('data.default_color', '#00A651')->assertJsonCount(14, 'data.sources')->assertJsonCount(6, 'data.types');
 
         $this->as($this->admin);
         $this->putJson(self::API.'/color', ['color' => '#0077cc'])->assertOk()->assertJsonPath('data.default_color', '#0077CC');
         $this->assertSame('#0077CC', $this->make()['color']);
-        $this->postJson(self::API.'/labels/source', ['name' => 'Job site', 'color' => '#0077cc'])->assertCreated()->assertJsonPath('data.sources.11.key', 'job_site')->assertJsonPath('data.sources.11.records', false);
+        $this->postJson(self::API.'/labels/source', ['name' => 'Job site', 'color' => '#0077cc'])->assertCreated()->assertJsonPath('data.sources.14.key', 'job_site')->assertJsonPath('data.sources.14.records', false);
         $this->postJson(self::API.'/labels/source', ['name' => 'Job site', 'color' => '#0077cc'])->assertJsonValidationErrors('key');
         $note = $this->make(['source' => 'job_site', 'title' => 'Site']);
         $this->assertSame(['Job site', null], [$note['source']['name'], $note['related']]);
@@ -281,7 +307,7 @@ class NoteTest extends TestCase
         $this->patchJson(self::API."/labels/source/{$customer->id}", ['key' => 'client', 'name' => 'Client'])->assertOk()->assertJsonPath('data.sources.0.key', 'customer')->assertJsonPath('data.sources.0.name', 'Client');
         $this->deleteJson(self::API."/labels/source/{$customer->id}")->assertOk()->assertJsonPath('data.sources.0.active', false);
         $this->postJson(self::API, ['title' => 'x', 'body' => 'x', 'source' => 'customer', 'record_id' => 1])->assertJsonValidationErrors('source');
-        $this->deleteJson(self::API."/labels/source/{$label->id}")->assertOk()->assertJsonCount(11, 'data.sources');
+        $this->deleteJson(self::API."/labels/source/{$label->id}")->assertOk()->assertJsonCount(14, 'data.sources');
         // The note stays, under the name its key stands for, and can still be changed.
         $this->patchJson(self::API."/{$note['id']}", ['title' => 'Still here', 'source' => 'personal_note'])->assertOk()->assertJsonPath('data.title', 'Still here');
     }

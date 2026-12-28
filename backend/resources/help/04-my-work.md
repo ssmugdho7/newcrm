@@ -57,12 +57,12 @@ To use your own sound, open the alarm after saving and upload a clip up to 3 MB.
 
 ## Write a note
 Page: /admin/notes
-Also: my notes notebook ideas private personal note color priority assign attach
+Also: my notes notebook ideas private personal note color priority assign attach text size highlight table
 1. Open **My work > Notes** and press **New note**.
 2. Choose the **Source**: a customer, project, invoice and so on, and the record it is about. **Personal note** is for yourself: only you and the person it is assigned to see it, administrators included.
-3. Type a title and the note, and press **Save note**. The color, priority, person and files are up to you.
+3. Type a title and the note, and press **Save note**. The color, priority, person and files are up to you. The buttons above the text set its size, color, highlight and alignment, and add tables.
 
-The list has every note you may read, also those written on the page of a customer or project. **My notes** above the list shows your personal ones. Everyone who can open a record sees its notes, unless **Only I and the person it is assigned to can see this note** is ticked.
+The list has every note you may read, also those written on the page of a customer or project. **My notes** above the list shows your personal ones. Everyone who can open a record sees its notes, unless **Only I and the person it is assigned to can see this note** is ticked or its type is **Private**.
 
 ## Share a note with somebody outside the CRM
 Page: /admin/notes
