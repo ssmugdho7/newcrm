@@ -29,6 +29,8 @@ const pageGroups: Rolldown.OutputOptions["codeSplitting"] = {
 };
 const partGroups: Rolldown.OutputOptions["codeSplitting"] = {
   groups: [
+    // Together, so that they keep their order: the general styles first (platform/styles.ts), then those of the parts.
+    { name: "styles", priority: 50, test: /\.css$/ },
     { name: "react", priority: 40, test: /node_modules\/(react|react-dom|scheduler|@vitejs\/plugin-rsc)\// },
     { name: "shared", priority: 30, test: (id) => !isLarge(id), minShareCount: 3 },
   ],
@@ -95,6 +97,13 @@ function finish(out: string, working: string, chunks: Chunk[], base: string, roo
   renameSync(working, path.join(out, folder));
   // The tool also collects the styles of the pages' side. They are all in the one style file already (platform/styles.ts).
   for (const file of readdirSync(out)) if (/^style-.*\.css$/.test(file)) rmSync(path.join(out, file));
+
+  const assets = readdirSync(path.join(out, "assets"), { recursive: true }) as string[];
+  const text = (end: string) => assets.filter((file) => file.endsWith(end)).map((file) => readFileSync(path.join(out, "assets", file), "utf8")).join("\n");
+  const styles = text(".css");
+  if (styles.search(/\._[a-zA-Z][\w-]*_[a-z\d]{5}_\d/) < styles.indexOf(".skip-link")) throw new Error("The styles of the parts come before the general ones");
+  const bare = [...new Set(text(".js").match(/\b_[a-zA-Z][\w-]*_[a-z\d]{5}_\d+\b/g))].filter((name) => !styles.includes(name));
+  if (bare.length) throw new Error(`These class names have no style: ${bare.join(", ")}`);
 
   const listName = "__vite_rsc_assets_manifest.js";
   const { clientReferenceDeps, clientEntryDeps } = new Function(readFileSync(path.join(out, folder, listName), "utf8").replace("export default", "return"))() as

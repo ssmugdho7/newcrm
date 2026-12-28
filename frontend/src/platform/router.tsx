@@ -41,6 +41,9 @@ function Part({ node }: { node: Node }) {
   return node.tree ? use(node.tree) : null;
 }
 
+/** What a template.tsx next to a layout puts around everything shown in that layout. */
+const templates = import.meta.glob<{ default: ComponentType<{ children: ReactNode }> }>("/src/app/**/template.tsx", { eager: true });
+
 /** Where a layout shows the layout or page inside it. */
 export function Outlet() {
   const view = useContext(ViewContext);
@@ -48,9 +51,9 @@ export function Outlet() {
   const node = view?.nodes[level];
   if (!node) return null;
   const isPage = level === view.nodes.length - 1;
-  return <LevelContext value={level + 1}>
-    <Boundary key={isPage ? `${node.key}#${view.turn}` : node.key} dir={node.dir}><Part node={node} /></Boundary>
-  </LevelContext>;
+  const part = <Boundary key={isPage ? `${node.key}#${view.turn}` : node.key} dir={node.dir}><Part node={node} /></Boundary>;
+  const Template = level ? templates[`${view.nodes[level - 1].dir}/template.tsx`]?.default : undefined;
+  return <LevelContext value={level + 1}>{Template ? <Template>{part}</Template> : part}</LevelContext>;
 }
 
 export const useRouter = () => navigator;
