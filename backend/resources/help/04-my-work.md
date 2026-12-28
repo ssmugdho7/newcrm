@@ -55,10 +55,29 @@ Also: alarm repeat ring sound every day recurring reminder
 
 To use your own sound, open the alarm after saving and upload a clip up to 3 MB. **Remove** next to it takes it off again. An alarm can ring up to about 15 minutes late.
 
-## Write private notes
+## Write a note
 Page: /admin/notes
-Also: my notes notebook ideas
-Open **My work > My notes** and use **Add a note**. Nobody else sees them, administrators included. Notes on a customer or project page are for all staff who can open it, unless you tick **Only I can see this note**.
+Also: my notes notebook ideas private personal note color priority assign attach
+1. Open **My work > Notes** and press **New note**.
+2. Choose the **Source**: a customer, project, invoice and so on, and the record it is about. **Personal note** is for yourself: only you and the person it is assigned to see it, administrators included.
+3. Type a title and the note, and press **Save note**. The color, priority, person and files are up to you.
+
+The list has every note you may read, also those written on the page of a customer or project. **My notes** above the list shows your personal ones. Everyone who can open a record sees its notes, unless **Only I and the person it is assigned to can see this note** is ticked.
+
+## Share a note with somebody outside the CRM
+Page: /admin/notes
+Also: public link send note without login stop sharing
+Press **Share** under the note, then **Create the link** and **Copy link**. Whoever has the link can read the title and the text, not the files. **Stop sharing** makes the link useless.
+
+## Export or import notes
+Page: /admin/notes
+Also: csv excel pdf spreadsheet download notes mass delete
+**Export** above the list makes a CSV, Excel or PDF file of the notes in it. Tick notes to export or delete only those. **Import** takes a CSV file: download the template there, fill it in, press **Check file** and then **Import notes**.
+
+## Change the colors, sources and types of notes
+Page: /admin/notes/settings
+Also: note settings default color own source type
+Administrators open **Notes > Settings** to set the color a new note starts with, and to add, rename or switch off sources and types.
 
 ## Log what you worked on
 Page: /admin/work-log

@@ -2792,3 +2792,31 @@ input.switch[role="switch"]:disabled { opacity: .6; cursor: progress; }
 .expense-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
 .contract-list .expense-total { border-top: 1px solid var(--line); }
 @media (max-width: 1000px) { .expense-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Notes ---------- */
+.note-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.note-label i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.note-swatch { display: inline-block; flex: none; width: 18px; height: 18px; border: 1px solid var(--line-strong); border-radius: 50%; vertical-align: middle; }
+.note-color { display: flex; align-items: center; gap: 10px; }
+.note-color select { flex: 1; min-width: 0; }
+.note-color-input { width: 72px; height: 40px; padding: 3px; }
+.note-snippet { min-width: 170px; max-width: 260px; color: var(--ink); font-weight: 450; text-align: left; overflow-wrap: anywhere; }
+.note-snippet:hover { color: var(--accent); }
+.note-marks { display: inline-flex; gap: 5px; margin-left: 6px; color: var(--muted); vertical-align: middle; }
+.note-popup { width: min(680px, calc(100vw - 24px)); }
+.note-popup .kb-body { max-height: 60vh; margin: 12px 0; overflow-y: auto; }
+.note-form { max-width: 920px; }
+.note-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 16px; align-items: start; }
+.note-side { display: grid; gap: 16px; min-width: 0; }
+.note-sheet { padding: clamp(18px, 3vw, 28px); border-top: 4px solid var(--accent); }
+.note-sheet > h1 { overflow-wrap: anywhere; }
+.note-sheet > .muted { margin: 6px 0 16px; }
+.note-facts { padding: 16px 18px; }
+.note-facts dl { display: grid; gap: 10px; margin: 0; }
+.note-facts dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.note-facts dt { color: var(--muted); font-size: 13px; }
+.note-facts dd { margin: 0; overflow-wrap: anywhere; }
+.profile-card > h2 + .form-stack { margin-top: 12px; }
+.option-list .note-label-color { flex: 0 0 auto; }
+.note-card.colored { border-left: 3px solid var(--note-color); }
+@media (max-width: 860px) { .note-page { grid-template-columns: minmax(0, 1fr); } }

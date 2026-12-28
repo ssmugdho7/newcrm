@@ -11,14 +11,14 @@ type RecordFile = { id: number; name: string; size: number; link_url: string | n
 const size = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 /**
- * Attachments on a contract, proposal, estimate, invoice, expense, lead or task: open, and with `editable`, add and remove.
+ * Attachments on a contract, proposal, estimate, invoice, expense, lead, task or note: open, and with `editable`, add and remove.
  * `shareable` is false when the record has no customer, such as an overhead expense or a proposal to a lead.
  */
 export async function RecordFiles({ type, id, shareable, editable }: { type: RecordFileType; id: number; shareable: boolean; editable: boolean }) {
   const t = await getT();
   const { data } = await crmApi<{ data: RecordFile[] }>(`/records/${type}/${id}/files`);
   return <Panel className="vendor-files no-print">
-    <h2><Paperclip size={17} aria-hidden="true" /> {type === "expense" ? t("Receipts and files") : type === "lead" || type === "task" ? t("Files") : t("Attachments")}</h2>
+    <h2><Paperclip size={17} aria-hidden="true" /> {type === "expense" ? t("Receipts and files") : type === "lead" || type === "task" || type === "note" ? t("Files") : t("Attachments")}</h2>
     {data.length ? <ul className="vendor-file-list">{data.map((file) => <li key={file.id}>
       {file.label && <span className="pill">{t(fileLabels[file.label])}</span>}
       {file.link_url ? <a href={file.link_url} target="_blank" rel="noopener noreferrer" className="vendor-file-name"><ExternalLink size={15} aria-hidden="true" />{file.name}</a>

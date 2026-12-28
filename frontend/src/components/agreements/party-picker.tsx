@@ -7,7 +7,7 @@ import type { AgreementKind } from "@/lib/agreements";
 import { useT } from "@/components/i18n-provider";
 
 /** Type a few letters and choose the customer (or, for a proposal, a lead). Sent as "customer" or "lead". */
-export function PartyPicker({ kind, value, onChange, locked = false, error, find, words }: { kind: AgreementKind; value: Party | null; onChange: (party: Party | null) => void; locked?: boolean; error?: string; /** Another way to look people up than the contracts one. */ find?: (query: string) => Promise<Party[] | null>; /** Other words than "customer", and the name the choice is sent under. */ words?: { label: string; placeholder: string; name: string } }) {
+export function PartyPicker({ kind, value, onChange, locked = false, optional = false, error, find, words }: { kind: AgreementKind; value: Party | null; onChange: (party: Party | null) => void; locked?: boolean; optional?: boolean; error?: string; /** Another way to look people up than the contracts one. */ find?: (query: string) => Promise<Party[] | null>; /** Other words than "customer", and the name the choice is sent under. */ words?: { label: string; placeholder: string; name: string } }) {
   const t = useT();
   const id = useId();
   const [query, setQuery] = useState("");
@@ -39,7 +39,7 @@ export function PartyPicker({ kind, value, onChange, locked = false, error, find
   }
   const label = words ? words.label : kind === "contract" ? t("Customer") : t("Customer or lead");
   return <div className="field party-picker">
-    <label htmlFor={value ? undefined : id} id={`${id}-label`}>{label} <span className="required-mark" aria-hidden="true">*</span></label>
+    <label htmlFor={value ? undefined : id} id={`${id}-label`}>{label}{!optional && <> <span className="required-mark" aria-hidden="true">*</span></>}</label>
     {value ? <div className="party-chosen">{value.type === "lead" ? <UserRound size={16} aria-hidden="true" /> : <Building2 size={16} aria-hidden="true" />}<strong>{value.name}</strong>{value.type === "lead" && <span className="muted">{t("(lead)")}</span>}
       <input type="hidden" name={words?.name ?? value.type} value={value.id} />
       {!locked && <button type="button" className="icon-button" aria-label={t("Choose another")} title={t("Choose another")} onClick={() => { onChange(null); setOpen(true); window.setTimeout(() => input.current?.focus(), 0); }}><X size={16} aria-hidden="true" /></button>}</div>

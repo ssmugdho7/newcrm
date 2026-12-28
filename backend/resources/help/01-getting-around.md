@@ -4,7 +4,7 @@
 Page: /admin
 Also: menu sidebar navigation where is start new here overview home how does this website work
 The menu on the left has the pages used all day (Overview, Leads, Customers, Projects, Tasks, Calendar) and groups that open when you press them:
-- **My work**: My jobs, My to-dos, Reminders, My alarms, My notes, Timesheet, Work log, Time off
+- **My work**: My jobs, My to-dos, Reminders, My alarms, Notes, Timesheet, Work log, Time off
 - **Communication**: Team chat, Phone and texts, Support, Announcements
 - **Sales**: Proposals, Estimates, Invoices, Payments, Credit notes, Contracts, Price list, Solar
 - **Purchasing**: Vendors, Purchase orders, Vendor quotes, Vendor bills, Subcontracts, Purchasing items

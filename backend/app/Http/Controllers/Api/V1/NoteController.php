@@ -59,7 +59,8 @@ class NoteController extends Controller
             ...($kind === 'source' ? ['records' => ! in_array(RecordNote::SOURCES[$label->key] ?? 'personal', ['personal'], true)] : []),
         ]);
 
-        return response()->json(['data' => ['sources' => $list('source'), 'types' => $list('type'), 'default_color' => RecordNote::defaultColor()]]);
+        return response()->json(['data' => ['sources' => $list('source'), 'types' => $list('type'), 'default_color' => RecordNote::defaultColor(),
+            'staff' => $this->staff()->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()->map->only(['id', 'name'])]]);
     }
 
     public function records(Request $request, string $source): JsonResponse
