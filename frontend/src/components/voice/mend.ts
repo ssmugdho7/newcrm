@@ -32,12 +32,13 @@ const verbAt = (words: Word[], ids = VERBS) =>
 
 /* ------------------------------------------------------------------ hesitating and repeating */
 
-const HESITATE = new Set("um uh uhm umm uhh er erm hmm hm mm mmm eh ehh em ah ahh huh ehm mhm".split(" "));
+/** However long: "uhmm", "ummm", "ehh", "hmmmm". */
+const HESITATE = /^(?:u+m+|u+h+m*|h+u+h+|e+r+m*|e+h+m*|e+m+|a+h+m*|h+m+|m{2,}|m+h+m+)$/;
 const FILL_IN = list("you know,o sea,i guess,como se llama esto,how do you say,como se dice");
 
 /** "Open open the uh customers" → "open the customers". Names said twice ("Duran Duran") and digits stay. */
 export function clean(words: Word[]): Word[] {
-  let out = words.filter((w) => !HESITATE.has(w.n));
+  let out = words.filter((w) => !HESITATE.test(w.n));
   if (!out.length) return words;
   for (const p of FILL_IN) for (let i = 0; i < out.length; i++) if (out.length > p.length && at(out, i, p)) out = [...out.slice(0, i), ...out.slice(i + p.length)];
   // "Abre este… los clientes"
@@ -74,13 +75,13 @@ const CHATTER = new Set(
 );
 /** Said while thinking, and nothing else: no answer needed. */
 const HUSH = new Set(
-  "um uh uhm umm uhh er erm hmm hm mm mmm eh ehh em ah ahh huh ehm mhm oh ooh okay ok okey well so anyway anyways alright right and but then like now hey hi hello wow great cool nice thanks thank you see look lets let me actually basically the a i you good perfect bueno pues entonces este y pero oye hola gracias aja ya vale mira ver genial perfecto listo".split(
+  "oh ooh okay ok okey well so anyway anyways alright right and but then like now hey hi hello wow great cool nice thanks thank you see look lets let me actually basically the a i you good perfect bueno pues entonces este y pero oye hola gracias aja ya vale mira ver genial perfecto listo".split(
     " ",
   ),
 );
 export const isHush = (text: string) => {
   const n = toWords(text).map((w) => w.n);
-  return n.length > 0 && n.length <= 4 && !fixedCommand(n) && n.every((w) => HUSH.has(w));
+  return n.length > 0 && n.length <= 4 && !fixedCommand(n) && n.every((w) => HUSH.has(w) || HESITATE.test(w));
 };
 const NAMES = new Set<Part["kind"]>(["name", "first", "last", "company", "customer", "vendor", "city", "assigned", "project"]);
 

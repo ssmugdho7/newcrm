@@ -1001,6 +1001,17 @@ export function pressIt(el: HTMLElement) {
   if (el.getAttribute("role") === "option") return pressOption(el);
   el.scrollIntoView({ block: "nearest" });
   touch(el);
+  // What folds out below the edge of the window comes into view, its name on top.
+  const card = el.tagName === "SUMMARY" ? el.closest("details") : null;
+  if (card && !card.open) {
+    unfolded = card;
+    window.setTimeout(() => {
+      const { top: from, bottom, height } = card.getBoundingClientRect();
+      if (!card.open || (bottom < window.innerHeight && from > 80)) return;
+      card.style.scrollMarginTop = "90px";
+      card.scrollIntoView({ block: height > window.innerHeight - 120 ? "start" : "nearest", behavior: "smooth" });
+    }, 80);
+  }
   el.click();
 }
 
@@ -1162,7 +1173,14 @@ function cards(): Row[] {
     const card = OWN.test(plain(text)) || /^(more )?actions for |^(mas )?acciones (de|para|del) /.test(plain(text)) ? el.closest<HTMLElement>("li,article") : null;
     if (card && !el.closest("form:not([data-row-form])") && !card.querySelector("input:not([type=checkbox]),textarea,h1")) found.add(card);
   }
+  // People and things that fold out, such as the cards of the team.
+  const folds = [...base().querySelectorAll<HTMLElement>("details:has(> summary :is(strong,h2,h3,h4))")].filter(
+    (el) => shown(el) && !el.closest("form") && el.parentElement!.querySelectorAll(":scope > details").length > 1,
+  );
+  if (!found.size) folds.forEach((el) => found.add(el));
   return [...found].map((el) => {
+    const fold = el.tagName === "DETAILS" ? el.querySelector<HTMLElement>("summary") : null;
+    if (fold) return { el, link: fold, menu: null, text: fold.innerText.replace(/\s+/g, " ").trim(), name: titleOf(fold, "") ?? fold.innerText.split("\n")[0]! };
     const line = el.matches(LINE) ? lineName(el) : "";
     if (line) return { el, link: null, menu: null, text: line, name: line };
     const link = buttons(el).find((b) => !OWN.test(plain(b.text)) && !b.el.matches(MENU) && (b.el.innerText ?? "").trim().length > 1)?.el ?? null;
@@ -1276,18 +1294,36 @@ export async function settled(form: Element | null, from: string): Promise<{ is:
   return { is: end ?? "late" };
 }
 
-export function scroll(to: "down" | "up" | "top" | "bottom") {
-  const inside = (el: HTMLElement | null): HTMLElement | null =>
-    !el || el === document.body ? null : el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY) ? el : inside(el.parentElement);
+const moves = (el: HTMLElement) => el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY);
+/** What scrolls: the window on top or the page, and where that stands still the largest list on it. Null: the browser's window. */
+function scroller(way: 1 | -1): HTMLElement | null {
+  const inside = (el: HTMLElement | null): HTMLElement | null => (!el || el === document.body ? null : moves(el) ? el : inside(el.parentElement));
   const layer = top();
-  const box =
-    layer.tagName === "MAIN" || layer === document.body
-      ? inside(layer)
-      : (inside(layer) ?? [...layer.querySelectorAll<HTMLElement>("*")].find((el) => el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)));
+  const page = layer.tagName === "MAIN" || layer === document.body;
+  const box = inside(layer);
+  const goes = (el: Element) => (way > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 2 : el.scrollTop > 2);
+  if (box ? goes(box) : page && goes(document.scrollingElement ?? document.documentElement)) return box;
+  const parts = [...layer.querySelectorAll<HTMLElement>("*")].filter((el) => !el.closest(OURS) && shown(el) && el.clientHeight > 120 && moves(el) && goes(el));
+  return parts.sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth)[0] ?? box;
+}
+/** Where the last one began, and which way it went. */
+let scrolled: { box: HTMLElement | null; from: number; way: 1 | -1 } | null = null;
+/** `by`: how far, in heights of the window. `instead`: of the last one, for a sentence that went on. False when it is at its end already. */
+export function scroll(to: "down" | "up" | "top" | "bottom" | "on", by = 0.75, instead = false): boolean {
+  const way = to === "on" ? (scrolled?.way ?? 1) : to === "up" || to === "top" ? -1 : 1;
+  const last = instead && scrolled && (scrolled.box?.isConnected ?? true) ? scrolled : null;
+  const box = last ? last.box : scroller(way);
+  const now = box?.scrollTop ?? window.scrollY;
+  // "Stop scrolling"
+  if (!by) return ((box ?? window).scrollTo({ top: now, behavior: "instant" }), true);
+  const from = last?.from ?? now;
   const height = box?.clientHeight ?? window.innerHeight;
-  const full = box?.scrollHeight ?? document.documentElement.scrollHeight;
-  const y = to === "top" ? 0 : to === "bottom" ? full : (box?.scrollTop ?? window.scrollY) + (to === "down" ? 1 : -1) * height * 0.75;
+  const end = (box?.scrollHeight ?? document.documentElement.scrollHeight) - height;
+  const y = Math.max(0, Math.min(end, to === "top" ? 0 : to === "bottom" ? end : from + way * height * by));
+  scrolled = { box, from, way };
+  if (Math.abs(y - now) < 2) return instead;
   (box ?? window).scrollTo({ top: y, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  return true;
 }
 
 /** The open window or dialog, if there is one. */
@@ -1333,10 +1369,13 @@ export function unsaved(): boolean {
   const layer = windowOnTop();
   return layer ? written.has(layer) : [...written].some((el) => shown(el) && !el.matches("dialog,[role=dialog]"));
 }
-/** "Add an item" unfolds a form on the list itself, without a button to leave it: fold it up again, empty. */
-export function foldAway(): boolean {
+/** The card that was unfolded last by voice. */
+let unfolded: HTMLElement | null = null;
+/** "Add an item" unfolds a form on the list itself, without a button to leave it: fold it up again, empty. "Close Maria": her card. */
+export function foldAway(name?: string[]): boolean {
   const open = [...document.querySelectorAll<HTMLDetailsElement>("main details[open]")].filter((d) => shown(d) && d.querySelector(WORK));
-  const fold = open.find((d) => [...written].some((el) => d.contains(el))) ?? (open.length === 1 ? open[0]! : null);
+  const called = (d: HTMLElement) => buttons(d).some((b) => b.el.tagName === "SUMMARY" && matchName(name!, words(nameOf(b))) >= 0.62);
+  const fold = name ? open.find(called) : open.find((d) => [...written].some((el) => d.contains(el))) ?? open.find((d) => d === unfolded) ?? (open.length === 1 ? open[0]! : null);
   if (!fold) return false;
   fold.querySelectorAll("form").forEach((form) => {
     form.reset();

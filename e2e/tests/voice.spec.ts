@@ -789,3 +789,67 @@ test("people, cards and dropdowns are found by the name on the screen, also when
   await say(page, "en", "the first one");
   await expect(page).toHaveURL(/manager=\d+/);
 });
+
+test("a click on somebody's first name opens that card, from any page, also with \"uhmm\" and when it is heard wrong", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+  const cards = page.locator("details.staff-card");
+  const card = (name: string) => cards.filter({ has: page.locator("strong", { hasText: name }) });
+
+  // Said on the first page: the team is somewhere else.
+  await say(page, "en", "uhmm click on Jordan");
+  await expect(page).toHaveURL(/\/admin\/staff$/);
+  await expect(card("Jordan Ellis")).toHaveAttribute("open");
+  await expect(card("Jordan Ellis").locator("summary")).toBeInViewport();
+  await say(page, "en", "close Jordan");
+  await expect(card("Jordan Ellis")).not.toHaveAttribute("open");
+  // Only the name, and the name as a browser may write it.
+  await say(page, "en", "Jordan");
+  await expect(card("Jordan Ellis")).toHaveAttribute("open");
+  await say(page, "en", "close it");
+  await expect(card("Jordan Ellis")).not.toHaveAttribute("open");
+  await say(page, "en", "can you click on the staff member Jorden");
+  await expect(card("Jordan Ellis")).toHaveAttribute("open");
+  await say(page, "es", "cierra Jordan");
+  await expect(card("Jordan Ellis")).not.toHaveAttribute("open");
+  await say(page, "es", "haz clic en Jordan");
+  await expect(card("Jordan Ellis")).toHaveAttribute("open");
+  await page.reload();
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  await expect(status).toContainText("Listening");
+  await say(page, "en", "click on the first staff member");
+  await expect(cards.first()).toHaveAttribute("open");
+});
+
+test("the page scrolls however it is said, and as far as it is said", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 500 });
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/settings");
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+  const at = () => page.evaluate(() => Math.round(window.scrollY));
+  const room = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(room).toBeGreaterThan(600);
+
+  await say(page, "en", "uhmm scroll down a little bit");
+  await expect.poll(at).toBe(150);
+  await say(page, "en", "a little more");
+  await expect.poll(at).toBe(300);
+  await say(page, "en", "school down");
+  await expect.poll(at).toBe(Math.min(675, room));
+  await say(page, "es", "eh sube un poquito");
+  await expect.poll(at).toBe(Math.min(675, room) - 150);
+  await say(page, "en", "scroll all the way to the end");
+  await expect.poll(at).toBe(room);
+  await say(page, "en", "scroll down some more");
+  await expect(status).toContainText("That is the end of the page");
+  await say(page, "en", "go back up to the top");
+  await expect.poll(at).toBe(0);
+});

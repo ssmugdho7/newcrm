@@ -16,7 +16,7 @@ import { ROWS } from "./stage";
 import { isWaiting, soon, still } from "./talk";
 import { text, type TextKey } from "./text";
 import { languageOf, sounds, type Heard, type Screen } from "./understand";
-import { toWords, words, type Lang } from "./words";
+import { isSmall, toWords, words, type Lang } from "./words";
 
 const KEEP = { language: "voice:language", small: "voice:small" };
 export type Choice = Lang | "auto";
@@ -57,6 +57,12 @@ const page: Omit<Screen, "offered" | "asked" | "behind" | "here" | "record"> = {
   last: () => (lastSpot().length ? lastSpot() : null),
   form: readScreen,
   menu: readMenu,
+};
+
+/** Every word of it is on one button, card or row here. */
+const onScreen = ({ command: c }: Heard) => {
+  const name = c.do === "press" ? c.words.filter((w) => !isSmall(w)) : [];
+  return name.length > 0 && page.buttons().some((b) => name.every((w) => b.includes(w)));
 };
 
 /** The names in a command: what goes in a name's box, and in an e-mail address. */
@@ -460,8 +466,8 @@ export class Conversation {
 
   /* ---------------------------------------------------------------- doing */
 
-  /** `started`: the first command already ran while the sentence was still being said. */
-  run(h: Heard, started = false) {
+  /** `started`: the first command already ran while the sentence was still being said. `instead`: it goes further, or not as far. */
+  run(h: Heard, started = false, instead = false) {
     this.alive = Date.now();
     const { command: c, lang } = h;
     const aside = (line: string) => this.answer({ line, tone: "ok" }, lang, true);
@@ -554,7 +560,7 @@ export class Conversation {
             await wait(120);
           }
           from = location.href;
-          const out = await this.step(command, lang, turn);
+          const out = await this.step(command, lang, turn, instead && i === 0);
           if (job <= this.halted) break;
           if (command.do === "answer" && out.tone === "ok" && all[i + 1]?.do === "answer") {
             told.push(out.line);
@@ -590,9 +596,9 @@ export class Conversation {
     this.queue = this.queue.then(work);
   }
 
-  private async step(command: Heard["command"], lang: Lang, turn: number): Promise<Outcome> {
+  private async step(command: Heard["command"], lang: Lang, turn: number, instead = false): Promise<Outcome> {
     const { choices, save, agree, doIt, all, undo, asks: question } = this;
-    const state = { choices, save, asks: question, agree, doIt, all, card: Boolean(this.view.reply?.card), undo, turn };
+    const state = { choices, save, asks: question, agree, doIt, all, card: Boolean(this.view.reply?.card), undo, turn, instead };
     if (command.do === "scroll") return act(command, this.app, lang, state);
     // A question in the middle of a form does not change what "save it" means.
     const asks = command.do === "answer";
@@ -661,6 +667,8 @@ export class Conversation {
         const most = (x: Heard) => nameWords(namesIn(x));
         for (const x of [...all, ...(take.before ?? []).map((t) => this.know(t, take.lang))]) if (x?.sure && alikeBut(x, own) && namesIn(x).length === namesIn(own).length && most(x) > most(h)) h = x;
       }
+      // "Click on medicine", and another hearing has the name that is on the screen: "Madison".
+      if (h?.command.do === "press" && !onScreen(h)) h = [...all, ...(take.before ?? []).map((t) => this.know(t, take.lang))].find((x) => x && onScreen(x)) ?? h;
       const score = (h ? (h.weak ? 1.2 : h.sure ? 2 : 1.4) : 0) + (h?.lang === take.lang ? 1 : 0) + take.sure + (take.lang === this.main ? 0.3 : 0);
       if (score > best.score) best = { at, h, score };
     });
@@ -794,7 +802,9 @@ export class Conversation {
     if (h && (h.sure || !this.app.think)) {
       heard();
       const started = keyOf(h) === early;
-      if (!started || h.then?.length) this.run(h, started);
+      // "Scroll down… a little bit": that much, from where it was.
+      const instead = h.command.do === "scroll" && (early?.startsWith('{"do":"scroll"') ?? false);
+      if (!started || h.then?.length) this.run(h, started, instead);
       this.turn++;
       return;
     }
