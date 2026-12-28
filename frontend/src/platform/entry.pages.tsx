@@ -1,7 +1,7 @@
 import "server-only";
 import type { ComponentType, ReactNode } from "react";
 import { loadServerAction, renderToReadableStream } from "@vitejs/plugin-rsc/rsc";
-import { forget, takeChanged } from "./cache";
+import { forget, saving, takeChanged } from "./cache";
 import { matcher } from "./match";
 import { Missing, Redirect } from "./navigation";
 import { Outlet } from "./router";
@@ -59,6 +59,7 @@ function act(id: string, args: unknown[]): Promise<ActionResult> {
   const job = line.then(async (): Promise<ActionResult> => {
     takeChanged();
     forget();
+    saving(true);
     const result: ActionResult = { changed: false };
     try {
       const action = await loadServerAction(id) as (...given: unknown[]) => Promise<unknown>;
@@ -66,6 +67,8 @@ function act(id: string, args: unknown[]): Promise<ActionResult> {
     } catch (error) {
       if (error instanceof Redirect) result.to = error.to;
       else result.failed = { error };
+    } finally {
+      saving(false);
     }
     result.changed = takeChanged();
     forget();

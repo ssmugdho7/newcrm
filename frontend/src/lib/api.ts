@@ -1,5 +1,5 @@
 import "server-only";
-import { cache } from "@/platform/cache";
+import { cache, isSaving, revalidatePath } from "@/platform/cache";
 import { cookies } from "@/platform/cookies";
 import { redirect } from "@/platform/navigation";
 import { can, portalCan, type Area, type Permission, type PortalPermission, type User } from "./crm";
@@ -42,6 +42,8 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
     credentials: "same-origin",
     redirect: "error",
     signal: AbortSignal.timeout(options.timeoutMs ?? 20_000),
+    // A small change still arrives when the page is closed right after it. Browsers allow this for 64 KB at a time.
+    keepalive: method !== "GET" && (body === undefined || (typeof body === "string" && body.length < 8_000)),
   }).catch((error: unknown) => {
     // Whoever waited this long already is not sent back to the end of the line.
     if (error instanceof Error && error.name === "TimeoutError") throw new ApiError(503);
@@ -55,20 +57,34 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
   }
   if (!response) throw new ApiError(503);
   if (!response.ok) {
+    if (response.status === 401 && options.authenticated !== false) {
+      // Their session is over. After a save the page is read again, and that leads to the sign-in.
+      lastUser = null;
+      if (isSaving()) revalidatePath("/");
+    }
     const details = [409, 422].includes(response.status) ? await response.json().catch(() => ({})) : {};
     throw new ApiError(response.status, details.errors, response.status === 409 && typeof details.message === "string" ? details.message : "");
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
-const currentUser = cache(async () => {
+const askWho = cache(async () => {
   try {
-    return (await crmApi<{ data: User }>("/auth/me")).data;
+    return (lastUser = (await crmApi<{ data: User }>("/auth/me")).data);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return null;
-    throw error;
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+    return (lastUser = null);
   }
 }, 20);
+
+/** Who was signed in at the last answer. */
+let lastUser: User | null = null;
+
+/**
+ * Who is signed in. A save doesn't ask first: it leaves at once, so it also arrives when somebody ticks a task and is
+ * already on their way to the next page. Laravel checks who they are and what they may do with every call.
+ */
+const currentUser = async () => isSaving() && lastUser && (await cookies()).has(signedInCookie) ? lastUser : askWho();
 
 /** The signed-in person's language (their profile setting), English when signed out. */
 export async function currentLocale(): Promise<Locale> {

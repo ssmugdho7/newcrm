@@ -3,6 +3,7 @@ import "server-only";
 type Entry = { at: number; value: unknown };
 const kept = new Set<Map<string, Entry>>();
 let changed = false;
+let working = false;
 
 /**
  * Asks once and remembers: several parts of a page want the same thing, like who is signed in. Forgotten after a few
@@ -38,3 +39,9 @@ export function takeChanged() {
   changed = false;
   return was;
 }
+
+/** Set while something is being saved. */
+export function saving(now: boolean) {
+  working = now;
+}
+export const isSaving = () => working;

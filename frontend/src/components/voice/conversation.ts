@@ -69,6 +69,7 @@ const alikeBut = (a: Heard, b: Heard) =>
   a.command.do === b.command.do &&
   JSON.stringify([a.command, a.then?.length], (k, v) => (k === "value" || k === "lead" ? 0 : k === "page" || k === "list" || k === "what" ? v?.id : v)) ===
     JSON.stringify([b.command, b.then?.length], (k, v) => (k === "value" || k === "lead" ? 0 : k === "page" || k === "list" || k === "what" ? v?.id : v));
+const bare = (said = "") => words(said).join(" ");
 const keyOf = (h: Heard) => JSON.stringify(h.command, (k, v) => (k === "page" || k === "list" || k === "what" ? (v?.id ?? v?.page) : v));
 
 type Sounds = ReturnType<typeof sounds>;
@@ -139,8 +140,8 @@ export class Conversation {
   /** "Stop": this job and the ones before it, and what was said meanwhile. */
   private halted = 0;
   private halts = 0;
-  /** What was done before a sentence was over: its first command, and the form that was opened for it. `from`: the page it was said on. */
-  private readonly did = new WeakMap<object, { early?: string; form?: string; from?: string }>();
+  /** What was done before a sentence was over: its first command, and the form that was opened for it. `from`: the page it was said on. `first`: how its words were understood there. */
+  private readonly did = new WeakMap<object, { early?: string; form?: string; from?: string; first?: { said: string; lang: Lang; h: Heard } }>();
   /** That page, while the sentence is read: "open the invoices" means only the open ones once the invoices are there. */
   private from?: string;
   /** Counts the answers: one that comes late is not said over a newer one. */
@@ -666,12 +667,15 @@ export class Conversation {
     return best;
   }
   private judged(takes: Take[], sentence?: object) {
-    const from = sentence && this.did.get(sentence)?.from;
+    const { from, first } = (sentence && this.did.get(sentence)) ?? {};
     const of = JSON.stringify([takes, from]);
     if (this.judgedLast?.of !== of) {
       this.from = from;
       const best = this.judge(takes);
       this.from = undefined;
+      // Nothing was added since it opened that page. The buttons there say nothing about these words.
+      const same = first ? takes.findIndex((t) => t.lang === first.lang && bare(t.texts[0]) === bare(first.said)) : -1;
+      if (first && same >= 0) Object.assign(best, { at: same, h: first.h });
       const said = takes[best.at]?.texts[0] ?? "";
       const c = best.h?.command;
       this.judgedLast = {
@@ -721,7 +725,7 @@ export class Conversation {
       this.did.set(sentence, { ...did, early: keyOf(h) });
       this.run({ ...h, then: undefined });
     } else if (h.quick) {
-      this.did.set(sentence, { ...did, early: keyOf(h), from: location.pathname });
+      this.did.set(sentence, { ...did, early: keyOf(h), from: location.pathname, first: { said, lang: take.lang, h } });
       this.run(h);
     } else if (h.command.do === "create" && h.free && did.form !== h.command.what.id) {
       // The form can open while the rest is still being said.
