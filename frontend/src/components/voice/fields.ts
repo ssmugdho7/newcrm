@@ -169,7 +169,8 @@ export function cutParts(list: Word[], labels: string[][] = [], strict = false, 
       i += 2;
       continue;
     }
-    const at = (w: string[]) => w.length <= list.length - i && w.every((x, k) => list[i + k]!.n === x || (x.length > 5 && alike(list[i + k]!.n, x) >= 0.95));
+    const at = (w: string[]) =>
+      w.length <= list.length - i && w.every((x, k) => list[i + k]!.n === x || (x.length > 5 && list[i + k]!.n !== "call" && alike(list[i + k]!.n, x) >= 0.95));
     const onScreen = all.find((l) => at(l.w));
     const known = KIND_WORDS.find((k) => at(k.w));
     const hit = known && (!onScreen || known.w.length >= onScreen.w.length) ? known : onScreen;

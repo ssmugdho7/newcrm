@@ -242,6 +242,7 @@ export class Mouth {
     let told = 0;
     /** How often in a row the browser said that it is not speaking any more. -1: it never said that it is. */
     let silent = -1;
+    let waited = 0;
     const read = (letters: number) => this.events.read?.(Math.min(1, (before + letters) / Math.max(1, job.text.length)), told > 0, job.first);
     const over = () => {
       if (this.now !== line) return;
@@ -255,6 +256,8 @@ export class Mouth {
       this.guard = window.setTimeout(() => {
         if (this.now !== line) return;
         const online = voice && !voice.localService && !begun;
+        // A large voice is still being loaded, or the CRM is speaking in another tab: its turn comes.
+        if (!begun && !online && voice && speechSynthesis.speaking && waited++ < 2) return cut(3000);
         this.now = null;
         window.clearInterval(this.pulse);
         speechSynthesis.cancel();

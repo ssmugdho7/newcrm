@@ -406,6 +406,39 @@ test("its own \"Let me check\" is no command, also in a browser that hears it la
   }
 });
 
+test("misheard questions, a lost first word and notes on their own page are understood", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+  await say(page, "en", "who owns me money");
+  await expect(status).toContainText(/Customers owe you \$[\d,]+/);
+  await say(page, "en", "how menu leaves do we have");
+  await expect(status).toContainText(/You have \d+ leads/);
+  await say(page, "en", "who am I");
+  await expect(status).toContainText(/You are signed in as \S+/);
+  // Talk that only begins like a command.
+  await say(page, "en", "customer called me yesterday");
+  await expect(status).toContainText("customer called me yesterday");
+  await expect(page).toHaveURL(/\/admin$/);
+
+  // On the page of the notes, and once more with the first word lost.
+  const title = page.locator('main input[name="title"]');
+  for (const words of ["add a note call back on Monday", "a note call back on Monday"]) {
+    await say(page, "en", "open the notes");
+    await expect(page).toHaveURL(/\/admin\/notes$/);
+    await say(page, "en", words);
+    await expect(page).toHaveURL(/\/admin\/notes\/new/);
+    await expect(title).toHaveValue("Call back on Monday");
+    await title.fill("");
+    await page.goto("/admin/notes");
+    await page.getByRole("button", { name: "Speak a command" }).click();
+    await expect(status).toContainText("Listening");
+  }
+});
+
 test("the voice fits on a phone, stays small over a form and keeps its settings", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await fakeSpeech(page);

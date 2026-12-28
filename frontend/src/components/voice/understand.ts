@@ -279,7 +279,7 @@ const WHOLE: Array<[Command, string, string]> = [
   [{ do: "cancel" }, "cancel, cancel it, cancel that, cancel this, never mind, nevermind, forget it", "cancelar, cancela, cancelalo, cancela eso, cancela esto, olvidalo, dejalo"],
   [
     { do: "close" },
-    "close, close it, close this, close that, close the window, close window, close this window, close the dialog, close the menu, close the page, close this page, close the card, close the answer, close the form, close this form, close the chat, close chat, close the help chat, close help chat, close the help, exit",
+    "close, close it, close this, close that, close the window, close window, close this window, close the dialog, close the menu, close the page, close this page, close the card, close the answer, close the form, close this form, close the chat, close chat, close the help chat, close help chat, close the help, exit, clothes it, clothes this, clothes that, clothe it, close eat, close is, closet",
     "cierra, sierra, cerrar, cierralo, cierrala, cierralos, cierralas, cierra esto, cierra eso, cierra la ventana, cerrar ventana, cierra esta ventana, cierra el menu, cierra la pagina, cierra esta pagina, cierra la tarjeta, cierra la respuesta, cierra el formulario, cierra el chat, cierra el chat de ayuda, cierra la ayuda, sal, salir de aqui",
   ],
   [
@@ -289,7 +289,7 @@ const WHOLE: Array<[Command, string, string]> = [
   ],
   [
     { do: "back" },
-    "back, go back, previous screen, last page, go back a page, take me back, return, go back one page, go back one step, go back one, one page back, one step back, go back to the previous page, go back to the last page, go back to the page before, go to the last page, take me back to the previous page, go to the previous screen, go back to the previous screen, back up, go back again, back again, back please, back to the list, go back to the list, take me back to the list, return to the list, back to list",
+    "back, go back, previous screen, last page, go back a page, take me back, return, go back one page, go back one step, go back one, one page back, one step back, go back to the previous page, go back to the last page, go back to the page before, go to the last page, take me back to the previous page, go to the previous screen, go back to the previous screen, back up, go back again, back again, back please, go bag, go bak, go pack, go beck, back to the list, go back to the list, take me back to the list, return to the list, back to list",
     "regresa, regresar, atras, ve atras, ir atras, vuelve, volver, vuelve atras, vuelve a atras, pagina de antes, regresame, para atras, hacia atras, regresa a la pagina anterior, vuelve a la pagina anterior, ve a la pagina de antes, regresa una pagina, una pagina atras, regresa a la anterior, vete para atras, ve para atras, echa para atras, vete atras, regresate, devuelvete, regresa otra vez, vuelve otra vez, vuelve a la lista, regresa a la lista, a la lista, volver a la lista, regresar a la lista",
   ],
   [
@@ -1241,10 +1241,12 @@ function newRecord(what: Create, all: Word[], called: Word[]): Command {
     const made = newRecord(what, items.rest, called);
     return made.do === "create" ? { ...made, parts: [...made.parts, ...items.parts] } : made;
   }
+  // "A note call back on Monday": what is said is its text, and no name.
+  const text = what.dated || what.forIs === "text" || what.id.startsWith("/admin/notes:");
   // "A task called call the supplier": what comes is its text.
-  const rest = (what.dated || what.forIs === "text") && /^(called|named|titled|llamado|llamada|titulado|titulada)$/.test(all[0]?.n ?? "") && all.length > 1 ? all.slice(1) : all;
+  const rest = text && /^(called|named|titled|llamado|llamada|titulado|titulada)$/.test(all[0]?.n ?? "") && all.length > 1 ? all.slice(1) : all;
   // "A customer call John Smith" is "called"; "a task call the supplier" really is a call.
-  const heard = rest[0]?.n === "call" && !what.dated && what.forIs !== "text" ? [{ o: "called", n: "called" }, ...rest.slice(1)] : rest;
+  const heard = rest[0]?.n === "call" && !text ? [{ o: "called", n: "called" }, ...rest.slice(1)] : rest;
   // "A task for this customer": the one on the screen.
   let own: Word[] = [];
   let said = heard;
@@ -1256,7 +1258,7 @@ function newRecord(what: Create, all: Word[], called: Word[]): Command {
     said = [...heard.slice(0, near), ...heard.slice(near + 1 + size)];
     break;
   }
-  const cut = cutParts(said, [], true, !what.dated && what.forIs !== "text");
+  const cut = cutParts(said, [], true, !text);
   const parts = [...cut.parts];
   if (own.length) parts.push({ label: ["customer"], kind: "customer", value: own });
   let lead = cut.lead;

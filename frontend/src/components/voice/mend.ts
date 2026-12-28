@@ -191,6 +191,10 @@ class Reader {
     const two = asSaid?.command.do === "answer" && asSaid.command.ask.about === "profit" ? null : this.two(words, depth);
     if (two) return two;
     if (asSaid?.sure && !asSaid.weak) return asSaid;
+    const asked = this.asked(words);
+    if (asked) return asked;
+    const begun = this.begun(words);
+    if (begun) return begun;
 
     for (const some of [words, strip(words)])
       for (const other of this.others(some)) {
@@ -388,11 +392,47 @@ class Reader {
       if (!to.make) yield* this.sounding(next, names);
     }
     yield* this.sounding(words, names);
+    // "Invoice list", "estimates page"
+    if (words.length > 1 && words.length < 5 && !verbAt(words) && /^(list|page|screen|section)$/.test(words.at(-1)!.n)) yield [...toWords("open"), ...words.slice(0, -1)];
     // "A new customer, John Smith"
     if (!verbAt(words) && words.slice(0, 4).some((w) => /^(new|nuevo|nueva)$/.test(w.n))) {
       const next = [...toWords(this.lang === "es" ? "crea" : "create"), ...words];
       if (this.plain(next)?.command.do === "create") yield next;
     }
+  }
+
+  /** "How many leaves do we have?" "Who owns me money?": a question about the numbers, with a word heard wrong. */
+  private asked(words: Word[]): Heard | null {
+    if (words.length < 3 || words.length > 14 || !words.slice(0, 5).some((w) => QUESTION.has(w.n) || /^(number|total|dime)$/.test(w.n))) return null;
+    const put = (list: Word[], from: string[][], to: string): Word[] | null => {
+      for (let i = 0; i < list.length; i++) {
+        const p = anyAt(list, i, from);
+        if (p) return [...list.slice(0, i), ...toWords(to), ...list.slice(i + p.length)];
+      }
+      return null;
+    };
+    // The words around it first: they are the same in every question.
+    let first = words;
+    for (const [from, to, when] of ASKED) if (when.test(` ${first.map((w) => w.n).join(" ")} `)) first = put(first, from, to) ?? first;
+    for (const next of [...(first === words ? [] : [first]), ...COUNTED.map(([from, to]) => put(first, from, to))]) {
+      const h = next && this.solid(this.plain(next));
+      if (h && ((h.command.do === "answer" && !h.command.ask.name) || (h.command.do === "count" && !h.command.q))) return h;
+    }
+    return null;
+  }
+
+  /** "…a note call back on Monday", "…many leads do we have": who answers at once loses the first word. Not on a form, where all of it may be meant for a box. A guess: it waits for the whole sentence. */
+  private begun(words: Word[]): Heard | null {
+    if (words.length < 3 || this.screen.labels().length) return null;
+    const lost = LOST.find(([start]) => start.test(words[0]!.n));
+    // "The customer John Smith", but not "the customer is angry".
+    if (!lost || (lost[2] === "find" && !words.slice(2).every((w) => /^\p{Lu}/u.test(w.o)))) return null;
+    const h = this.solid(this.plain([...toWords(lost[1]), ...words]));
+    const c = h?.command;
+    if (!c) return null;
+    return (lost[2] === "find" ? (c.do === "find" || c.do === "list") && c.q : lost[2] === "count" ? c.do === "count" || c.do === "answer" : c.do === "create" || c.do === "add")
+      ? { ...h, weak: true }
+      : null;
   }
 
   /** Words that sound like a page's name: "costumers", "lids", "pro jets". */
@@ -417,6 +457,14 @@ class Reader {
 
 const AND = list("and then,and after that,after that,then,and also,also,and,y luego,y despues,luego,despues,y despues de eso,y entonces,entonces,y tambien,tambien,y");
 const QUESTION = new Set("how hows what whats who when which are is do any cuanto cuanta cuantos cuantas quien quienes que cual cuales cuando como hay tengo".split(" "));
+/** How a sentence goes on, the word that is gone, and what it has to be then. */
+const LOST: Array<[RegExp, string, "make" | "count" | "find"]> = [
+  [/^(a|an|new|note|reminder)$/, "add", "make"],
+  [/^(un|una|nuevo|nueva|nota|recordatorio)$/, "agrega", "make"],
+  [/^many$/, "how", "count"],
+  [/^the$/, "open", "find"],
+  [/^(el|la)$/, "abre", "find"],
+];
 const isWriting = (c: Command) => c.do === "fill" || c.do === "alter" || c.do === "create" || ((c.do === "edit" || c.do === "add") && c.parts.length > 0);
 
 /** The start of a sentence, as it is heard or said, and what it stands for. */
@@ -455,13 +503,42 @@ const STARTS: Array<[string[], Start]> = (
   .flatMap(([from, to]) => list(from).map((f): [string[], Start] => [f, to]))
   .sort((a, b) => b[0].length - a[0].length);
 
+/** The same for questions, where the words around them leave no doubt. Longest first. */
+const COUNTED: Array<[string[][], string]> = (
+  [
+    ["leaves,leave,lids,lid,leeds,leagues,league,needs,reads,leaps,leap,leafs,leaf,leaks,liz,lease,leans,lights,deeds,lit,lied,lives,lits,lideres,lines,legs,led,ladies", "leads"],
+    ["costumers,costumer,custom mers,custom ours,customs,custom is,custom,consumers,consumer,custody", "customers"],
+    ["in voices,in voice is,in voice,invoice is,and voices,voices,voice,in boys", "invoices"],
+    ["pro jets,pro jet,projets,project is", "projects"],
+    ["taxes,tax,tacks,desks,casks,tusks,tests,texts", "tasks"],
+    ["beads,beats,bits,beds", "bids"],
+    ["as to mates,s to mates,estimate is,ultimates,s mates", "estimates"],
+    ["a pointments,a pointment,appointment is,ointments", "appointments"],
+    ["fracturas,texturas,facturas es,factura es", "facturas"],
+    ["respectos,prospecto es,proyecto es,perspectivas", "prospectos"],
+    ["clientes es,cliente es,el cliente es", "clientes"],
+    ["sitas,cintas,quitas", "citas"],
+  ] as Array<[string, string]>
+).map(([from, to]) => [list(from), to]);
+const ASKED: Array<[string[][], string, RegExp]> = (
+  [
+    [
+      "how menu,how mini,how minnie,how manny,how men,how money,how meaning,how may,how many of the,home many,hominy,who many,how mannie",
+      "how many",
+      / (?:how|home|hominy|who) (?!much|many (?!of ))/,
+    ],
+    ["owns,always,ohs,oh is,oz,hose,owe is,all is,oath,oats", "owes", /^ (?:tell me |show me )?who .* (?:me|us)\b/],
+    ["many,monkey,mummy,manny", "money", / owes? (?:me|us) /],
+  ] as Array<[string, string, RegExp]>
+).map(([from, to, when]) => [list(from), to, when]);
+
 /** What browsers write for the CRM's words, when it sounds too different for the rule below. */
 const LIKE: Record<string, string> = Object.fromEntries(
   [
     "tasks=taxes,tax,desks,tacks,test,tests,tasks is,text",
     "leads=leaves,leans,leagues,lights,needs,leaf",
     "lead=leave,leaf,lit,lee,lead a,leap,lied,need",
-    "task=tax,desk,tusk,ask",
+    "task=tax,desk,tusk,ask,cast,cask",
     "customers=consumers,customs,custom is",
     "customer=consumer,custom",
     "invoices=in boys,and voices,in voice is,voice is,boys is",

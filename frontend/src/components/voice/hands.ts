@@ -493,7 +493,8 @@ export function findBox(part: Part, all: Box[], least = 0.55): Box | null {
     }
   if (part.kind)
     for (const kind of NEAR[part.kind] ?? [part.kind]) {
-      const hit = list.find((b) => hasKind(b.label, kind));
+      // "Note type" is a list to choose from: nothing is written there.
+      const hit = list.find((b) => hasKind(b.label, kind) && !(kind === "notes" && typeOf(b) === "choice"));
       if (hit) return hit;
     }
   // "Payment method" where the box is called "Payment mode".
@@ -540,7 +541,8 @@ const best = (spoken: string[], list: HTMLElement[]) => {
 };
 
 /** Who is signed in: "assign it to me". */
-const ownName = () => document.querySelector(".sidebar-user strong")?.textContent ?? "";
+/** Who is signed in, as the sidebar says it. */
+export const whoAmI = () => document.querySelector(".sidebar-user strong")?.textContent ?? "";
 /** Tick the people who were named: "Ana and Peter". */
 function tickPeople(el: HTMLElement, value: Word[]): string | null {
   const all = names(el);
@@ -630,9 +632,9 @@ export async function fill(box: Box, spoken: Word[], exact?: string, more = fals
           )
         : spoken;
   const self = value.length < 4 && /^(me|myself|to me|mi|a mi|a mi mismo|yo|yo mismo|yo misma)$/.test(value.map((w) => w.n).join(" "));
-  const n = self ? words(ownName()) : value.map((w) => w.n);
+  const n = self ? words(whoAmI()) : value.map((w) => w.n);
   const text = exact ?? say(value);
-  if (el.matches(PEOPLE)) return tickPeople(el, self ? toWords(ownName()) : value);
+  if (el.matches(PEOPLE)) return tickPeople(el, self ? toWords(whoAmI()) : value);
   if (el instanceof HTMLSelectElement) {
     const option = best(n, [...el.options].filter((o) => o.value !== "") as HTMLElement[]) as HTMLOptionElement | null;
     if (!option) return null;

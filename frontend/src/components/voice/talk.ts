@@ -5,7 +5,7 @@
  */
 import { plain, type Lang, type Word } from "./words";
 
-export type Chat = "how" | "who" | "time" | "date" | "robot" | "joke" | "kind" | "sorry" | "bad" | "weather" | "wait" | "back" | "love" | "name" | "speak" | "where";
+export type Chat = "how" | "who" | "time" | "date" | "robot" | "joke" | "kind" | "sorry" | "bad" | "weather" | "wait" | "back" | "love" | "name" | "me" | "speak" | "where";
 
 /** One line per topic: how it is said in English, then in Spanish. */
 const SAID: Array<[Chat, string, string]> = [
@@ -18,6 +18,11 @@ const SAID: Array<[Chat, string, string]> = [
     "who",
     "who are you,what are you,what is this,tell me about yourself,introduce yourself,what do you know,what do you know about",
     "quien eres,quien eres tu,que eres,que eres tu,hablame de ti,presentate,cuentame de ti,que sabes",
+  ],
+  [
+    "me",
+    "who am i,what is my name,whats my name,do you know my name,do you know who i am,who am i signed in as,who is signed in,who is logged in",
+    "quien soy,quien soy yo,como me llamo,cual es mi nombre,sabes mi nombre,sabes quien soy,sabes como me llamo",
   ],
   ["name", "what is your name,whats your name,do you have a name,what should i call you,what can i call you", "como te llamas,cual es tu nombre,tienes nombre,como te digo"],
   [
@@ -59,7 +64,7 @@ const SAID: Array<[Chat, string, string]> = [
   ],
   [
     "wait",
-    "wait,wait a minute,wait a second,wait a moment,hold on,hold on a second,hold on a minute,one moment,one second,one minute,just a moment,just a second,just a minute,give me a second,give me a minute,give me a moment,hang on,let me think,let me see,let me think about it",
+    "wait,wait a minute,wait a second,wait a moment,hold on,hold on a second,hold on a minute,one moment,one second,one minute,just a moment,just a second,just a minute,give me a second,give me a minute,give me a moment,hang on,let me check,let me see,let me look,let me think,let me see,let me think about it",
     "espera,esperame,espera un momento,espera un minuto,espera un segundo,un momento,un momentito,un segundo,un minuto,dame un momento,dame un segundo,dame un minuto,aguanta,aguantame,dejame pensar,dejame ver,espera tantito",
   ],
   ["back", "im back,i am back,ok im back,i am here,im here", "ya volvi,ya regrese,ya estoy aqui,aqui estoy,ya llegue,volvi"],
@@ -120,7 +125,7 @@ export function readTone(said: Word[]): Tone | null {
   return null;
 }
 
-const LINES: Record<Exclude<Chat, "time" | "date" | "where">, Record<Lang, string[]>> = {
+const LINES: Record<Exclude<Chat, "time" | "date" | "where" | "me">, Record<Lang, string[]>> = {
   how: {
     en: ["I'm doing great, thank you. What can I do for you?", "Very well, thanks for asking. What shall we do?", "All good here. What do you need?"],
     es: ["Muy bien, gracias. ¿En qué te ayudo?", "Todo bien, gracias por preguntar. ¿Qué hacemos?", "De maravilla. ¿Qué necesitas?"],
@@ -170,7 +175,7 @@ export function inTurn(key: string, all: readonly string[]): string {
 }
 
 /** "Where am I?" is answered with the page itself, in act.ts. */
-export function chatLine(chat: Exclude<Chat, "where">, lang: Lang, now = new Date()): string {
+export function chatLine(chat: Exclude<Chat, "where" | "me">, lang: Lang, now = new Date()): string {
   const place = lang === "es" ? "es-US" : "en-US";
   if (chat === "time") {
     const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(now);
