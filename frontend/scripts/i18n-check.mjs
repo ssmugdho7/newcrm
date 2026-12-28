@@ -102,7 +102,7 @@ function texts(expression, property, found = new Set(), depth = 0) {
 // Pages for people who are signed out, or who aren't users (vendors, applicants, website visitors), stay in English.
 const englishOnly = /\/(sign-in-form|sign-in-page|signup-form|application-form|booking-form|vendor-application|vendor-portal|confirm-receipt|password-forms|public-[\w-]+)\.tsx$|\/src\/app\/(?!admin\/\(workspace\)|portal\/)|\/lib\/(appearance|media-proxy|pdf-proxy)\.ts$/;
 // The voice answers in the language that was spoken, not the reader's, so these files hold both languages side by side.
-const bothLanguages = /\/components\/voice\/(text|catalog|answers|reach|talk)\.ts$/;
+const bothLanguages = /\/components\/voice\/(text|catalog|answers|reach|talk|exact)\.ts$/;
 const shownKeys = new Set(["label", "title", "name", "description", "hint", "help", "off", "empty", "heading", "summary", "blurb"]);
 
 /** A name or sentence kept in a constant: { label: "Chime" }, ["brand_name", "Brand name"] or { off: "Not connected" }. */

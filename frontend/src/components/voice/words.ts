@@ -332,6 +332,8 @@ const stem = (w: string) => (w.length > 5 && w.endsWith("es") ? w.slice(0, -2) :
 /** 1 = the same, 0.9 = plural or singular, lower = a typo or a word cut short, 0 = different. */
 export function alike(a: string, b: string): number {
   if (a === b) return 1;
+  // "10%" and "10", "$45" and "45", "#12" and "12"
+  if (/[$%#]/.test(a + b) && a.replace(/^[$#]|%$/g, "") === b.replace(/^[$#]|%$/g, "")) return 1;
   if (stem(a) === stem(b) || stem(a) === b || a === stem(b)) return 0.95;
   const short = Math.min(a.length, b.length);
   if (short >= 5 && (a.startsWith(b) || b.startsWith(a)) && short / Math.max(a.length, b.length) > 0.55) return 0.85;
@@ -350,8 +352,16 @@ export const isSmall = (w: string) => SMALL.has(w);
 
 /** How well a spoken name matches a name on the screen (0–1). Small words do not count. */
 export function matchName(spoken: string[], name: string[]): number {
-  const a = spoken.filter((w) => !SMALL.has(w));
+  // "Closed won" for "Closed-Won". "E-mail" stays one word.
+  if (!name.some((w) => w.includes("-"))) return match(spoken, name);
+  const apart = (list: string[]) => list.flatMap((w) => w.split("-").filter(Boolean));
+  return Math.max(match(spoken, name), match(apart(spoken), apart(name)));
+}
+function match(spoken: string[], name: string[]): number {
   const b = name.filter((w) => !SMALL.has(w));
+  // "VAT ten percent" for "VAT 10%"
+  const percent = b.some((w) => w.endsWith("%"));
+  const a = spoken.filter((w) => !SMALL.has(w) && !(percent && /^(percent|percentage|porciento|ciento)$/.test(w)));
   if (!a.length || !b.length) return spoken.join(" ") === name.join(" ") && spoken.length ? 1 : 0;
   let sum = 0;
   const left = [...b];

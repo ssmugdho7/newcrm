@@ -103,6 +103,8 @@ export function understand(text: string, catalog: Catalog, lang: Lang, screen: S
   // What is on the screen is read once for all the tries below.
   let boxes: string[][] | undefined;
   let presses: string[][] | undefined;
+  let mine: string[][] | undefined;
+  let tabs: ReturnType<NonNullable<Screen["tabs"]>> | undefined;
   let form: Form | undefined;
   const still: Screen = {
     last: screen.last,
@@ -116,6 +118,8 @@ export function understand(text: string, catalog: Catalog, lang: Lang, screen: S
     ...(screen.form ? { form: () => (form ??= screen.form!()) } : {}),
     labels: () => (boxes ??= screen.labels()),
     buttons: () => (presses ??= screen.buttons()),
+    ...(screen.tabs ? { tabs: () => (tabs ??= screen.tabs!()) } : {}),
+    ...(screen.own ? { own: () => (mine ??= screen.own!()) } : {}),
   };
   const said = named(toWords(text), () => (still.form?.().fields.length ?? 0) > 0);
   if (!said.length || said.length > 80) return null;

@@ -235,8 +235,12 @@ test("questions about the business are answered with numbers, cards and follow-u
   await say(page, "en", "the first one");
   await expect(page).toHaveURL(/\/admin\/customers\/\d+$/);
 
+  // On a customer, a name on its own tabs is that tab. "All" of them is the whole list.
+  await say(page, "en", "open the invoices");
+  await expect(page).toHaveURL(/\/admin\/customers\/\d+\?tab=invoices$/);
+
   // Talking over the answer, with words it is saying itself.
-  await talkOver(page, "Customers owe you", "open the invoices");
+  await talkOver(page, "Customers owe you", "open all the invoices");
   await say(page, "en", "who owes me money");
   await expect(page).toHaveURL(/\/admin\/invoices$/);
   // Two fit, and the name is said before the voice gets there.
@@ -455,6 +459,50 @@ test("with a Claude key only unclear sentences are sent, and the answer is carri
   await expect(page.locator('main input[name="city"]')).toHaveValue("Tampa");
   expect(asked).toHaveLength(1);
   expect(asked[0].said[0]).toContain("Bob Ladder");
+});
+
+test("things on other pages are made, renamed, corrected and deleted by voice", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+
+  // The last line of a list with a form on every line, and no line that is there already.
+  await say(page, "en", "new expense category crane rental");
+  await expect(page).toHaveURL(/\/admin\/expense-categories$/);
+  const names = page.locator('.option-list input[name="name"]');
+  await expect(names.last()).toHaveValue("Crane rental");
+  await say(page, "en", "save it");
+  await expect(status).toContainText("Saved");
+  await expect(names.last()).toHaveValue("");
+  await say(page, "en", "rename crane rental to lift rental");
+  await expect(status).toContainText("Lift rental");
+  await say(page, "en", "save it");
+  await expect(status).toContainText("Saved");
+  await page.reload();
+  await expect.poll(() => names.evaluateAll((list) => list.map((x) => (x as HTMLInputElement).value))).toContain("Lift rental");
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  await expect(status).toContainText("Listening");
+  await say(page, "en", "delete lift rental");
+  await expect(page.locator("dialog.delete-dialog[open]")).toBeVisible();
+  await say(page, "en", "yes delete it");
+  await expect(page.locator("dialog.delete-dialog[open]")).toHaveCount(0);
+  await expect.poll(() => names.evaluateAll((list) => list.map((x) => (x as HTMLInputElement).value))).not.toContain("Lift rental");
+
+  // What is written can be corrected without the keyboard.
+  await say(page, "en", "new vendor Harbor Tools");
+  await expect(page).toHaveURL(/\/admin\/vendors\/new$/);
+  await say(page, "en", "notes bring the long ladder");
+  const notes = page.locator('main textarea[name="notes"]');
+  await expect(notes).toHaveValue("Bring the long ladder");
+  await say(page, "en", "delete the last word");
+  await expect(notes).toHaveValue("Bring the long");
+  await say(page, "en", "replace long with short");
+  await expect(notes).toHaveValue("Bring the short");
+  await say(page, "en", "clear the notes");
+  await expect(notes).toHaveValue("");
 });
 
 test("without a microphone a command can be typed, and restricted pages stay closed", async ({ page }) => {

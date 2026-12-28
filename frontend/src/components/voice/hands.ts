@@ -7,7 +7,7 @@ import { areaOf, COLUMNS, hasKind, kindOf, labelWords, NEAR, ways, type FieldKin
 import type { Field, FieldType, Form, Spot } from "./form";
 import { asNames, mailNames } from "./names";
 import { near } from "./questions";
-import { email, isSmall, matchName, phone, plain, readDate, readNumber, readTime, say, toWords, words, type Word } from "./words";
+import { email, isMail, isSmall, matchName, phone, plain, readDate, readNumber, readTime, say, toWords, words, type Word } from "./words";
 
 export type Box = { el: HTMLElement; label: string; kind?: FieldKind; /** The heading above it: "Billing address". */ section: string; required: boolean };
 
@@ -189,9 +189,28 @@ const filters = (el: HTMLElement) => {
   return form?.method === "get" && (form.getAttribute("action") ?? "").startsWith("/");
 };
 
+/** Lists with a small form on every line, like the lead statuses. */
+const LINE = ".option-list > li";
+/** The line somebody is changing or adding. */
+let lineOpen: HTMLElement | null = null;
+export const workInLine = (el: HTMLElement | null) => {
+  lineOpen = el;
+};
+/** The empty line at the end of the list. */
+export const newLine = (list: number) => {
+  const li = [...base().querySelectorAll<HTMLElement>(".option-list")].filter(shown)[list]?.querySelector<HTMLElement>(":scope > li:last-child");
+  return li && !lineName(li) && li.querySelector("form") ? li : null;
+};
+/** What is on this line now. "" for the one that adds a new one. */
+export const lineName = (li: HTMLElement) =>
+  li.querySelector("form") && ![...li.querySelectorAll<HTMLElement>("form button")].some((b) => /^(save|saving|guardar|guardando)/.test(plain(b.innerText)))
+    ? ""
+    : (li.querySelector<HTMLInputElement>("input[name=name]")?.defaultValue || li.querySelector<HTMLElement>("strong")?.innerText || "").trim();
+
 export function boxes(root = base()): Box[] {
   const above = headings(root);
-  return [...root.querySelectorAll<HTMLElement>(CONTROL)]
+  const only = lineOpen?.isConnected && shown(lineOpen) ? lineOpen : null;
+  return [...(only ?? root).querySelectorAll<HTMLElement>(CONTROL)]
     .filter(
       (el) =>
         shown(el) &&
@@ -200,6 +219,8 @@ export function boxes(root = base()): Box[] {
         !el.closest(`[role=search],nav,thead,${IN_LIST}`) &&
         (el as HTMLInputElement).type !== "search" &&
         !filters(el) &&
+        // What is there already is changed only when it was named.
+        (only !== null || !el.closest(LINE) || lineName(el.closest<HTMLElement>(LINE)!) === "") &&
         // The tick in front of a to-do is no box of a form.
         !(el.closest("[data-row]") && !el.closest("form")) &&
         (el.matches(PEOPLE) || !el.closest(PEOPLE)),
@@ -215,17 +236,30 @@ export function boxes(root = base()): Box[] {
       const name = el.getAttribute("name") ?? el.querySelector("input[type=checkbox]")?.getAttribute("name") ?? /^f-([a-z_0-9]+)-/.exec(el.id)?.[1] ?? "";
       // "Item 2 quantity": a line of an invoice.
       const line = /^(\p{L}+ \d+) (.+)$/u.exec(label);
+      // "Invoices: Create", in the table with the rights of a role.
+      const cell = el.closest("tbody") ? (/^(.+?): ./.exec(el.getAttribute("aria-label") ?? "")?.[1] ?? "") : "";
       return {
         el,
         label,
         kind: name === "billing_address" ? "address" : (kindOf(line?.[2] ?? label) ?? BY_NAME[name] ?? (el.closest(".party-picker") ? "customer" : undefined)),
-        section: line?.[1] ?? above(el),
+        section: line?.[1] ?? (cell || above(el)),
         required: star || el.getAttribute("aria-required") === "true" || (el as HTMLInputElement).required === true,
       };
     })
     .filter((b) => b.label || b.kind);
 }
-const isForm = (root: HTMLElement) => root.querySelector(`${WORK},[role=dialog]`) !== null || root.tagName === "DIALOG" || root.getAttribute("role") === "dialog" || root.tagName === "FORM";
+const KEEPS = /^(save|guardar)(?! (view|filter|search|layout|column|menu|vista|filtro|busqueda))\b/;
+/** A page to fill in without a real form around it: boxes, and a button that saves them. */
+const looseForm = (root: HTMLElement) =>
+  root === main() &&
+  [...root.querySelectorAll<HTMLButtonElement>("button")].some((b) => !b.closest("form,[role=dialog],nav,thead,tbody") && KEEPS.test(plain(b.innerText)) && shown(b)) &&
+  [...root.querySelectorAll<HTMLElement>(CONTROL)].filter((el) => !el.closest("[role=search],nav,thead,tbody,form") && (el as HTMLInputElement).type !== "search" && shown(el))
+    .length >
+    // A table of boxes to tick, like the rights of a role.
+    (root.querySelector("tbody [role=checkbox][aria-label*=': '],tbody input[type=checkbox][aria-label*=': ']") ? -1 : 1);
+/** The form somebody works in, on the page or in its window. */
+export const workOn = (root = base()): HTMLElement | null => root.querySelector<HTMLElement>(WORK) ?? (looseForm(root) ? root : null);
+const isForm = (root: HTMLElement) => looseForm(root) || root.querySelector(`${WORK},[role=dialog]`) !== null || root.tagName === "DIALOG" || root.getAttribute("role") === "dialog" || root.tagName === "FORM";
 /** Only real forms: a list's page-size menu is no reason to take "phone…" as filling in. */
 export const labels = () => {
   const root = base();
@@ -331,6 +365,7 @@ export function readScreen(): Form {
         type: typeOf(b),
         empty: !shows(b),
         required: b.required,
+        ...(b.el === chosen || b.el === lastBox ? { text: allOf(b) } : {}),
         ...(b.el instanceof HTMLSelectElement
           ? { options: [...b.el.options].filter((o) => o.value).map((o) => words(o.text)) }
           : b.el.matches(PEOPLE)
@@ -342,6 +377,18 @@ export function readScreen(): Form {
     chosen: at(chosen) ?? soft(),
     busy: root !== main() || /\/(new|edit|create)\b|[?&](new|edit|create)=/.test(location.pathname + location.search) || at(lastBox) !== null,
   };
+}
+/** All that is written in a box, line by line. */
+const allOf = ({ el }: Box) => (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.isContentEditable ? el.innerText : "");
+/** Boxes people write in. Null for lists, days and check boxes. */
+export const writtenIn = (box: Box): string | null => (["text", "long", "number"].includes(typeOf(box)) ? allOf(box) : null);
+/** The same box with another text. */
+export function rewrite({ el }: Box, value: string) {
+  touch(el);
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return write(el, value);
+  el.focus();
+  document.execCommand("selectAll");
+  document.execCommand(value ? "insertText" : "delete", false, value);
 }
 export const lastSpot = () => (lastBox?.isConnected ? labelWords(boxes().find((b) => b.el === lastBox)?.label ?? "") : []);
 export const wroteIn = (box: Box | null) => {
@@ -378,7 +425,7 @@ export function neighbour(by: 1 | -1): Box | null {
 export const missing = () => {
   const form = [lastBox, chosen].find((el) => el?.isConnected && shown(el))?.closest("form");
   return boxes()
-    .filter((b) => b.required && !shows(b) && (!form || (b.el.closest("form") ?? form) === form))
+    .filter((b) => b.required && !shows(b) && !(b.el instanceof HTMLInputElement && b.el.type === "radio" && document.querySelector(`input[type=radio][name="${CSS.escape(b.el.name)}"]:checked`)) && (!form || (b.el.closest("form") ?? form) === form))
     .map((b) => nameOfBox(b));
 };
 export const nameOfBox = (b: Box) => {
@@ -472,6 +519,14 @@ function tickPeople(el: HTMLElement, value: Word[]): string | null {
   return found.length ? found.map(personAt).join(", ") : null;
 }
 
+/** "Example dot com slash roofs" → example.com/roofs */
+const address = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/\s+(dot|punto)\s+/g, ".")
+    .replace(/\s+(slash|barra|diagonal)\s+/g, "/")
+    .replace(/\s+(dash|hyphen|guion)\s+/g, "-")
+    .replace(/\s+/g, "");
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const NAMES = new Set<FieldKind | undefined>(["name", "first", "last", "city", "company", "customer", "vendor"]);
 
@@ -511,14 +566,13 @@ export async function fill(box: Box, spoken: Word[], exact?: string, more = fals
     if (role === "combobox" && !(el instanceof HTMLTextAreaElement)) return choose(el, n, text);
     const type = el.type;
     let out = cap(text);
-    if (type === "email" || box.kind === "email") out = email(text);
+    if (type === "email" || (box.kind === "email" && !/\b(name|signature|description|subject|template|nombre|firma|descripcion|asunto)\b/.test(plain(box.label))))
+      out = email(text);
+    // "User name or email", "Link": an address in a box for any text.
+    else if (type === "text" && box.kind !== "phone" && /\b(e-?mail|correo)\b/.test(plain(box.label)) && isMail(text)) out = email(text);
+    else if (type === "text" && /\b(link|url|enlace|web address|web site|website|sitio web|direccion web|pagina web)$/.test(plain(box.label)) && / (dot|punto) /.test(text)) out = address(text);
     else if (type === "tel" || box.kind === "phone") out = phone(n) || text;
-    else if (type === "url" || box.kind === "website")
-      out = text
-        .toLowerCase()
-        .replace(/\s+(dot|punto)\s+/g, ".")
-        .replace(/\s+/g, "")
-        .replace(/^(?!https?:)/, "https://");
+    else if (type === "url" || box.kind === "website") out = address(text).replace(/^(?!https?:)/, "https://");
     else if (type === "date" || type === "datetime-local" || type === "time") {
       const now = el.value ? new Date(el.value) : null;
       const d = readDate(n);
@@ -536,7 +590,7 @@ export async function fill(box: Box, spoken: Word[], exact?: string, more = fals
     } else if (box.kind === "zip") out = n.join("").toUpperCase();
     else if (box.kind === "state" && /^\p{L}{2}$/u.test(text)) out = text.toUpperCase();
     else if (
-      NAMES.has(box.kind) &&
+      (NAMES.has(box.kind) || /\b(customer|client|contact|person|company) name$|^nombre (?:de la |del |de )?(cliente|contacto|persona|empresa)$/.test(plain(box.label))) &&
       (box.kind !== "name" || boxes().some((b) => ["phone", "email", "first"].includes(b.kind ?? ""))) &&
       !(el instanceof HTMLTextAreaElement) &&
       !hasKind(box.label, "title") &&
@@ -545,7 +599,8 @@ export async function fill(box: Box, spoken: Word[], exact?: string, more = fals
     )
       out = value.map((w) => (/^[a-záéíóúñü]/.test(w.o) && !isSmall(w.n) ? cap(w.o) : w.o)).join(" ");
     if (el.maxLength > 0) out = out.slice(0, el.maxLength);
-    if (more && el.value.trim()) out = `${el.value.trimEnd()}${/[.!?,:;]$/.test(el.value.trimEnd()) ? "" : "."} ${out}`;
+    // After "new line" it goes on there.
+    if (more && el.value.trim()) out = /\n\s*$/.test(el.value) ? el.value + out : `${el.value.trimEnd()}${/[.!?,:;]$/.test(el.value.trimEnd()) ? "" : "."} ${out}`;
     // Tags: a comma makes one.
     if (box.kind === "tags") out = out.replace(/ (and|y) /g, ",");
     write(el, box.kind === "tags" ? `${out},` : out);
@@ -782,6 +837,15 @@ export function buttons(root: ParentNode = base()): Press[] {
     })
     .filter((b) => b.text);
 }
+/** The tabs, views and quick filters of the page, not those in its forms. */
+export const tabs = (): Press[] =>
+  buttons().filter(
+    ({ el }) =>
+      !el.closest("form,label,tbody,ul[data-list]") &&
+      (el.matches("[role=tab]") ||
+        (el.matches("[role=radio]") && el instanceof HTMLButtonElement) ||
+        (el.matches("a[href]") && el.closest("nav,[role=tablist]") !== null && !el.closest("[aria-label=breadcrumb],[data-slot=breadcrumb]"))),
+  );
 /** What a row is called: the first of its cells with words in it. */
 export function rowName(row: HTMLElement): string {
   for (const cell of row.querySelectorAll<HTMLElement>("td,th")) {
@@ -835,8 +899,15 @@ export function guarded(press: Press): boolean {
   // A card or a row that folds out only shows more, whatever is written on it.
   if (press.el.tagName === "SUMMARY") return false;
   if (press.el instanceof HTMLAnchorElement && !press.el.hasAttribute("download")) return false;
-  if (press.el.getAttribute("role") === "tab" || press.el.getAttribute("role") === "option") return false;
+  // "New pay run" and "New sign-off" only open a form.
+  if (
+    /^(new|add|create|edit|save|update|nuev[oa]|agregar|crear|editar|guardar) (a |an |the |un |una |el |la )?(pay runs?|sign-? ?offs?|pago|pagos)\b(?!.* (and|y) )/.test(
+      plain(press.text),
+    )
+  )
+    return false;
   if (/^(stop|detener|parar)\b/.test(plain(press.text))) return false;
+  if (/^(tab|option|radio)$/.test(press.el.getAttribute("role") ?? "")) return false;
   return GUARDED.test(plain(press.text)) || press.el.matches(".danger,.danger-text");
 }
 
@@ -849,10 +920,20 @@ export function pressIt(el: HTMLElement) {
 
 /** A form that can be saved, also when its button waits for a first change. */
 export const formOpen = () =>
-  labels().length > 1 &&
+  hasBoxes() &&
   [...base().querySelectorAll<HTMLButtonElement>("button")].some(
-    (b) => shown(b) && /^(save|create|update|add|record|guardar|crear|actualizar|agregar|registrar)\b/.test(plain(b.innerText)) && (b.type === "submit" || b.closest("form")),
+    (b) =>
+      shown(b) &&
+      /^(save|create|update|add|record|submit|publish|open|log|book|schedule|send|invite|guardar|crear|actualizar|agregar|anadir|registrar|publicar|abrir|reservar|programar|enviar|invitar)\b/.test(
+        plain(b.innerText),
+      ) &&
+      (b.type === "submit" || b.closest("form") || looseForm(base())),
   );
+/** One box is enough in a window ("Edit group"), but a place for a note is no form. */
+const hasBoxes = () => {
+  const many = labels().length;
+  return many > 1 || (many === 1 && windowOnTop() !== null && typeOf(boxes()[0]!) !== "long");
+};
 
 /** Show where it is, for buttons a person has to press. */
 export function pointAt(el: HTMLElement) {
@@ -866,12 +947,14 @@ export function pointAt(el: HTMLElement) {
 export function saveButton(): { el: HTMLElement; safe: boolean } | null {
   const root = base();
   const all = buttons(root).filter((b) => b.el instanceof HTMLButtonElement);
-  const isSave = (b: Press) => /^(save|create|add|update|submit|book|log|record|done|guardar|crear|agregar|anadir|actualizar|registrar|reservar|listo|post|continue|continuar)\b/.test(plain(b.text));
+  const isSave = (b: Press) => /^(save|rename|create|add|update|submit|book|log|record|done|guardar|renombrar|crear|agregar|anadir|actualizar|registrar|reservar|listo|post|continue|continuar)\b/.test(plain(b.text));
   const submits = all.filter((b) => (b.el as HTMLButtonElement).type === "submit" && b.el.closest("form") && !b.el.closest("[role=search],header,aside"));
   // The form being filled in first, and "Save" before "Save and add contact".
   const form = lastBox?.isConnected ? lastBox.closest("form") : null;
   const near = submits.filter((b) => b.el.closest("form") === form);
   const pick = (list: Press[]) => list.find((b) => /^(save|guardar)$/.test(plain(b.text)) && !guarded(b)) ?? list.find((b) => isSave(b) && !guarded(b));
+  // Never the button of another form than the one they work in.
+  if (near.length && !pick(near)) return { el: near[0]!.el, safe: !guarded(near[0]!) };
   const ready = pick(near) ?? pick(submits) ?? all.find((b) => /^(save|guardar)\b/.test(plain(b.text)) && !guarded(b)) ?? null;
   if (ready) return { el: ready.el, safe: true };
   const other = submits.find((b) => b.el.closest("form")!.querySelectorAll("input,textarea,select").length > 1) ?? null;
@@ -984,20 +1067,46 @@ export type Row = {
   /** What the record is called. */
   name: string;
 };
-const MENU = ".menu > button[aria-controls]";
+const MENU = ":is(.menu > button[aria-controls],.media-more)";
+const OWN = /^(edit|rename|delete|remove|revoke|editar|renombrar|eliminar|borrar|quitar|revocar)\b/;
+/** Records that are no rows of a table: cards and plain lists, each with its own button to change or delete it. */
+function cards(): Row[] {
+  const found = new Set<HTMLElement>([...base().querySelectorAll<HTMLElement>(LINE)].filter((li) => shown(li) && lineName(li)));
+  for (const { el, text } of buttons()) {
+    const card = OWN.test(plain(text)) || /^(more )?actions for |^(mas )?acciones (de|para|del) /.test(plain(text)) ? el.closest<HTMLElement>("li,article") : null;
+    if (card && !el.closest("form:not([data-row-form])") && !card.querySelector("input:not([type=checkbox]),textarea,h1")) found.add(card);
+  }
+  return [...found].map((el) => {
+    const line = el.matches(LINE) ? lineName(el) : "";
+    if (line) return { el, link: null, menu: null, text: line, name: line };
+    const link = buttons(el).find((b) => !OWN.test(plain(b.text)) && !b.el.matches(MENU) && (b.el.innerText ?? "").trim().length > 1)?.el ?? null;
+    const menu = [...el.querySelectorAll<HTMLElement>(MENU)].findLast(shown) ?? null;
+    const name = el.querySelector<HTMLElement>("h2,h3,h4,strong")?.innerText || el.innerText;
+    return {
+      el,
+      link: link && plain(name).includes(plain(link.innerText)) ? link : null,
+      menu,
+      text: el.innerText.replace(/\s+/g, " ").trim(),
+      name: name.trim().split("\n")[0]!.slice(0, 80),
+    };
+  });
+}
 /** Rows of the list on the page, first to last. */
 export function lines(): Row[] {
-  return [...base().querySelectorAll<HTMLElement>("tbody tr, [data-row], ul[data-list] > li")].filter(shown).map((el) => {
+  const found = [...base().querySelectorAll<HTMLElement>("tbody tr, [data-row], ul[data-list] > li")].filter(shown);
+  if (!found.length) return cards();
+  return found.map((el) => {
     const link =
       [...el.querySelectorAll<HTMLElement>("a[href], button:not([aria-haspopup],[aria-expanded],[role])")].find(
-        (x) => shown(x) && !x.closest(".row-links") && !x.matches(".danger-text") && (x.innerText ?? "").trim().length > 1 && !/^(mailto|tel|https?):/.test(x.getAttribute("href") ?? ""),
+        (x) => shown(x) && !x.closest(".row-links") && !x.matches(".danger-text") && !OWN.test(plain(x.innerText ?? "")) && (x.innerText ?? "").trim().length > 1 && !/^(mailto|tel|https?):/.test(x.getAttribute("href") ?? ""),
       ) ?? null;
     const menu = [...el.querySelectorAll<HTMLElement>(MENU)].findLast(shown) ?? null;
     return { el, link, menu, text: el.innerText.replace(/\s+/g, " ").trim(), name: (link ?? el.querySelector<HTMLElement>("strong,h3,p"))?.innerText.replace(/\s+/g, " ").trim() ?? "" };
   });
 }
+const opens = (row: Row) => getComputedStyle(row.el).cursor === "pointer";
 /** Rows with something to open or press. */
-export const rows = (): Row[] => lines().filter((r) => r.link || r.menu || buttons(r.el).length > 0);
+export const rows = (): Row[] => lines().filter((r) => r.link || r.menu || buttons(r.el).length > 0 || opens(r));
 /** What tells two records with the same name apart: the next thing in the row. */
 export function besides(row: Row): string | undefined {
   const cells = row.el instanceof HTMLTableRowElement ? [...row.el.cells] : [];
@@ -1009,12 +1118,12 @@ export function besides(row: Row): string | undefined {
 }
 /** Open the record of a row, the way the list itself does it. */
 export async function openLine(row: Row): Promise<boolean> {
-  const el = row.link ?? (await inRowMenu(row, (t) => /^(open|view|abrir|ver)\b/.test(t)))?.el;
+  const el = row.link ?? (await inRowMenu(row, (t) => /^(open|view|abrir|ver)\b/.test(t)))?.el ?? (opens(row) ? row.el : null);
   if (!el) return false;
   pressIt(el);
   return true;
 }
-export const inRow = (el: Element) => el.closest("tbody, [data-row], ul[data-list]") !== null;
+export const inRow = (el: Element) => el.closest(`tbody, [data-row], ul[data-list], ${LINE}`) !== null;
 
 /** "Edit" or "Delete" in a row: next to its name, or in its menu. */
 export async function inRowMenu(row: Row, is: (text: string) => boolean): Promise<Press | null> {
@@ -1022,9 +1131,11 @@ export async function inRowMenu(row: Row, is: (text: string) => boolean): Promis
 }
 /** Open a menu and find one of its lines. Closes it again when it is not there. */
 export async function inMenu(menu: HTMLElement, is: (text: string) => boolean): Promise<Press | null> {
-  const open = () => menu.getAttribute("aria-expanded") === "true";
+  // The menu of a folder or file stands at the end of the page.
+  const far = () => [...document.querySelectorAll<HTMLElement>(".media-menu")].find(shown);
+  const open = () => (menu.matches(".media-more") ? far() !== undefined : menu.getAttribute("aria-expanded") === "true");
   if (!open()) menu.click();
-  const list = await until(() => [...(menu.parentElement?.querySelectorAll<HTMLElement>(".menu-list") ?? [])].find(shown), 1500);
+  const list = await until(() => (menu.matches(".media-more") ? far() : [...(menu.parentElement?.querySelectorAll<HTMLElement>(".menu-list") ?? [])].find(shown)), 1500);
   const hit = list && buttons(list).find((b) => is(plain(b.text)));
   if (hit) return hit;
   if (open()) menu.click();
@@ -1037,7 +1148,7 @@ export const menus = () =>
     (el) =>
       shown(el) &&
       !inRow(el) &&
-      !el.closest(".list-bar") &&
+      !el.closest(".list-bar,.media-tile") &&
       /^(more|actions?|more actions|options|new|create|mas|acciones|mas acciones|opciones|nuevo|crear|)( .*)?$/.test(plain(el.getAttribute("aria-label") || el.innerText)),
   );
 const openMenu = () => [...document.querySelectorAll<HTMLElement>(`${MENU}[aria-expanded=true]`)].findLast(shown) ?? null;
@@ -1102,7 +1213,9 @@ export const windowOnTop = () => {
 /** Windows and forms someone wrote in, by hand or by voice: not left without asking. */
 const written = new Set<Element>();
 if (typeof document !== "undefined") {
-  const holder = (el: Element) => el.closest("dialog,[role=dialog]") ?? el.closest(`main ${WORK}`);
+  // A page without a real form: the box itself.
+  const holder = (el: Element) =>
+    el.closest("dialog,[role=dialog]") ?? el.closest(`main ${WORK}`) ?? (!filters(el as HTMLElement) && el.closest("main") && looseForm(main()) ? el : null);
   const note = (el: Element) => {
     const at = holder(el);
     if (at && !el.matches(CONFIRM) && el.matches("input:not([type=search]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]")) written.add(at);
@@ -1146,6 +1259,8 @@ export function foldAway(): boolean {
   fold.open = false;
   return true;
 }
+/** A page without a real form was saved. */
+export const kept = () => written.forEach((el) => !el.matches("dialog,[role=dialog],form") && written.delete(el));
 /** They said to leave it. A form that is still there a moment later was not left: it counts again. */
 export function forgetWork() {
   const [old, at] = [[...written], location.href];
@@ -1185,3 +1300,9 @@ export function shut(layer: HTMLElement) {
   if (cross) cross.el.click();
   else (layer.contains(document.activeElement) ? document.activeElement! : layer).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 }
+
+/** The search box above the list on this page. */
+export const searchBox = (): HTMLInputElement | null =>
+  windowOnTop()
+    ? null
+    : ([...main().querySelectorAll<HTMLInputElement>("input[type=search],[role=search] input")].find((el) => shown(el) && !el.closest("form:not([role=search]),nav")) ?? null);

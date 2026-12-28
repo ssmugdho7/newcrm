@@ -148,10 +148,11 @@ export function near(list: string[]): string[][] {
 export function menuOption(said: Word[], menu: Menu, buttons: () => string[][]): Extract<Command, { do: "option" }> | { do: "close" } | null {
   const n = said.map((w) => w.n);
   const text = n.join(" ");
-  if (DONE.some((d) => d.join(" ") === text)) return { do: "close" };
   const scored = (list: string[]) => Math.max(0, ...menu.options.flatMap((o) => near(list).map((way) => matchName(way, o))));
   const option = (rest: Word[]): Command & { do: "option" } => ({ do: "option", words: rest.map((w) => w.n), said: say(rest) });
   if (menu.options.some((o) => o.join(" ") === text)) return option(said);
+  // "Finished" can be a choice itself.
+  if (DONE.some((d) => d.join(" ") === text)) return { do: "close" };
   // "A B C roofing"
   if (n.length > 2 && n.length < 8 && n.slice(0, 3).every((w) => /^\p{L}$/u.test(w)) && scored(n) >= 0.6) return option(said);
 
@@ -205,6 +206,7 @@ export function madeOn(page: Page, catalog: Catalog): Create | null {
   const same = (a: string[], b: string[]) => a.length === b.length && a.length > 0 && a.every((w, i) => alike(w, b[i]!) >= 0.95);
   const all = (c: Create) => [...c.names.en, ...c.names.es].map(bare);
   return (
+    catalog.creates.find((c) => c.press && c.of === page && c.href === page.href) ??
     catalog.creates.find((c) => all(c).some((x) => names.some((y) => same(x, y)))) ??
     catalog.creates.find((c) => all(c).some((x) => x.length > 1 && names.some((y) => alike(x[0]!, y.at(-1)!) >= 0.95))) ??
     null
