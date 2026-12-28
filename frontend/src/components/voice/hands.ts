@@ -99,7 +99,7 @@ const ownText = (node: Element) => {
   return copy.textContent?.replace(/\s+/g, " ").trim() ?? "";
 };
 const starred = (label: Element) => /\*/.test(label.textContent ?? "") || label.querySelector(".required") !== null;
-function labelOf(el: HTMLElement): { text: string; star: boolean } {
+export function labelOf(el: HTMLElement): { text: string; star: boolean } {
   if (el instanceof HTMLFieldSetElement) return { text: el.querySelector("legend") ? ownText(el.querySelector("legend")!) : "", star: false };
   const made = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
   const around = made ?? el.closest("label");
@@ -752,46 +752,70 @@ export function setCheck(el: HTMLElement, on: boolean) {
 
 /* ------------------------------------------------------------------ pressing */
 
-export type Press = { el: HTMLElement; text: string };
+/** `title`: what people call it, when there is more on it than that: the name on a person's card, the first line of a row. */
+export type Press = { el: HTMLElement; text: string; title?: string };
+const HEADING = "strong,b,h1,h2,h3,h4,h5,.font-medium,.font-semibold";
+function titleOf(el: HTMLElement, text: string): string | undefined {
+  if (!el.childElementCount || el.hasAttribute("aria-label")) return undefined;
+  const head = [...el.querySelectorAll<HTMLElement>(HEADING)].find((x) => shown(x) && !x.closest("[aria-hidden=true]"));
+  const copy = head?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll("em,small,svg,[aria-hidden=true]").forEach((x) => x.remove());
+  const hidden = [...el.querySelectorAll<HTMLElement>("[aria-hidden=true]")].map((x) => (x.innerText ?? "").trim());
+  const title = (
+    copy?.textContent ||
+    el.innerText.split("\n").find((line) => /\p{L}{2}/u.test(line) && !hidden.includes(line.trim())) ||
+    ""
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+  return title.length > 1 && title.length < 90 && title !== text ? title : undefined;
+}
 /** Where buttons can be meant: a window with a form covers the page, and a name said there is no link behind it. */
 export const reach = (): ParentNode => (base() !== main() && isForm(base()) && boxes().length ? base() : document);
 export function buttons(root: ParentNode = base()): Press[] {
   return [...root.querySelectorAll<HTMLElement>('button,a[href],summary,[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],[role="option"],[role="button"],[role="radio"]')]
     .filter((el) => shown(el) && !(el as HTMLButtonElement).disabled && el.getAttribute("aria-disabled") !== "true")
-    .map((el) => ({ el, text: (el.getAttribute("aria-label") || el.innerText || el.title || "").replace(/\s+/g, " ").trim() }))
-    .filter((b) => b.text && b.text.length < 90);
+    .map((el): Press => {
+      const text = (el.getAttribute("aria-label") || el.innerText || el.title || "").replace(/\s+/g, " ").trim();
+      const title = titleOf(el, text);
+      return { el, text: text.length < 90 ? text : (title ?? ""), ...(title ? { title } : {}) };
+    })
+    .filter((b) => b.text);
 }
 /** A button's name without its count: "Notes 0" → "Notes". */
-export const nameOf = (press: Press) => press.text.replace(/\s+\d+$/, "");
+export const nameOf = (press: Press) => (press.title ?? press.text).replace(/\s+\d+$/, "");
 
-export function findButton(spoken: string[], need = 0.62): Press | null {
+export const findButton = (spoken: string[], need = 0.62): Press | null => findButtons(spoken, need)[0] ?? null;
+/** The buttons that fit best. More than one when their names fit equally well: "Maria" for two people of that name. */
+export function findButtons(spoken: string[], need = 0.62): Press[] {
   const tries = ways(spoken);
-  const look = (root: ParentNode, min: number) => {
-    let hit: Press | null = null;
+  const look = (root: ParentNode, min: number): Press[] | null => {
+    let hits: Press[] = [];
     let score = min;
     for (const b of buttons(root)) {
       const name = words(b.text);
       // Counts and shortcuts on a button ("Overdue 3") are not part of its name.
-      const bare = name.filter((w) => !/^\d+$/.test(w));
-      for (const t of tries) {
-        const s = Math.max(matchName(t, name), matchName(t, bare));
-        if (s > score) [hit, score] = [b, s];
-      }
+      const names = [name, name.filter((w) => !/^\d+$/.test(w)), ...(b.title ? [words(b.title)] : [])];
+      const s = Math.max(...tries.flatMap((t) => names.map((x) => matchName(t, x))));
+      if (s > score + 0.001) [hits, score] = [[b], s];
+      else if (hits.length && s > score - 0.001 && !hits.some((x) => plain(nameOf(x)) === plain(nameOf(b)))) hits.push(b);
     }
-    return hit;
+    return hits.length ? hits : null;
   };
   const open = openChoices();
   const option = open && look(open.root, need);
   if (option) return option;
   const layer = base();
-  if (reach() === layer) return look(layer, need);
-  return look(layer, need) ?? (layer === main() || !layer.matches("main") ? look(main(), need) : null) ?? (layer === main() ? look(document.body, Math.max(need, 0.8)) : null);
+  if (reach() === layer) return look(layer, need) ?? [];
+  return look(layer, need) ?? (layer === main() || !layer.matches("main") ? look(main(), need) : null) ?? (layer === main() ? look(document.body, Math.max(need, 0.8)) : null) ?? [];
 }
 
 const GUARDED =
   /\b(delete|remove|erase|send|resend|pay|refund|void|approve|publish|sign|sign out|log out|logout|reject|decline|archive|merge|convert|charge|transfer|run payroll|finalize|deactivate|reset password|eliminar|borrar|quitar|enviar|reenviar|mandar|pagar|reembolsar|anular|aprobar|publicar|firmar|cerrar sesion|salir|rechazar|archivar|fusionar|convertir|cobrar|transferir|finalizar|desactivar)\b/;
 /** Deleting, sending, paying, approving… and what a form would do with one of those buttons. A plain link only opens a page. */
 export function guarded(press: Press): boolean {
+  // A card or a row that folds out only shows more, whatever is written on it.
+  if (press.el.tagName === "SUMMARY") return false;
   if (press.el instanceof HTMLAnchorElement && !press.el.hasAttribute("download")) return false;
   if (press.el.getAttribute("role") === "tab" || press.el.getAttribute("role") === "option") return false;
   if (/^(stop|detener|parar)\b/.test(plain(press.text))) return false;

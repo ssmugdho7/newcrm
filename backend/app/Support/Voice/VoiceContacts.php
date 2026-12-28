@@ -8,19 +8,20 @@ use App\Models\Lead;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Support\Permissions;
+use App\Support\Phone\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * How to reach somebody: "what is Parker's phone number?". A spoken name can be a customer, somebody who works there, a lead or
- * a vendor. One of them gives the numbers, several give the names to choose from. Nobody hears about a record they may not open.
+ * How to reach somebody: "what is Parker's phone number?". A spoken name can be a customer, somebody who works there, a lead,
+ * a vendor or a colleague. One of them gives the numbers, several give the names to choose from. Nobody hears about a record they may not open.
  */
 final class VoiceContacts
 {
     /** The kinds, and the columns with their names. */
-    public const KINDS = ['customer' => ['name'], 'contact' => ['name'], 'lead' => ['name', 'company'], 'vendor' => ['name', 'contact_name']];
+    public const KINDS = ['customer' => ['name'], 'contact' => ['name'], 'lead' => ['name', 'company'], 'vendor' => ['name', 'contact_name'], 'staff' => ['name']];
 
     /** Names to choose from, and people shown for one customer. */
     private const MANY = 5;
@@ -52,6 +53,9 @@ final class VoiceContacts
             // A lead that became a customer is that customer now.
             'lead' => Lead::query()->visibleTo($this->user)->whereNull('junk_at')->whereDoesntHave('customer'),
             'vendor' => $granted(Vendor::query()->where('active', true), Permissions::PURCHASING_VIEW),
+            // Administrators see everybody on the Staff page, the others who has a direct line, as in the browser phone.
+            'staff' => User::query()->whereIn('role', [UserRole::Admin, UserRole::Staff])->whereNull('disabled_at')
+                ->when(! $this->user->isAdmin(), fn (Builder $lines) => $granted($lines->whereNotNull('direct_number'), Permissions::PHONE_USE)),
         };
     }
 
@@ -67,6 +71,9 @@ final class VoiceContacts
         // The whole name counts for one, also when another begins the same. One word is hardly ever the whole name.
         $exact = str_contains($name, ' ') ? $found->filter(fn (array $one): bool => Str::lower($one[1]->name) === Str::lower($name)) : collect();
         $found = $exact->isNotEmpty() ? $exact : $found;
+        // "Morgan" is the customer, also when a colleague is called Morgan. A colleague's whole name was found above.
+        $others = $found->reject(fn (array $one): bool => $one[0] === 'staff');
+        $found = $others->isNotEmpty() && $exact->isEmpty() ? $others : $found;
         // Who works at a customer of that name is on that customer's card.
         $customers = $found->filter(fn (array $one): bool => $one[0] === 'customer')->map(fn (array $one): int => $one[1]->id)->all();
 
@@ -102,7 +109,7 @@ final class VoiceContacts
             // Where a person works, and what tells two with the same name apart.
             'detail' => match (true) {
                 $one[0] === 'contact' => $one[1]->customerAccount?->name,
-                $same[$one[0].Str::lower($one[1]->name)] > 1 => $one[1]->phone ?: null,
+                $same[$one[0].Str::lower($one[1]->name)] > 1 => ($one[0] === 'staff' ? $one[1]->direct_number : $one[1]->phone) ?: null,
                 default => null,
             }])->values()->all();
     }
@@ -115,6 +122,10 @@ final class VoiceContacts
         $place = fn (?CustomerAccount $at): ?string => self::line($at?->service_address ?: $at?->billing_address);
         if ($kind === 'contact') {
             return [$row('customer', $one->customer_account_id, $one->name, $one->contact_phone, $one->email, $place($one->customerAccount))];
+        }
+        if ($kind === 'staff') {
+            // Somebody's own phone (call_phone) is private and never told.
+            return [$row('staff', $one->id, $one->name, $one->direct_number ? PhoneNumber::display($one->direct_number) : null, $this->user->isAdmin() ? $one->email : null)];
         }
         if ($kind !== 'customer') {
             return [$row($kind, $one->id, $one->name, $one->phone, $one->email, $kind === 'vendor' ? self::line($one->address) : self::line($one->address, $one->city, trim($one->state.' '.$one->zip)))];

@@ -848,7 +848,7 @@ const titleOf = (about: About, lang: Lang) => TITLES[about][lang === "es" ? 1 : 
 /** The page behind these shows them another way, so a number on the link would puzzle people. */
 const UNCOUNTED: About[] = ["owed", "best", "spent", "estimates"];
 
-const KIND: Record<string, [en: string, es: string]> = { customer: ["customer", "cliente"], lead: ["lead", "prospecto"], vendor: ["vendor", "proveedor"] };
+const KIND: Record<string, [en: string, es: string]> = { customer: ["customer", "cliente"], lead: ["lead", "prospecto"], vendor: ["vendor", "proveedor"], staff: ["staff", "personal"] };
 /** The sentence, and the table behind it. */
 export function answer(asked: Ask, f: Figures, lang: Lang, where: Where, now = new Date()): Told {
   const es = lang === "es";

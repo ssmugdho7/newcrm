@@ -99,6 +99,8 @@ const TEXT = {
   manyFit: { en: "{count} fit “{name}”. Say “the first one”, or the full name.", es: "{count} coinciden con «{name}». Di «el primero», o el nombre completo." },
   noChoice: { en: "“{name}” is not in this list.", es: "«{name}» no está en esta lista." },
   noDropdown: { en: "I don't see a dropdown called “{name}” here.", es: "No veo una lista llamada «{name}» aquí." },
+  opened: { en: "{name} is open.", es: "{name}: abierto." },
+  noPhoneHere: { en: "I have no phone number for {name}, so I opened their card.", es: "No tengo el teléfono de {name}, así que abrí su ficha." },
   noDropdowns: { en: "There is no dropdown here.", es: "Aquí no hay ninguna lista." },
   leaveLook: { en: "Look for “{name}”? That closes this form. Say “yes”, or go on filling in.", es: "¿Busco «{name}»? Eso cierra este formulario. Di «sí», o sigue llenando." },
   onceMore: { en: "Please say that once more, so I know it was you.", es: "Dilo una vez más, para saber que fuiste tú." },

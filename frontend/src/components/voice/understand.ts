@@ -410,9 +410,9 @@ const V = {
     es: phrases("me buscas,busques,buscas,buscarme,estoy buscando,busco,busca,buscar,buscame,busque,encuentra,encontrar,encuentrame,localiza,donde esta"),
   },
   press: {
-    en: phrases("press,press on,click,click on,tap,tap on,hit,push,select,choose,pick"),
+    en: phrases("press,press on,click,click on,click onto,click in,click into,clicking on,clicked on,quick on,flick on,klick on,double click,double click on,left click on,tap,tap on,hit,hit on,push,push on,select,choose,pick,expand,unfold,fold out"),
     es: phrases(
-      "presiona,presionar,presione,haz clic en,haz click en,hacer clic en,haz clic,haz click,clic en,click en,dale a,dale clic a,dale clic en,dale click a,dale click en,pulsa,pulsar,toca,tocar,aprieta,oprime,selecciona,seleccionar,elige,elegir,escoge,escoger",
+      "presiona,presionar,presione,haz clic en,haz click en,hacer clic en,haz clic,haz click,clic en,click en,dale a,dale clic a,dale clic en,dale click a,dale click en,pulsa,pulsar,toca,tocar,aprieta,oprime,selecciona,seleccionar,elige,elegir,escoge,escoger,da clic en,da click en,dar clic en,doble clic en,expande,expandir,despliega,desplegar",
     ),
   },
   set: {

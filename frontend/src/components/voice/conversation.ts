@@ -41,7 +41,8 @@ const languages = (choice: Choice, speak: Lang): Lang[] => (choice !== "auto" ? 
 
 const page: Omit<Screen, "offered" | "asked" | "behind" | "here" | "record"> = {
   labels,
-  buttons: () => buttons(reach()).map((b) => words(b.text)),
+  // A person's card counts by the name on it, too.
+  buttons: () => buttons(reach()).flatMap((b) => (b.title ? [words(b.text), words(b.title)] : [words(b.text)])),
   submits: () =>
     buttons(reach())
       .filter((b) => b.el instanceof HTMLButtonElement && b.el.type === "submit" && b.el.form)

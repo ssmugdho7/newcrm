@@ -18,12 +18,15 @@ import {
   closeChoices,
   closeTop,
   emptyBox,
+  fill,
   findBox,
   findButton,
+  findButtons,
   foldAway,
   forgetWork,
   goTo,
   guarded,
+  inRow,
   keep,
   lastSpot,
   missing,
@@ -51,13 +54,16 @@ import {
   until,
   wait,
   windowOnTop,
+  write,
   WORK,
   sortBy,
   type Holds,
+  type Press,
   type Way,
 } from "./hands";
 import { labelWords, ways, type Part } from "./fields";
 import { guesses, understand } from "./mend";
+import { beside, byEar, entry, findOpener } from "./seen";
 import { text, type TextKey } from "./text";
 import type { Catalog, Command, Heard } from "./understand";
 import { fileNames, isPronoun } from "./everyday";
@@ -330,6 +336,10 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       const other = command.or;
       if (!got) return other ? act(other, app, lang, state) : miss(tell("noNumbers"));
       const told = answer(command.ask, got, lang, app.where ?? { record: () => undefined, list: () => undefined });
+      if (command.ask.call && command.ask.name && !told.which && !(readScreen().busy && formNow())) {
+        const met = await callHere(command.ask, told.nobody ?? false, got, app, lang, state, tell);
+        if (met) return met;
+      }
       // It was no name: "how many invoices does the system have".
       if (told.nobody && other && !("q" in other && other.q)) return act(other, app, lang, state);
       if (told.which)
@@ -354,11 +364,21 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
 
     case "choices": {
       const box = choiceBox(command.label, command.in);
-      if (!box) return miss(command.label ? tell("noDropdown", { name: command.label.join(" ") }) : tell("noDropdowns"));
-      return show(box, tell, state, lang);
+      // "The status dropdown", and every row of the list has one: the list's own comes first.
+      if (box && !(command.label && inRow(box.el) && words(box.label).length > command.label.length)) return show(box, tell, state, lang);
+      if (!command.label) return miss(tell("noDropdowns"));
+      const [first, ...others] = await findOpener(command.label);
+      if (!first) return miss(tell("noDropdown", { name: command.label.join(" ") }));
+      if (others.length) return whichOf([first, ...others], tell, lang, (name) => ({ do: "choices", label: words(name) }));
+      if (first.box) return show(first.box, tell, state, lang);
+      // What is open already stays open.
+      if (first.open) pointAt(first.el);
+      else pressIt(first.el);
+      return ok(tell("opened", { name: nameOf(first) }));
     }
     case "option": {
       const open = openChoices();
+      if (!open && filter?.el.isConnected) return (await filterBy(filter, command.said, tell)) ?? miss(tell("noChoice", { name: command.said }));
       if (!open) return miss(tell("noChoice", { name: command.said }));
       const got = await pickChoice(open, command);
       if (!got) return miss(command.n ? tell("noRow") : tell("noChoice", { name: command.said }));
@@ -466,7 +486,11 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
 
     case "press": {
       const { file } = command;
-      const seen = findButton(command.words, command.verb ? 0.62 : 0.8);
+      const fits = findButtons(command.words, command.verb ? 0.62 : 0.8);
+      const hits = fits.length || !command.verb || file ? fits : beside(command.words);
+      // "Maria", and two people here are called that.
+      if (hits.length > 1 && command.verb && !file) return whichOf(hits, tell, lang);
+      const seen = hits[0] ?? null;
       // "Print" is often in the record's own menu, next to its name.
       const hidden =
         seen || !command.verb || openChoices()
@@ -494,6 +518,13 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
         return ok(tell("pressed", { name: box.label }));
       }
       if (file) return miss(tell("noFile", { name: tell(file) }));
+      // Names are often written the way they sound.
+      const { hit: heard, maybe } = byEar(command.words);
+      if (heard) {
+        pressIt(heard.el);
+        return ok(tell("pressed", { name: nameOf(heard) }));
+      }
+      if (maybe.length) return { ...whichOf(maybe, tell, lang), line: tell(maybe.length > 1 ? "didYouMean" : "didYouMeanOne") };
       return miss(tell("noButton", { name: command.said }));
     }
 
@@ -693,6 +724,47 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
   }
 }
 
+/** Several things here have that name: ask which one. */
+function whichOf(all: Press[], tell: T, lang: Lang, then = (name: string): Command => ({ do: "press", words: words(name), said: name, verb: true })): Outcome {
+  return {
+    line: tell("several"),
+    tone: "care",
+    choices: all.slice(0, 6).map((one) => ({ title: nameOf(one), heard: { command: then(nameOf(one)), lang, quick: false, free: false, sure: true } })),
+  };
+}
+
+/**
+ * "Call Maria", and no number is known. A card of that name on this page is opened; and when only the name was heard
+ * wrong, the right one is asked for once more. Null: say what the answer was.
+ */
+async function callHere(ask: Ask, nobody: boolean, got: Figures, app: App, lang: Lang, state: State, tell: T): Promise<Outcome | null> {
+  const row = got.rows[0] as { title?: string; phone?: string | null } | undefined;
+  if (!nobody && (row?.phone || got.rows.some((r) => r.phone))) return null;
+  const name = nobody ? ask.name! : (row?.title ?? ask.name!);
+  const seen = entry(words(name));
+  if (!seen || guarded(seen)) return null;
+  const called = nameOf(seen);
+  if (nobody && plain(called) !== plain(name)) return act({ do: "answer", ask: { ...ask, name: called } }, app, lang, state);
+  if (seen.el.getAttribute("aria-expanded") === "true" || seen.el.closest("details")?.open) pointAt(seen.el);
+  else pressIt(seen.el);
+  return { line: tell("noPhoneHere", { name: called }), tone: "ok", asked: ask };
+}
+
+/** The filter of a list whose choices were just shown: it is no box of a form. */
+let filter: Box | null = null;
+async function filterBy(box: Box, said: string, tell: T): Promise<Outcome | null> {
+  // The very words of a choice first: "Me" is one of them, and not a name.
+  const option = box.el instanceof HTMLSelectElement ? [...box.el.options].find((o) => o.text.trim() === said) : undefined;
+  if (option) write(box.el as HTMLSelectElement, option.value);
+  const value = option ? said : await fill(box, toWords(said), said);
+  if (value === null) return null;
+  filter = null;
+  // Filters with a button of their own wait for it. Only those: they have an address, and change nothing but the list.
+  const form = box.el.closest("form");
+  if (form?.getAttribute("action")?.startsWith("/") && form.method === "get" && form.querySelector("button:not([type=button])")) form.requestSubmit();
+  return { line: tell("picked", { name: nameOfBox(box), value }), tone: "ok" };
+}
+
 /** Open the choices of a box, and say how to pick one. */
 async function show(box: Box, tell: T, state: State, lang: Lang): Promise<Outcome> {
   const name = nameOfBox(box);
@@ -700,12 +772,21 @@ async function show(box: Box, tell: T, state: State, lang: Lang): Promise<Outcom
     // The browser opens these only for a finger or a mouse: show the choices here.
     goTo(box);
     const all = [...box.el.options].filter((o) => o.value && !o.disabled).slice(0, 40);
+    filter = boxes().some((b) => b.el === box.el) ? null : box;
     return {
       line: tell("choose", { name }),
       tone: "ok",
       choices: all.map((o) => ({
         title: o.text.trim(),
-        heard: { command: { do: "fill", parts: [{ label: words(box.label), kind: box.kind, value: toWords(o.text), exact: o.text.trim() }] }, lang, quick: false, free: false, sure: true },
+        heard: {
+          command: filter
+            ? { do: "option", words: words(o.text), said: o.text.trim() }
+            : { do: "fill", parts: [{ label: words(box.label), kind: box.kind, value: toWords(o.text), exact: o.text.trim() }] },
+          lang,
+          quick: false,
+          free: false,
+          sure: true,
+        },
       })),
     };
   }
@@ -736,6 +817,12 @@ export function barred(said: string, app: App, lang: Lang): Outcome | null {
 }
 
 async function find(q: string, app: App, tell: T, lang: Lang): Promise<Outcome> {
+  // "Open Maria Lopez", and her card is right here.
+  const here = readScreen().busy && formNow() ? null : entry(words(q), false);
+  if (here && !guarded(here)) {
+    pressIt(here.el);
+    return { line: tell("opening", { name: nameOf(here) }), tone: "ok" };
+  }
   let found: Found[] = [];
   try {
     found = await app.find(q);
@@ -751,6 +838,11 @@ async function find(q: string, app: App, tell: T, lang: Lang): Promise<Outcome> 
     const href = list.search!(q);
     app.go(href);
     return openMatch(q, href, tell, page.names[lang][0] ?? page.names.en[0]!);
+  }
+  const heard = found.length ? null : entry(words(q));
+  if (heard && !guarded(heard)) {
+    pressIt(heard.el);
+    return { line: tell("opening", { name: nameOf(heard) }), tone: "ok" };
   }
   if (!found.length) return suggest(q, app, lang) ?? { line: tell("notFound", { name: q }), tone: "miss" };
   const spoken = words(q);
