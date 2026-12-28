@@ -57,12 +57,12 @@ Para usar su propio sonido, abra la alarma después de guardarla y suba un clip 
 
 ## Escribir una nota
 Page: /admin/notes
-Also: mis notas cuaderno ideas nota privada personal color prioridad asignar adjuntar
+Also: mis notas cuaderno ideas nota privada personal color prioridad asignar adjuntar tamaño del texto resaltar tabla
 1. Abra **Mi trabajo > Notas** y presione **Nueva nota**.
 2. Elija el **Origen**: un cliente, un proyecto, una factura, etc., y el registro del que trata. **Nota personal** es para usted: solo usted y la persona a la que se asigna la ven; los administradores tampoco.
-3. Escriba un título y la nota, y presione **Guardar nota**. El color, la prioridad, la persona y los archivos son opcionales.
+3. Escriba un título y la nota, y presione **Guardar nota**. El color, la prioridad, la persona y los archivos son opcionales. Los botones de arriba del texto cambian su tamaño, color, resaltado y alineación, y agregan tablas.
 
-La lista tiene todas las notas que puede leer, también las escritas en la página de un cliente o proyecto. **Mis notas**, arriba de la lista, muestra las personales. Todos los que pueden abrir un registro ven sus notas, a menos que esté marcado **Solo yo y la persona a la que está asignada podemos ver esta nota**.
+La lista tiene todas las notas que puede leer, también las escritas en la página de un cliente o proyecto. **Mis notas**, arriba de la lista, muestra las personales. Todos los que pueden abrir un registro ven sus notas, a menos que esté marcado **Solo yo y la persona a la que está asignada podemos ver esta nota** o que su tipo sea **Privada**.
 
 ## Compartir una nota con alguien fuera del CRM
 Page: /admin/notes

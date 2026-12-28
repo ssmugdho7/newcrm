@@ -701,6 +701,7 @@ dialog::backdrop { background: rgb(8 14 24 / .5); backdrop-filter: blur(3px); }
 .kb-body pre { overflow-x: auto; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .kb-body table { display: block; overflow-x: auto; border-collapse: collapse; }
 .kb-body th, .kb-body td { padding: 6px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.note-text table { display: table; max-width: 100%; }
 .kb-body img { max-width: 100%; height: auto; }
 .kb-body iframe { display: block; width: 100%; max-width: 720px; aspect-ratio: 16 / 9; height: auto; margin: 0 auto 1em; border: 0; border-radius: var(--radius-sm); }
 .kb-body hr { border: 0; border-top: 1px solid var(--line); margin: 1.6em 0; }

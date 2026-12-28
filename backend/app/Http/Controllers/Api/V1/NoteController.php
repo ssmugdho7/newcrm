@@ -216,7 +216,7 @@ class NoteController extends Controller
             $ready[] = $note->forceFill($about + [
                 'user_id' => $user->id, 'title' => isset($row['title']) ? Str::limit($row['title'], 188) : null, 'kind' => in_array($row['type'] ?? '', $types, true) ? $row['type'] : 'general',
                 'priority' => in_array($priority, RecordNote::PRIORITIES, true) ? $priority : 'medium', 'color' => preg_match('/^#[0-9a-f]{6}$/i', $row['color'] ?? '') === 1 ? strtoupper($row['color']) : RecordNote::defaultColor(),
-                'assigned_to' => $staff->has($assigned) ? $assigned : null, 'is_private' => $source === 'personal_note' || Str::lower($row['visibility'] ?? '') === 'personal',
+                'assigned_to' => $staff->has($assigned) ? $assigned : null, 'is_private' => $source === 'personal_note' || in_array(RecordNote::PRIVATE, [$row['type'] ?? '', Str::lower($row['visibility'] ?? '')], true) || Str::lower($row['visibility'] ?? '') === 'personal',
             ]);
         }
         $save = ! ($input['dry_run'] ?? false);
@@ -340,7 +340,7 @@ class NoteController extends Controller
             $note->forceFill($about);
         }
         $note->forceFill(array_filter(['title' => $input['title'] ?? null, 'kind' => $input['type'] ?? null, 'priority' => $input['priority'] ?? null, 'color' => isset($input['color']) ? strtoupper($input['color']) : null], fn ($value) => $value !== null));
-        $note->is_private = $note->subject_type === 'personal' || (bool) ($input['private'] ?? $note->is_private ?? false);
+        $note->is_private = $note->subject_type === 'personal' || $note->kind === RecordNote::PRIVATE || (bool) ($input['private'] ?? $note->is_private ?? false);
         if (array_key_exists('assigned_to', $input)) {
             $note->assigned_to = $input['assigned_to'];
         }

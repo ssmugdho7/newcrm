@@ -3,6 +3,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, useTransition, type Ref } from "react";
 import { Code2, ImagePlus, Video } from "lucide-react";
 import { EditorToolbar, type TableChange } from "./editor-toolbar";
+import { changeTable, focusText, runCommand, sizeText } from "./text-editing";
 import { uploadContractImage } from "@/lib/agreement-template-actions";
 import { hideFields, htmlToText, refreshFields, scrubHtml, showFields, textToHtml, videoEmbed, type FieldTexts } from "@/lib/document-html";
 import type { ContentFormat, LiveFields } from "@/lib/agreements";
@@ -24,9 +25,6 @@ type Props = {
   onChange?: () => void;
   required?: boolean;
 };
-
-/** Commands whose result is only kept as a style. The others give plain tags such as <u>, which the API keeps. */
-const styled = ["foreColor", "hiliteColor", "fontName"];
 
 /**
  * The text of a contract, proposal or template. "Plain text" is a text box; "Formatted" is a
@@ -82,55 +80,14 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
   }, []);
 
   const sync = () => { setHtml(written()); onChange?.(); };
-  const focusRich = () => {
-    const editor = area.current;
-    if (!editor) return;
-    editor.focus();
-    const selection = document.getSelection();
-    if (!selection) return;
-    selection.removeAllRanges();
-    if (range.current && editor.contains(range.current.startContainer)) selection.addRange(range.current);
-    else { const end = document.createRange(); end.selectNodeContents(editor); end.collapse(false); selection.addRange(end); }
-  };
+  const focusRich = () => focusText(area.current, range.current);
   const exec = (command: string, value?: string) => {
     if (document.activeElement !== area.current) focusRich();
-    document.execCommand("styleWithCSS", false, String(styled.includes(command)));
-    document.execCommand(command, false, value);
+    runCommand(command, value);
     sync();
   };
-  /** Browsers only know sizes 1 to 7, so the largest marks the place and becomes real points. */
-  const setSize = (points: number) => {
-    if (!points) return;
-    exec("fontSize", "7");
-    area.current?.querySelectorAll('font[size="7"]').forEach((font) => {
-      const span = document.createElement("span");
-      span.style.fontSize = `${points}pt`;
-      span.append(...font.childNodes);
-      font.replaceWith(span);
-    });
-    sync();
-  };
-  const changeTable = (change: TableChange) => {
-    if (typeof change === "object") {
-      const [rows, columns] = change.insert;
-      const row = `<tr>${"<td><br></td>".repeat(columns)}</tr>`;
-      exec("insertHTML", `<table border="1" style="width: 100%"><tbody>${row.repeat(rows)}</tbody></table><p><br></p>`);
-      return;
-    }
-    const at = range.current?.startContainer;
-    const cell = (at instanceof Element ? at : at?.parentElement)?.closest<HTMLTableCellElement>("td, th");
-    const row = cell?.closest("tr"), table = cell?.closest("table");
-    if (!cell || !row || !table || !area.current?.contains(table)) { setNote("Click inside a table first."); return; }
-    setNote(null);
-    const column = cell.cellIndex;
-    const blank = (from: Element) => { const next = from.cloneNode(false) as HTMLElement; next.innerHTML = "<br>"; return next; };
-    if (change === "row") { const next = row.cloneNode(false) as HTMLElement; next.append(...[...row.cells].map(blank)); row.after(next); }
-    else if (change === "column") for (const each of table.rows) { const beside = each.cells[Math.min(column, each.cells.length - 1)]; beside?.after(blank(beside)); }
-    else if (change === "delete-row") row.remove();
-    else if (change === "delete-column") for (const each of [...table.rows]) each.cells[column]?.remove();
-    if (change === "delete-table" || !table.querySelector("td, th")) table.remove();
-    sync();
-  };
+  const setSize = (points: number) => { sizeText(area.current, points, exec); sync(); };
+  const setTable = (change: TableChange) => { setNote(changeTable(area.current, range.current, change, exec) ? null : "Click inside a table first."); sync(); };
   const insertPlain = (text: string, replace: boolean) => {
     const target = box.current;
     if (!target) return;
@@ -223,7 +180,7 @@ export function ContractTextEditor({ id, label, defaultValue = "", defaultFormat
     {format === "text" ? <textarea ref={box} id={id} name="content" required={required} rows={18} onInput={onChange} defaultValue={plain} placeholder={placeholder}
       aria-invalid={invalid || undefined} aria-describedby={describedBy} />
       : <div className="rich-text">
-        <EditorToolbar label={label} disabled={source !== null} exec={exec} size={setSize} table={changeTable}>
+        <EditorToolbar label={label} disabled={source !== null} exec={exec} size={setSize} table={setTable}>
           <button type="button" className="icon-button" title={t("Insert image")} aria-label={t("Insert image")} disabled={source !== null || uploading}
             onMouseDown={(event) => event.preventDefault()} onClick={() => picker.current?.click()}><ImagePlus size={16} aria-hidden="true" /></button>
           <button type="button" className="icon-button" title={t("Insert video")} aria-label={t("Insert video")} disabled={source !== null}

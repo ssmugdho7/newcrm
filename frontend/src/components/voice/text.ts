@@ -132,6 +132,8 @@ const TEXT = {
   nothingMissing: { en: "Nothing is missing. Say “save it”, or go on filling in.", es: "No falta nada. Di «guárdalo», o sigue llenando." },
   notFilled: { en: "{name} did not take “{value}”.", es: "{name} no aceptó «{value}»." },
   notInList: { en: "“{value}” is not in the list {name}.", es: "«{value}» no está en la lista {name}." },
+  sayDate: { en: "Say it like “October 12, 2001”.", es: "Dilo así: «12 de octubre de 2001»." },
+  /** How dates are written. */ place: { en: "en-US", es: "es-US" },
   noBox: { en: "I don't see a box called {name} here.", es: "No veo una casilla llamada {name} aquí." },
   sayValue: { en: "{name}: say what goes in.", es: "{name}: di qué pongo." },
   sayBox: { en: "I heard “{name}”. Say the box first, like “city Miami”.", es: "Oí «{name}». Di primero la casilla, como «ciudad Miami»." },

@@ -23,6 +23,8 @@ It is free: no key, no account and no paid service. A company that wants more ca
 | "Change the phone to 305 555 0178", "mark the first one as won" | Opens the edit form, or changes the status in the list |
 | "What is their phone number?" | Reads it from the record on the screen |
 | "Set the due date to next Friday", "pon la prioridad alta" | Fills in one or more boxes of the form on the screen |
+| "10 12 2001", "October 12, 2001", "in 2 weeks", "el 15", with the cursor in a date | Fills in that date. Numbers are month, day, year; the answer names the month. "2028" right after it changes only the year |
+| "From October 1 to October 31", above a list or a report | Fills in the period and shows it |
 | "New expense category Fuel", "new alarm", "new training book Safety", "nueva solicitud de vacaciones" | Goes to that page and fills in its form: about 30 more things that are made on a page of their own |
 | "Rename Fuel to Gas", "edit Fuel", "delete Fuel" | Finds it in the list, on a card, in a folder or in the calendar, by its name. Asks which one when there are several |
 | "Delete the last word", "replace long with short", "add bring a ladder to the notes", "new line" | Corrects what is written in a box |

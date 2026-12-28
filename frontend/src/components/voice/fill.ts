@@ -1,12 +1,12 @@
 /** Voice commands, part 9: write several spoken values in the open form, and say what happened. */
 import { isFirm, places, type Part } from "./fields";
-import { boxes, buttons, fill, findBox, keep, lastSpot, missing, nameOfBox, shown, shows, until, wait, wroteIn, type Box } from "./hands";
+import { boxes, buttons, fill, findBox, inForm, isDate, keep, lastSpot, missing, nameOfBox, shown, shows, until, wait, wroteIn, type Box } from "./hands";
 import type { Outcome, T } from "./act";
-import { say, toWords, words, type Word } from "./words";
+import { say, tellDate, toWords, words, type Word } from "./words";
 
 export type Filled = {
   done: Array<{ name: string; value: string }>;
-  missed: Array<{ name: string; value: string; list: boolean; none?: boolean }>;
+  missed: Array<{ name: string; value: string; list: boolean; none?: boolean; /** It takes a date. */ day?: boolean }>;
   before: Array<() => void>;
   /** Everything went into lists that save by themselves. */ instant?: boolean;
 };
@@ -24,7 +24,12 @@ export async function fillAll(spoken: Part[], patient = false): Promise<Filled> 
     if (old) out.before.push(old);
     const written = await fill(box, value, part.exact, part.more);
     if (written === null)
-      return void out.missed.push({ name: nameOfBox(box) || part.label.join(" "), value: say(value), list: /combobox/.test(box.el.getAttribute("role") ?? "") || box.el instanceof HTMLSelectElement });
+      return void out.missed.push({
+        name: nameOfBox(box) || part.label.join(" "),
+        value: say(value),
+        list: /combobox/.test(box.el.getAttribute("role") ?? "") || box.el instanceof HTMLSelectElement,
+        day: isDate(box),
+      });
     wroteIn(box);
     const own = box.el.closest(".status-form");
     if (own) {
@@ -121,7 +126,9 @@ export async function fillAll(spoken: Part[], patient = false): Promise<Filled> 
       await put(whole, part, half === "first" ? [...part.value, ...old.slice(1)] : [...old.slice(0, old.length > 1 ? -1 : 1), ...part.value]);
       continue;
     }
-    const box = findBox(part, list) ?? (patient && !out.done.length && !out.missed.length ? await until(() => findBox(part, boxes()), 3000) : null);
+    // A list that takes its first day in shows its boxes again a moment later.
+    const slow = !out.done.length ? (patient && !out.missed.length ? 3000 : 0) : inForm() ? 0 : 1500;
+    const box = findBox(part, list) ?? (slow ? await until(() => findBox(part, boxes()), slow) : null);
     if (!box) {
       // A note where the only place to write has another name.
       const free = (b: Box) =>
@@ -165,13 +172,14 @@ export function filled({ done, missed, before, instant }: Filled, tell: T, more?
         : m.list
           ? tell("notInList", { name: m.name, value: m.value })
           : m.value
-            ? tell("notFilled", { name: m.name, value: short(m.value) })
+            ? `${tell("notFilled", { name: m.name, value: short(m.value) })}${m.day ? ` ${tell("sayDate")}` : ""}`
             : tell("noBox", { name: m.name }),
     )
     .join(" ");
   if (!done.length) return { line: not, tone: "miss" };
   const need = missing();
-  const next = instant ? "" : need.length ? tell("stillNeeded", { name: need.slice(0, 3).join(", ") }) : tell(asks ? "askSave" : "saySave");
+  // The period of a report has nothing to save.
+  const next = instant || !inForm() ? "" : need.length ? tell("stillNeeded", { name: need.slice(0, 3).join(", ") }) : tell(asks ? "askSave" : "saySave");
   return {
     line: [
       done
@@ -179,7 +187,7 @@ export function filled({ done, missed, before, instant }: Filled, tell: T, more?
           // "Item 1 · Unit price", and after it only "Quantity".
           const part = d.name.includes(" · ") ? d.name.slice(0, d.name.indexOf(" · ") + 3) : "";
           const name = part && done[i - 1]?.name.startsWith(part) ? d.name.slice(part.length) : d.name;
-          return /^[✓✗]$/.test(d.value) ? `${name} ${d.value}` : `${name}: ${short(d.value)}`;
+          return /^[✓✗]$/.test(d.value) ? `${name} ${d.value}` : `${name}: ${short(tellDate(d.value, tell("place")))}`;
         })
         .join(" · ") + ".",
       not,
@@ -188,7 +196,7 @@ export function filled({ done, missed, before, instant }: Filled, tell: T, more?
       .filter(Boolean)
       .join(" "),
     tone: missed.length ? "care" : "ok",
-    save: !instant && !need.length,
+    save: !instant && inForm() && !need.length,
     asks: asks && !instant,
     undo: async () => {
       for (const put of before.toReversed()) put();

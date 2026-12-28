@@ -33,6 +33,9 @@ class RecordNote extends Model
     /** Setting that holds the color new notes start with. */
     public const COLOR_SETTING = 'note_default_color';
 
+    /** The type of a note that only its author and the person it is assigned to can see. */
+    public const PRIVATE = 'private';
+
     /** The source of a note, as the lists name it, and the subject it is stored under. */
     public const SOURCES = ['customer' => 'customer', 'lead' => 'lead', 'contract' => 'agreement', 'proposal' => 'agreement', 'invoice' => 'sales_document', 'estimate' => 'sales_document',
         'credit_note' => 'sales_document', 'staff' => 'staff', 'ticket' => 'ticket', 'project' => 'project', 'personal_note' => 'personal'];
@@ -119,7 +122,7 @@ class RecordNote extends Model
     public function write(string $html): void
     {
         // Text without any tags has its lines from line breaks.
-        $clean = SafeHtml::clean(preg_match('/<[a-z][^>]*>/i', $html) === 1 ? $html : nl2br(e($html)));
+        $clean = SafeHtml::document(preg_match('/<[a-z][^>]*>/i', $html) === 1 ? $html : nl2br(e($html)));
         $this->body = SafeHtml::lines($clean);
         $this->body_html = $clean;
     }

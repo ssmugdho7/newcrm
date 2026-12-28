@@ -2639,6 +2639,44 @@ test("a staff member keeps personal notes on a phone that nobody else sees", asy
   await crashes.assertHealthy();
 });
 
+test("a note keeps its colors, sizes, alignment and table, and a private one stays with its author", async ({ page }) => {
+  const crashes = watchForCrashes(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/notes/new");
+  await page.locator('select[name="source"]').selectOption({ label: "CRM notes" });
+  await expect(page.locator('input[name="private"]')).toHaveCount(1);
+  await page.locator('select[name="type"]').selectOption({ label: "Private" });
+  await expect(page.locator('input[name="private"]')).toHaveCount(0);
+  await page.locator('input[name="title"]').fill(`E2E look ${Date.now() % 100000}`);
+  const text = page.getByRole("textbox", { name: "Note", exact: true });
+  await text.click();
+  await page.keyboard.type("Big roof");
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.getByRole("combobox", { name: "Text size" }).selectOption("18");
+  await page.getByLabel("Text color", { exact: true }).click();
+  await page.getByRole("button", { name: "Text color #c0392b" }).click();
+  await page.getByRole("button", { name: "Center", exact: true }).click();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Table", { exact: true }).click();
+  await page.getByRole("button", { name: "Insert table, 2 rows × 2 columns" }).click();
+  await text.locator("td").first().click();
+  await page.keyboard.type("North side");
+  await page.getByLabel("Table", { exact: true }).click();
+  await page.getByRole("button", { name: "Add a row below" }).click();
+  await page.getByRole("button", { name: "Save note" }).click();
+
+  const sheet = page.locator(".note-sheet");
+  await expect(sheet.locator("tr")).toHaveCount(3);
+  await expect(sheet.locator("td").first()).toHaveText("North side");
+  const words = sheet.getByText("Big roof");
+  await expect(words).toHaveCSS("color", "rgb(192, 57, 43)");
+  await expect(words).toHaveCSS("font-size", "24px");
+  await expect(words).toHaveCSS("text-align", "center");
+  await crashes.assertHealthy();
+});
+
 test("a note about a customer is written, found, changed, shared by link and exported like in the old module", async ({ page, browser }) => {
   const crashes = watchForCrashes(page);
   const title = `E2E agreed ${Date.now() % 100000}`;

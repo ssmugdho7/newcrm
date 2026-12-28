@@ -19,6 +19,6 @@ export default async function SharedNotePage({ params, searchParams }: { params:
   return <SolarPublicShell locale={locale} path={`/note/${token}`}>
     <Panel className="note-sheet" style={{ borderTopColor: note.color }}><h1>{note.title}</h1>
       <p className="muted"><time dateTime={note.created_at}>{new Intl.DateTimeFormat(locale === "es" ? "es-US" : "en-US", { timeZone: businessZone, dateStyle: "long" }).format(new Date(note.created_at))}</time></p>
-      <div className="kb-body" dangerouslySetInnerHTML={{ __html: note.html }} /></Panel>
+      <div className="kb-body note-text" dangerouslySetInnerHTML={{ __html: note.html }} /></Panel>
   </SolarPublicShell>;
 }
