@@ -1,4 +1,4 @@
-import { startTransition, Suspense, use, useLayoutEffect, useState, useTransition } from "react";
+import { startTransition, use, useLayoutEffect, useState, useTransition } from "react";
 import { createRoot } from "react-dom/client";
 import { createFromReadableStream, setServerCallback } from "@vitejs/plugin-rsc/browser";
 import "./styles";
@@ -163,6 +163,24 @@ document.addEventListener("submit", (event) => {
   travel(to.href, { entry: "push", scroll: "top", anew: true });
 });
 
+/** Something about the signed-in person is different: a right, their language, or they signed out in another tab (lib/api.ts). */
+addEventListener("crm:person", () => navigator.refresh());
+
+/** When there is nothing else to do: the code of the pages in the menu, one after the other. Then they open without waiting for it. */
+async function warmUp() {
+  if ((window.navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const done = new Set<string>();
+  for (const { origin, pathname } of document.querySelectorAll<HTMLAnchorElement>("nav a[href]")) {
+    const match = origin === location.origin ? pages.match(pathname) : null;
+    const file = match?.segments.at(-1)?.file;
+    if (!match || !file || done.has(file)) continue;
+    done.add(file);
+    await new Promise<void>((next) => { if ("requestIdleCallback" in window) requestIdleCallback(() => next(), { timeout: 3000 }); else setTimeout(next, 100); });
+    // A file of an older version may be gone. The page itself deals with that.
+    await pages.preload(match).catch(() => undefined);
+  }
+}
+
 /* ------------------------------------------------------------------ saving */
 
 /** Forms and buttons call their action by its name (lib/*-actions.ts). When it changed something, the page is read again before it says "Saved". */
@@ -247,4 +265,7 @@ function Announcer({ title, path }: { title: string; path: string }) {
 
 const start = here();
 const first = arrive(start, { entry: "replace", scroll: scrollBeforeReload(), fresh: true });
-createRoot(document.getElementById("crm")!, { onRecoverableError: (error) => reportError((error as Error).cause ?? error) }).render(<Suspense fallback={<div className="page-start" />}><Crm first={first} /></Suspense>);
+// As a transition: what index.html shows stays until the page is complete. React would hold it back for a moment after a placeholder of its own.
+const root = createRoot(document.getElementById("crm")!, { onRecoverableError: (error) => reportError((error as Error).cause ?? error) });
+startTransition(() => root.render(<Crm first={first} />));
+first.then(() => setTimeout(warmUp, 1500), () => undefined);
