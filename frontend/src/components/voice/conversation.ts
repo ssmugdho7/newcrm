@@ -7,7 +7,7 @@ import { hello, takePeriod, type Ask } from "./answers";
 import { fromPlan, question } from "./brain";
 import { canHear, Ears, type Take, type Trouble } from "./ears";
 import { isPronoun } from "./everyday";
-import { arrived, boxes, buttons, labels, lastSpot, openChoices, pressable, reach, readMenu, readScreen, until, wait, windowOnTop } from "./hands";
+import { arrived, boxes, buttons, labels, lastSpot, openChoices, pressable, reach, readMenu, readScreen, until, wait, windowOnTop, nameOf, tabs } from "./hands";
 import { isHush, understand } from "./mend";
 import { firstPart, kept, Mouth, SPEEDS, store } from "./mouth";
 import { nameWords } from "./names";
@@ -43,6 +43,8 @@ const page: Omit<Screen, "offered" | "asked" | "behind" | "here" | "record"> = {
   labels,
   // A person's card counts by the name on it, too.
   buttons: () => pressable(reach()).flatMap((b) => (b.title ? [words(b.text), words(b.title)] : [words(b.text)])),
+  tabs: () => tabs().map((b) => ({ w: words(nameOf(b)), to: b.el instanceof HTMLAnchorElement ? b.el.pathname : "" })),
+  own: () => pressable().map((b) => words(nameOf(b))),
   submits: () =>
     buttons(reach())
       .filter((b) => b.el instanceof HTMLButtonElement && b.el.type === "submit" && b.el.form)
@@ -110,6 +112,8 @@ export class Conversation {
   private choices?: Found[];
   private save = false;
   private agree?: Outcome["agree"];
+  /** It asked whether to save. */ private asks = false;
+  private doIt?: Outcome["doIt"];
   private all?: { title: string; href: string };
   private asked?: { ask: Ask; at: number };
   /** It had to ask "which one?" in the middle: what comes after the choice. */
@@ -558,15 +562,15 @@ export class Conversation {
   }
 
   private async step(command: Heard["command"], lang: Lang, turn: number): Promise<Outcome> {
-    const { choices, save, agree, all, undo } = this;
-    const state = { choices, save, agree, all, card: Boolean(this.view.reply?.card), undo, turn };
+    const { choices, save, agree, doIt, all, undo, asks: question } = this;
+    const state = { choices, save, asks: question, agree, doIt, all, card: Boolean(this.view.reply?.card), undo, turn };
     if (command.do === "scroll") return act(command, this.app, lang, state);
     // A question in the middle of a form does not change what "save it" means.
     const asks = command.do === "answer";
     this.choices = this.all = undefined;
     if (!asks) {
-      this.save = false;
-      this.agree = undefined;
+      this.save = this.asks = false;
+      this.agree = this.doIt = undefined;
     }
     const out = await act(command, this.app, lang, state);
     const rows = out.card?.rows.slice(0, ROWS) ?? [];
@@ -574,7 +578,9 @@ export class Conversation {
     this.all = out.card?.all && { title: out.card.title, href: out.card.all.href };
     if (!asks) {
       this.save = out.save ?? false;
+      this.asks = out.asks ?? false;
       this.agree = out.agree;
+      this.doIt = out.doIt;
     }
     if (out.asked) this.asked = { ask: out.asked, at: Date.now() };
     if (out.undo) this.undos = [...this.undos.slice(-9), { turn, at: Date.now(), undo: out.undo }];

@@ -29,3 +29,7 @@ export type QuickResources = {
   secondary_label: string | null;
   secondary_url: string | null;
 };
+
+/** A module behind a code: off for everyone until the administrator who holds the code types it. */
+export type ModuleLock = { key: "assistant" | "voice"; open: boolean };
+export type ModuleLocks = { data: ModuleLock[]; meta: { may_change: boolean } };

@@ -25,6 +25,7 @@ import {
   nameOfBox,
   openLine,
   pointAt,
+  pressable,
   pressIt,
   settled,
   shown,
@@ -33,6 +34,8 @@ import {
   until,
   wait,
   windowOnTop,
+  lineAtWork,
+  workInLine,
   write,
   type Box,
   type Press,
@@ -43,8 +46,8 @@ import { WHERE, type RecordCommand, type Target } from "./records";
 import type { Command, Heard } from "./understand";
 import { matchName, plain, words, type Lang, type Word } from "./words";
 
-const EDIT = /^(edit|editar)\b/;
-const DELETE = /^(delete|remove|erase|eliminar|borrar|quitar)\b/;
+const EDIT = /^(edit|rename|editar|renombrar)\b/;
+const DELETE = /^(delete|remove|erase|revoke|eliminar|borrar|quitar|revocar)\b/;
 const heard = (command: Command, lang: Lang): Heard => ({ command, lang, quick: false, free: false, sure: true });
 /** The record's own buttons, not those in the rows of a list. */
 const own = () => buttons(top()).filter((b) => !inRow(b.el));
@@ -56,8 +59,11 @@ const SLOW = 12_000;
 async function openRow(row: Row): Promise<boolean> {
   const from = location.href;
   const before = top();
+  const tools = () => own().filter((b) => EDIT.test(plain(b.text)) || DELETE.test(plain(b.text))).length;
+  const had = tools();
   if (!(await openLine(row))) return false;
-  const there = await until(() => location.href !== from || (top() !== before && windowOnTop()), SLOW);
+  // A folder opens on the same page: its own buttons come up.
+  const there = await until(() => location.href !== from || (top() !== before && windowOnTop()) || tools() > had, SLOW);
   await wait(80);
   return Boolean(there);
 }
@@ -71,6 +77,11 @@ async function locate(target: Target, app: App, tell: T, lang: Lang, again: (t: 
       app.go(href);
       if (!(await until(() => arrived(href), SLOW))) return { line: tell("noRow"), tone: "miss" };
       await wait(80);
+    }
+    if (target.row) {
+      const name = words(target.row);
+      const row = await until(() => lines().find((r) => matchName(name, words(r.name)) >= 0.97) ?? lines().find((r) => matchName(name, words(r.text)) > 0.6), SLOW);
+      return row ?? { line: tell("notFound", { name: target.row }), tone: "miss" };
     }
     return "here";
   }
@@ -92,6 +103,24 @@ async function locate(target: Target, app: App, tell: T, lang: Lang, again: (t: 
   const page = target.page ? app.catalog.pages.find((p) => p.names.en.some((n) => matchName(words(target.page!), words(n)) >= 0.9)) : undefined;
   const here = !page || location.pathname === page.href.split("?")[0] ? among(lines()) : null;
   if (here) return here;
+  // On a calendar, a board or in folders it is no row, but something to press.
+  const line = (b: Press) => plain((b.title ?? b.el.innerText ?? "").trim().split("\n")[0]!);
+  const cards = !page || location.pathname === page.href.split("?")[0] ? pressable().filter((b) => !inRow(b.el) && !b.el.matches("[role=tab],[role=radio]") && b.el.closest("main") && matchName(q, words(line(b))) >= 0.95) : [];
+  const cardRow = (b: Press): Row => ({ el: b.el, link: b.el, menu: null, text: b.text, name: nameOf(b) });
+  if (cards.length === 1) return cardRow(cards[0]!);
+  if (cards.length > 1 && target.card) return cardRow(cards[target.card - 1]!);
+  if (cards.length > 1)
+    return {
+      line: tell("several"),
+      tone: "care",
+      choices: cards
+        .slice(0, 6)
+        .map((b, i) => ({
+          title: nameOf(b),
+          detail: b.el.closest<HTMLElement>("[aria-label]:not(button)")?.getAttribute("aria-label") ?? undefined,
+          heard: heard(again({ ...target, card: i + 1 }), lang),
+        })),
+    };
   if (unsaved()) return { line: tell("closeFirst"), tone: "miss" };
   // "The invoice of Martinez": look in that list.
   const search = page && app.catalog.lists.find((l) => l.page === page.id)?.search?.(target.q);
@@ -100,12 +129,16 @@ async function locate(target: Target, app: App, tell: T, lang: Lang, again: (t: 
     if (await until(() => arrived(search), SLOW)) await wait(80);
     return among(lines()) ?? { line: tell("notFound", { name: target.q }), tone: "miss" };
   }
-  const list = (await app.find(target.q).catch(() => [])).filter((f) => f.href);
+  const list = (await app.find(target.q, true).catch(() => [])).filter((f) => f.href);
   if (!list.length) return { line: tell("notFound", { name: target.q }), tone: "miss" };
   const right = list.filter((f) => matchName(q, words(f.title)) >= 0.97);
   const only = list.length === 1 ? list[0]! : right.length === 1 ? right[0]! : null;
-  if (only) return locate({ href: only.href }, app, tell, lang, again);
-  return { line: tell("several"), tone: "care", choices: list.slice(0, 6).map((f) => ({ title: f.title, detail: f.detail, heard: heard(again({ href: f.href }), lang) })) };
+  if (only) return locate({ href: only.href, row: only.row }, app, tell, lang, again);
+  return {
+    line: tell("several"),
+    tone: "care",
+    choices: list.slice(0, 6).map((f) => ({ title: f.title, detail: f.detail, heard: heard(again({ href: f.href, row: f.row }), lang) })),
+  };
 }
 const isRow = (x: Row | "here" | Outcome): x is Row => typeof x === "object" && "el" in x;
 
@@ -121,10 +154,12 @@ const editButton = () => {
     list.find(({ t }) => /^(profile|perfil)$/.test(t))
   )?.b;
 };
+const keeps = () => own().some((b) => /^(save|guardar)\b/.test(plain(b.text)) && b.el instanceof HTMLButtonElement);
 /** `fresh`: the page was opened just now and may still be loading. */
 async function openEdit(fresh = false): Promise<boolean> {
-  const button = editButton() ?? (fresh && !open() ? await until(editButton, 2500) : null);
-  if (!button && open()) return true;
+  const button = editButton() ?? (fresh && !open() ? await until(() => editButton() ?? (keeps() ? "keeps" : null), 2500) : null);
+  // Changed on the page itself, like the questions of a survey.
+  if (button === "keeps" || (!button && open())) return true;
   const press = button ?? (await firstMenu((t) => EDIT.test(t)));
   if (!press) return false;
   // "Edit task" folds open and shut: open is what they want.
@@ -153,32 +188,55 @@ export async function bestInMenus(names: RegExp[]): Promise<Press | null> {
   return name === undefined ? null : firstMenu((t) => t === name);
 }
 
-export async function edit(target: Target, parts: Part[], app: App, tell: T, lang: Lang): Promise<Outcome> {
-  // Their work is on the screen: it is about that form, and nothing else opens over it.
-  if (!target.n && !target.q && !target.href && parts.length && unsaved()) return filled(await fillAll(parts), tell);
+/** Open the form for changing it. What to say, when that does not work. */
+export async function openIt(target: Target, app: App, tell: T, lang: Lang, again: (t: Target) => Command): Promise<Outcome | null> {
   // "Change the status to finished", where the box is already here.
-  const at = await locate(target, app, tell, lang, (t) => ({ do: "edit", target: t, parts }));
+  const at = await locate(target, app, tell, lang, again);
+  workInLine(null);
   if (isRow(at)) {
-    const item = await inRowMenu(at, (t) => EDIT.test(t));
-    if (item) {
+    // Its boxes stand on the line itself.
+    const line = at.el.matches(".option-list > li") && at.el.querySelector("form");
+    // Or in the part that folds out under its name.
+    const fold = at.el.closest("details") ?? at.el.querySelector("details");
+    const item = line ? null : await inRowMenu(at, (t) => EDIT.test(t));
+    if (!item && fold?.querySelector("form")) {
+      fold.open = true;
+      await wait(120);
+      workInLine(fold);
+    } else if (line) workInLine(at.el);
+    else if (item) {
       const from = location.href;
       const before = windowOnTop();
-      const count = boxes().length;
+      const old = new Set(boxes().map((b) => b.el));
+      const count = old.size;
       pressIt(item.el);
       // A page of its own, a window, or a box right in the row.
       await until(() => ((location.href !== from || windowOnTop() !== before) && open()) || boxes().length > count, SLOW);
       await wait(80);
+      // Its boxes came up in the row: those are meant now, not the form for a new one.
+      const fresh = boxes().find((b) => !old.has(b.el))?.el;
+      if (fresh && location.href === from && windowOnTop() === before) workInLine(fresh.closest("form"));
     } else if (!(await openRow(at)) || !(await openEdit(true))) return { line: tell("noEdit"), tone: "miss" };
   } else if (at !== "here") return at;
-  else if (!(await openEdit(Boolean(target.href ?? target.q)))) return { line: tell(lines().length > 1 ? "whichOne" : "noEdit"), tone: "miss" };
+  else if (!(await openEdit(Boolean(target.href ?? target.q))))
+    return { line: tell(lines().length > 1 && !/\/\d+(\/|$)/.test(location.pathname) ? "whichOne" : "noEdit"), tone: "miss" };
+  return null;
+}
+
+export async function edit(target: Target, parts: Part[], app: App, tell: T, lang: Lang): Promise<Outcome> {
+  // Their work is on the screen: it is about that form, and nothing else opens over it.
+  if (!target.n && !target.q && !target.href && parts.length && unsaved()) return filled(await fillAll(parts), tell);
+  const no = await openIt(target, app, tell, lang, (t) => ({ do: "edit", target: t, parts }));
+  if (no) return no;
   if (!parts.length) {
     // One box right in the row: what comes next goes in there.
-    const only = isRow(at) ? boxes().filter((b) => at.el.contains(b.el)) : [];
+    const line = lineAtWork();
+    const only = line ? boxes().filter((b) => line.contains(b.el)) : [];
+    if (only[0]) goTo(only[0]);
     if (only.length !== 1) return { line: tell("sayChange"), tone: "ok" };
-    goTo(only[0]!);
     return { line: tell("sayValue", { name: nameOfBox(only[0]!) }), tone: "ok" };
   }
-  return filled(await fillAll(parts, true), tell);
+  return filled(await fillAll(parts, true), tell, undefined, true);
 }
 
 /* ------------------------------------------------------------------ delete */
@@ -191,22 +249,31 @@ const question = () => {
   return w?.matches("dialog.delete-dialog") && confirmation(w) ? w : null;
 };
 
-export async function remove(command: Extract<RecordCommand, { do: "delete" }>, app: App, tell: T, lang: Lang): Promise<Outcome> {
+export const deletes = (press: Press) => DELETE.test(plain(press.text));
+/** `button`: exactly the one they named. */
+export async function remove(command: Extract<RecordCommand, { do: "delete" }>, app: App, tell: T, lang: Lang, button?: Press): Promise<Outcome> {
   const { target } = command;
   const open = question();
   if (open) return { line: tell("sayDelete"), tone: "care" };
-  let press: Press | null = null;
+  let press: Press | null = button ?? null;
   // "Delete the comment", "remove item 1": exactly a button here.
-  if (command.words.length && !target.n) press = own().find((b) => DELETE.test(plain(b.text)) && ways(command.words).some((w) => matchName(w, words(b.text).slice(1)) >= 0.9)) ?? null;
+  if (!press && command.words.length && !target.n) press = own().find((b) => DELETE.test(plain(b.text)) && ways(command.words).some((w) => matchName(w, words(b.text).slice(1)) >= 0.9)) ?? null;
   if (!press) {
     const at = await locate(target, app, tell, lang, (t) => ({ ...command, target: t, words: [] }));
     if (isRow(at)) {
       press = await inRowMenu(at, (t) => DELETE.test(t));
-      if (!press) return { line: tell("noDelete"), tone: "miss" };
+      // It is deleted where it is opened.
+      if (!press && !(await openRow(at))) {
+        const item = await inRowMenu(at, (t) => EDIT.test(t));
+        const from = location.href;
+        if (item) pressIt(item.el);
+        if (!item || !(await until(() => location.href !== from && formOpen(), SLOW))) return { line: tell("noDelete"), tone: "miss" };
+        await wait(80);
+      }
     } else if (at !== "here") return at;
   }
   // Its own menu first: a loose "Delete" on the page can be the one of a note.
-  press ??= (await firstMenu((t) => /^(delete|eliminar|borrar)\b/.test(t))) ?? own().find((b) => /^(delete|eliminar)( \S+)?$/.test(plain(b.text)) && asks(b.el)) ?? null;
+  press ??= (await firstMenu((t) => /^(delete|revoke|eliminar|borrar|revocar)\b/.test(t))) ?? own().find((b) => /^(delete|revoke|eliminar|revocar)( \S+)?$/.test(plain(b.text)) && asks(b.el)) ?? null;
   if (!press) return { line: tell(lines().length > 1 ? "whichOne" : "noDelete"), tone: "miss" };
   const { el } = press;
   if (!asks(el)) {
@@ -298,7 +365,7 @@ export async function mark(command: Extract<RecordCommand, { do: "mark" }>, app:
       tick.click();
       return { line: `${name} ✓`, tone: "ok" };
     }
-    const done = list && (await choose({ el: list, label: at.name, section: "", required: false }, states));
+    const done = list && (await choose({ el: list, label: at.name, name: "", section: "", required: false }, states));
     if (done) return instant(list, `${at.name ? `${at.name}: ` : ""}${done}.`);
     if (!(await openRow(at))) return { line: tell("noRow"), tone: "miss" };
   }
@@ -417,8 +484,10 @@ export async function add(command: Extract<RecordCommand, { do: "add" }>, tell: 
       return { line: tell("yourself", { name: nameOf(button) }), tone: "care" };
     }
     pressIt(button.el);
+    const at = performance.now();
     const from = location.href;
-    await until(() => top() !== layer || location.href !== from || boxes().length > before.length, SLOW);
+    // "New report" only empties the form that is here already.
+    await until(() => top() !== layer || location.href !== from || boxes().length > before.length || (open() && performance.now() - at > 900 && before.length > 1), SLOW);
     await wait(80);
     // Another line on the same form: its first box is next.
     const fresh = top() === layer ? boxes().find((b) => !before.includes(b.el)) : undefined;

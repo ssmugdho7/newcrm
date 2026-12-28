@@ -13,6 +13,9 @@
  */
 return [
     'errors' => [
+        'This module is locked.' => 'Este módulo está bloqueado.',
+        'Too many wrong codes. Try again later.' => 'Demasiados códigos incorrectos. Inténtelo de nuevo más tarde.',
+        'That code is not right.' => 'Ese código no es correcto.',
         'Projects use this status, so what it stands for can’t change. Add another status instead.' => 'Hay proyectos con este estado, así que no se puede cambiar lo que significa. Agregue otro estado.',
         'Move the projects in this status first. Projects in Trash count too.' => 'Primero cambie de estado los proyectos que lo usan. También cuentan los de la papelera.',
         'Change a date or write what is holding the project up.' => 'Cambie una fecha o escriba qué está retrasando el proyecto.',

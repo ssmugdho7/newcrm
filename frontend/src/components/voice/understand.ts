@@ -6,8 +6,11 @@ import { readQuestion, sameFor, type Ask } from "./answers";
 import { cutParts, kindOf, labelWords, LONG, type Part } from "./fields";
 import { deal, everyday, from, hereOf, isPronoun, LINES, readOrder, sorting, type FileJob } from "./everyday";
 import { count, madeOn, menuOption, oneMore, pageAt, type Menu } from "./questions";
-import { asksMissing, bareValue, itemsOf, notHere, readChoices, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
+import { asksMissing, bareValue, isAt, itemsOf, notHere, readChoices, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
+import { readExact, readRewrite } from "./exact";
 import type { Reach } from "./reach";
+import { readAlter, readSwitch, type AlterCommand, type Kinds as AlterKinds } from "./alter";
+import { isLabel } from "./labels";
 import { readAdd, readRecord, type Kinds, type RecordCommand } from "./records";
 import { readChat, readTone, type Chat } from "./talk";
 import { alike, endDate, isSmall, matchName, ordinal, plain, readNumber, say, strip, tidy, toWords, words, type Lang, type Word } from "./words";
@@ -67,6 +70,12 @@ export type Create = {
   dated?: boolean;
   /** Its page takes one of these from the address (?customer=12): "for this customer". */
   from?: ReadonlyArray<"customer" | "lead" | "project">;
+  /** Made with the button on that page: what stands on it after "New", in both languages. */
+  press?: string[];
+  /** The page or module it belongs to. */
+  of?: Page;
+  /** Added on the last line of a list with a form on every line: which list on the page. */
+  row?: number;
 };
 export type Catalog = { pages: Page[]; lists: ListPage[]; creates: Create[] };
 
@@ -74,9 +83,11 @@ export type Command =
   | { do: "go"; page: Page }
   | { do: "list"; page: Page; list: ListPage; filter?: FilterId; q?: string; open?: boolean }
   | { do: "find"; q: string; kind?: string; page?: Page }
-  | { do: "create"; what: Create; lead: Word[]; parts: Part[] }
+  /** `or`: other things of the same name. "A new status" is for leads, tickets or requests. */
+  | { do: "create"; what: Create; lead: Word[]; parts: Part[]; or?: Create[] }
   | FormCommand
   | RecordCommand
+  | AlterCommand
   /** "How many leads do I have?": open the list and say the number. `money`: "how much do they owe me". */
   | {
       do: "count";
@@ -160,6 +171,8 @@ export type Heard = {
 export type Screen = {
   labels: () => string[][];
   buttons: () => string[][];
+  /** Only those of the page or window, without the menus around it. */ own?: () => string[][];
+  /** Tabs and views of this page, and whether one leads to another page. */ tabs?: () => Array<{ w: string[]; to: string }>;
   /** Buttons that send the form they are in. "New task" on the form for a new task is not its "Create task". */ submits?: () => string[][];
   /** The box filled in last, for "no, I said Tampa". */ last?: () => string[] | null;
   /** The open form, box by box. */ form?: () => Form;
@@ -281,7 +294,7 @@ const WHOLE: Array<[Command, string, string]> = [
   ],
   [
     { do: "undo" },
-    "undo, undo that, undo it, undo this, no undo that, no undo it, take it back, take that back, put it back, put that back, wrong, no wrong, wrong one, wrong page, that is wrong, thats wrong, no thats wrong, that is not right, thats not right, that is not what i wanted, thats not what i wanted, that is not what i said, thats not what i said, not that, not that one, no not that, no not that one, i didnt want that, my mistake, oops",
+    "undo, undo that, undo it, undo this, no undo that, no undo it, take it back, take that back, put it back, put that back, wrong, no wrong, wrong one, wrong page, that is wrong, thats wrong, no thats wrong, that is not right, thats not right, that is not what i wanted, thats not what i wanted, that is not what i said, thats not what i said, not that, not that one, no not that, no not that one, i didnt want that, my mistake, oops, scratch that, strike that, no scratch that",
     "deshaz, deshacer, deshazlo, deshaz eso, deshaz esto, no deshazlo, eso no, no eso no, eso no es, no era eso, no es eso, no eso no es, eso no era, esta mal, eso esta mal, esto esta mal, me equivoque, equivocado, pagina equivocada, no queria eso, eso no es lo que queria, eso no es lo que dije, dejalo como estaba, ups",
   ],
   [{ do: "forward" }, "forward, go forward", "adelante una pagina, ve adelante, ir adelante, hacia adelante"],
@@ -658,7 +671,12 @@ export function once(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen =
     !form.chosen!.soft &&
     raw.length > 3 &&
     !SENTENCES.has(raw.map((w) => w.n).join(" ")) &&
-    !(c && (["go", "fill", "focus", "step", "empty", "ask", "speed", "volume", "missing", "settings"].includes(c.do) || (c.do === "list" && !c.q)));
+    !(
+      c &&
+      (["go", "fill", "focus", "step", "empty", "ask", "speed", "volume", "missing", "settings", "choices", "rewrite", "wipe"].includes(c.do) ||
+        (c.do === "list" && !c.q) ||
+        (c.do === "check" && form.fields.some((f) => f.type === "check" && f.label.join(" ") === c.words.join(" "))))
+    );
   const parts = text || !h || (!h.sure && !h.weak) || (box.type === "long" && h.command.do === "greet") ? bareValue(clean(raw), form, common) : null;
   return parts ? { command: { do: "fill", parts }, lang, quick: false, free: true, sure: true, weak: true } : h;
 }
@@ -676,9 +694,31 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   const done = (command: Command, l: Lang = said, free = false): Heard => ({ command, lang: l, quick: QUICK.has(command.do) && !half, free, sure: certain(command) });
 
   const fixed = whole(raw) ?? whole(list) ?? whole(strip(raw));
-  // A list of choices is open: "the second one", "Northstar".
+  const writing = screen.form?.();
+  const page = writing?.fields.length ? writing : null;
+  // "Delete the last word", "start over". On a list "clear all" is about its filters.
   const menu = screen.menu?.() ?? null;
-  const choice = menu && (!fixed || menu.options.some((o) => o.join(" ") === n.join(" "))) ? menuOption(list, menu, screen.buttons) : null;
+  const chosen = page?.chosen && page.fields.find((f) => isAt(page.chosen, f));
+  // Some lists cannot be shown open: their choices count all the same.
+  const native = chosen?.options?.some((o) => o.join(" ") === n.join(" ") || o.join(" ") === raw.map((w) => w.n).join(" ")) ?? false;
+  const isOption =
+    native ||
+    (menu?.options.some((o) => [n, raw.map((w) => w.n)].some((x) => x.length > 0 && `${o.join(" ")} `.startsWith(`${x.join(" ")} `) && (x.length > 2 || x.length === o.length))) ??
+      false);
+  const text = page && !isOption && (readRewrite(raw, page) ?? readRewrite(list, page));
+  if (text) return done(text);
+  // A list of choices is open: "the second one", "Northstar".
+  if (page && !fixed && !isOption) {
+    // "What is it about roof leak", "clear the permit number", "uncheck hide from customer": the names on the screen first.
+    const exact = readExact(raw, page) ?? readExact(list, page);
+    const label = exact?.command.do === "fill" ? exact.command.parts[0]!.label : exact && "label" in exact.command ? exact.command.label : null;
+    const button = exact?.command.do === "focus" && screen.buttons().some((b) => b.join(" ") === n.join(" "));
+    if (exact && !button && !(menu && (label?.length ?? 2) < 2)) return done(exact.command, verb("set", n)?.lang ?? said, exact.command.do === "fill");
+    // "Open the project dropdown", while another list is open.
+    const other = menu ? readChoices(list, page) : null;
+    if (other?.do === "choices" && page.fields.some((f) => f.label.join(" ") === other.label?.join(" "))) return done(other);
+  }
+  const choice = menu && (!fixed || isOption) ? menuOption(list, menu, screen.buttons) : null;
   if (choice) return done(choice, said, true);
   const offered = screen.offered?.() ?? [];
   if (offered.length && (LEAVE.has(n.join(" ")) || !(fixed && ["yes", "no", "save", "cancel", "close", "stop", "undo", "agree"].includes(fixed.command.do)))) {
@@ -689,7 +729,59 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
     if (!page && near[0]!.s >= 0.75 && near[0]!.s > (near[1]?.s ?? 0) + 0.02) return done({ do: "pick", n: near[0]!.i + 1 });
   }
   if (screen.behind?.() && [raw, list, strip(raw)].some((x) => ALL.has(x.map((w) => w.n).join(" ")))) return done({ do: "all" });
+  // "Show approved", "go to settings": a tab of this very page goes before a page that sounds like it.
+  const tabs = writing?.busy ? [] : (screen.tabs?.() ?? []);
+  if (tabs.length) {
+    const go = verb("open", n) ?? verb("press", n);
+    const said = raw
+      .map((w) => w.n)
+      .slice(
+        verb(
+          "open",
+          raw.map((w) => w.n),
+        )?.used ?? 0,
+      )
+      .join(" ");
+    const name = trimSmall(list.slice(go?.used ?? 0)).map((w) => w.n);
+    // "List" and "all" are names here.
+    const hit = tabs.find((t) => t.w.join(" ") === said) ?? (big(name).length ? tabs.find((t) => big(t.w).join(" ") === big(name).join(" ")) : undefined);
+    const same = hit && catalog.pages.find((p) => namesOf(p).some((x) => x.w.join(" ") === name.join(" ")));
+    // "All invoices", "the invoices page": not those of this customer alone.
+    const wide = same && raw.some((w) => /^(all|every|page|list|todos|todas|pagina|lista)$/.test(w.n));
+    const part = hit && !wide && (!same || hit.to.startsWith(`/${(screen.here?.() ?? "").split("/")[1]}`));
+    if (hit && !wide && (go ? part || /^(show|see|muestra|ver)$/.test(n[0]!) : part && !fixed))
+      return done({ do: "press", words: hit.w, said: say(list.slice(go?.used ?? 0)), verb: true }, go?.lang ?? languageOf(n, lang));
+  }
   if (fixed) return done(fixed.command, raw.length === 1 && raw[0]!.n === "no" ? lang : fixed.lang);
+  // "Change Alex's phone number to…": any box of any record, and any setting.
+  const kindAt: AlterKinds = (w) => {
+    const hit = findName(w, [...catalog.creates, ...catalog.pages.filter((p) => p.id === "staff" || p.id === "contacts" || catalog.lists.some((l) => l.page === p.id))], 0, 1);
+    if (!hit || hit.at !== 0 || hit.score < 0.9) return null;
+    const made = catalog.creates.find((c) => c === hit.item);
+    const page = made ? (made.of ?? catalog.pages.find((p) => madeOn(p, catalog) === made || (made.id === "contact" && p.id === "contacts"))) : (hit.item as Page);
+    return page ? { id: page.id, href: made?.of ? made.href : page.href, used: hit.used } : null;
+  };
+  const kinds: Kinds = (w) => {
+    const hit = findName(w, [...catalog.creates, ...catalog.lists.map((l) => catalog.pages.find((p) => p.id === l.page)!).filter(Boolean)], 0, 1);
+    const of = hit && (hit.item as Create).of;
+    return hit && hit.at === 0 ? { page: (of ?? hit.item).names.en[0] ?? hit.item.id, used: hit.used } : null;
+  };
+  const writes = writing?.chosen && !writing.chosen.soft && writing.fields.find((f) => isAt(writing.chosen, f))?.type === "long";
+  const alter = writes ? null : readAlter(list, kindAt, said);
+  const about = alter?.clear ? alter.command.tries[0]! : null;
+  // On an open form "the company name" is a box there, "our company name" never is.
+  if (
+    alter &&
+    about &&
+    (about.who ||
+      about.n ||
+      (about.place && !(writing?.busy && about.place === "company" && !/^(our|nuestr[ao]s?)$/.test(list.find((w) => !isSmall(w.n) || /^(our|nuestr[ao]s?)$/.test(w.n))?.n ?? ""))))
+  ) {
+    const state = readRecord(list, kinds);
+    // Some have their status on the page, and not on the form.
+    const or: Command | undefined = state?.command.do === "mark" && about.who ? { ...state.command, target: { q: about.who } } : undefined;
+    return { ...done({ ...alter.command, ...(or ? { or } : {}) }, alter.lang, true), sure: true };
+  }
   const chat = readChat(raw) ?? readChat(strip(raw));
   if (chat) return done({ do: "chat", chat: chat.chat }, chat.lang);
   const tone = readTone(raw);
@@ -822,7 +914,7 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   }
 
   // "Add another item" on an invoice is its button; "add the phone…" fills in.
-  const button = form?.fields.length && make ? readAdd(list, n, screen.buttons) : null;
+  const button = form?.fields.length && make ? readAdd(list, n, screen.own ?? screen.buttons) : null;
   const bareAdd = button?.command.do === "add" && ((!button.command.lead.length && !button.command.parts.length) || button.command.words.includes("line"));
   if (button && bareAdd && (!newHit || newHit.score < 1)) return done(button.command, button.lang);
 
@@ -842,10 +934,6 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
     return done({ do: "press", words: presses.map((w) => w.n), said: say(presses), verb: true }, tap.lang);
   const touch = tap && !/^(select|choose|pick|push|selecciona|seleccionar|elige|elegir|escoge|escoger)$/.test(n[0]!);
 
-  const kinds: Kinds = (w) => {
-    const hit = findName(w, [...catalog.creates, ...catalog.lists.map((l) => catalog.pages.find((p) => p.id === l.page)!).filter(Boolean)], 0, 1);
-    return hit && hit.at === 0 ? { page: hit.item.names.en[0] ?? hit.item.id, used: hit.used } : null;
-  };
   if (form?.fields.length && !anew) {
     const named = startsWithBox(list, form);
     const open = named ? null : verb("open", n);
@@ -887,6 +975,10 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   }
 
   const record = readRecord(list, kinds);
+  // "Change the invoice prefix to PS", "change the phone to…".
+  const change = record?.command.do === "edit" ? record.command : null;
+  if (alter && (change || !record) && !(!alter.clear && /^(make|move)$/.test(n[0]!)))
+    return { ...done({ ...alter.command, ...(change ? { or: change } : {}) }, alter.lang, true), sure: alter.command.tries.some((t) => isLabel(t.field)) };
   if (record) {
     const h = done(record.command, record.lang, true);
     return { ...h, sure: h.sure && record.sure };
@@ -900,17 +992,26 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
     const named = there && (there.score >= 0.9 || namesOf(there.item).some((x) => x.w.length === 1 && [`${n[there.at]}s`, `${n[there.at]}es`].includes(x.w[0]!))) ? there : null;
     const hit = named && newHit && newHit.score < 0.9 && named.score > newHit.score ? null : newHit;
     // "New contact" is a button here, and no "contract".
-    const added = !hit || hit.score < 1 ? readAdd(list, n, screen.buttons) : null;
+    // More things are called that: the button on this page, or they say which.
+    const called = hit ? n.slice(hit.at, hit.at + hit.used).join(" ") : "";
+    const twins = hit?.score === 1 ? catalog.creates.filter((c) => c !== hit.item && namesOf(c).some((x) => x.w.join(" ") === called)) : [];
+    const added = !hit || hit.score < 1 || hit.item.press || twins.length ? readAdd(list, n, screen.own ?? screen.buttons) : null;
     if (added) return done(added.command, added.lang, true);
     if (hit) {
       let rest = list.slice(hit.at + hit.used);
       while (rest.length && ["new", "nuevo", "nueva"].includes(rest[0]!.n)) rest = rest.slice(1);
-      return done(newRecord(hit.item, rest, list.slice(hit.at, hit.at + hit.used)), make.lang, rest.length > 0);
+      const made = newRecord(hit.item, rest, list.slice(hit.at, hit.at + hit.used));
+      return done(twins.length && made.do === "create" ? { ...made, or: twins } : made, make.lang, rest.length > 0);
     }
     // "Add John Smith as a customer", "agrega a Juan Pérez como cliente"
     const as = n.findIndex((w, i) => i > at && ["as", "como"].includes(w));
     const kind = as > 0 ? findName(n, catalog.creates, as + 1, as + 4) : null;
     if (kind && kind.at + kind.used === n.length) return done({ do: "create", what: kind.item, lead: trimSmall(list.slice(at, as)), parts: [] }, make.lang, true);
+    // "Add the big ladder to our tools", "agrega a Lopez a los proveedores"
+    const to = form?.busy ? -1 : n.findLastIndex((w, i) => i > at && i < n.length - 1 && /^(to|a)$/.test(w));
+    const group = to > 0 ? catalog.pages.find((p) => namesOf(p).some((x) => x.w.join(" ") === big(n.slice(to + 1)).join(" "))) : undefined;
+    const kindOfIt = group && madeOn(group, catalog);
+    if (kindOfIt) return done({ do: "create", what: kindOfIt, lead: trimSmall(list.slice(at, to)), parts: [] }, make.lang, true);
     // "Add a vehicle": made with the button on that page.
     if (named) {
       const cut = cutParts(list.slice(named.at + named.used), [], true, true);
@@ -932,7 +1033,15 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   if (on || off) {
     const v = (off ?? on)!;
     const name = trimSmall(list.slice(v.used)).map((w) => w.n);
-    if (name.length && [...labels, ...screen.buttons()].some((l) => matchName(name, l) >= 0.75)) return done({ do: "check", words: name, said: say(list.slice(v.used)), on: !off }, v.lang);
+    if (name.length && [...labels, ...screen.buttons()].some((l) => matchName(name, l) >= 0.75))
+      return done({ do: "check", words: name, said: say(list.slice(v.used)), on: !off }, v.lang);
+    // A switch somewhere else: in the settings, or on the form of a record.
+    if (
+      name.length &&
+      name.length <= 9 &&
+      /^(turn|switch|enable|disable|activate|deactivate|activa|activar|desactiva|desactivar|prende|apaga|enciende|habilita|habilitar|deshabilita|deshabilitar)$/.test(n[0]!)
+    )
+      return { ...done(readSwitch(list.slice(v.used), !off, kindAt, v.lang), v.lang, true), sure: true };
   }
 
   const press = tap;
@@ -1008,6 +1117,10 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
         .join(" ");
       const tab = open && (hit.score < 1 || page.id === "contacts") ? screen.buttons().find((b) => b.filter((w) => !/^\d+$/.test(w)).join(" ") === bare0) : undefined;
       if (tab) return done({ do: "press", words: tab, said: say(body), verb: true }, open!.lang);
+      // "Open delivery and support": a row here with exactly that name, and not the page Support.
+      const full = big(body.map((w) => w.n));
+      const row = open && full.length > hit.used ? (screen.own ?? screen.buttons)().find((b) => big(b).join(" ") === full.join(" ")) : undefined;
+      if (row) return done({ do: "press", words: row, said: say(body), verb: true }, open!.lang);
       // "Parker's unpaid invoices": the name is his, also with "unpaid" in between.
       // "Only his unpaid ones": the first word says nothing more.
       const front = takeFilters(body.slice(/^(?:only|solo|solamente|unicamente)$/.test(body[0]!.n) ? 1 : 0, hit.at));
@@ -1057,6 +1170,7 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   if (same) return done({ do: "answer", ask: same.ask }, same.lang);
   return parts ? { ...done({ do: "fill", parts }, lang, true), sure: true, weak: true } : null;
 }
+const big = (list: string[]) => list.filter((w) => /[a-z0-9]/.test(w) && !isSmall(w));
 const ORDERS = /^(edit|edita|editar|mark|marca|marcar|change|cambia|cambiar|set|update|actualiza|actualizar|pon)$/;
 /** "The place where I see my team": words that say nothing about which ones. */
 const VAGUE = new Set(
@@ -1095,6 +1209,7 @@ function certain(c: Command): boolean {
   if (c.do === "find") return !odd(words(c.q), 4);
   const values = (parts: Part[]) => parts.every((p) => LONG.has(p.kind) || p.kind === "phone" || p.kind === "email" || p.value.length <= 7);
   if (c.do === "fill") return values(c.parts);
+  if (c.do === "alter") return true;
   if (c.do === "edit") return values(c.parts) && !odd(words(c.target.q ?? ""), 4);
   if (c.do === "delete" || c.do === "mark") return !odd(words(c.target.q ?? ""), 4);
   if (c.do === "add") return true;

@@ -21,8 +21,8 @@ import { getUploadTypes } from "@/lib/upload-types-server";
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const t = await getT();
   const user = await requireUser("staff");
-  const [{ data: addons }, theme, collapsed, timer, notices, uploads] = await Promise.all([
-    crmApi<{ data: { href: string; label: string }[] }>("/addons/navigation"),
+  const [{ data: addons, open = [] }, theme, collapsed, timer, notices, uploads] = await Promise.all([
+    crmApi<{ data: { href: string; label: string }[]; open?: string[] }>("/addons/navigation"),
     currentTheme(),
     sidebarCollapsed(),
     crmApi<{ data: TimeEntry | null }>("/timer").then((result) => result.data).catch(() => null),
@@ -36,7 +36,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     signOut={signOut.bind(null, "staff")}>
     <ActivityTracker />
     <ViewerProvider viewer={{ role: user.role, permissions: user.permissions ?? [] }}><UploadTypesProvider value={uploads}>{user.browser_phone ? <BrowserPhone>{children}</BrowserPhone> : children}</UploadTypesProvider></ViewerProvider>
-    <HelpChat userId={user.id} isAdmin={user.role === "admin"} />
-    <Voice locale={locale} isAdmin={user.role === "admin"} permissions={user.permissions ?? []} addons={addons.map(({ href, label }) => ({ href, label }))} />
+    {open.includes("assistant") && <HelpChat userId={user.id} isAdmin={user.role === "admin"} />}
+    {open.includes("voice") && <Voice locale={locale} isAdmin={user.role === "admin"} permissions={user.permissions ?? []} addons={addons.map(({ href, label }) => ({ href, label }))} />}
   </WorkspaceFrame></I18nProvider>;
 }

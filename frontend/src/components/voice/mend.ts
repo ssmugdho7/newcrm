@@ -103,6 +103,8 @@ export function understand(text: string, catalog: Catalog, lang: Lang, screen: S
   // What is on the screen is read once for all the tries below.
   let boxes: string[][] | undefined;
   let presses: string[][] | undefined;
+  let mine: string[][] | undefined;
+  let tabs: ReturnType<NonNullable<Screen["tabs"]>> | undefined;
   let form: Form | undefined;
   const still: Screen = {
     last: screen.last,
@@ -116,6 +118,8 @@ export function understand(text: string, catalog: Catalog, lang: Lang, screen: S
     ...(screen.form ? { form: () => (form ??= screen.form!()) } : {}),
     labels: () => (boxes ??= screen.labels()),
     buttons: () => (presses ??= screen.buttons()),
+    ...(screen.tabs ? { tabs: () => (tabs ??= screen.tabs!()) } : {}),
+    ...(screen.own ? { own: () => (mine ??= screen.own!()) } : {}),
   };
   const said = named(toWords(text), () => (still.form?.().fields.length ?? 0) > 0);
   if (!said.length || said.length > 80) return null;
@@ -413,7 +417,7 @@ class Reader {
 
 const AND = list("and then,and after that,after that,then,and also,also,and,y luego,y despues,luego,despues,y despues de eso,y entonces,entonces,y tambien,tambien,y");
 const QUESTION = new Set("how hows what whats who when which are is do any cuanto cuanta cuantos cuantas quien quienes que cual cuales cuando como hay tengo".split(" "));
-const isWriting = (c: Command) => c.do === "fill" || c.do === "create" || ((c.do === "edit" || c.do === "add") && c.parts.length > 0);
+const isWriting = (c: Command) => c.do === "fill" || c.do === "alter" || c.do === "create" || ((c.do === "edit" || c.do === "add") && c.parts.length > 0);
 
 /** The start of a sentence, as it is heard or said, and what it stands for. */
 type Start = { say: string; make?: boolean; whole?: boolean };

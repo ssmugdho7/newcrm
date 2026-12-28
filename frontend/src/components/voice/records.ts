@@ -6,7 +6,14 @@ import { cutParts, type FieldKind, type Part } from "./fields";
 import { endDate, isSmall, ordinal, plain, readNumber, say, type Lang, type Word } from "./words";
 
 /** Which record: the one on the screen, a row of the list, or one with this name. */
-export type Target = { n?: number; q?: string; /** "the customer Martinez" */ page?: string; href?: string };
+export type Target = {
+  n?: number;
+  q?: string;
+  /** "the customer Martinez" */ page?: string;
+  href?: string;
+  /** The name of its row on that page, for lists without a page for each. */ row?: string;
+  /** Which of several with this name, on a calendar or board */ card?: number;
+};
 export type RecordCommand =
   | { do: "edit"; target: Target; parts: Part[] }
   /** Opens the CRM's own question. Only "yes, delete it" or a tap says yes to it. */
@@ -25,7 +32,10 @@ const EDIT = {
   en: list("edit,edit the details of,make changes to,make a change to,modify,change,update,correct,fix,rename,rewrite"),
   es: list("edita,editar,edite,editame,modifica,modificar,modifique,cambia,cambiar,cambiale,cambie,actualiza,actualizar,actualice,corrige,corregir,corrija,arregla,hazle cambios a"),
 };
-const DELETE = { en: list("delete,remove,erase,get rid of,throw away,trash"), es: list("elimina,eliminar,elimine,eliminame,borra,borrar,borre,borrame,quita,quitar,quite") };
+const DELETE = {
+  en: list("delete,remove,erase,get rid of,throw away,trash,revoke"),
+  es: list("elimina,eliminar,elimine,eliminame,borra,borrar,borre,borrame,quita,quitar,quite,revoca,revocar"),
+};
 const DELETE_IT = list("eliminalo,eliminala,borralo,borrala,quitalo,quitala");
 /** These need a record or a box after them; "change" alone means nothing. */
 const LOOSE = new Set("change update correct fix rename rewrite cambia cambiar cambiale cambie actualiza actualizar actualice corrige corregir corrija arregla".split(" "));
@@ -60,7 +70,7 @@ const trim = (words: Word[]) => {
 export type Kinds = (words: string[]) => { page: string; used: number } | null;
 
 /** "This one", "the second", "Martinez", "the customer Martinez". */
-export function targetOf(raw: Word[], kinds: Kinds): Target | null {
+export function targetOf(raw: Word[], kinds: Kinds, most = 6): Target | null {
   const words = trim(raw);
   const n = words.map((w) => w.n);
   if (!n.length || /^(him|her|them|el|ella|ellos)$/.test(n.join(" "))) return {};
@@ -74,7 +84,7 @@ export function targetOf(raw: Word[], kinds: Kinds): Target | null {
   const kind = kinds(n);
   const name = kind ? words.slice(kind.used) : words;
   const q = trim(name.filter((w, i) => !(i === 0 && ["named", "called", "llamado", "llamada", "for", "of", "de", "para", "from"].includes(w.n))));
-  if (!q.length || q.length > 6) return null;
+  if (!q.length || q.length > most) return null;
   return { q: say(q), ...(kind ? { page: kind.page } : {}) };
 }
 
@@ -122,11 +132,17 @@ export function readRecord(words: Word[], kinds: Kinds): { command: RecordComman
     const verb = start(n, DELETE[lang]);
     if (!verb) continue;
     const rest = trim(words.slice(verb.length));
-    const target = targetOf(rest, kinds);
+    const target = targetOf(rest, kinds, 12);
     if (!target) return null;
     return { command: { do: "delete", target, words: rest.map((w) => w.n), said: say(rest) }, lang, sure: true };
   }
 
+  // "Rename Fuel to Gas"
+  if (/^(rename|renombra|renombrar)$/.test(n[0]!)) {
+    const to = n.findIndex((w, i) => i > 1 && ["to", "as", "a", "como", "por"].includes(w));
+    const target = to > 0 && to < n.length - 1 ? targetOf(words.slice(1, to), kinds, 12) : null;
+    if (target) return { command: { do: "edit", target, parts: [{ label: ["name"], kind: "name", value: words.slice(to + 1) }] }, lang: n[0] === "rename" ? "en" : "es", sure: true };
+  }
   for (const lang of ["en", "es"] as const) {
     const verb = start(n, EDIT[lang]);
     if (!verb) continue;
@@ -157,7 +173,7 @@ export function readRecord(words: Word[], kinds: Kinds): { command: RecordComman
       const target = targetOf(lead, kinds);
       if (target) return { command: { do: "edit", target, parts: cut.parts }, lang, sure: true };
     }
-    const target = targetOf(rest, kinds);
+    const target = targetOf(rest, kinds, loose ? 6 : 12);
     if (!target || (loose && target.q && !target.page)) return null;
     return { command: { do: "edit", target, parts: [] }, lang, sure: !loose || !target.q };
   }

@@ -23,6 +23,10 @@ It is free: no key, no account and no paid service. A company that wants more ca
 | "Change the phone to 305 555 0178", "mark the first one as won" | Opens the edit form, or changes the status in the list |
 | "What is their phone number?" | Reads it from the record on the screen |
 | "Set the due date to next Friday", "pon la prioridad alta" | Fills in one or more boxes of the form on the screen |
+| "New expense category Fuel", "new alarm", "new training book Safety", "nueva solicitud de vacaciones" | Goes to that page and fills in its form: about 30 more things that are made on a page of their own |
+| "Rename Fuel to Gas", "edit Fuel", "delete Fuel" | Finds it in the list, on a card, in a folder or in the calendar, by its name. Asks which one when there are several |
+| "Delete the last word", "replace long with short", "add bring a ladder to the notes", "new line" | Corrects what is written in a box |
+| "Clear the phone", "clear everything", "borra el teléfono" | Empties a box or the whole form. "Undo that" puts it back |
 | "Save it", "guárdalo" | Saves the form |
 | "Find Martinez", "open the first one" | Searches customers, leads and projects, and opens a result |
 | "Click new task", "scroll down", "go back", "dark mode" | Does that |
@@ -43,7 +47,7 @@ It is free: no key, no account and no paid service. A company that wants more ca
 Everything is in `frontend/src/components/voice/` and runs in the browser. It loads on the first use of the button.
 
 1. **Ears** (`ears.ts`): the browser's own speech recognition. On a computer with Chrome or Edge the same sound goes to an English and a Spanish recogniser at once, and the one whose words make a command wins, so nobody chooses a language. A loudness meter notices the end of a sentence, which is much faster than waiting for the browser. On phones and in Safari one language is heard at a time, starting with the person's own; the settings of the voice set English or Spanish.
-2. **Words** (`words.ts`, `understand.ts`, `mend.ts`): fixed rules turn words into one command. No AI, so the same words always do the same thing, in under a millisecond. `mend.ts` first repairs how people really talk, see below.
+2. **Words** (`words.ts`, `understand.ts`, `exact.ts`, `mend.ts`): fixed rules turn words into one command. No AI, so the same words always do the same thing, in under a millisecond. `mend.ts` first repairs how people really talk, see below.
 3. **Hands** (`hands.ts`, `act.ts`): find boxes by their label and buttons by their text, and use them as a person would. New forms work without extra code when their labels are clear.
 4. **Mouth** (`mouth.ts`): the browser's own speaking voice, so it is free too and nothing extra is loaded. See below.
 5. **Conversation** (`conversation.ts`): ties these together: whose turn it is, what "the first one", "yes" and "and last month?" mean now, what can be undone, and when the microphone goes to sleep. It has no markup.
@@ -111,7 +115,7 @@ The browser reaches them through the frontend's `/voice-think` and `/voice-answe
 
 ## Adding pages and words
 
-`catalog.ts` lists what people call each page, the filters in each list's address and the new-record forms. **Add a new page, list filter or create form there.** Pages come from the menu (`shell/nav.ts`), so a page this person can't open can't be opened by voice.
+`catalog.ts` lists what people call each page, the filters in each list's address and the new-record forms. **Add a new page, list filter or create form there.** `inside` holds the tabs people name by themselves, `made` the things with a form on their own page: `press` is what stands on the button that opens it, `row` the list whose last line adds a new one. Pages come from the menu (`shell/nav.ts`), so a page this person can't open can't be opened by voice.
 
 `text.ts` holds what the voice says, `talk.ts` its small talk and `answers.ts` its numbers. It answers in the language that was spoken, which can differ from the language of the screens, so it has both languages side by side and the Spanish check skips it.
 

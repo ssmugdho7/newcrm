@@ -1,8 +1,9 @@
 import { AddonCard } from "@/components/addons/addon-card";
 import styles from "@/components/addons/addon-card.module.css";
 import { CopyValue, IntegrationCard } from "@/components/addons/integration-card";
+import { ModuleLockCard } from "@/components/addons/module-lock-card";
 import { crmApi, getT, requireAdmin, translatedTitle } from "@/lib/api";
-import type { Addon } from "@/lib/addons";
+import type { Addon, ModuleLocks } from "@/lib/addons";
 import type { IntegrationList } from "@/lib/integrations";
 
 export const generateMetadata = translatedTitle("Add-ons and connections");
@@ -17,9 +18,10 @@ const CRON = "/opt/cpanel/ea-php83/root/usr/bin/php ~/newcrm-api/current/artisan
 export default async function AddonsPage() {
   const t = await getT();
   await requireAdmin();
-  const [{ data: modules }, { data: services, meta }] = await Promise.all([
+  const [{ data: modules }, { data: services, meta }, locks] = await Promise.all([
     crmApi<{ data: Addon[] }>("/addons"),
     crmApi<IntegrationList>("/integrations"),
+    crmApi<ModuleLocks>("/module-locks"),
   ]);
   const connected = services.filter((service) => service.status === "connected").length;
   const installed = modules.filter((module) => module.installed && !module.dependency_only).length;
@@ -43,6 +45,11 @@ export default async function AddonsPage() {
       <p className={styles.help}>{t("This message disappears after the first run.")}</p>
     </details>}
     {!meta.email_ready && <p className="notice warning">{t("Email isn't set up on the server, so the CRM can't send any.")}</p>}
+    <section className={styles.section} aria-labelledby="locks-heading">
+      <h2 id="locks-heading">{t("Modules with a code")}</h2>
+      <p>{locks.meta.may_change ? t("A locked module is hidden for everyone. Type its code to unlock it.") : t("A locked module is hidden for everyone. Only the administrator who holds the code can unlock or lock it.")}</p>
+      <div className={styles.grid}>{locks.data.map((module) => <ModuleLockCard key={module.key} module={module} mayChange={locks.meta.may_change} />)}</div>
+    </section>
     <section className={styles.section} aria-labelledby="services-heading">
       <h2 id="services-heading">{t("Services")}</h2>
       <p>{t("Each service needs keys from its own website. Press")} <strong>{t("Connect")}</strong>, {t("follow the steps, then")} <strong>{t("Save and test")}</strong>: {t("the CRM checks the keys straight away.")}</p>

@@ -84,3 +84,25 @@ export async function testAddonConnection(key: string): Promise<AddonState> {
   }
   return { saved: true };
 }
+
+async function changeLock(key: string, request: { method: "PUT" | "DELETE"; body?: { code: string } }): Promise<AddonState> {
+  await requireAdmin();
+  try {
+    await crmApi(`/module-locks/${encodeURIComponent(key)}`, request);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422) return { message: Object.values(error.fields).flat()[0] ?? "That code is not right." };
+    if (error instanceof ApiError && error.status === 403) return { message: "Only the administrator who holds the code can do this." };
+    if (error instanceof ApiError && error.status === 429) return { message: "Too many attempts. Wait a minute and try again." };
+    return { message: "We couldn’t change this module. Try again." };
+  }
+  revalidatePath("/admin", "layout");
+  return {};
+}
+
+export async function unlockModule(key: string, _state: AddonState, data: FormData): Promise<AddonState> {
+  return changeLock(key, { method: "PUT", body: { code: String(data.get("code") ?? "") } });
+}
+
+export async function lockModule(key: string): Promise<AddonState> {
+  return changeLock(key, { method: "DELETE" });
+}

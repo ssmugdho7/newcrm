@@ -22,7 +22,7 @@ class AddonLifecycleTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.installed', false)
             ->assertJsonCount(6, 'data.0.fields');
-        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => []]);
+        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => [], 'open' => []]);
         $this->getJson('/api/v1/addons/quick-resources')->assertNotFound();
 
         $settings = [
@@ -50,7 +50,7 @@ class AddonLifecycleTest extends TestCase
 
         $this->deleteJson('/api/v1/addons/quick-resources', ['confirmation' => 'DELETE'])->assertOk()->assertJsonPath('data.installed', false);
         $this->deleteJson('/api/v1/addons/quick-resources', ['confirmation' => 'DELETE'])->assertOk()->assertJsonPath('data.installed', false);
-        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => []]);
+        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => [], 'open' => []]);
         $this->getJson('/api/v1/addons/quick-resources')->assertNotFound();
         $this->postJson('/api/v1/addons/quick-resources/install')->assertOk()->assertJsonPath('data.settings.link_label', 'Field handbook');
         $this->getJson('/api/v1/addons/quick-resources')->assertOk()->assertJsonPath('data.link_url', $settings['link_url']);
@@ -80,7 +80,7 @@ class AddonLifecycleTest extends TestCase
         $this->deleteJson('/api/v1/addons/quick-resources', ['confirmation' => 'DELETE'])->assertOk();
         $this->authenticate(UserRole::Staff);
         $this->getJson('/api/v1/addons/workspace-notice')->assertOk()->assertExactJson(['data' => $notice]);
-        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => []]);
+        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => [], 'open' => []]);
     }
 
     public function test_only_admins_manage_addons_and_customers_cannot_access_module_content(): void
@@ -145,11 +145,11 @@ class AddonLifecycleTest extends TestCase
         $this->getJson('/api/v1/hosting/connection')->assertOk()->assertJsonPath('data.connected', true);
         $this->deleteJson($api, ['confirmation' => 'DELETE'])->assertOk()->assertJsonPath('data.installed', false);
         $this->getJson('/api/v1/hosting/mailboxes')->assertNotFound();
-        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => []]);
+        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => [], 'open' => []]);
         $this->deleteJson($dependency, ['confirmation' => 'DELETE'])->assertOk()->assertJsonPath('data.installed', false);
         $this->postJson($api.'/install')->assertOk()->assertJsonPath('data.requires.0.installed', true);
         $this->authenticate(UserRole::Staff);
-        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => []]);
+        $this->getJson('/api/v1/addons/navigation')->assertOk()->assertExactJson(['data' => [], 'open' => []]);
         $this->getJson('/api/v1/hosting/connection')->assertForbidden();
     }
 

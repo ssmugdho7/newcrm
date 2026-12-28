@@ -156,7 +156,8 @@ export async function fillAll(spoken: Part[], patient = false): Promise<Filled> 
 }
 
 const short = (text: string) => (text.length > 44 ? `${text.slice(0, 42)}…` : text);
-export function filled({ done, missed, before, instant }: Filled, tell: T, more?: () => Promise<boolean>): Outcome {
+/** `asks`: a record that exists was changed, and it only counts after "yes". */
+export function filled({ done, missed, before, instant }: Filled, tell: T, more?: () => Promise<boolean>, asks = false): Outcome {
   const not = missed
     .map((m) =>
       m.none
@@ -170,7 +171,7 @@ export function filled({ done, missed, before, instant }: Filled, tell: T, more?
     .join(" ");
   if (!done.length) return { line: not, tone: "miss" };
   const need = missing();
-  const next = instant ? "" : need.length ? tell("stillNeeded", { name: need.slice(0, 3).join(", ") }) : tell("saySave");
+  const next = instant ? "" : need.length ? tell("stillNeeded", { name: need.slice(0, 3).join(", ") }) : tell(asks ? "askSave" : "saySave");
   return {
     line: [
       done
@@ -188,6 +189,7 @@ export function filled({ done, missed, before, instant }: Filled, tell: T, more?
       .join(" "),
     tone: missed.length ? "care" : "ok",
     save: !instant && !need.length,
+    asks: asks && !instant,
     undo: async () => {
       for (const put of before.toReversed()) put();
       return ((await more?.()) ?? false) || before.length > 0;

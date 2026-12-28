@@ -8,6 +8,7 @@ use App\Models\ModuleInstallation;
 use App\Modules\AddonInstallations;
 use App\Modules\AddonRegistry;
 use App\Services\Hosting\HostingSetup;
+use App\Support\ModuleLock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -117,7 +118,7 @@ class AddonController extends Controller
             $data[] = ['href' => $module['href'], 'label' => $key === AddonRegistry::HOSTING ? 'Hosting' : $module['name']];
         }
 
-        return response()->json(['data' => $data]);
+        return response()->json(['data' => $data, 'open' => ModuleLock::open()]);
     }
 
     public function workspaceNotice(Request $request): JsonResponse

@@ -7,7 +7,16 @@ import { areaOf, cutParts, hasKind, isCountry, isRoad, isState, KINDS, kindOf, L
 import { alike, email, isMail, isSmall, ordinal, plain, readDate, readDigits, readNumber, toWords, type Word } from "./words";
 
 export type FieldType = "text" | "long" | "number" | "date" | "choice" | "check" | "radio";
-export type Field = { label: string[]; section?: string[]; kind?: FieldKind; type: FieldType; empty: boolean; required?: boolean; options?: string[][] };
+export type Field = {
+  label: string[];
+  section?: string[];
+  kind?: FieldKind;
+  type: FieldType;
+  empty: boolean;
+  required?: boolean;
+  options?: string[][];
+  /** What is written in it now, for the box they are at. */ text?: string;
+};
 /** A box by its name, and the heading above it. */
 export type Spot = { label: string[]; in?: string[] };
 export type Form = {
@@ -26,20 +35,24 @@ export type FormCommand =
   | { do: "choices"; label?: string[]; in?: string[] }
   | { do: "step"; by: 1 | -1 }
   | ({ do: "empty" } & Spot)
-  | { do: "check"; words: string[]; said: string; on: boolean };
+  | { do: "check"; words: string[]; said: string; on: boolean; /** The row or part it stands in: "create" for invoices. */ in?: string[] }
+  /** Change what is written in a box: "delete the last word", "replace Monday with Tuesday", "new line". Without a name: the box they are at. */
+  | { do: "rewrite"; cut?: "letter" | "word" | "sentence"; n?: number; from?: Word[]; to?: Word[]; line?: boolean; label?: string[]; in?: string[] }
+  /** Every box empty again. */
+  | { do: "wipe" };
 
-const list = (text: string) =>
+export const list = (text: string) =>
   text
     .split(",")
     .map((p) => plain(p).split(" "))
     .sort((a, b) => b.length - a.length);
 const set = (text: string) => new Set(text.split(" "));
-const at = (words: Word[], i: number, phrase: string[]) => i >= 0 && i + phrase.length <= words.length && phrase.every((w, k) => words[i + k]!.n === w);
-const anyAt = (words: Word[], i: number, phrases: string[][]) => phrases.find((p) => at(words, i, p)) ?? null;
+export const at = (words: Word[], i: number, phrase: string[]) => i >= 0 && i + phrase.length <= words.length && phrase.every((w, k) => words[i + k]!.n === w);
+export const anyAt = (words: Word[], i: number, phrases: string[][]) => phrases.find((p) => at(words, i, p)) ?? null;
 
 /** Said before the box or the value: "fill up", "ponle". */
-const WRITE = list(
-  "set,set the,change,put,put in,put down,fill in,fill up,fill out,fill,filling,feel in,feel up,feel out,feel,phil,type,type in,typing,enter,write,write in,write down,make,make the,update,said,said the,insert,input,add,add in,give,give it,keep,select,choose,pick,use,say,mark,place,my,now,then,next,and,so,also,record,note down,note," +
+export const WRITE = list(
+  "append,also add,add also,and add,set,set the,change,put,put in,put down,fill in,fill up,fill out,fill,filling,feel in,feel up,feel out,feel,phil,type,type in,typing,enter,write,write in,write down,make,make the,update,said,said the,insert,input,add,add in,give,give it,keep,select,choose,pick,use,say,mark,place,my,now,then,next,and,so,also,record,note down,note," +
     "pon,ponle,ponlo,poner,pongale,ponga,poner en,cambia,cambiar,cambiale,cambie,escribe,escribir,escriba,llena,llenar,llene,rellena,rellenar,rellene,completa,completar,coloca,colocar,coloque,actualiza,agrega,agregale,agregue,agregar,anade,anadir,ingresa,ingresar,ingrese,introduce,introducir,mete,meter,selecciona,seleccionar,elige,elegir,escoge,usa,anota,apunta,que,luego,y,tambien,ahora,despues",
 );
 /** Between a box and its value. */
@@ -52,13 +65,13 @@ const PLAIN_JOINS = list("should be,should say,is going to be,will be,has to be,
 const ARTICLES = set("a an the el la los las un una his her their su for of de on in en number numero called named that que");
 const BOX = set("field box blank campo casilla cuadro espacio recuadro input");
 const INTO = list("in,into,inside,under,as,for,on,to,at,to be,is,goes in,goes into,goes to,goes under,en,como,para,a,al,de,es,va en,dentro de");
-const THE = set("the el la los las his her their its su this that el este esta");
+export const THE = set("the el la los las his her their its su this that el este esta");
 const OWNER = set(
   "customer customers client clients lead contact person vendor company project task job deal supplier employee candidate cliente clientes prospecto contacto persona proveedor empresa proyecto tarea trabajo empleado candidato my his her their the",
 );
 const LINE = set("item items line article product another new articulo linea producto the el la");
 const LOOSE = set("and y with con his her su the el la tambien also add put set then pon agrega luego is es to a please comma coma");
-const CLEAR = list("clear,clear out,empty,erase,delete,remove,take out,blank out,wipe,borra,borrar,vacia,vaciar,limpia,limpiar,quita,quitar,elimina,eliminar");
+export const CLEAR = list("clear,clear out,empty,erase,delete,remove,take out,blank out,wipe,borra,borrar,vacia,vaciar,limpia,limpiar,quita,quitar,elimina,eliminar");
 const GO = list(
   "choose,pick,choose from,pick from,elige,elegir,escoge,escoger,seleccionar,go to,go,go back to,jump to,move to,take me to,focus on,focus,click,click on,select,tap,tap on,open,ve a,ve al,ir a,ir al,vete a,vete al,vamos a,vamos al,pasa a,pasa al,haz clic en,selecciona,toca",
 );
@@ -86,10 +99,23 @@ const TALK = set(
 
 /* ------------------------------------------------------------------ what every box may be called */
 
-type Name = { w: string[]; field: Field | null; kind?: FieldKind; weak: boolean; half?: "first" | "last" };
+type Name = { w: string[]; field: Field | null; kind?: FieldKind; weak: boolean; half?: "first" | "last"; /** The very words of the label. */ exact?: boolean };
 const same = (a: string[] | undefined, b: string[] | undefined) => (a ?? []).join(" ") === (b ?? []).join(" ");
-const isAt = (spot: Spot | null | undefined, f: Field) => Boolean(spot) && same(spot!.label, f.label) && same(spot!.in, f.section);
-const spot = (f: Field): Spot => ({ label: f.label, ...(f.section?.length ? { in: f.section } : {}) });
+export const isAt = (spot: Spot | null | undefined, f: Field) => Boolean(spot) && same(spot!.label, f.label) && same(spot!.in, f.section);
+export const spot = (f: Field): Spot => ({ label: f.label, ...(f.section?.length ? { in: f.section } : {}) });
+
+/** "What is it about?" as a label: people answer it in a sentence. */
+const ANSWERS: Array<[RegExp, string[][]]> = [
+  [/^(what is it about|topic|de que se trata)$/, list("it is about,its about,this is about,about,the topic is,se trata de,es sobre,sobre")],
+  [/^(what is it for|para que es)$/, list("it is for,its for,this is for,es para,sirve para")],
+  [/^(why|por que)$/, list("because,the reason is,the reason,porque,la razon es,la razon,el motivo es")],
+  [/^(what is covered|que cubre)$/, list("it covers,this covers,covers,cubre")],
+];
+/** A label that asks something takes a sentence, also in a small box. */
+const wordy = (name: Name) =>
+  LONG.has(name.kind) ||
+  name.field?.type === "long" ||
+  (name.field?.type === "text" && /^(what|why|good|que|de|por|para)$/.test(name.field.label[0] ?? "") && name.field.label.length < 7);
 
 /** "Called" goes with a new record: "a customer called…". On a form "call the supplier" is a task. */
 const VERBAL = set("call called named llamado llamada llamados");
@@ -104,7 +130,7 @@ function namesOf(fields: Field[]): Name[] {
   };
   const boxes = fields.filter((f) => f.type !== "radio");
   const companyChoice = fields.find((f) => f.type === "radio" && kindOf(f.label.join(" ")) === "company");
-  for (const f of boxes) add(f.label, f);
+  for (const f of boxes) if (f.label.length && f.label.length < 15) out.push({ w: f.label, field: f, kind: f.kind, weak: false, exact: true });
   for (const kind of Object.keys(KINDS) as FieldKind[]) {
     const said = KINDS[kind].filter((k) => !VERBAL.has(k)).map((k) => k.split(" "));
     // "Name" where first and last name are apart: hands.ts divides it.
@@ -146,6 +172,8 @@ function namesOf(fields: Field[]): Name[] {
     for (const half of ["first", "last"] as const) for (const k of KINDS[half]) out.push({ w: k.split(" "), field: whole, kind: "name", weak: false, half });
   // "Payment method" for "Payment mode", "etapa" for "Stage": the same box in other words, where no box has that name itself.
   for (const f of boxes) for (const w of ways(f.label)) if (!out.some((x) => same(x.w, w))) add(w, f, true);
+  // "It is about the roof leak"
+  for (const f of boxes) for (const [is, said] of ANSWERS) if (is.test(f.label.join(" "))) for (const w of said) add(w, f, true);
   // "Paid with cash", "pagado con tarjeta"
   for (const f of boxes) if (f.type === "choice" && PAYMENT.test(f.label.join(" "))) for (const w of PAID) add(w, f, true);
   // "Close date" for "Expected close date": a part of the label that no other box has.
@@ -221,6 +249,8 @@ function findHit(words: Word[], i: number, names: Name[], form: Form, now: Hit |
       (name.w.length + (owned ? 1 : 0)) * 10 -
       (owned ? 5 : 0) -
       (name.weak ? 3 : 0) +
+      // What stands on the screen goes before what it may mean: "Customer name" is not the box "Customer".
+      (name.exact ? 6 : 0) +
       (f?.kind === "customer" && f.type === "choice" && f.empty ? 4 : 0) +
       ((now ? now.name.field && f && same(now.name.field.section, f.section) && areaOf(f.section).length : here(form.last)) ? 2 : 0) +
       (f && areaOf(f.section).length ? 0 : 1) +
@@ -241,7 +271,7 @@ function findHit(words: Word[], i: number, names: Name[], form: Form, now: Hit |
   // "45 City View Drive"
   if (now && kind === "address" && !hit.joined && !long && hit.name.kind === "city" && next.slice(1, 4).some((w) => isRoad(w.n))) return null;
   if (now && kind === "address") return hit.name.kind === "address" && !long ? null : long || hit.joined || follows(hit.name, next) ? hit : null;
-  if (now && (type === "long" || LONG.has(kind)))
+  if (now && (type === "long" || LONG.has(kind) || wordy(now.name)))
     return hit.joined && next.length > 1 && !["name", "title"].includes(hit.name.kind ?? "")
       ? hit
       : long && follows(hit.name, next)
@@ -287,7 +317,7 @@ const trimEnds = (words: Word[]) => {
 
 function valueOf(hit: Hit, words: Word[], verb: boolean): Word[] {
   let out = words;
-  const long = LONG.has(hit.name.kind) || hit.name.field?.type === "long";
+  const long = wordy(hit.name);
   const joins = long && !verb ? PLAIN_JOINS : JOINS;
   for (;;) {
     const j = anyAt(out, 0, joins);
@@ -448,7 +478,7 @@ function readItems(words: Word[], form: Form): Part[] | null {
 }
 
 /** `lead`: words came before the first box, "John Smith phone…". */
-type Reading = { command: FormCommand; sure: boolean; lead?: boolean };
+export type Reading = { command: FormCommand; sure: boolean; lead?: boolean };
 /** What the words mean for the open form. Null when they are not about it. `loose`: also without a value ("phone"). */
 export function readForm(raw: Word[], form: Form, loose = true): Reading | null {
   const { fields } = form;
@@ -462,10 +492,12 @@ export function readForm(raw: Word[], form: Form, loose = true): Reading | null 
   const near = fields.find((f) => isAt(form.chosen ?? form.last, f));
   if (near && form.busy && EMPTY_IT.test(text)) return { command: { do: "empty", ...spot(near) }, sure: true };
 
-  const clear = anyAt(raw, 0, CLEAR);
+  /** The whole name of a box starts here: "add an item from the catalogue", "the customer pays". */
+  const whole = (list: Word[]) => names.some((x) => x.exact && x.w.length > 1 && at(list, 0, x.w));
+  const clear = whole(raw) ? null : anyAt(raw, 0, CLEAR);
   if (clear) {
     let rest = raw.slice(clear.length);
-    while (rest.length > 1 && THE.has(rest[0]!.n)) rest = rest.slice(1);
+    while (rest.length > 1 && THE.has(rest[0]!.n) && !whole(rest)) rest = rest.slice(1);
     const hit = rest.length ? findHit(rest, 0, names, form, null, true) : null;
     if (hit?.name.field && hit.to === rest.length && !hit.name.weak) return { command: { do: "empty", ...spot(hit.name.field) }, sure: true };
     // "Clear the city", on a form without one. "Delete the customer" is about the record.
@@ -480,9 +512,12 @@ export function readForm(raw: Word[], form: Form, loose = true): Reading | null 
 
   let words = numbered(spelled(raw));
   let verb = false;
+  /** "Add the crew is late to the notes": to what stands there already. */
+  let more = false;
   for (;;) {
-    const w = anyAt(words, 0, WRITE);
+    const w = whole(words) ? null : anyAt(words, 0, WRITE);
     if (!w || w.length >= words.length) break;
+    if (/^(add|append|agrega|agregale|agregar|anade|anadir)$/.test(w[0]!)) more = true;
     // "Note" and "type" can be a box themselves: "note call him first", "type is repair".
     const box = w.length === 1 && names.some((x) => x.w.length === 1 && x.w[0] === w[0]);
     if (box && (w[0] === "note" || JOINS.some((j) => at(words, 1, j)))) break;
@@ -490,8 +525,9 @@ export function readForm(raw: Word[], form: Form, loose = true): Reading | null 
     verb = true;
   }
   words = asBoxes(words, names);
-  while (words.length > 1 && THE.has(words[0]!.n)) words = words.slice(1);
+  while (words.length > 1 && THE.has(words[0]!.n) && !whole(words)) words = words.slice(1);
   words = asBoxes(words, names);
+  const partFor = (hit: Hit, value: Word[]): Part => ({ ...partOf(hit, value), ...(more && hit.name.field?.type === "long" ? { more } : {}) });
   // "El campo teléfono"
   if (words.length > 1 && BOX.has(words[0]!.n)) words = words.slice(/^(de|del|for|of)$/.test(words[1]!.n) && words.length > 2 ? 2 : 1);
 
@@ -499,7 +535,7 @@ export function readForm(raw: Word[], form: Form, loose = true): Reading | null 
   if (items) return { command: { do: "fill", parts: items }, sure: true };
 
   // "In the name field write John"
-  const inside = anyAt(words, 0, list("in,into,for,on,under,en,para"));
+  const inside = whole(words) ? null : anyAt(words, 0, list("in,into,for,on,under,en,para"));
   if (inside && words.length > 2) {
     let rest = words.slice(1);
     while (rest.length > 1 && THE.has(rest[0]!.n)) rest = rest.slice(1);
@@ -507,7 +543,7 @@ export function readForm(raw: Word[], form: Form, loose = true): Reading | null 
     if (hit && hit.to < rest.length) {
       const w = anyAt(rest, hit.to, WRITE);
       const value = valueOf(hit, rest.slice(hit.to + (w?.length ?? 0)), true);
-      if (value.length) return { command: { do: "fill", parts: [partOf(hit, value)] }, sure: true };
+      if (value.length) return { command: { do: "fill", parts: [partFor(hit, value)] }, sure: true };
     }
   }
 
@@ -531,17 +567,17 @@ export function readForm(raw: Word[], form: Form, loose = true): Reading | null 
     // The value first: "John in the first name and Smith in the last name", "high priority".
     const before = hits.map((h, k) => ({ h, from: k ? hits[k - 1]!.to : 0, into: intoAt(words, h.from) }));
     if (first.from > 0 && hits.at(-1)!.to === words.length && before.every((b) => b.into !== null && b.into > b.from)) {
-      const parts = before.map((b) => partOf(b.h, trimEnds(dropAnd(words.slice(b.from, b.into!)))));
+      const parts = before.map((b) => partFor(b.h, trimEnds(dropAnd(words.slice(b.from, b.into!)))));
       if (parts.every((p) => p.value.length)) return { command: { do: "fill", parts }, sure: true };
     }
     if (first.from > 0 && hits.length === 1 && first.to === words.length) {
       const value = trimEnds(words.slice(0, first.from));
-      return { command: { do: "fill", parts: [partOf(first, value)] }, sure: value.length <= 3 };
+      return { command: { do: "fill", parts: [partFor(first, value)] }, sure: value.length <= 3 };
     }
     // The box first.
     // "The email is…": the value comes in a moment.
     const waits = hits.length === 1 && first.from === 0 && JOINS.some((j) => j.length === words.length - first.to && at(words, first.to, j));
-    const parts = waits ? [] : hits.map((h, k) => partOf(h, valueOf(h, words.slice(h.to, hits[k + 1]?.from ?? words.length), verb))).filter((p) => p.value.length);
+    const parts = waits ? [] : hits.map((h, k) => partFor(h, valueOf(h, words.slice(h.to, hits[k + 1]?.from ?? words.length), verb))).filter((p) => p.value.length);
     if (parts.length) {
       let lead = trimEnds(words.slice(0, first.from));
       while (lead.length > 1 && OWNER.has(lead[0]!.n)) lead = lead.slice(1);

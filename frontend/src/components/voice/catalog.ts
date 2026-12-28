@@ -4,6 +4,7 @@ import type { Permission } from "@/lib/crm";
 import { businessZone } from "@/lib/follow-up";
 import { english, type Dictionary } from "@/lib/i18n";
 import type { Where } from "./answers";
+import type { Setting } from "./labels";
 import type { Catalog, Create, FilterId, ListPage, Names, Page } from "./understand";
 
 /** Extra pages that are no link in the menu. */
@@ -114,6 +115,59 @@ const creates: { id: string; href: string; access?: Permission | "admin"; names:
   { id: "Announcement", href: "/admin/announcements/new", access: "admin", names: ["announcement", "anuncio,aviso"] },
 ];
 
+/** Pages inside another one that people name by themselves. Who may open that one may open them. */
+const inside: [of: string, href: string, en: string, es: string][] = [
+  ["/admin/accounting", "/admin/accounting/bank", "Bank feeds,Bank feed,Bank transactions,Bank statements,Bank", "Movimientos del banco,Estados de cuenta,Banco"],
+  ["/admin/accounting", "/admin/accounting/journal", "Journal,Journal entries,General journal", "Asientos contables,Asientos,Libro diario"],
+  ["/admin/accounting", "/admin/accounting/checks", "Checks,Check writing", "Cheques"],
+  ["/admin/accounting", "/admin/accounting/reconcile", "Reconcile,Reconcile the bank,Bank reconciliation,Reconciliation", "Conciliar,Conciliar el banco,Conciliación bancaria,Conciliación"],
+  ["/admin/accounting", "/admin/accounting/budgets", "Budgets", "Presupuestos contables,Presupuestos de gastos"],
+  ["/admin/accounting", "/admin/accounting/reports", "Accounting reports,Financial reports,Balance sheet,Profit and loss", "Informes contables,Balance general,Pérdidas y ganancias"],
+  ["/admin/tasks", "/admin/tasks/overview", "Task overview,Tasks overview,Overview of tasks", "Resumen de tareas"],
+  ["/admin/contracts", "/admin/contracts/types", "Contract types,Types of contracts", "Tipos de contrato"],
+];
+
+/**
+ * What else can be made: the form is on that page. `press` opens it first, by what stands on its button. `row` is the last
+ * line of a list with a form on every line.
+ */
+const made: { of: string; href?: string; access?: Permission | "admin"; names: [en: string, es: string]; press?: string; row?: number }[] = [
+  { of: "/admin/accounting", href: "/admin/accounting/accounts/new", access: "accounting.manage", names: ["account,ledger account,bank account", "cuenta,cuenta contable,cuenta bancaria"] },
+  { of: "/admin/accounting", href: "/admin/accounting/journal/new", access: "accounting.manage", names: ["journal entry,accounting entry", "asiento contable,asiento"] },
+  { of: "/admin/accounting", href: "/admin/accounting/checks/new", access: "accounting.manage", names: ["check", "cheque"] },
+  { of: "/admin/accounting", href: "/admin/accounting/budgets", access: "accounting.manage", names: ["budget", "presupuesto de gastos,presupuesto contable"] },
+  { of: "/admin/alarms", names: ["alarm,repeating reminder", "alarma,recordatorio que se repite"] },
+  { of: "/admin/notes", names: ["personal note,private note", "nota personal,nota privada"], press: "note,nota" },
+  { of: "/admin/time-off", names: ["time off request,vacation request,day off,vacation,time off", "solicitud de tiempo libre,solicitud de vacaciones,día libre"] },
+  { of: "/admin/work-log", names: ["work log entry,log entry", "entrada del registro de trabajo,entrada del registro"] },
+  { of: "/admin/chat", href: "/admin/chat/new", names: ["group chat,chat group,team chat,conversation", "chat de grupo,grupo de chat,conversación"] },
+  { of: "/admin/links", names: ["link,useful link", "enlace,enlace útil"], press: "link,enlace" },
+  { of: "/admin/media", names: ["folder,media folder", "carpeta"], press: "folder,carpeta" },
+  { of: "/admin/store", access: "sales.manage", names: ["store product,online product", "producto de la tienda"], press: "product,producto" },
+  { of: "/admin/sales/items", access: "sales.manage", names: ["price list item,item,service item", "artículo de la lista de precios,artículo"], press: "item,articulo" },
+  { of: "/admin/purchasing-items", access: "purchasing.manage", names: ["purchasing item,material,item to buy", "artículo de compra,material"], press: "item,articulo" },
+  { of: "/admin/solar", access: "solar.manage", names: ["solar analysis,solar study,analysis", "análisis solar,estudio solar,análisis"] },
+  { of: "/admin/training", href: "/admin/training/books/new", access: "training.manage", names: ["training book,training course,book", "libro de capacitación,curso,libro"] },
+  { of: "/admin/training", href: "/admin/training/articles/new", access: "training.manage", names: ["training article,training manual,manual", "artículo de capacitación,manual"] },
+  { of: "/admin/knowledge-base", href: "/admin/knowledge-base/new", access: "knowledge_base.manage", names: ["article,help article,knowledge base article", "artículo de ayuda"] },
+  { of: "/admin/knowledge-base/groups", access: "knowledge_base.manage", names: ["knowledge base group,article group,help group", "grupo de artículos"] },
+  { of: "/admin/custom-fields", access: "admin", names: ["custom field,extra field", "campo personalizado"] },
+  { of: "/admin/customers/groups", access: "customers.manage", names: ["customer group,client group", "grupo de clientes"] },
+  { of: "/admin/expense-categories", access: "admin", names: ["expense category,category", "categoría de gastos,categoría de gasto,categoría"], row: 0 },
+  { of: "/admin/project-statuses", access: "admin", names: ["project status,status", "estado de proyecto,estado"], row: 0 },
+  { of: "/admin/lead-settings", access: "admin", names: ["lead status,status", "estado de prospecto,estado"], row: 0 },
+  { of: "/admin/lead-settings", access: "admin", names: ["lead source,source", "origen de prospectos,fuente de prospectos,fuente"], row: 1 },
+  { of: "/admin/lead-forms", href: "/admin/lead-forms/new", access: "admin", names: ["lead form,website form,web form,form", "formulario de prospectos,formulario web,formulario"] },
+  { of: "/admin/contracts", href: "/admin/contracts/types", access: "sales.manage", names: ["contract type,type of contract", "tipo de contrato"] },
+  { of: "/admin/agreements/templates", href: "/admin/agreements/templates/new?kind=contract", access: "sales.manage", names: ["contract template", "plantilla de contrato"] },
+  { of: "/admin/vendor-contracts/templates", access: "purchasing.manage", names: ["subcontract template", "plantilla de subcontrato"] },
+  { of: "/admin/support/departments", access: "admin", names: ["support department,department", "departamento de soporte,departamento"] },
+  { of: "/admin/support/departments", access: "admin", names: ["support service,ticket service", "servicio de soporte"], row: 0 },
+  { of: "/admin/support/replies", access: "support.manage", names: ["saved reply,canned reply,predefined reply", "respuesta guardada"], press: "saved reply,respuesta guardada" },
+  { of: "/admin/calendar/booking", access: "appointments.manage", names: ["booking service", "servicio de citas"], press: "service,servicio" },
+  { of: "/admin/staff", access: "admin", names: ["staff member,teammate,staff user,user", "miembro del personal,usuario"], press: "staff member,miembro del personal" },
+];
+
 /** "/admin/vendor-bills" → "vendor_bills", the name the rules use. */
 const idOf = (href: string) => href.replace(/^\/admin\/?/, "").replace(/[/-]/g, "_") || "dashboard";
 const split = (text: string) => text.split(",");
@@ -127,6 +181,7 @@ export function catalogFor(access: Access, addons: AddonLink[], spanish: Diction
     ...beside.filter((page) => !page.access || allows(access, page.access)),
   ];
   const pages: Page[] = links.map(({ href, label }) => ({ id: idOf(href), href, names: also[href] ? named(also[href]) : { en: [label], es: spanish[label] ? [spanish[label]] : [] } }));
+  for (const [of, href, en, es] of inside) if (pages.some((page) => page.href === of)) pages.push({ id: idOf(href), href, names: named([en, es]) });
   return {
     pages,
     lists: pages
@@ -136,7 +191,12 @@ export function catalogFor(access: Access, addons: AddonLink[], spanish: Diction
         search: (q) => `${href}?${new URLSearchParams(q ? { q } : {})}`,
         filters: Object.fromEntries(Object.entries(lists[href]).map(([name, query]) => [name, `${href}?${query}`])),
       })),
-    creates: creates.filter((item) => !item.access || allows(access, item.access)).map(({ id, href, names, extra }) => ({ id, href, names: named(names), ...extra })),
+    creates: creates.filter((item) => !item.access || allows(access, item.access)).map(({ id, href, names, extra }): Create => ({ id, href, names: named(names), ...extra })).concat(
+      made.flatMap(({ of, href = of, access: need, names, press, row }): Create[] => {
+        const page = pages.find((p) => p.href === of);
+        return page && (!need || allows(access, need)) ? [{ id: `${of}: ${split(names[0])[0]}`, href, names: named(names), of: page, press: press?.split(","), row }] : [];
+      }),
+    ),
   };
 }
 
@@ -205,3 +265,20 @@ export function whereFor({ pages }: Catalog, spanish: Dictionary = {}): Where {
     },
   };
 }
+
+/** The page a record is on: "/admin/vendors/3" belongs to the vendors. */
+export const pageOf = (href: string, { pages }: Catalog): string | undefined =>
+  pages.filter((page) => page.href !== "/admin" && href.split("?")[0]!.startsWith(page.href)).sort((a, b) => b.href.length - a.href.length)[0]?.id;
+
+/** Every setting by name, so that "change the invoice prefix" finds its page. */
+const settingNames: [href: string, group: string, labels: string][] = [
+  ["/admin/sales/settings", "Company", "Business name|Phone|Email|Website|Tax ID (EIN)|Address"],
+  ["/admin/sales/settings", "Sales settings", "Paper size|Orientation|Text size|Signature on contracts and proposals|Footer (optional)|Customer-visible notes|Terms and conditions"],
+  ["/admin/sales/settings", "Document numbers", ["Estimate", "Invoice", "Credit note"].flatMap((kind) => ["prefix", "next"].map((box) => `${kind} ${box}`)).join("|")],
+  ["/admin/accounting/settings", "Accounting settings", "Default basis|Financial year starts in"],
+  ["/admin/solar/settings", "Solar settings", "Price by|Default state"],
+  ["/admin/phone/settings", "Phone settings", "Greeting|Ring for (seconds)|Voicemail message|Results staff choose after a call"],
+  ["/admin/calendar/booking", "Booking page", "Welcome text (optional)|Days ahead customers can book|Hours of notice before a visit|Closed days"],
+];
+export const moduleSettings = ({ pages }: Catalog): Setting[] =>
+  settingNames.filter(([href]) => pages.some((page) => page.href === href)).flatMap(([href, group, labels]) => labels.split("|").map((label) => ({ group, tab: "", label, href })));

@@ -107,7 +107,7 @@ function openers(root: ParentNode): Opener[] {
       const list = el.matches(LISTS);
       const press = list ? undefined : buttons(el.parentElement!).find((b) => b.el === el);
       const text = list ? labelOf(el).text || (el instanceof HTMLSelectElement ? "" : el.innerText.trim()) : (press?.text ?? "");
-      return { el, text, ...(press?.title ? { title: press.title } : {}), open: isOpen(el), ...(list ? { box: { el, label: text, section: "", required: false } } : {}) };
+      return { el, text, ...(press?.title ? { title: press.title } : {}), open: isOpen(el), ...(list ? { box: { el, label: text, name: "", section: "", required: false } } : {}) };
     })
     .filter((o) => o.text);
 }

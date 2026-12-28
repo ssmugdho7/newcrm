@@ -12,6 +12,7 @@ use App\Models\SalesPayment;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Support\ModuleLock;
 use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,6 +31,7 @@ class VoiceAnswersTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        ModuleLock::change('voice', true, null);
         // Monday morning in New York.
         $this->travelTo(CarbonImmutable::parse('2026-12-28 14:00:00', 'UTC'));
         $this->morgan = CustomerAccount::factory()->create(['name' => 'Morgan Household']);

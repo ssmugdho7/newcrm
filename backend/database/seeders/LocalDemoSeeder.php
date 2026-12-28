@@ -30,6 +30,7 @@ use App\Models\TrainingArticle;
 use App\Models\TrainingBook;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Support\ModuleLock;
 use App\Support\Permissions;
 use App\Support\Phone\PhoneNumber;
 use App\Support\PortalPermissions;
@@ -52,6 +53,11 @@ class LocalDemoSeeder extends Seeder
             $anotherAccount = CustomerAccount::firstOrCreate(['name' => 'Parker Household (Demo)']);
 
             $admin = $this->demoUser('admin@smartchoice.test', 'Avery Bennett', UserRole::Admin);
+            // Both modules are open in the demo; "demo code" opens them again after they are locked.
+            ModuleLock::setCode(ModuleLock::hash('demo code'), $admin);
+            foreach (ModuleLock::MODULES as $module) {
+                ModuleLock::change($module, true, $admin->id);
+            }
             $staff = $this->demoUser('staff@smartchoice.test', 'Jordan Ellis', UserRole::Staff);
             $coordinator = $this->demoUser('coordination@smartchoice.test', 'Casey Nguyen', UserRole::Staff);
             // A bookkeeper who may read sales, finance and purchasing but not change them.

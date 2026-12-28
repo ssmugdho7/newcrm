@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Models\CustomerAccount;
 use App\Models\User;
+use App\Support\ModuleLock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Support\Facades\Route;
@@ -570,6 +571,9 @@ class AccessMatrixTest extends TestCase
         'POST api/v1/addons/{key}/test-connection',
         'PUT api/v1/addons/{key}/settings',
         'DELETE api/v1/addons/{key}',
+        'GET api/v1/module-locks',
+        'PUT api/v1/module-locks/{module}',
+        'DELETE api/v1/module-locks/{module}',
         'GET api/v1/integrations',
         'PUT api/v1/integrations/{provider}',
         'POST api/v1/integrations/{provider}/test',
@@ -785,6 +789,15 @@ class AccessMatrixTest extends TestCase
         'PUT api/v1/solar/utilities/{utility}',
         'DELETE api/v1/solar/utilities/{utility}',
     ];
+
+    /** The help chat and the voice answer 423 while they are locked; here it is about who may use them. */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (ModuleLock::MODULES as $module) {
+            ModuleLock::change($module, true, null);
+        }
+    }
 
     public function test_every_api_route_has_an_access_decision(): void
     {

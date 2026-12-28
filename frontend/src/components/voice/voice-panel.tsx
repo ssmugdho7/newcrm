@@ -4,12 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Access, AddonLink } from "@/components/shell/nav";
 import type { Dictionary, Locale } from "@/lib/i18n";
-import { findRecords } from "@/lib/voice-actions";
+import { findMore, findRecords } from "@/lib/voice-actions";
 import { askHelpEvent, helpAnswerEvent, setThemeEvent } from "@/lib/workspace-events";
 import type { App } from "./act";
 import { lookFor, type Ask, type Figures } from "./answers";
 import type { Plan } from "./brain";
-import { catalogFor, whereFor } from "./catalog";
+import { catalogFor, moduleSettings, pageOf, whereFor } from "./catalog";
+import { knowSpanish } from "./labels";
 import { knowNames } from "./names";
 import { VoiceBar } from "./voice-bar";
 import styles from "./voice.module.css";
@@ -60,7 +61,7 @@ export default function VoicePanel({ locale, access, addons, from, onClose }: { 
   useEffect(() => {
     // The Spanish names of the less used settings pages. The voice works without waiting for them.
     let here = true;
-    import("@/lib/i18n-dictionary").then((module) => { if (here) setSpanish(module.spanish); }, () => undefined);
+    import("@/lib/i18n-dictionary").then((module) => { if (here) { setSpanish(module.spanish); knowSpanish(module.spanish); } }, () => undefined);
     return () => { here = false; };
   }, []);
   // Only when an administrator has added a Claude key (Settings → Add-ons and connections).
@@ -86,7 +87,12 @@ export default function VoicePanel({ locale, access, addons, from, onClose }: { 
     theme: (dark) => window.dispatchEvent(new CustomEvent(setThemeEvent, { detail: dark ? "dark" : "light" })),
     ask,
     helper: () => window.dispatchEvent(new CustomEvent(askHelpEvent, { detail: "" })),
-    find: findRecords,
+    find: async (q, wide) => {
+      const [known, more] = await Promise.all([findRecords(q), wide ? findMore(q).catch(() => []) : []]);
+      return [...known, ...more].map((found) => ({ ...found, page: pageOf(found.href, catalog) }));
+    },
+    settings: async () => moduleSettings(catalog),
+    mine: ["/admin/profile"],
     deletes: true,
     ...(ai ? { think } : {}),
   };

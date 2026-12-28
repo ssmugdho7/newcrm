@@ -1,14 +1,14 @@
 /** Voice commands, part 11: carry out one command, and say in one short line what happened. */
 import { answer, type Ask, type Figures, type Where } from "./answers";
-import { add, agree, asking, bestInMenus, door, edit, firstMenu, mark, remove } from "./change";
+import { add, agree, asking, bestInMenus, deletes, door, edit, firstMenu, mark, remove } from "./change";
 import type { Plan, Question } from "./brain";
 import type { Card } from "./stage";
 import { pageAt } from "./questions";
 import { chatLine, type Chat } from "./talk";
+import { shorter, swapped } from "./exact";
 import { fillAll, filled } from "./fill";
 import {
   arrived,
-  base,
   besides,
   type Box,
   boxes,
@@ -37,15 +37,19 @@ import {
   openChoices,
   openLine,
   pickChoice,
+  lines,
   pointAt,
   pressIt,
   readScreen,
   rows,
   saveButton,
   scroll,
+  searchBox,
+  tabs,
   setCheck,
   settled,
   shown,
+  shows,
   shut,
   sums,
   top,
@@ -54,23 +58,33 @@ import {
   until,
   wait,
   windowOnTop,
+  workInLine,
+  newLine,
   write,
-  WORK,
+  wroteIn,
+  workOn,
+  rewrite,
+  writtenIn,
+  kept,
   sortBy,
   type Holds,
   type Press,
   type Way,
 } from "./hands";
 import { labelWords, ways, type Part } from "./fields";
+import { alter, elsewhere as altersElsewhere } from "./alter-act";
+import type { Setting } from "./labels";
 import { guesses, understand } from "./mend";
 import { beside, byEar, entry, findOpener, mine } from "./seen";
 import { text, type TextKey } from "./text";
-import type { Catalog, Command, Heard } from "./understand";
+import type { Catalog, Command, Create, Heard } from "./understand";
 import { fileNames, isPronoun } from "./everyday";
 import { matchName, plain, toWords, words, type Lang } from "./words";
 
 export type Found = {
   title: string;
+  /** The page in the menu it belongs to. */ page?: string;
+  /** It has no page of its own: the row with this name. */ row?: string;
   detail?: string;
   href?: string;
   /** "Did you mean…?": the command itself. */ heard?: Heard;
@@ -89,7 +103,10 @@ export type App = {
   /** Open the help chat with this question. Gives its answer, "" when there is none. */
   ask: (question: string) => Promise<string>;
   /** Only open it. */ helper?: () => void;
-  find: (q: string) => Promise<Found[]>;
+  /** `wide`: also colleagues, prices and the lists under Setup. */
+  find: (q: string, wide?: boolean) => Promise<Found[]>;
+  /** Every setting this person may change, by name. */ settings?: () => Promise<Setting[]>;
+  /** Where the own profile is changed. */ mine?: string[];
   /** The numbers behind a question about the business. "denied": this person may not see them. */
   figures?: (ask: Ask) => Promise<Figures | "denied" | null>;
   /** Where the records of an answer are. */ where?: Where;
@@ -101,6 +118,8 @@ export type Outcome = {
   tone: "ok" | "miss" | "care";
   choices?: Found[];
   /** "Yes" now means save. */ save?: boolean;
+  /** It asked whether to save: "no" puts it back. */ asks?: boolean;
+  /** What "yes" does, where changing the box would save it at once. */ doIt?: () => Promise<Outcome>;
   /** Puts it back. False when there was nothing to put back. */ undo?: () => Promise<boolean>;
   /** The box filled in last. */ box?: string[];
   /** What "yes, delete it" does now. */ agree?: () => Promise<Outcome>;
@@ -114,6 +133,8 @@ export type T = (key: TextKey, vars?: Record<string, string | number>) => string
 type State = {
   choices?: Found[];
   save?: boolean;
+  asks?: boolean;
+  doIt?: () => Promise<Outcome>;
   undo?: () => Promise<boolean>;
   agree?: () => Promise<Outcome>;
   /** Where all of what is on the card is. */ all?: { title: string; href: string };
@@ -174,7 +195,8 @@ export const outside = (href: string) => /^(?:tel|mailto):/.test(href);
 const opens = (c?: Found) => c?.href !== undefined && !c.leave && !outside(c.href);
 const LEAVES = ["go", "list", "count", "find", "create", "back", "forward", "reload", "close", "cancel", "page", "all"];
 /** Changing or deleting another record than the one that is open: its page opens. */
-const elsewhere = (c: Command) => (c.do === "edit" || c.do === "mark" || c.do === "delete") && Boolean(c.target.n || c.target.q || c.target.href);
+const elsewhere = (c: Command) =>
+  (c.do === "alter" && altersElsewhere(c)) || ((c.do === "edit" || c.do === "mark" || c.do === "delete") && Boolean(c.target.n || c.target.q || c.target.href));
 
 /** `anyway`: they were asked about leaving, and said yes. */
 export async function act(command: Command, app: App, lang: Lang, state: State, anyway = false): Promise<Outcome> {
@@ -246,7 +268,7 @@ function pressCancel(): boolean {
   pressIt(hit.el);
   return true;
 }
-const formNow = () => windowOnTop() ?? base().querySelector(WORK);
+const formNow = () => windowOnTop() ?? workOn();
 const stillOpen = (id: string) => opened.id === id && opened.form !== null && opened.form.isConnected && formNow() === opened.form;
 
 async function back(from: string): Promise<boolean> {
@@ -396,8 +418,41 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
     case "create": {
       const { what, lead } = command;
       shutForm = "";
+      // "A new status": of which list?
+      if (command.or?.length) {
+        const each = (c: Create) => ({
+          title: name(c.names),
+          detail: c.of ? name(c.of.names) : undefined,
+          heard: { command: { ...command, what: c, or: undefined }, lang, quick: false, free: false, sure: true },
+        });
+        return { line: tell("several"), tone: "care", choices: [what, ...command.or].slice(0, 6).map(each) };
+      }
+      // Made with the button on its own page.
+      if (what.press && !stillOpen(what.id)) {
+        if (location.pathname !== what.href.split("?")[0]) {
+          app.go(what.href);
+          if (!(await until(() => location.pathname === what.href.split("?")[0], SLOW))) return miss(tell("noForm", { name: name(what.names) }));
+        }
+        const old = formNow();
+        const out = await add({ do: "add", words: what.press, said: name(what.names), lead, parts: command.parts, there: true }, tell);
+        if (formNow() !== old) opened = { id: what.id, turn: state.turn, form: formNow() };
+        return out;
+      }
+      // The empty line at the end of a list.
+      if (what.row !== undefined) {
+        workInLine(null);
+        if (!arrived(what.href)) app.go(what.href);
+        const row = await until(() => (arrived(what.href) ? newLine(what.row!) : null), SLOW);
+        if (!row) return miss(tell("noForm", { name: name(what.names) }));
+        workInLine(row);
+        goTo(boxes()[0]!);
+        opened = { id: what.id, turn: state.turn, form: formNow() };
+        const all: Part[] = lead.length ? [{ label: ["name"], kind: "name", value: lead }, ...command.parts] : command.parts;
+        return all.length ? filled(await fillAll(all, true), tell) : ok(tell("newRecord", { name: name(what.names) }));
+      }
+      workInLine(null);
       // Opened a moment ago, while the sentence was still being said: keep it.
-      const isOpen = () => arrived(what.href) && base().querySelector(WORK) !== null && boxes().length > 0;
+      const isOpen = () => arrived(what.href) && workOn() !== null && boxes().length > 0;
       const mine = isOpen() && stillOpen(what.id);
       const of = mine ? opened.of : recordHere();
       // "An invoice for this customer": the one on the screen. The new form takes it from its address, or by name.
@@ -458,8 +513,54 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       });
     }
 
+    case "rewrite": {
+      const box = command.label ? findBox({ label: command.label, value: [], in: command.in }, boxes()) : null;
+      const old = box && writtenIn(box);
+      if (!box || old === null) return miss(tell("noBox", { name: command.label?.join(" ") ?? "…" }));
+      if (!old.trim()) return ok(tell("emptied", { name: nameOfBox(box) }), { save: state.save });
+      const now = command.line
+        ? `${old.trimEnd()}\n`
+        : command.from
+          ? swapped(old, command.from.map((w) => w.o).join(" "), command.to!.map((w) => w.o).join(" "))
+          : shorter(old, command.cut!, command.n ?? 1);
+      if (now === null) return miss(tell("notWritten", { name: command.from!.map((w) => w.o).join(" "), box: nameOfBox(box) }));
+      rewrite(box, now);
+      wroteIn(box);
+      const all = now.replace(/\s+/g, " ").trim();
+      return ok(command.line ? tell("newLine") : all ? `${nameOfBox(box)}: ${all.length > 60 ? `…${all.slice(-58)}` : all}` : tell("emptied", { name: nameOfBox(box) }), {
+        save: state.save,
+        undo: async () => {
+          if (box.el.isConnected) rewrite(box, old);
+          return box.el.isConnected;
+        },
+      });
+    }
+    case "wipe": {
+      const puts: Array<() => void> = [];
+      // Emptying one can change what else is asked, so look again each time.
+      const seen = new Set<HTMLElement>();
+      for (;;) {
+        const box = boxes().find((b) => !seen.has(b.el));
+        if (!box) break;
+        seen.add(box.el);
+        if (/checkbox|switch|radio/.test(box.el.getAttribute("role") ?? (box.el as HTMLInputElement).type) || !shows(box)) continue;
+        const put = keep(box);
+        if (put && (await emptyBox(box))) puts.push(put);
+      }
+      return puts.length
+        ? ok(tell("wiped"), {
+            undo: async () => {
+              for (const put of puts) put();
+              return true;
+            },
+          })
+        : ok(tell("wiped"));
+    }
+
     case "edit":
       return edit(command.target, command.parts, app, tell, lang);
+    case "alter":
+      return (await alter(command, app, tell, lang)) ?? (command.or ? act(command.or, app, lang, state) : miss(tell("noBox", { name: command.tries.at(-1)!.field.join(" ") })));
     case "delete":
       return remove(command, app, tell, lang);
     case "mark":
@@ -489,7 +590,10 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       const near = findButtons(command.words, command.verb ? 0.62 : 0.8);
       const own = command.verb && !file && !near.some((b) => matchName(command.words, words(nameOf(b))) >= 0.9) ? mine(command.words) : null;
       const fits = own ? [own] : near;
-      const hits = fits.length || !command.verb || file ? fits : beside(command.words);
+      const all = fits.length || !command.verb || file ? fits : beside(command.words);
+      // "Show list" on a page with that view: the view itself.
+      const view = all.length > 1 ? tabs().filter((t) => words(nameOf(t)).join(" ") === command.words.join(" ")) : [];
+      const hits = view.length === 1 ? view : all;
       // "Maria", and two people here are called that.
       if (hits.length > 1 && command.verb && !file) return whichOf(hits, tell, lang);
       const seen = hits[0] ?? null;
@@ -502,12 +606,20 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
             : await firstMenu((t) => ways(command.words).some((w) => matchName(w, words(t)) >= 0.8));
       const hit = seen ?? hidden;
       if (hit) {
+        // "Delete Cash on hand" is the full name of a button: it asks, like every other one.
+        if (deletes(hit) && !file) return remove({ do: "delete", target: {}, words: command.words, said: command.said }, app, tell, lang, hit);
         if (guarded(hit)) {
           pointAt(hit.el);
           return { line: tell("yourself", { name: nameOf(hit) }), tone: "care" };
         }
         if (!openChoices()?.root.contains(hit.el)) await closeChoices();
-        pressIt(hit.el);
+        // "Open Cloud staging": only its menu carries that name, the row is what they mean.
+        const row =
+          hit.el.matches("[aria-haspopup=menu]") && !command.words.some((w) => /^(actions?|menu|options?|acciones|opciones)$/.test(w))
+            ? rows().find((r) => r.menu === hit.el)
+            : undefined;
+        if (row) await openLine(row);
+        else pressIt(hit.el);
         return ok(tell("pressed", { name: nameOf(hit) }));
       }
       // On a form it was meant for the form. A search would leave it.
@@ -532,7 +644,9 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
 
     case "check": {
       const box = boxes()
-        .filter((b) => /checkbox|switch|radio/.test(b.el.getAttribute("role") ?? (b.el as HTMLInputElement).type))
+        .filter(
+          (b) => /checkbox|switch|radio/.test(b.el.getAttribute("role") ?? (b.el as HTMLInputElement).type) && (!command.in || words(b.section).join(" ") === command.in.join(" ")),
+        )
         .map((b) => ({ b, s: Math.max(matchName(command.words, words(b.label)), matchName(command.words, labelWords(b.label))) }))
         .sort((a, b) => b.s - a.s)[0];
       if (box && box.s >= 0.6) {
@@ -645,6 +759,14 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       return closeTop() || pressCancel() || foldAway() || toList(app) ? ok(tell("closed")) : miss(tell("nothingOpen"));
     case "no":
     case "cancel": {
+      // "Shall I save it?" "No": as it was, and out of the form.
+      if (state.doIt) return ok(tell("notChanged"));
+      if (state.asks && state.undo && !asking()) {
+        await state.undo();
+        forgetWork();
+        if (!pressCancel() && !foldAway()) closeTop();
+        return ok(tell("notChanged"));
+      }
       if (state.choices?.length || state.card || (command.do === "no" && unsaved() && !asking())) return ok(tell("fine"), { save: state.save });
       // The way out of the form goes before the help chat beside it.
       return (command.do === "cancel" && (pressCancel() || foldAway() || (readScreen().busy && !windowOnTop() && !openChoices() && toList(app)))) || closeTop() ? ok(tell("closed")) : ok(tell("fine"));
@@ -656,13 +778,14 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       if (!state.save) return miss(tell("yesWhat"));
     // falls through: "yes" after filling in means save
     case "save": {
+      if (state.doIt) return state.doIt();
       const button = saveButton();
       if (!button) return miss(tell("noSave"));
       if (!button.safe) {
         pointAt(button.el);
         return { line: tell("yourself", { name: button.el.innerText.trim() }), tone: "care" };
       }
-      const form = button.el.closest("form");
+      const form = button.el.closest("form") ?? windowOnTop() ?? workOn();
       const at = location.href;
       pressIt(button.el);
       if (!form) return ok(tell("saving"));
@@ -675,6 +798,10 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       }
       opened = { id: "", turn: -1, form: null };
       shutting(at);
+      if (end.is === "saved") {
+        kept();
+        workInLine(null);
+      }
       return ok(tell(end.is === "saved" ? "saved" : "saving"), { done: true });
     }
 
@@ -824,6 +951,26 @@ async function find(q: string, app: App, tell: T, lang: Lang): Promise<Outcome> 
   if (here && !guarded(here)) {
     pressIt(here.el);
     return { line: tell("opening", { name: nameOf(here) }), tone: "ok" };
+  }
+  // The list on this page has a search of its own.
+  const box = readScreen().busy && formNow() ? null : searchBox();
+  if (box && !app.catalog.lists.some((l) => l.search && app.catalog.pages.some((p) => p.id === l.page && p.href === location.pathname))) {
+    const old = box.value;
+    const had = lines()
+      .map((r) => r.text)
+      .join();
+    write(box, q);
+    await until(
+      () =>
+        lines()
+          .map((r) => r.text)
+          .join() !== had,
+      2500,
+    );
+    await wait(250);
+    const rest = lines().filter((r) => words(q).some((w) => plain(r.text).includes(w)));
+    if (rest.length) return { line: tell("showing", { name: `“${q}” · ${rest.length}` }), tone: "ok" };
+    write(box, old);
   }
   let found: Found[] = [];
   try {
