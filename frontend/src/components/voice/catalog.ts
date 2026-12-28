@@ -143,7 +143,7 @@ const made: { of: string; href?: string; access?: Permission | "admin"; names: [
   { of: "/admin/chat", href: "/admin/chat/new", names: ["group chat,chat group,team chat,conversation", "chat de grupo,grupo de chat,conversación"] },
   { of: "/admin/links", names: ["link,useful link", "enlace,enlace útil"], press: "link,enlace" },
   { of: "/admin/media", names: ["folder,media folder", "carpeta"], press: "folder,carpeta" },
-  { of: "/admin/store", access: "sales.manage", names: ["store product,online product,product", "producto de la tienda,producto"], press: "product,producto" },
+  { of: "/admin/store", access: "sales.manage", names: ["store product,online product", "producto de la tienda"], press: "product,producto" },
   { of: "/admin/sales/items", access: "sales.manage", names: ["price list item,item,service item", "artículo de la lista de precios,artículo"], press: "item,articulo" },
   { of: "/admin/purchasing-items", access: "purchasing.manage", names: ["purchasing item,material,item to buy", "artículo de compra,material"], press: "item,articulo" },
   { of: "/admin/solar", access: "solar.manage", names: ["solar analysis,solar study,analysis", "análisis solar,estudio solar,análisis"] },
