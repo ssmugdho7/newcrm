@@ -116,7 +116,7 @@ const LETTERS = 14.5;
 export type Saying = { text: string; lang: Lang };
 export type MouthEvents = {
   /** The person has finished, and it is quiet for so many ms. */ calm: (breath: number) => boolean;
-  /** It starts to say this, or is done (null). */ on: (saying: Saying | null) => void;
+  /** It starts to say this, or is done (null). `first`: only a word before the answer. */ on: (saying: (Saying & { first: boolean }) | null) => void;
   /** Its voice can be heard from now on. */ begun?: () => void;
   /** How much has been said, 0 to 1. `sure`: the voice tells it word by word. `first`: only of a word before the answer. */ read?: (part: number, sure?: boolean, first?: boolean) => void;
   /** One word more: the light moves with it. */ beat?: (strength: number) => void;
@@ -225,7 +225,7 @@ export class Mouth {
     this.due = null;
     this.job = job;
     for (const s of sentencesOf(job.text)) this.said.set(s, Date.now());
-    this.events.on({ text: job.text, lang: job.lang });
+    this.events.on({ text: job.text, lang: job.lang, first: job.first });
     this.events.read?.(0, false, job.first);
     this.piece(job, pieces, 0, 0, voice);
   }
@@ -312,10 +312,11 @@ export class Mouth {
     this.quietDown();
     this.events.read?.(1, false, this.job?.first);
     this.job = null;
-    this.events.on(null);
     const next = this.after;
     this.after = null;
+    // "Let me check." The answer is already here: it goes on speaking.
     if (next) this.wait(next);
+    else this.events.on(null);
   }
 
   /** Stop speaking, also what was about to be said. */

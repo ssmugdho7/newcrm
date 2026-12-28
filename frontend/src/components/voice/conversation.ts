@@ -13,7 +13,7 @@ import { isHush, understand } from "./mend";
 import { firstPart, kept, Mouth, SPEEDS, store } from "./mouth";
 import { nameWords } from "./names";
 import { ROWS } from "./stage";
-import { soon, still } from "./talk";
+import { isWaiting, soon, still } from "./talk";
 import { text, type TextKey } from "./text";
 import { languageOf, sounds, type Heard, type Screen } from "./understand";
 import { toWords, words, type Lang } from "./words";
@@ -33,6 +33,8 @@ const GONE = 300_000;
 const HALF_WAITS = 9000;
 const REGRET = 25_000;
 const RECENT = 90_000;
+/** After "Let me check" the person gets the word back this late when no answer comes, in ms. */
+const GIVES_UP = 20_000;
 /** Filling in a form people stop to think, and go on: it does not talk in between. In ms. */
 const THINKS = 1200;
 /** An answer without a card goes away after it was said. */
@@ -157,7 +159,10 @@ export class Conversation {
   private aside = false;
   private misses = 0;
   private judgedLast: { of: string; is: ReturnType<Conversation["judge"]> & { sounds: Sounds } } | null = null;
-  private timers: Partial<Record<"tick" | "words" | "fade" | "soon" | "still" | "done" | "forget" | "sample", number>> = {};
+  private timers: Partial<Record<"tick" | "words" | "fade" | "soon" | "still" | "done" | "forget" | "sample" | "turn", number>> = {};
+  /** It said "Let me check": it still has the word, until the answer is said. */
+  private waits = false;
+  private waitedAt = 0;
 
   constructor(
     app: App,
@@ -173,16 +178,16 @@ export class Conversation {
         this.alive = Date.now();
         if (saying) {
           this.never("words");
+          this.never("turn");
+          this.waits = saying.first;
+          if (saying.first) this.waitedAt = Date.now();
           this.set({ speaking: true, hearing: false });
           return this.ears?.hold(saying);
         }
         this.spoke = Date.now();
-        const over = () => {
-          this.set({ speaking: this.mouth.speaking });
-          this.fade();
-        };
-        if (this.ears) this.ears.release(over);
-        else over();
+        if (!this.waits || !(this.busy || this.view.working)) return this.yours();
+        this.set({ speaking: false });
+        this.after("turn", GIVES_UP, () => this.yours());
       },
       begun: () => this.ears?.sounding(),
       read: (part, _sure, first) => {
@@ -219,6 +224,22 @@ export class Conversation {
       asked: () => (this.asked && Date.now() - this.asked.at < RECENT ? this.asked.ask : null),
       behind: () => this.all !== undefined,
     };
+  }
+
+  /** It has said what it had to say: now the person has the word. */
+  private yours() {
+    this.never("turn");
+    this.waits = false;
+    const over = () => {
+      this.set({ speaking: this.mouth.speaking });
+      this.fade();
+    };
+    if (this.ears) this.ears.release(over);
+    else over();
+  }
+  /** Nothing is on its way any more, and nothing is being said. */
+  private settle() {
+    if (this.waits && !this.busy && !this.view.working && !this.mouth.speaking) this.yours();
   }
 
   get = () => this.view;
@@ -258,7 +279,7 @@ export class Conversation {
   }
   end() {
     window.clearInterval(this.timers.tick);
-    this.never("words", "fade", "soon", "still", "done", "forget", "sample");
+    this.never("words", "fade", "soon", "still", "done", "forget", "sample", "turn");
     document.removeEventListener("visibilitychange", this.seen);
     this.answers++;
     this.halted = this.jobs;
@@ -281,6 +302,7 @@ export class Conversation {
   sleep(power: "paused" | "asleep") {
     this.ears?.stop();
     this.mouth.hush();
+    if (this.waits) this.yours();
     this.events.level(0);
     this.rest = undefined;
     this.alive = Date.now();
@@ -314,8 +336,10 @@ export class Conversation {
   /** The ball was pressed: the one thing that makes sense now. */
   press() {
     const { speaking, hearing, working, power, lang } = this.view;
-    if (speaking && !hearing) this.mouth.hush();
-    else if (working) this.halt(lang);
+    if (speaking && !hearing) {
+      this.waits = false;
+      this.mouth.hush();
+    } else if (working) this.halt(lang);
     else if (power === "on") this.sleep("paused");
     else if (power !== "starting") void this.wake();
   }
@@ -393,7 +417,9 @@ export class Conversation {
       this.set({ done: true });
       this.after("done", 1800, () => this.set({ done: false }));
     }
-    if (!spoken) this.fade();
+    if (spoken) return;
+    this.fade();
+    this.settle();
   }
   /** What was said and answered goes away by itself, unless it still waits for the person. */
   private fade() {
@@ -558,6 +584,7 @@ export class Conversation {
       // The help chat may still be thinking.
       if (!this.view.reply && this.view.working && job > this.halted && all.at(-1)?.do === "ask") return;
       if (!this.busy) this.set({ working: false });
+      this.settle();
     };
     this.queue = this.queue.then(work);
   }
@@ -727,6 +754,8 @@ export class Conversation {
     const said = takes[at]!.texts[0]!;
     // "Okay", "um", "well": they are thinking.
     if (isHush(said) && !this.rest) return this.forget();
+    // "Let me check": its own words, however they came in.
+    if (isWaiting(said) && Date.now() - this.waitedAt < GIVES_UP) return this.forget();
     // The end of the CRM's own voice, from a loudspeaker that is late.
     if (takes[at]!.mine && (!alone?.sure || alone.weak)) return this.forget();
     // "Okay" and names sound the same in both languages: then the language stays as it was.

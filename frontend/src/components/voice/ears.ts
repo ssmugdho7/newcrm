@@ -67,6 +67,8 @@ const TAIL = { more: 60, unknown: 300, most: 900 };
 const BLINK = 700;
 /** A loudspeaker this late, like a television over the air, is still speaking when the ears are open again. */
 const FAR = 800;
+/** Words that come in sooner after the ears are open again were spoken before that. In ms. */
+const SOONEST = 250;
 /** Loud for this long, and no words: a fan or a radio, and nobody who talks to the CRM. In ms. */
 const NOISE = 1500;
 
@@ -121,6 +123,10 @@ export class Ears {
   /** When its voice began, until the microphone hears it, and how much later that was the last times. */
   private voiceAt = 0;
   private late: number[] = [];
+  /** This browser goes on listening when its sound is off: then nothing listens while the CRM speaks. */
+  private leaky = false;
+  /** When the ears were opened after it had spoken. */
+  private freedAt = 0;
 
   /** Two languages: both at once where the browser can, else the first one. */
   constructor(
@@ -216,12 +222,14 @@ export class Ears {
   release(then: () => void) {
     if (this.freeing) window.clearTimeout(this.freeing.timer);
     if (this.last && !this.last.to) this.last.to = performance.now();
-    // It said a whole answer and the microphone heard nothing: headphones.
-    if (this.voiceAt) this.late = [];
+    // It said a whole answer and the microphone heard nothing: headphones. "Done." may only be on its way.
+    const unheard = this.voiceAt ? performance.now() - this.voiceAt : 0;
+    if (unheard > TAIL.most) this.late = [];
     this.voiceAt = 0;
     const free = () => {
       this.freeing = null;
       this.held = false;
+      this.freedAt = performance.now();
       if (this.track) this.track.enabled = true;
       if (this.turn?.spoiled) {
         drop(this.turn);
@@ -232,7 +240,8 @@ export class Ears {
     };
     if (!this.held) return then();
     if (!this.open) return free();
-    const tail = this.meter ? Math.min(TAIL.most, this.lag + TAIL.more) : TAIL.unknown;
+    const known = this.meter && (this.late.length > 0 || !unheard || unheard > TAIL.most);
+    const tail = known ? Math.min(TAIL.most, this.lag + TAIL.more) : TAIL.unknown;
     this.freeing = { timer: window.setTimeout(free, tail), then };
   }
   /** How late its loudspeaker sounds, in ms. A door that slams is no loudspeaker, so the shortest of the last times counts. */
@@ -249,7 +258,9 @@ export class Ears {
   }
 
   private takes(turn: Turn): Take[] {
-    return turn.ears.map((ear) => (this.mine(ear) ? { ...takeOf(ear), mine: true } : takeOf(ear)));
+    // The other language's recogniser heard the same loudspeaker, and wrote down something else.
+    const mine = turn.ears.some((ear) => this.mine(ear));
+    return turn.ears.map((ear) => (mine ? { ...takeOf(ear), mine } : takeOf(ear)));
   }
   private mine({ lang, words, since }: Ear) {
     const { last, lag } = this;
@@ -258,7 +269,7 @@ export class Ears {
   }
 
   private listen() {
-    if (!this.open || (this.held && !(this.both && this.track))) return;
+    if (!this.open || (this.held && !(this.both && this.track && !this.leaky))) return;
     const now = performance.now();
     const turn: Turn = { ears: [], startedAt: now, peeked: "", rested: "", ending: 0, done: false };
     this.turn = turn;
@@ -276,7 +287,19 @@ export class Ears {
     rec.onresult = (e) => {
       if (turn.done) return;
       this.fails = 0;
-      if (this.held) return void (turn.spoiled = true);
+      if (this.held) {
+        turn.spoiled = true;
+        // The person's own last words can still come in; those belong to the sentence before.
+        if (turn === this.turn) this.leaky = true;
+        return;
+      }
+      // It began to listen while the CRM was speaking, and these words are from then.
+      if (!ear.words && turn.startedAt < this.freedAt && performance.now() - this.freedAt < SOONEST) {
+        this.leaky = true;
+        drop(turn);
+        this.turn = null;
+        return this.listen();
+      }
       let text = ear.finals.map((f) => f[0]).join(" ");
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i]!;

@@ -36,7 +36,12 @@ async function fakeSpeech(page: Page) {
     const interruptions: { during: string; language: string; words: string }[] = [];
     /** Answers that did not get to their end, and what was heard while it was speaking. */
     const cutOff: string[] = [], overheard: string[] = [];
-    let now: Utterance | null = null, timers: number[] = [];
+    let now: Utterance | null = null, timers: number[] = [], silentSince = 0;
+    /** Some browsers go on listening when their sound is off, and write the words down a moment later. */
+    const mishears = (language: string, words: string) => {
+      for (const ear of [...listening].filter((one) => one.lang.startsWith(language)) as (Recognition & Fake)[])
+        setTimeout(() => { if (listening.has(ear)) { ear.words = `${ear.words} ${words}`.trim(); ear.tell(false); } }, 400);
+    };
     const synthesis = {
       getVoices: () => ["en-US", "es-MX"].map((lang) => ({ name: lang, lang, localService: true, default: lang === "en-US" })),
       cancel() {
@@ -45,6 +50,7 @@ async function fakeSpeech(page: Page) {
         timers.forEach(clearTimeout);
         timers = [];
         if (last) cutOff.push(last.text);
+        if (last) silentSince = performance.now();
         if (last) setTimeout(() => last.onerror?.({ error: "interrupted" }), 0);
       },
       speak(utterance: Utterance) {
@@ -59,12 +65,14 @@ async function fakeSpeech(page: Page) {
         at(20, () => utterance.onstart?.());
         words.forEach((word, index) => at(40 + index * 40, () => {
           utterance.onboundary?.({ name: "word", charIndex: word.index });
-          if (into(utterance.lang.slice(0, 2), word[0].toLowerCase().replace(/[.,?!()“”$]/g, ""))) overheard.push(word[0]);
+          const own = word[0].toLowerCase().replace(/[.,?!()“”$]/g, "");
+          if ((window as unknown as { leaky?: boolean }).leaky) mishears(utterance.lang.slice(0, 2), own);
+          else if (into(utterance.lang.slice(0, 2), own)) overheard.push(word[0]);
           if (!cut || index < 2) return;
           if (into(cut.language, cut.words)) overheard.push(cut.words);
           cut = null;
         }));
-        at(80 + words.length * 40, () => { now = null; utterance.onend?.(); });
+        at(80 + words.length * 40, () => { now = null; silentSince = performance.now(); utterance.onend?.(); });
       },
     };
     Object.defineProperty(window, "speechSynthesis", { value: synthesis, configurable: true });
@@ -73,8 +81,8 @@ async function fakeSpeech(page: Page) {
       SpeechRecognition: Recognition,
       webkitSpeechRecognition: Recognition,
       spoken,
-      // Not while someone is in the middle of a sentence, or while the CRM is answering.
-      hear: (language: string, words: string) => (now || [...listening].some((ear) => ear.words) ? 0 : into(language, words)),
+      // Not while someone is in the middle of a sentence, or while the CRM is answering. Nobody's first word comes in sooner after that.
+      hear: (language: string, words: string) => (now || performance.now() - silentSince < 600 || [...listening].some((ear) => ear.words) ? 0 : into(language, words)),
       interruptions,
       cutOff,
       overheard,
@@ -369,6 +377,31 @@ test("an answer that takes long begins with a word that is not taken for a comma
     const [first, second] = (await spoken(page)).slice(before);
     expect(first).toMatch(language === "es" ? /^es: (Déjame ver|Un segundo|Voy a revisar)\./ : /^en: (Let me check|One second|Let me look)\./);
     expect(second).toMatch(answer);
+    await expect(status).toContainText(words);
+  }
+});
+
+test("its own \"Let me check\" is no command, also in a browser that hears it late", async ({ page }) => {
+  await fakeSpeech(page);
+  await page.addInitScript(() => Object.assign(window, { leaky: true }));
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+  const line = await page.context().newCDPSession(page);
+  await line.send("Network.enable");
+  await line.send("Network.emulateNetworkConditions", { offline: false, latency: 1800, downloadThroughput: -1, uploadThroughput: -1 });
+  for (const [words, answer] of [["who owes me money", /^en: Customers owe you \$[\d,]+/], ["how many leads came in this month", /^en: .*new leads? this month/]] as const) {
+    const before = (await spoken(page)).length;
+    await say(page, "en", words);
+    await expect.poll(async () => (await spoken(page)).length, { timeout: 10_000 }).toBe(before + 2);
+    // What it said comes in now, and nothing may follow from it.
+    await page.waitForTimeout(2000);
+    const said = (await spoken(page)).slice(before);
+    expect(said).toHaveLength(2);
+    expect(said[0]).toMatch(/^en: (Let me check|One second|Let me look)\./);
+    expect(said[1]).toMatch(answer);
     await expect(status).toContainText(words);
   }
 });
