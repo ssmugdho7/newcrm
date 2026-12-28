@@ -75,6 +75,8 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
 /** Who was signed in at the last answer, and when it was asked. */
 let lastUser: User | null = null;
 let lastAsked = 0;
+/** The answer that was compared with the one before: every part of a page asks, the page is read again once. */
+let compared: Promise<User | null> | null = null;
 
 const askWho = cache(async () => {
   lastAsked = Date.now();
@@ -95,7 +97,12 @@ const askWho = cache(async () => {
 async function currentUser(): Promise<User | null> {
   const known = (await cookies()).has(signedInCookie) ? lastUser : null;
   if (!known || Date.now() - lastAsked > 15 * 60_000) return askWho();
-  if (!isSaving()) askWho().then((now) => { if (JSON.stringify(now) !== JSON.stringify(known)) dispatchEvent(new Event("crm:person")); }, () => undefined);
+  if (isSaving()) return known;
+  const answer = askWho();
+  if (answer !== compared) {
+    compared = answer;
+    answer.then((now) => { if (JSON.stringify(now) !== JSON.stringify(known)) dispatchEvent(new Event("crm:person")); }, () => undefined);
+  }
   return known;
 }
 
