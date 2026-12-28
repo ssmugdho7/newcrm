@@ -9,6 +9,8 @@ import { count, madeOn, menuOption, oneMore, pageAt, type Menu } from "./questio
 import { asksMissing, bareValue, isAt, itemsOf, notHere, readChoices, readForm, readGoTo, startsWithBox, type Form, type FormCommand } from "./form";
 import { readExact, readRewrite } from "./exact";
 import type { Reach } from "./reach";
+import { readAlter, readSwitch, type AlterCommand, type Kinds as AlterKinds } from "./alter";
+import { isLabel } from "./labels";
 import { readAdd, readRecord, type Kinds, type RecordCommand } from "./records";
 import { readChat, readTone, type Chat } from "./talk";
 import { alike, endDate, isSmall, matchName, ordinal, plain, readNumber, say, strip, tidy, toWords, words, type Lang, type Word } from "./words";
@@ -85,6 +87,7 @@ export type Command =
   | { do: "create"; what: Create; lead: Word[]; parts: Part[]; or?: Create[] }
   | FormCommand
   | RecordCommand
+  | AlterCommand
   /** "How many leads do I have?": open the list and say the number. `money`: "how much do they owe me". */
   | {
       do: "count";
@@ -750,6 +753,35 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
       return done({ do: "press", words: hit.w, said: say(list.slice(go?.used ?? 0)), verb: true }, go?.lang ?? languageOf(n, lang));
   }
   if (fixed) return done(fixed.command, raw.length === 1 && raw[0]!.n === "no" ? lang : fixed.lang);
+  // "Change Alex's phone number to…": any box of any record, and any setting.
+  const kindAt: AlterKinds = (w) => {
+    const hit = findName(w, [...catalog.creates, ...catalog.pages.filter((p) => p.id === "staff" || p.id === "contacts" || catalog.lists.some((l) => l.page === p.id))], 0, 1);
+    if (!hit || hit.at !== 0 || hit.score < 0.9) return null;
+    const made = catalog.creates.find((c) => c === hit.item);
+    const page = made ? (made.of ?? catalog.pages.find((p) => madeOn(p, catalog) === made || (made.id === "contact" && p.id === "contacts"))) : (hit.item as Page);
+    return page ? { id: page.id, href: made?.of ? made.href : page.href, used: hit.used } : null;
+  };
+  const kinds: Kinds = (w) => {
+    const hit = findName(w, [...catalog.creates, ...catalog.lists.map((l) => catalog.pages.find((p) => p.id === l.page)!).filter(Boolean)], 0, 1);
+    const of = hit && (hit.item as Create).of;
+    return hit && hit.at === 0 ? { page: (of ?? hit.item).names.en[0] ?? hit.item.id, used: hit.used } : null;
+  };
+  const writes = writing?.chosen && !writing.chosen.soft && writing.fields.find((f) => isAt(writing.chosen, f))?.type === "long";
+  const alter = writes ? null : readAlter(list, kindAt, said);
+  const about = alter?.clear ? alter.command.tries[0]! : null;
+  // On an open form "the company name" is a box there, "our company name" never is.
+  if (
+    alter &&
+    about &&
+    (about.who ||
+      about.n ||
+      (about.place && !(writing?.busy && about.place === "company" && !/^(our|nuestr[ao]s?)$/.test(list.find((w) => !isSmall(w.n) || /^(our|nuestr[ao]s?)$/.test(w.n))?.n ?? ""))))
+  ) {
+    const state = readRecord(list, kinds);
+    // Some have their status on the page, and not on the form.
+    const or: Command | undefined = state?.command.do === "mark" && about.who ? { ...state.command, target: { q: about.who } } : undefined;
+    return { ...done({ ...alter.command, ...(or ? { or } : {}) }, alter.lang, true), sure: true };
+  }
   const chat = readChat(raw) ?? readChat(strip(raw));
   if (chat) return done({ do: "chat", chat: chat.chat }, chat.lang);
   const tone = readTone(raw);
@@ -902,11 +934,6 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
     return done({ do: "press", words: presses.map((w) => w.n), said: say(presses), verb: true }, tap.lang);
   const touch = tap && !/^(select|choose|pick|push|selecciona|seleccionar|elige|elegir|escoge|escoger)$/.test(n[0]!);
 
-  const kinds: Kinds = (w) => {
-    const hit = findName(w, [...catalog.creates, ...catalog.lists.map((l) => catalog.pages.find((p) => p.id === l.page)!).filter(Boolean)], 0, 1);
-    const of = hit && (hit.item as Create).of;
-    return hit && hit.at === 0 ? { page: (of ?? hit.item).names.en[0] ?? hit.item.id, used: hit.used } : null;
-  };
   if (form?.fields.length && !anew) {
     const named = startsWithBox(list, form);
     const open = named ? null : verb("open", n);
@@ -948,6 +975,10 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   }
 
   const record = readRecord(list, kinds);
+  // "Change the invoice prefix to PS", "change the phone to…".
+  const change = record?.command.do === "edit" ? record.command : null;
+  if (alter && (change || !record) && !(!alter.clear && /^(make|move)$/.test(n[0]!)))
+    return { ...done({ ...alter.command, ...(change ? { or: change } : {}) }, alter.lang, true), sure: alter.command.tries.some((t) => isLabel(t.field)) };
   if (record) {
     const h = done(record.command, record.lang, true);
     return { ...h, sure: h.sure && record.sure };
@@ -1002,7 +1033,15 @@ function command(raw: Word[], catalog: Catalog, lang: Lang, screen: Screen): Hea
   if (on || off) {
     const v = (off ?? on)!;
     const name = trimSmall(list.slice(v.used)).map((w) => w.n);
-    if (name.length && [...labels, ...screen.buttons()].some((l) => matchName(name, l) >= 0.75)) return done({ do: "check", words: name, said: say(list.slice(v.used)), on: !off }, v.lang);
+    if (name.length && [...labels, ...screen.buttons()].some((l) => matchName(name, l) >= 0.75))
+      return done({ do: "check", words: name, said: say(list.slice(v.used)), on: !off }, v.lang);
+    // A switch somewhere else: in the settings, or on the form of a record.
+    if (
+      name.length &&
+      name.length <= 9 &&
+      /^(turn|switch|enable|disable|activate|deactivate|activa|activar|desactiva|desactivar|prende|apaga|enciende|habilita|habilitar|deshabilita|deshabilitar)$/.test(n[0]!)
+    )
+      return { ...done(readSwitch(list.slice(v.used), !off, kindAt, v.lang), v.lang, true), sure: true };
   }
 
   const press = tap;
@@ -1170,6 +1209,7 @@ function certain(c: Command): boolean {
   if (c.do === "find") return !odd(words(c.q), 4);
   const values = (parts: Part[]) => parts.every((p) => LONG.has(p.kind) || p.kind === "phone" || p.kind === "email" || p.value.length <= 7);
   if (c.do === "fill") return values(c.parts);
+  if (c.do === "alter") return true;
   if (c.do === "edit") return values(c.parts) && !odd(words(c.target.q ?? ""), 4);
   if (c.do === "delete" || c.do === "mark") return !odd(words(c.target.q ?? ""), 4);
   if (c.do === "add") return true;

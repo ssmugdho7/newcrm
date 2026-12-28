@@ -34,6 +34,7 @@ import {
   until,
   wait,
   windowOnTop,
+  lineAtWork,
   workInLine,
   write,
   type Box,
@@ -76,6 +77,11 @@ async function locate(target: Target, app: App, tell: T, lang: Lang, again: (t: 
       app.go(href);
       if (!(await until(() => arrived(href), SLOW))) return { line: tell("noRow"), tone: "miss" };
       await wait(80);
+    }
+    if (target.row) {
+      const name = words(target.row);
+      const row = await until(() => lines().find((r) => matchName(name, words(r.name)) >= 0.97) ?? lines().find((r) => matchName(name, words(r.text)) > 0.6), SLOW);
+      return row ?? { line: tell("notFound", { name: target.row }), tone: "miss" };
     }
     return "here";
   }
@@ -123,12 +129,16 @@ async function locate(target: Target, app: App, tell: T, lang: Lang, again: (t: 
     if (await until(() => arrived(search), SLOW)) await wait(80);
     return among(lines()) ?? { line: tell("notFound", { name: target.q }), tone: "miss" };
   }
-  const list = (await app.find(target.q).catch(() => [])).filter((f) => f.href);
+  const list = (await app.find(target.q, true).catch(() => [])).filter((f) => f.href);
   if (!list.length) return { line: tell("notFound", { name: target.q }), tone: "miss" };
   const right = list.filter((f) => matchName(q, words(f.title)) >= 0.97);
   const only = list.length === 1 ? list[0]! : right.length === 1 ? right[0]! : null;
-  if (only) return locate({ href: only.href }, app, tell, lang, again);
-  return { line: tell("several"), tone: "care", choices: list.slice(0, 6).map((f) => ({ title: f.title, detail: f.detail, heard: heard(again({ href: f.href }), lang) })) };
+  if (only) return locate({ href: only.href, row: only.row }, app, tell, lang, again);
+  return {
+    line: tell("several"),
+    tone: "care",
+    choices: list.slice(0, 6).map((f) => ({ title: f.title, detail: f.detail, heard: heard(again({ href: f.href, row: f.row }), lang) })),
+  };
 }
 const isRow = (x: Row | "here" | Outcome): x is Row => typeof x === "object" && "el" in x;
 
@@ -178,11 +188,10 @@ export async function bestInMenus(names: RegExp[]): Promise<Press | null> {
   return name === undefined ? null : firstMenu((t) => t === name);
 }
 
-export async function edit(target: Target, parts: Part[], app: App, tell: T, lang: Lang): Promise<Outcome> {
-  // Their work is on the screen: it is about that form, and nothing else opens over it.
-  if (!target.n && !target.q && !target.href && parts.length && unsaved()) return filled(await fillAll(parts), tell);
+/** Open the form for changing it. What to say, when that does not work. */
+export async function openIt(target: Target, app: App, tell: T, lang: Lang, again: (t: Target) => Command): Promise<Outcome | null> {
   // "Change the status to finished", where the box is already here.
-  const at = await locate(target, app, tell, lang, (t) => ({ do: "edit", target: t, parts }));
+  const at = await locate(target, app, tell, lang, again);
   workInLine(null);
   if (isRow(at)) {
     // Its boxes stand on the line itself.
@@ -194,10 +203,8 @@ export async function edit(target: Target, parts: Part[], app: App, tell: T, lan
       fold.open = true;
       await wait(120);
       workInLine(fold);
-    } else if (line) {
-      workInLine(at.el);
-      if (!parts.length && boxes()[0]) goTo(boxes()[0]!);
-    } else if (item) {
+    } else if (line) workInLine(at.el);
+    else if (item) {
       const from = location.href;
       const before = windowOnTop();
       const old = new Set(boxes().map((b) => b.el));
@@ -211,15 +218,25 @@ export async function edit(target: Target, parts: Part[], app: App, tell: T, lan
       if (fresh && location.href === from && windowOnTop() === before) workInLine(fresh.closest("form"));
     } else if (!(await openRow(at)) || !(await openEdit(true))) return { line: tell("noEdit"), tone: "miss" };
   } else if (at !== "here") return at;
-  else if (!(await openEdit(Boolean(target.href ?? target.q)))) return { line: tell(lines().length > 1 ? "whichOne" : "noEdit"), tone: "miss" };
+  else if (!(await openEdit(Boolean(target.href ?? target.q))))
+    return { line: tell(lines().length > 1 && !/\/\d+(\/|$)/.test(location.pathname) ? "whichOne" : "noEdit"), tone: "miss" };
+  return null;
+}
+
+export async function edit(target: Target, parts: Part[], app: App, tell: T, lang: Lang): Promise<Outcome> {
+  // Their work is on the screen: it is about that form, and nothing else opens over it.
+  if (!target.n && !target.q && !target.href && parts.length && unsaved()) return filled(await fillAll(parts), tell);
+  const no = await openIt(target, app, tell, lang, (t) => ({ do: "edit", target: t, parts }));
+  if (no) return no;
   if (!parts.length) {
     // One box right in the row: what comes next goes in there.
-    const only = isRow(at) ? boxes().filter((b) => at.el.contains(b.el)) : [];
+    const line = lineAtWork();
+    const only = line ? boxes().filter((b) => line.contains(b.el)) : [];
+    if (only[0]) goTo(only[0]);
     if (only.length !== 1) return { line: tell("sayChange"), tone: "ok" };
-    goTo(only[0]!);
     return { line: tell("sayValue", { name: nameOfBox(only[0]!) }), tone: "ok" };
   }
-  return filled(await fillAll(parts, true), tell);
+  return filled(await fillAll(parts, true), tell, undefined, true);
 }
 
 /* ------------------------------------------------------------------ delete */
@@ -348,7 +365,7 @@ export async function mark(command: Extract<RecordCommand, { do: "mark" }>, app:
       tick.click();
       return { line: `${name} ✓`, tone: "ok" };
     }
-    const done = list && (await choose({ el: list, label: at.name, section: "", required: false }, states));
+    const done = list && (await choose({ el: list, label: at.name, name: "", section: "", required: false }, states));
     if (done) return instant(list, `${at.name ? `${at.name}: ` : ""}${done}.`);
     if (!(await openRow(at))) return { line: tell("noRow"), tone: "miss" };
   }

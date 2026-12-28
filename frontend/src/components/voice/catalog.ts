@@ -4,6 +4,7 @@ import type { Permission } from "@/lib/crm";
 import { businessZone } from "@/lib/follow-up";
 import { english, type Dictionary } from "@/lib/i18n";
 import type { Where } from "./answers";
+import type { Setting } from "./labels";
 import type { Catalog, Create, FilterId, ListPage, Names, Page } from "./understand";
 
 /** Extra pages that are no link in the menu. */
@@ -264,3 +265,20 @@ export function whereFor({ pages }: Catalog, spanish: Dictionary = {}): Where {
     },
   };
 }
+
+/** The page a record is on: "/admin/vendors/3" belongs to the vendors. */
+export const pageOf = (href: string, { pages }: Catalog): string | undefined =>
+  pages.filter((page) => page.href !== "/admin" && href.split("?")[0]!.startsWith(page.href)).sort((a, b) => b.href.length - a.href.length)[0]?.id;
+
+/** Every setting by name, so that "change the invoice prefix" finds its page. */
+const settingNames: [href: string, group: string, labels: string][] = [
+  ["/admin/sales/settings", "Company", "Business name|Phone|Email|Website|Tax ID (EIN)|Address"],
+  ["/admin/sales/settings", "Sales settings", "Paper size|Orientation|Text size|Signature on contracts and proposals|Footer (optional)|Customer-visible notes|Terms and conditions"],
+  ["/admin/sales/settings", "Document numbers", ["Estimate", "Invoice", "Credit note"].flatMap((kind) => ["prefix", "next"].map((box) => `${kind} ${box}`)).join("|")],
+  ["/admin/accounting/settings", "Accounting settings", "Default basis|Financial year starts in"],
+  ["/admin/solar/settings", "Solar settings", "Price by|Default state"],
+  ["/admin/phone/settings", "Phone settings", "Greeting|Ring for (seconds)|Voicemail message|Results staff choose after a call"],
+  ["/admin/calendar/booking", "Booking page", "Welcome text (optional)|Days ahead customers can book|Hours of notice before a visit|Closed days"],
+];
+export const moduleSettings = ({ pages }: Catalog): Setting[] =>
+  settingNames.filter(([href]) => pages.some((page) => page.href === href)).flatMap(([href, group, labels]) => labels.split("|").map((label) => ({ group, tab: "", label, href })));

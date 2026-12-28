@@ -298,7 +298,8 @@ export function strip(list: Word[]): Word[] {
       }
       if (f.length > 1 || ["please", "porfa", "thanks", "gracias", "instead", "mejor", "anyway", "now", "ahora", "ahorita", "quickly", "rapido", "rapidito", "okay", "vale"].includes(f[0]!)) {
         const from = out.length - f.length;
-        if (f.every((w, k) => out[from + k]!.n === w)) {
+        // "Change the footer text to thank you": there it is what to write.
+        if (f.every((w, k) => out[from + k]!.n === w) && !/^(to|as|a|por|como)$/.test(out[from - 1]!.n)) {
           out = out.slice(0, from);
           again = true;
           break;

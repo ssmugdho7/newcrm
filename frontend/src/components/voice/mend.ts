@@ -417,7 +417,7 @@ class Reader {
 
 const AND = list("and then,and after that,after that,then,and also,also,and,y luego,y despues,luego,despues,y despues de eso,y entonces,entonces,y tambien,tambien,y");
 const QUESTION = new Set("how hows what whats who when which are is do any cuanto cuanta cuantos cuantas quien quienes que cual cuales cuando como hay tengo".split(" "));
-const isWriting = (c: Command) => c.do === "fill" || c.do === "create" || ((c.do === "edit" || c.do === "add") && c.parts.length > 0);
+const isWriting = (c: Command) => c.do === "fill" || c.do === "alter" || c.do === "create" || ((c.do === "edit" || c.do === "add") && c.parts.length > 0);
 
 /** The start of a sentence, as it is heard or said, and what it stands for. */
 type Start = { say: string; make?: boolean; whole?: boolean };

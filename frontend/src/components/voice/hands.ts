@@ -4,12 +4,20 @@
  * Buttons that delete, send, pay or approve are never pressed by voice: they are pointed at.
  */
 import { areaOf, COLUMNS, hasKind, kindOf, labelWords, NEAR, ways, type FieldKind, type Part } from "./fields";
+import { alsoCalled } from "./labels";
 import type { Field, FieldType, Form, Spot } from "./form";
 import { asNames, mailNames } from "./names";
 import { near } from "./questions";
 import { email, isMail, isSmall, matchName, phone, plain, readDate, readNumber, readTime, say, toWords, words, type Word } from "./words";
 
-export type Box = { el: HTMLElement; label: string; kind?: FieldKind; /** The heading above it: "Billing address". */ section: string; required: boolean };
+export type Box = {
+  el: HTMLElement;
+  label: string;
+  /** What the CRM calls it itself: "insurer" under "What is the insurance company?". */ name: string;
+  kind?: FieldKind;
+  /** The heading above it: "Billing address". */ section: string;
+  required: boolean;
+};
 
 export const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 export async function until<T>(look: () => T | null | undefined | false, ms = 5000): Promise<T | null> {
@@ -30,7 +38,7 @@ export function shown(el: Element): boolean {
   return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden" && (el.checkVisibility?.() ?? true);
 }
 
-const main = () => document.querySelector<HTMLElement>("main") ?? document.body;
+export const main = () => document.querySelector<HTMLElement>("main") ?? document.body;
 /** The address changes in the same moment as the page, so then its boxes and rows are there. */
 export function arrived(href: string): boolean {
   const to = new URL(href, location.href);
@@ -196,6 +204,7 @@ let lineOpen: HTMLElement | null = null;
 export const workInLine = (el: HTMLElement | null) => {
   lineOpen = el;
 };
+export const lineAtWork = () => (lineOpen?.isConnected ? lineOpen : null);
 /** The empty line at the end of the list. */
 export const newLine = (list: number) => {
   const li = [...base().querySelectorAll<HTMLElement>(".option-list")].filter(shown)[list]?.querySelector<HTMLElement>(":scope > li:last-child");
@@ -241,6 +250,7 @@ export function boxes(root = base()): Box[] {
       return {
         el,
         label,
+        name: name.replace(/_(ids?|on|at)$/, "").replace(/_/g, " "),
         kind: name === "billing_address" ? "address" : (kindOf(line?.[2] ?? label) ?? BY_NAME[name] ?? (el.closest(".party-picker") ? "customer" : undefined)),
         section: line?.[1] ?? (cell || above(el)),
         required: star || el.getAttribute("aria-required") === "true" || (el as HTMLInputElement).required === true,
@@ -438,7 +448,7 @@ export const nameOfBox = (b: Box) => {
 };
 
 /** Which box a spoken part means. */
-export function findBox(part: Part, all: Box[]): Box | null {
+export function findBox(part: Part, all: Box[], least = 0.55): Box | null {
   // "Company ABC Roofing" is not the choice between person and company.
   const list = all.filter((b) => (b.el as HTMLInputElement).type !== "radio");
   const said = part.label.join(" ");
@@ -465,8 +475,11 @@ export function findBox(part: Part, all: Box[]): Box | null {
   const other = ways(part.label).map((w) => w.join(" "));
   const twin = list.filter((b) => other.includes(labelWords(b.label).join(" ")));
   if (twin.length === 1) return twin[0]!;
+  // "Fecha de vencimiento", "salary": the same in the other language, or another word for it.
+  const called = list.find((b) => alsoCalled(part.label, b.label)) ?? list.find((b) => b.name && alsoCalled(part.label, b.name, true));
+  if (called) return called;
   let best: Box | null = null;
-  let score = 0.55;
+  let score = least;
   for (const b of list) {
     const s = matchName(part.label, words(b.label));
     if (s > score) [best, score] = [b, s];
@@ -527,8 +540,38 @@ const address = (text: string) =>
     .replace(/\s+(slash|barra|diagonal)\s+/g, "/")
     .replace(/\s+(dash|hyphen|guion)\s+/g, "-")
     .replace(/\s+/g, "");
-const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** "Smtp.example.com" and "M/d/Y" are wrong: an address or a code stays as it is. */
+const cap = (text: string) => (/^\S*[./_:@]\S+$/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1));
 const NAMES = new Set<FieldKind | undefined>(["name", "first", "last", "city", "company", "customer", "vendor"]);
+
+const ZONES: Record<string, string> = {
+  eastern: "America/New_York",
+  central: "America/Chicago",
+  mountain: "America/Denver",
+  pacific: "America/Los_Angeles",
+  florida: "America/New_York",
+  miami: "America/New_York",
+  texas: "America/Chicago",
+  california: "America/Los_Angeles",
+  arizona: "America/Phoenix",
+  hawaii: "Pacific/Honolulu",
+  alaska: "America/Anchorage",
+  bangladesh: "Asia/Dhaka",
+  este: "America/New_York",
+  centro: "America/Chicago",
+  pacifico: "America/Los_Angeles",
+};
+/** "New York", "eastern time" → America/New_York */
+function zoneIn(el: HTMLInputElement | HTMLTextAreaElement, text: string): string | null {
+  const said = plain(text.replace(/[_/]/g, " "))
+    .replace(/ ?\b(standard|daylight|time|zone|hora|del|de la)\b ?/g, " ")
+    .trim();
+  const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  const zone = ZONES[said] ?? all.find((z) => plain(z.replace(/[_/]/g, " ")) === said || plain(z.split("/").at(-1)!.replace(/_/g, " ")) === said);
+  if (!zone) return null;
+  write(el, zone);
+  return zone;
+}
 
 /** Put the spoken value in the box, in the form the box wants. Returns what was written. */
 export async function fill(box: Box, spoken: Word[], exact?: string, more = false): Promise<string | null> {
@@ -566,6 +609,8 @@ export async function fill(box: Box, spoken: Word[], exact?: string, more = fals
     if (role === "combobox" && !(el instanceof HTMLTextAreaElement)) return choose(el, n, text);
     const type = el.type;
     let out = cap(text);
+    // The settings keep a zone as "America/New_York". A place that is none is not written.
+    if (/^(time ?zone|zona horaria)$/.test(plain(box.label))) return exact ? (write(el, exact), exact) : zoneIn(el, text);
     if (type === "email" || (box.kind === "email" && !/\b(name|signature|description|subject|template|nombre|firma|descripcion|asunto)\b/.test(plain(box.label))))
       out = email(text);
     // "User name or email", "Link": an address in a box for any text.

@@ -72,6 +72,8 @@ import {
   type Way,
 } from "./hands";
 import { labelWords, ways, type Part } from "./fields";
+import { alter, elsewhere as altersElsewhere } from "./alter-act";
+import type { Setting } from "./labels";
 import { guesses, understand } from "./mend";
 import { beside, byEar, entry, findOpener, mine } from "./seen";
 import { text, type TextKey } from "./text";
@@ -81,6 +83,8 @@ import { matchName, plain, toWords, words, type Lang } from "./words";
 
 export type Found = {
   title: string;
+  /** The page in the menu it belongs to. */ page?: string;
+  /** It has no page of its own: the row with this name. */ row?: string;
   detail?: string;
   href?: string;
   /** "Did you mean…?": the command itself. */ heard?: Heard;
@@ -99,7 +103,10 @@ export type App = {
   /** Open the help chat with this question. Gives its answer, "" when there is none. */
   ask: (question: string) => Promise<string>;
   /** Only open it. */ helper?: () => void;
-  find: (q: string) => Promise<Found[]>;
+  /** `wide`: also colleagues, prices and the lists under Setup. */
+  find: (q: string, wide?: boolean) => Promise<Found[]>;
+  /** Every setting this person may change, by name. */ settings?: () => Promise<Setting[]>;
+  /** Where the own profile is changed. */ mine?: string[];
   /** The numbers behind a question about the business. "denied": this person may not see them. */
   figures?: (ask: Ask) => Promise<Figures | "denied" | null>;
   /** Where the records of an answer are. */ where?: Where;
@@ -111,6 +118,8 @@ export type Outcome = {
   tone: "ok" | "miss" | "care";
   choices?: Found[];
   /** "Yes" now means save. */ save?: boolean;
+  /** It asked whether to save: "no" puts it back. */ asks?: boolean;
+  /** What "yes" does, where changing the box would save it at once. */ doIt?: () => Promise<Outcome>;
   /** Puts it back. False when there was nothing to put back. */ undo?: () => Promise<boolean>;
   /** The box filled in last. */ box?: string[];
   /** What "yes, delete it" does now. */ agree?: () => Promise<Outcome>;
@@ -124,6 +133,8 @@ export type T = (key: TextKey, vars?: Record<string, string | number>) => string
 type State = {
   choices?: Found[];
   save?: boolean;
+  asks?: boolean;
+  doIt?: () => Promise<Outcome>;
   undo?: () => Promise<boolean>;
   agree?: () => Promise<Outcome>;
   /** Where all of what is on the card is. */ all?: { title: string; href: string };
@@ -184,7 +195,8 @@ export const outside = (href: string) => /^(?:tel|mailto):/.test(href);
 const opens = (c?: Found) => c?.href !== undefined && !c.leave && !outside(c.href);
 const LEAVES = ["go", "list", "count", "find", "create", "back", "forward", "reload", "close", "cancel", "page", "all"];
 /** Changing or deleting another record than the one that is open: its page opens. */
-const elsewhere = (c: Command) => (c.do === "edit" || c.do === "mark" || c.do === "delete") && Boolean(c.target.n || c.target.q || c.target.href);
+const elsewhere = (c: Command) =>
+  (c.do === "alter" && altersElsewhere(c)) || ((c.do === "edit" || c.do === "mark" || c.do === "delete") && Boolean(c.target.n || c.target.q || c.target.href));
 
 /** `anyway`: they were asked about leaving, and said yes. */
 export async function act(command: Command, app: App, lang: Lang, state: State, anyway = false): Promise<Outcome> {
@@ -547,6 +559,8 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
 
     case "edit":
       return edit(command.target, command.parts, app, tell, lang);
+    case "alter":
+      return (await alter(command, app, tell, lang)) ?? (command.or ? act(command.or, app, lang, state) : miss(tell("noBox", { name: command.tries.at(-1)!.field.join(" ") })));
     case "delete":
       return remove(command, app, tell, lang);
     case "mark":
@@ -745,6 +759,14 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       return closeTop() || pressCancel() || foldAway() || toList(app) ? ok(tell("closed")) : miss(tell("nothingOpen"));
     case "no":
     case "cancel": {
+      // "Shall I save it?" "No": as it was, and out of the form.
+      if (state.doIt) return ok(tell("notChanged"));
+      if (state.asks && state.undo && !asking()) {
+        await state.undo();
+        forgetWork();
+        if (!pressCancel() && !foldAway()) closeTop();
+        return ok(tell("notChanged"));
+      }
       if (state.choices?.length || state.card || (command.do === "no" && unsaved() && !asking())) return ok(tell("fine"), { save: state.save });
       // The way out of the form goes before the help chat beside it.
       return (command.do === "cancel" && (pressCancel() || foldAway() || (readScreen().busy && !windowOnTop() && !openChoices() && toList(app)))) || closeTop() ? ok(tell("closed")) : ok(tell("fine"));
@@ -756,6 +778,7 @@ async function perform(command: Command, app: App, lang: Lang, state: State): Pr
       if (!state.save) return miss(tell("yesWhat"));
     // falls through: "yes" after filling in means save
     case "save": {
+      if (state.doIt) return state.doIt();
       const button = saveButton();
       if (!button) return miss(tell("noSave"));
       if (!button.safe) {

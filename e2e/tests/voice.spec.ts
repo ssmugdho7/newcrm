@@ -505,6 +505,34 @@ test("things on other pages are made, renamed, corrected and deleted by voice", 
   await expect(notes).toHaveValue("");
 });
 
+test("one box of a record or a setting is changed by name, and saved only after yes", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  await expect(status).toContainText("Listening");
+
+  await say(page, "en", "change the invoice prefix to BILL");
+  await expect(page).toHaveURL(/\/admin\/sales\/settings/);
+  const prefix = page.locator('input[name="invoice_prefix"]');
+  await expect(prefix).toHaveValue(/^BILL/i);
+  await expect(status).toContainText("Shall I save it?");
+  await say(page, "en", "no");
+  await expect(status).toContainText("nothing was changed");
+  await page.reload();
+  await expect(prefix).not.toHaveValue(/^BILL/i);
+
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  await expect(status).toContainText("Listening");
+  await say(page, "en", "change our phone number to 305 555 0142");
+  await expect(status).toContainText("Shall I save it?");
+  await say(page, "en", "yes");
+  await expect(status).toContainText("Saved");
+  await page.reload();
+  await expect(page.locator('main input[name="phone"]')).toHaveValue(/0142/);
+});
+
 test("without a microphone a command can be typed, and restricted pages stay closed", async ({ page }) => {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("No", "NotAllowedError"); };

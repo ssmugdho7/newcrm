@@ -11,6 +11,7 @@ export type Target = {
   q?: string;
   /** "the customer Martinez" */ page?: string;
   href?: string;
+  /** The name of its row on that page, for lists without a page for each. */ row?: string;
   /** Which of several with this name, on a calendar or board */ card?: number;
 };
 export type RecordCommand =
