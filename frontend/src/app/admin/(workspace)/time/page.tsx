@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
 import { DeleteTimeEntryButton } from "@/components/delivery/task-work";
 import { Panel, buttonClass } from "@/components/ui";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Scale } from "lucide-react";
 import { AccountingTabs } from "@/components/accounting/accounting-tabs";
 import { StartReconcileForm } from "@/components/accounting/start-reconcile-form";

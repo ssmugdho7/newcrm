@@ -1,11 +1,11 @@
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { SolarAnswerForm, SolarPublicComment } from "@/components/solar/public-forms";
 import { SolarPublicShell, pageLocale } from "@/components/solar/public-shell";
 import { SolarReportBody } from "@/components/solar/solar-report";
 import { Panel } from "@/components/ui";
 import { ApiError, crmApi } from "@/lib/api";
 import { intlLocale } from "@/lib/i18n";
-import { translatorFor } from "@/lib/i18n-dictionary";
+import { translatorFor } from "@/lib/api";
 import type { PublicSolarProposal } from "@/lib/solar";
 
 export const metadata = { title: "Your solar proposal", robots: { index: false, follow: false } };
@@ -15,7 +15,7 @@ export default async function SolarProposalPage({ params, searchParams }: { para
   const { token } = await params;
   if (!/^[a-f0-9]{48}$/.test(token)) notFound();
   const locale = pageLocale((await searchParams).lang);
-  const t = translatorFor(locale);
+  const t = await translatorFor(locale);
   const proposal = await crmApi<{ data: PublicSolarProposal }>(`/public/solar/proposals/${token}`, { authenticated: false }).then((response) => response.data).catch((error) => {
     if (error instanceof ApiError && (error.status === 404 || error.status === 429)) notFound();
     throw error;

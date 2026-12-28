@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { ContactRound, FileUp, Plus, Search, Tags, UsersRound } from "lucide-react";
 import { CustomersTable } from "@/components/customers/customers-table";
 import type { CustomerGroup } from "@/components/customers/assignments";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { CustomerImportForm } from "@/components/customers/customer-import-form";
 import type { CustomerGroup } from "@/components/customers/assignments";

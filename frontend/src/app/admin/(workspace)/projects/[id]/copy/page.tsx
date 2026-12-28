@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { DeliveryPanel } from "@/components/delivery/list";
 import { CopyProjectForm } from "@/components/projects/copy-form";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import type { ReactNode } from "react";
 import { ListTable, type ListColumn } from "@/components/list-table";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
@@ -26,5 +26,5 @@ export function PaymentsTable({ rows, meta, per, filters, prefs, search, empty }
     lead={{ label: "#", cell: (row) => row.id }}
     name={{ label: t("Invoice"), cell: (row) => <>{row.invoice ? <Link href={`/admin/sales/${row.invoice.id}#payments`}>{row.invoice.number}</Link> : dash}{row.invoice && <small className="muted payment-title">{row.invoice.title}</small>}
       <span className="row-links no-print"><a href={`/document-pdf/receipt/${row.id}?view=1`} target="_blank" rel="noopener noreferrer">{t("Receipt")}<span className="visually-hidden"> {t("for payment {id}", { id: row.id })}</span></a></span></> }}
-    exportHref={`/sales-export/payments?${params}`} search={search} empty={empty} />;
+    exportHref={`/payment-export?${params}`} search={search} empty={empty} />;
 }

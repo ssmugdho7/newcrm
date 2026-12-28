@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/platform/router";
 import { AlertTriangle, CalendarPlus, CornerDownLeft, FilePenLine, FilePlus2, FileSignature, FolderPlus, Receipt, Search, UserPlus, type LucideIcon } from "lucide-react";
 import { allows, isGroup, type Access, type NavEntry, type SettingSection } from "./nav";
 import { useT } from "@/components/i18n-provider";

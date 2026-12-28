@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requireAdmin } from "./api";
 import { MAX_TELEGRAM_CHATS, type RecentChat } from "./telegram";
 

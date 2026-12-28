@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { Plus, ReceiptText, Repeat, Search, Settings2, Tags } from "lucide-react";
 import { SalesTable } from "./sales-table";
 import { FilterPanel } from "@/components/filter-panel";

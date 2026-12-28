@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata } from "@/platform/types";
 import { KbArticlePage, loadArticle } from "@/components/knowledge-base/pages";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {

@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { CheckForm } from "@/components/accounting/check-form";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { PrintButton } from "@/components/print-button";

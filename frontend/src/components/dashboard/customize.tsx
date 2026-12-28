@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { saveDashboardLayout } from "@/lib/dashboard-actions";

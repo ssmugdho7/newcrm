@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 
 const pagePath = /^\/admin(?:\/[a-z0-9-]+)*(?:\?[a-z0-9_=&-]*)?$/;
 

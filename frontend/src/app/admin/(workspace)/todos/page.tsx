@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Columns3, List } from "lucide-react";
 import { Panel } from "@/components/ui";
 import { NewTodo, TodoBoard } from "@/components/todos/todo-board";

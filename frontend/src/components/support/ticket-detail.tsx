@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { Panel } from "@/components/ui";
 import { ApiError, crmApi, getT, requireUser } from "@/lib/api";
 import { ticketId, ticketPage, ticketPriorities, ticketStatuses, type TicketDetail as Detail, type TicketQuery } from "@/lib/support";

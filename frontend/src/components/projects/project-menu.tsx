@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { ListChecks } from "lucide-react";

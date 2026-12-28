@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/platform/link";
+import { useRouter } from "@/platform/router";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Copy, Download, Eye, File as FileIcon, FileText, Folder, FolderInput, FolderPlus, Globe, Lock, MoreHorizontal, Pencil, Trash2, Upload, Users } from "lucide-react";
@@ -171,7 +171,6 @@ function Tile({ item, href, onMenu }: { item: Item; href: string; onMenu: (item:
   };
   let preview: ReactNode;
   if (item.type === "folder") preview = <Folder size={34} aria-hidden="true" />;
-  // eslint-disable-next-line @next/next/no-img-element -- streamed from the API through this site, sized by CSS
   else if (item.file.kind === "image" && item.file.previewable) preview = <img src={mediaFileHref(item.file.id, true)} alt="" loading="lazy" />;
   else preview = item.file.kind === "pdf" ? <FileText size={32} aria-hidden="true" /> : <FileIcon size={32} aria-hidden="true" />;
   return <li className={`media-tile ${item.type}`} onContextMenu={(event) => { event.preventDefault(); onMenu(item, event.clientX, event.clientY); }}>

@@ -1,5 +1,5 @@
 import "server-only";
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { ApiError, crmApi } from "@/lib/api";
 import type { Account, Contact, Conversion } from "./types";
 

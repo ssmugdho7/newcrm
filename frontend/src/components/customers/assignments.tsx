@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Button, Panel } from "@/components/ui";
 import { GroupsField } from "@/components/customers/groups-field";
 import { PeoplePicker } from "@/components/people-picker";

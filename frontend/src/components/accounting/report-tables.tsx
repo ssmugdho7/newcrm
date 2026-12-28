@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { DataTable } from "@/components/ui";
 import { money, type ReportLink, type ReportTable, type ReportTableRow, type TableReport } from "@/lib/accounting";
 import { intlLocale, type T } from "@/lib/i18n";

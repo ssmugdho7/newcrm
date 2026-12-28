@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Trash2 } from "lucide-react";

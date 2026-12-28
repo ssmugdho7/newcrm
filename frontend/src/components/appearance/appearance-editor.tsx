@@ -80,7 +80,6 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
   /** The picture visitors see now. Taking it off works at once, without publishing the rest. */
   const publishedImage = (id: AppearanceSlot, name: string) => appearance[`${id}_image`] && <div className="saved-picture wide" data-published={id}>
     <span className={`file-thumb ${id === "logo_dark" ? styles.onDark : ""}`} aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of the published image */}
       <img src={appearance[`${id}_image`] ?? ""} alt="" /></span>
     <span className="file-name"><strong>{t("In use now")}</strong><small>{t("A new file replaces it when you publish.")}</small></span>
     <DeleteDialog
@@ -147,7 +146,6 @@ export function AppearanceEditor({ appearance }: { appearance: Appearance }) {
           {logoSlots.map(({ id, name, hint }) => <div className={styles.slot} key={`${id}-${appearance[`${id}_image`]}`}>
             {imageField(id, name, hint)}
             {logoPreview[id] && <span className={`${styles.logoPreview} ${id === "logo_dark" ? styles.onDark : ""}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file */}
               <img src={logoPreview[id]} alt="" />
             </span>}
             {publishedImage(id, name)}

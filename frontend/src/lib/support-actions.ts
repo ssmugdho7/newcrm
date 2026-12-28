@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { revalidatePath } from "@/platform/cache";
+import { redirect } from "@/platform/navigation";
 import { can } from "./crm";
 import { ApiError, crmApi, getT, requireAdmin, requirePermission, requireUser } from "./api";
 import type { Area } from "./crm";

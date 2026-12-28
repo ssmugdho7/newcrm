@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { AppointmentForm, type AppointmentOptions } from "@/components/follow-up/appointment-form";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

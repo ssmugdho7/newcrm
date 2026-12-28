@@ -114,9 +114,7 @@ jobs:
       - name: Spanish wording covers every screen
         run: npm run i18n:check
       - name: Production build
-        env:
-          CRM_API_ORIGIN: http://127.0.0.1:8000
-        run: npm run build
+        run: npm run build && node scripts/compress.mjs
       - name: Dependency vulnerabilities
         run: npm audit --omit=dev --audit-level=high
 

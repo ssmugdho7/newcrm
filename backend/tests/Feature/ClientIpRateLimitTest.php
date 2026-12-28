@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** The sign-in rate limits must count each visitor, not the Next.js server that relays them. */
+/** The sign-in rate limits must count each visitor, not a server that relays them. */
 class ClientIpRateLimitTest extends TestCase
 {
     use RefreshDatabase;

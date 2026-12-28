@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { CreateLeadForm } from "@/components/create-lead-form";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

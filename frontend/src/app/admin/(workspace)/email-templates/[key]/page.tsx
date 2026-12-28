@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ArrowLeft } from "lucide-react";
 import { EmailTemplateEditor } from "@/components/email-templates/editor";
 import { ApiError, crmApi, getT, requireAdmin, translatedTitle } from "@/lib/api";

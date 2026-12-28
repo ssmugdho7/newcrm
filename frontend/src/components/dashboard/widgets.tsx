@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowRight, CalendarDays, ClipboardList, ListTodo, ReceiptText } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import type { Dashboard } from "@/lib/crm";

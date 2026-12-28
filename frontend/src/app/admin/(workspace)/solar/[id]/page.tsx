@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { DeleteSolarAnalysis, SolarContractForm, SolarProposalCard, SolarStep } from "@/components/solar/analysis-actions";
 import { SolarReportBody } from "@/components/solar/solar-report";

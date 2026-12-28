@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Lock, Paperclip, Pin, Trash2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { Menu } from "@/components/menu";
 import { Button, buttonClass } from "@/components/ui";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
 import { deleteNotes } from "@/lib/note-actions";
-import { noteParams, type NoteFilters, type NoteRow } from "@/lib/notes";
+import { noteParams, noteQuery, type NoteFilters, type NoteRow } from "@/lib/notes";
 import { businessZone } from "@/lib/follow-up";
 import { LabelPill, PriorityPill, ShareNote, Swatch } from "./note-parts";
 
@@ -39,7 +39,7 @@ export function NotesTable({ rows, meta, per, filters, prefs, search, empty }: P
     { id: "by", label: t("Created by"), extra: true, cell: (row) => row.by ?? t("Former staff") },
   ];
   const params = noteParams(filters).toString();
-  const file = (format: string, ids?: number[]) => `/note-export?${params}&format=${format}${ids ? `&ids=${ids.join(",")}` : ""}`;
+  const file = (format: string, ids?: number[]) => `/note-export?${noteQuery(filters)}&format=${format}${ids ? `&ids=${ids.join(",")}` : ""}`;
   return <>
     <ListTable list="note" label={t("Notes")} base={base} params={params} sort={filters.sort} dir={filters.dir} prefs={prefs} per={per} meta={meta} rows={rows} columns={columns}
       lead={{ label: "#", sort: "number", cell: (row) => row.id }}

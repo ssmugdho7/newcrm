@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { DepartmentsPanel } from "@/components/support/departments";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { StaffMember } from "@/lib/crm";

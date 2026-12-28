@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { FileSignature, Plus } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

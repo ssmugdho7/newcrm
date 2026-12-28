@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ListChecks, Repeat } from "lucide-react";
@@ -18,7 +18,7 @@ import type { Task } from "@/lib/delivery";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
 import { formatDay } from "@/lib/sales";
 import { deleteTasks } from "@/lib/task-actions";
-import { taskParams, type TaskFilters } from "@/lib/task-list";
+import { taskParams, taskQuery, type TaskFilters } from "@/lib/task-list";
 import { startTimer, stopTimer } from "@/lib/work-actions";
 
 type Props = {
@@ -64,9 +64,9 @@ export function TasksTable({ rows, staff, meta, per, filters, prefs, today, mana
           {task.can_edit && <button type="button" className="danger-text" onClick={() => setAsking({ what: "delete", rows: [task] })}>{t("Delete")}{name}</button>}</span></>; } }}
       rowClass={(task) => task.status === "completed" ? "row-off" : undefined} rowTitle={(task) => task.name}
       bulk={(chosen, clear) => <><Button type="button" size="compact" onClick={() => setAsking({ what: "change", rows: chosen, clear })}><ListChecks size={15} aria-hidden="true" />{t("Change selected")}</Button>
-        <Menu label={t("More")} size="compact" align="start"><a className="menu-item" href={`/task-export?${params}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
+        <Menu label={t("More")} size="compact" align="start"><a className="menu-item" href={`/task-export?${taskQuery(filters, true)}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
           <button type="button" className="menu-item danger-text" onClick={() => setAsking({ what: "delete", rows: chosen, clear })}>{t("Delete selected")}</button></Menu></>}
-      exportHref={`/task-export?${params}`} search={search} empty={empty} />
+      exportHref={`/task-export?${taskQuery(filters)}`} search={search} empty={empty} />
     {asking?.what === "delete" && createPortal(<DeletePrompt title={asking.rows.length === 1 ? t("Move “{title}” to Trash?", { title: asking.rows[0].name }) : t("Move the {count} selected to Trash?", { count: asking.rows.length })}
       description={t("The task will disappear from staff and customer views until it is restored.")}
       action={async (state, data) => { const result = await deleteTasks(asking.rows.map(({ id }) => id), state, data); if (result.saved) asking.clear?.(); return result; }} onClose={() => setAsking(null)} />, document.body)}

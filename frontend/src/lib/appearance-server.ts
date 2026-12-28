@@ -1,5 +1,5 @@
 import "server-only";
-import { cache } from "react";
+import { cache } from "@/platform/cache";
 import { crmApi } from "./api";
 import { appearanceColorFields, appearanceColorPattern, appearanceDefaults, appearanceIdPattern, appearanceSlots, type Appearance } from "./appearance";
 

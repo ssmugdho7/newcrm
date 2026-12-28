@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useState } from "react";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { saveBudget } from "@/lib/accounting-extras-actions";

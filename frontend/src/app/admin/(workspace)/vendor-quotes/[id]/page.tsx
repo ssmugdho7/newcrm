@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { QuoteControls, QuoteForm } from "@/components/purchasing/vendor-quote-forms";
 import { Panel } from "@/components/ui";
 import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

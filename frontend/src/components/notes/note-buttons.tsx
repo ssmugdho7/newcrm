@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Share2 } from "lucide-react";

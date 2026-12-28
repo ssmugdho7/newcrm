@@ -18,7 +18,7 @@ Ask for one change per request. Large redesigns go page by page so each pull req
 ## What happens next
 
 1. Claude follows `CLAUDE.md` and the `build-feature` skill: reads the legacy behavior map, writes tests for the access rules, builds on a branch.
-2. The `qa` skill runs guardrails, Laravel and Next.js checks, the browser checks for staff and customer flows, a security review of the diff, and phone/desktop screenshots.
+2. The `qa` skill runs guardrails, Laravel and frontend checks, the browser checks for staff and customer flows, a security review of the diff, and phone/desktop screenshots.
 3. A pull request opens with the template filled in. GitHub Actions reruns every check. A failing check blocks the merge.
 4. The owner reviews and merges. Deploying is separate and needs the owner's go-ahead (`deploy` skill).
 

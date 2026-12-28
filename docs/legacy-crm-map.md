@@ -1,6 +1,6 @@
 # Smart Choice CRM behavior and migration map
 
-This is a source map for the Next.js and Laravel rebuild. Use it to decide which rules a new feature must preserve, where to inspect them, and what to test before switching traffic.
+This is a source map for the Laravel and React rebuild. Use it to decide which rules a new feature must preserve, where to inspect them, and what to test before switching traffic.
 
 ## Evidence and scope
 

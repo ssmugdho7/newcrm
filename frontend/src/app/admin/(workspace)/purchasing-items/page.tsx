@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Boxes, Search } from "lucide-react";
 import { NewPurchasingItem, PurchasingItemRow } from "@/components/purchasing/purchasing-items";
 import { Panel, buttonClass } from "@/components/ui";

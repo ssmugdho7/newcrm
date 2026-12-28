@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, FileText, Scale, Wallet } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import { CashChart } from "@/components/finance/cash-chart";

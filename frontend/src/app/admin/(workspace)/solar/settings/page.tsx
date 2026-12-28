@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { SolarEquipmentForm, SolarSettingsForm, SolarUtilityForm } from "@/components/solar/settings-forms";
 import { Panel } from "@/components/ui";

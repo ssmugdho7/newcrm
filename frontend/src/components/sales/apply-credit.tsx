@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Button, DataTable, Panel } from "../ui";
 import { applyCredit } from "@/lib/sales-actions";
 import { formatDay, usd, type SalesDocument } from "@/lib/sales";

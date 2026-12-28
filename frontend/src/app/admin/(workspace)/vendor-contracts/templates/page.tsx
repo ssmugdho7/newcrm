@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Plus } from "lucide-react";
 import { Panel } from "@/components/ui";
 import { NewTemplateForm, TemplateCard } from "@/components/purchasing/vendor-contract-forms";

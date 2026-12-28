@@ -1,6 +1,6 @@
 import { can } from "@/lib/crm";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { Plus } from "lucide-react";
 import { VendorFiles, VendorForm } from "@/components/purchasing/vendor-form";
 import { ApplicationReview } from "@/components/purchasing/vendor-application";

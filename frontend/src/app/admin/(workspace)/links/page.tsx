@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ExternalLink, Link2, Search } from "lucide-react";
 import { LinkTools, NewLink } from "@/components/links/link-forms";
 import styles from "@/components/links/links.module.css";

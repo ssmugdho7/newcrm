@@ -1,15 +1,19 @@
 import "server-only";
-import { cookies, headers as requestHeaders } from "next/headers";
-import { redirect } from "next/navigation";
-import { cache } from "react";
+import { cache } from "@/platform/cache";
+import { cookies } from "@/platform/cookies";
+import { redirect } from "@/platform/navigation";
 import { can, portalCan, type Area, type Permission, type PortalPermission, type User } from "./crm";
-import type { Locale, T } from "./i18n";
-import { translatorFor } from "./i18n-dictionary";
+import { english, type Locale, type T } from "./i18n";
+import { startingAnswer } from "./start";
 
-export const sessionCookie = "smart_choice_session";
-/** Holds an administrator's own session while they look at the portal as a contact (lib/session.ts). */
-export const visitCookie = "smart_choice_visit";
-export const sessionSeconds = 8 * 60 * 60;
+/**
+ * The session itself is in a cookie that scripts can't read: Laravel sets it at sign-in and reads it on every call
+ * (backend/app/Http/Middleware/BrowserSession.php). These two only say that there is one, so a signed-out visitor's page
+ * doesn't ask in vain.
+ */
+export const signedInCookie = "smart_choice_signed_in";
+/** An administrator looks at the portal as a contact, and their own session waits. */
+export const visitingCookie = "smart_choice_visiting";
 
 export class ApiError extends Error {
   /** `reason` is what the API said about a 409: why this can't be done right now. */
@@ -18,49 +22,26 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * Forwards the visitor's IP to the API with the shared proxy secret, so the API's sign-in and
- * password rate limits count each visitor separately instead of everyone as this server.
- * Netlify sets x-nf-client-connection-ip itself; visitors cannot choose it.
- */
-export async function forwardClientIp(headers: Headers) {
-  const secret = process.env.CRM_PROXY_SECRET;
-  if (!secret) return;
-  const source = process.env.CRM_CLIENT_IP_HEADER || "x-nf-client-connection-ip";
-  let ip: string | undefined;
-  try {
-    ip = (await requestHeaders()).get(source)?.split(",")[0]?.trim();
-  } catch {
-    return; // Outside a request (build time): nothing to forward.
-  }
-  if (!ip || ip.length > 45 || !/^[0-9a-fA-F:.]+$/.test(ip)) return;
-  headers.set("X-CRM-Proxy-Secret", secret);
-  headers.set("X-CRM-Client-IP", ip);
-}
-
 export async function crmApi<T>(path: string, options: { method?: string; body?: unknown; authenticated?: boolean; timeoutMs?: number } = {}): Promise<T> {
-  const origin = process.env.CRM_API_ORIGIN;
-  if (!origin) throw new ApiError(503);
-  const headers = new Headers({ Accept: "application/json" });
-  if (options.authenticated !== false) {
-    const token = (await cookies()).get(sessionCookie)?.value;
-    if (!token) throw new ApiError(401);
-    headers.set("Authorization", `Bearer ${token}`);
-  }
+  // Laravel takes the session cookie only together with this header, which other sites cannot send.
+  const headers = new Headers({ Accept: "application/json", "X-CRM-Browser": options.authenticated === false ? "guest" : "session" });
+  if (options.authenticated !== false && !(await cookies()).has(signedInCookie)) throw new ApiError(401);
   const body = options.body instanceof FormData
     ? options.body
     : options.body === undefined ? undefined : JSON.stringify(options.body);
   if (typeof body === "string") headers.set("Content-Type", "application/json");
-  await forwardClientIp(headers);
 
   const method = options.method ?? "GET";
-  const ask = () => fetch(new URL(`/api/v1${path}`, origin), {
+  const known = method === "GET" ? startingAnswer(path) : undefined;
+  if (known !== undefined) return known as T;
+  const ask = () => fetch(`/api/v1${path}`, {
     method,
     body,
     headers,
     cache: "no-store",
+    credentials: "same-origin",
     redirect: "error",
-    signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
+    signal: AbortSignal.timeout(options.timeoutMs ?? 20_000),
   }).catch((error: unknown) => {
     // Whoever waited this long already is not sent back to the end of the line.
     if (error instanceof Error && error.name === "TimeoutError") throw new ApiError(503);
@@ -87,7 +68,7 @@ const currentUser = cache(async () => {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;
   }
-});
+}, 20);
 
 /** The signed-in person's language (their profile setting), English when signed out. */
 export async function currentLocale(): Promise<Locale> {
@@ -100,13 +81,16 @@ export function translatedTitle(title: string) {
   return async () => ({ title: (await getT())(title) });
 }
 
-/** Translator for the signed-in person's language, for server components and actions. */
+/** Translator for a language. All the Spanish wording is a large file, so it only comes when somebody reads Spanish. */
+export const translatorFor = async (locale: Locale): Promise<T> => locale === "es" ? (await import("./i18n-dictionary")).inSpanish : english;
+
+/** Translator for the signed-in person's language, for pages and actions. */
 export const getT = cache(async (): Promise<T> => translatorFor(await currentLocale()));
 
 export async function requireUser(area: Area) {
   const user = await currentUser();
   // The look at the portal is over, by time or by going to a staff page: back to their own session.
-  if ((!user || (area === "staff" && user.portal_visit)) && (await cookies()).has(visitCookie)) redirect("/portal-visit/end");
+  if ((!user || (area === "staff" && user.portal_visit)) && (await cookies()).has(visitingCookie)) redirect("/portal-visit/end");
   if (!user) redirect(area === "staff" ? "/admin/sign-in" : "/sign-in");
   if (area === "staff" && user.role === "customer") redirect("/portal");
   if (area === "customer" && user.role !== "customer") redirect("/admin");

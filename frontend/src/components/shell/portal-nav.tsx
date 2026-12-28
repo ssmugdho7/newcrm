@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/platform/link";
+import { usePathname } from "@/platform/router";
 import { CircleHelp, FileSignature, FileText, Files, FolderOpen, Headphones, ShoppingBag } from "lucide-react";
 import { useT } from "@/components/i18n-provider";
 

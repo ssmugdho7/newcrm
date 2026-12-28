@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { Columns3, FileInput, List, Plus, Search, Settings2, Upload, UsersRound } from "lucide-react";
 import { FilterPanel } from "@/components/filter-panel";
 import { leadCard } from "@/components/leads/lead-card";

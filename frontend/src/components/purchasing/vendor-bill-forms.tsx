@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useState } from "react";
 import { Ban, Receipt, RotateCcw, Wallet } from "lucide-react";
 import { Button, Panel, buttonClass } from "@/components/ui";

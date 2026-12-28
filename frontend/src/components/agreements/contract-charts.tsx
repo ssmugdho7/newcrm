@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Panel } from "@/components/ui";
 import type { ContractSummary } from "@/lib/agreements";
 import { usd, usdShort } from "@/lib/sales";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ListChecks } from "lucide-react";
@@ -13,7 +13,7 @@ import { Menu } from "@/components/menu";
 import { Button } from "@/components/ui";
 import { formatDate } from "@/lib/crm";
 import { changeCustomers, deleteCustomers, type CustomerActionState } from "@/lib/customer-actions";
-import { customerKinds, customerParams, whatsappHref, type CustomerFields, type CustomerFilters, type CustomerRow } from "@/lib/customer-list";
+import { customerKinds, customerParams, customerQuery, whatsappHref, type CustomerFields, type CustomerFilters, type CustomerRow } from "@/lib/customer-list";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
 import { formatDay, usd } from "@/lib/sales";
 
@@ -66,9 +66,9 @@ export function CustomersTable({ rows, fields, groups, meta, per, filters, prefs
         <button type="button" className="menu-item" onClick={() => void apply(chosen, "activate", clear)}>{t("Make active")}</button>
         <button type="button" className="menu-item" onClick={() => void apply(chosen, "deactivate", clear)}>{t("Make inactive")}</button>
         <button type="button" className="menu-item" onClick={() => setAsking({ what: "groups", rows: chosen, clear })}>{t("Set groups…")}</button>
-        <a className="menu-item" href={`/customer-export?${params}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
+        <a className="menu-item" href={`/customer-export?${customerQuery(filters)}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
         <button type="button" className="menu-item danger-text" onClick={() => setAsking({ what: "delete", rows: chosen, clear })}>{t("Delete selected")}</button></Menu>}
-      exportHref={`/customer-export?${params}`} search={search} empty={empty} />
+      exportHref={`/customer-export?${customerQuery(filters)}`} search={search} empty={empty} />
     {asking?.what === "delete" && createPortal(<DeletePrompt title={asking.rows.length === 1 ? t("Delete “{title}”?", { title: asking.rows[0].name }) : t("Delete the {count} selected?", { count: asking.rows.length })}
       description={t("The customer and its contacts are gone for good. Customers with projects, documents or other records are kept: make those inactive instead.")}
       action={async (state, data) => { const result = await deleteCustomers(asking.rows.map(({ id }) => id), state, data); if (result.saved) asking.clear?.(); return result; }} onClose={() => setAsking(null)} />, document.body)}

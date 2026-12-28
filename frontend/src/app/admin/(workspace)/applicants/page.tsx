@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ExternalLink, Paperclip, Search, UserRoundSearch } from "lucide-react";
 import styles from "@/components/applicants/applicants.module.css";
 import { DataTable, Panel, buttonClass } from "@/components/ui";

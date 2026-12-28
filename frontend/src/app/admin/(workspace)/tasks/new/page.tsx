@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { TaskForm } from "@/components/delivery/forms";
 import { Panel } from "@/components/ui";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

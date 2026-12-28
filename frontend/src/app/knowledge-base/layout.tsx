@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Brand } from "@/components/brand";
 import { buttonClass } from "@/components/ui";
 

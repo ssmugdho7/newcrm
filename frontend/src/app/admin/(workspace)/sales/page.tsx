@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect } from "@/platform/navigation";
 
 const views: Record<string, string> = {
   estimates: "/admin/estimates", credits: "/admin/credit-notes", due: "/admin/invoices?state=unpaid_any", overdue: "/admin/invoices?state=overdue", paid: "/admin/invoices?state=paid", drafts: "/admin/invoices?state=draft",

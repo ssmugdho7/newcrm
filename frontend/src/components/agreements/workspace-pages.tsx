@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound, redirect } from "@/platform/navigation";
 import { Eye, FileText, Lock, Mail, Pencil, UserRound } from "lucide-react";
 import { AgreementActions } from "./agreement-actions-bar";
 import { AgreementComments } from "./agreement-comments";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { GroupForm, PersonPicker } from "@/components/chat/forms";
 import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { ChatIndex } from "@/lib/chat";

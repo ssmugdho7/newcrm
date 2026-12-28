@@ -18,7 +18,7 @@ export function LeadImportForm({ catalog, staff }: { catalog: LeadCatalog; staff
   const [state, action, pending] = useActionState(importLeads, {});
   const result = state.result;
   return <form action={action} className="form-stack">
-    <FileField name="file" label={t("CSV file")} required accept=".csv,text/csv" maxBytes={megabytes(2)} keep={!result || result.dry_run} hint={<>{t("Save your spreadsheet as CSV. The first row names the columns, and a Name column is required. Up to 2,000 leads and 2 MB.")} <a href="/lead-import-template.csv" download>{t("Download a template")}</a>.</>} />
+    <FileField name="file" label={t("CSV file")} required accept=".csv,text/csv" maxBytes={megabytes(2)} keep={!result || result.dry_run} hint={<>{t("Save your spreadsheet as CSV. The first row names the columns, and a Name column is required. Up to 2,000 leads and 2 MB.")} <a href={`${import.meta.env.BASE_URL}lead-import-template.csv`} download>{t("Download a template")}</a>.</>} />
     <div className="form-grid">
       <ManagedField list="lead-statuses" label={t("Status for every lead")} name="status" required options={listChoices(catalog.statuses)} start={catalog.statuses[0]?.key} />
       <ManagedField list="lead-sources" label={t("Source")} name="source" required options={listChoices(catalog.sources)} start={catalog.sources.some((source) => source.key === "other") ? "other" : catalog.sources[0]?.key} />

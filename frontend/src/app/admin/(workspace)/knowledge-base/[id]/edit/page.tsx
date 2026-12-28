@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ArticleForm } from "@/components/knowledge-base/article-form";
 import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { KbArticle, KbList } from "@/lib/knowledge-base";

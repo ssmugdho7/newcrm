@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi } from "./api";
 import { appearanceDefaults, appearanceImageMaxBytes, appearanceImageTypes, appearanceSlots, type AppearanceSlot, type AppearanceState } from "./appearance";
 

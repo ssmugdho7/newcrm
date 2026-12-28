@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useCallback, useState } from "react";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { PartyPicker } from "@/components/agreements/party-picker";
 import { FileField } from "@/components/file-field";
 import { useT } from "@/components/i18n-provider";

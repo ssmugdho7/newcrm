@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Panel, DataTable, Button } from "@/components/ui";
 import { PrintButton } from "@/components/print-button";
 import { formatDay, usd } from "@/lib/sales";

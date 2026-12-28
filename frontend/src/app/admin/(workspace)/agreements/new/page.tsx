@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect } from "@/platform/navigation";
 
 export default async function NewAgreement({ searchParams }: { searchParams: Promise<{ kind?: string; customer?: string; lead?: string }> }) {
   const { kind, customer, lead } = await searchParams;

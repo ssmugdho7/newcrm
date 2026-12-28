@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useEffect, useRef } from "react";
 
 export type RecordTab = { id: string; label: string; count?: number };

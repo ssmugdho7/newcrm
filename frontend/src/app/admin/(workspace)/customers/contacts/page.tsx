@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { ArrowLeft, ContactRound, Search } from "lucide-react";
 import { ContactsTable } from "@/components/customers/contacts-table";
 import { Panel } from "@/components/ui";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Plus, Search } from "lucide-react";
 import { BookGrid, staffPaths, TrainingArticleList } from "@/components/training/views";
 import { buttonClass } from "@/components/ui";

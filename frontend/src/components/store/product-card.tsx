@@ -9,7 +9,6 @@ export function ProductCard({ product, children, footer, dimmed }: { product: St
   const prices = [product.current_price_cents, ...product.options.map((option) => option.price_cents)];
   const range = product.options.length > 0 && Math.min(...prices) !== Math.max(...prices) ? [Math.min(...prices), Math.max(...prices)] as const : null;
   return <li className={`panel ${styles.card}${dimmed ? ` ${styles.hidden}` : ""}`}>
-    {/* eslint-disable-next-line @next/next/no-img-element -- streamed from the API, sizes vary */}
     {product.has_image ? <img className={styles.picture} src={imageUrl(product)} alt="" loading="lazy" /> : <span className={styles.blank}><ImageOff size={22} aria-hidden="true" /></span>}
     <div className={styles.body}>
       <h3>{product.name}</h3>

@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { ReconcileForm } from "@/components/accounting/reconcile-form";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { DataTable, Panel, buttonClass } from "@/components/ui";

@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { Fragment, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { CustomFields } from "@/components/custom-fields/custom-fields";

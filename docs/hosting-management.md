@@ -18,7 +18,7 @@ The CRM stores the token in an encrypted database column under Laravel's `APP_KE
 
 ## Operation boundaries
 
-- Laravel permits hosting access to CRM administrators. The browser submits to Next.js using the normal staff session. Only Laravel contacts the approved UAPI origin. It enforces HTTPS, disables redirects and uses bounded timeouts. It exposes specific application routes instead of forwarding arbitrary cPanel operations.
+- Laravel permits hosting access to CRM administrators. The browser submits to Laravel using the normal staff session. Only Laravel contacts the approved UAPI origin. It enforces HTTPS, disables redirects and uses bounded timeouts. It exposes specific application routes instead of forwarding arbitrary cPanel operations.
 - Password requests send the password in the form body. The service does not store mailbox passwords, forward upstream bodies, or log secrets. Successful changes log the CRM actor, operation and affected address. Use the configured Laravel log destination to retain those events.
 - Type `DELETE` to remove a connection, mailbox or forwarder. cPanel mailbox deletion removes the mailbox and stored messages. The CRM Trash does not control Bluehost data.
 - If a request times out, reload the relevant list before retrying. The provider may have applied the change before the connection ended.

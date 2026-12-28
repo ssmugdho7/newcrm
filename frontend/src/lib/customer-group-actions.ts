@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, getT, requirePermission } from "./api";
 
 export type GroupState = { saved?: boolean; message?: string; fields?: Record<string, string[]> };

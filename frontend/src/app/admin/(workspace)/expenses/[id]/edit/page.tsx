@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { ExpenseForm, type ExpenseOptions } from "@/components/finance/expense-form";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

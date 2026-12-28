@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requireAdmin, requirePermission, requireUser } from "./api";
 
 export type PhoneState = { message?: string; saved?: boolean; fields?: Record<string, string[]>; stamp?: number };

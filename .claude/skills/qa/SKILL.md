@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Quality, security and UX verification for the Smart Choice CRM rebuild - runs guardrails, Laravel and Next.js checks, browser tests for staff and customer flows, a security review of the diff, and phone-width screenshots, then writes a pass/fail report. Use before opening or merging a pull request, after any UI or permission change, or when asked to test.
+description: Quality, security and UX verification for the Smart Choice CRM rebuild - runs guardrails, Laravel and frontend checks, browser tests for staff and customer flows, a security review of the diff, and phone-width screenshots, then writes a pass/fail report. Use before opening or merging a pull request, after any UI or permission change, or when asked to test.
 ---
 
 # QA and security check
@@ -33,7 +33,7 @@ Check each and note the evidence (file:line):
 - **Validation and mass assignment**: Form Request or `validate()` on every input; no `$request->all()` into `create/update`; `$fillable` doesn't include role, account or ownership fields that users shouldn't set.
 - **Files**: upload size and type checked by content; stored on the private disk; downloads authorized per record; no user-controlled paths.
 - **Output**: no `dangerouslySetInnerHTML` or `{!! !!}` with user content; links built from user input are `https:` only.
-- **Secrets and server boundary**: tokens and `CRM_API_ORIGIN` stay in server-only code; nothing sensitive logged or returned in errors.
+- **Secrets and server boundary**: no key, secret or token in `frontend/` (all of it reaches the browser); the session stays in the HttpOnly cookie; nothing sensitive logged or returned in errors.
 - **Abuse**: login, uploads and other expensive writes are rate limited; destructive actions need typed confirmation and are soft-deleted where the existing modules do so.
 - **Outbound requests**: provider calls use fixed, trusted origins (no SSRF via user-supplied URLs).
 

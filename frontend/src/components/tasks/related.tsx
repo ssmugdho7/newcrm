@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { relatedKinds, type Task } from "@/lib/delivery";
 import { useT } from "#use-t";
 

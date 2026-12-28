@@ -1,5 +1,5 @@
 import "server-only";
-import { cache } from "react";
+import { cache } from "@/platform/cache";
 import { crmApi } from "./api";
 import type { LeadCatalog } from "./leads";
 

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requirePermission } from "./api";
 import { parseCents } from "./sales";
 import type { SecretField, TeamMember } from "./team";

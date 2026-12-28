@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { BankImportForm } from "@/components/accounting/bank-import-form";
 import { Panel, buttonClass } from "@/components/ui";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";

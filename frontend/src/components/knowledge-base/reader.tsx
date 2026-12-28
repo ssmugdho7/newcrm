@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { BookOpen, ChevronRight, Search } from "lucide-react";
 import { buttonClass, Panel } from "@/components/ui";
 import type { T } from "@/lib/i18n";

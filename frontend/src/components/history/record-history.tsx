@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { History } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
 import { crmApi, getT } from "@/lib/api";

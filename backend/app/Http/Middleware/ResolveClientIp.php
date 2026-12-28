@@ -7,11 +7,10 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The Next.js server calls this API for every visitor, so without help every request comes from
- * the frontend host's address and the sign-in rate limits would treat all visitors as one.
+ * Visitors reach this application directly. When another server passes their requests on, all of them
+ * come from its address and the sign-in rate limits would treat all visitors as one.
  *
- * When the frontend proves it is the frontend (a shared secret in X-CRM-Proxy-Secret), the
- * visitor address it forwards in X-CRM-Client-IP becomes the request IP. Anyone else's copy of
+ * When that server proves who it is (a shared secret in X-CRM-Proxy-Secret), the visitor address it forwards in X-CRM-Client-IP becomes the request IP. Anyone else's copy of
  * these headers is ignored, so a direct caller cannot pick a fresh rate-limit bucket per request.
  */
 class ResolveClientIp

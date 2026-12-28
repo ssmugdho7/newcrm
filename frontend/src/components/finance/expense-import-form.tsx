@@ -16,7 +16,7 @@ export function ExpenseImportForm({ categories }: { categories: ExpenseCategory[
   const [state, action, pending] = useActionState(importExpenses, {});
   const { result } = state;
   return <form action={action} className="form-stack">
-    <FileField name="file" label={t("CSV file")} required accept=".csv,text/csv" maxBytes={megabytes(2)} keep={!result || result.dry_run} hint={<>{t("Save your spreadsheet as CSV. The first row names the columns: Date, Amount and Name are required. Up to 2,000 expenses and 2 MB.")} <a href="/expense-import-template.csv" download>{t("Download a template")}</a>.</>} />
+    <FileField name="file" label={t("CSV file")} required accept=".csv,text/csv" maxBytes={megabytes(2)} keep={!result || result.dry_run} hint={<>{t("Save your spreadsheet as CSV. The first row names the columns: Date, Amount and Name are required. Up to 2,000 expenses and 2 MB.")} <a href={`${import.meta.env.BASE_URL}expense-import-template.csv`} download>{t("Download a template")}</a>.</>} />
     <ManagedField list="expense-categories" label={t("Category for rows without one")} name="category" required options={listChoices(categories, t)} start={categories.some(({ key }) => key === "other") ? "other" : categories[0]?.key}>
       <small className="field-hint">{t("Also for a category that isn't on your list.")}</small></ManagedField>
     {state.message && <p className="notice error" role="alert">{t(state.message)}</p>}

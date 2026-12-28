@@ -26,7 +26,6 @@ export function VendorContractBody({ contract, companyLabel = "Company", vendorL
     {signatures.map((signature) => <Panel className="agreement-signed" key={signature.label}>
       <h2>{t("Signed for {label}", { label: t(signature.label) })}{signature.at && <> {t("on {date}", { date: formatDay(signature.at.slice(0, 10), undefined, t.locale) })}</>}</h2>
       {signature.name && <p>{t("By")} <strong>{signature.name}</strong></p>}
-      {/* eslint-disable-next-line @next/next/no-img-element -- a stored data: URL, not an optimisable asset */}
       {signature.image && <img className="signature-image" src={signature.image} alt={t("Signature of {name}", { name: signature.name ?? signature.label })} />}
     </Panel>)}
   </>;

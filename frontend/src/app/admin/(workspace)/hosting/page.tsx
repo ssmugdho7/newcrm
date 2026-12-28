@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
+import Link from "@/platform/link";
+import { redirect } from "@/platform/navigation";
 import { Cloud, Globe, Mail, Forward } from "lucide-react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { Button, DataTable, Panel, buttonClass } from "@/components/ui";

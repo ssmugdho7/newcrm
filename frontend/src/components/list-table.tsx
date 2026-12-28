@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/platform/link";
+import { useRouter } from "@/platform/router";
 import { useState, useTransition, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Columns3, Download, RefreshCw } from "lucide-react";
 import { Menu } from "@/components/menu";

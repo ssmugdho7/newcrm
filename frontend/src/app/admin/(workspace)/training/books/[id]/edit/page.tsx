@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { BookForm } from "@/components/training/book-form";
 import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { StaffMember } from "@/lib/crm";

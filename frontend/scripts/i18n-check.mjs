@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const config = ts.getParsedCommandLineOfConfigFile(`${root}tsconfig.json`, { noEmit: true, incremental: false }, { ...ts.sys, onUnRecoverableConfigFileDiagnostic(problem) { throw new Error(ts.flattenDiagnosticMessageText(problem.messageText, "\n")); } });
-const program = ts.createProgram(config.fileNames.filter((name) => !name.includes("/.next/")), config.options);
+const program = ts.createProgram(config.fileNames, config.options);
 const checker = program.getTypeChecker();
 const sources = program.getSourceFiles().filter((file) => file.fileName.startsWith(`${root}src/`));
 const dictionaries = ["src/lib/i18n-es.ts", "src/lib/i18n-es-staff.ts", "src/lib/i18n-es-api.ts"].map((name) => program.getSourceFile(root + name));
@@ -102,7 +102,8 @@ function texts(expression, property, found = new Set(), depth = 0) {
 // Pages for people who are signed out, or who aren't users (vendors, applicants, website visitors), stay in English.
 const englishOnly = /\/(sign-in-form|sign-in-page|signup-form|application-form|booking-form|vendor-application|vendor-portal|confirm-receipt|password-forms|public-[\w-]+)\.tsx$|\/src\/app\/(?!admin\/\(workspace\)|portal\/)|\/lib\/(appearance|media-proxy|pdf-proxy)\.ts$/;
 // The voice answers in the language that was spoken, not the reader's, so these files hold both languages side by side.
-const bothLanguages = /\/components\/voice\/(text|catalog|answers|reach|talk|exact)\.ts$/;
+// So does the page for an address that doesn't exist: nobody knows yet who reads it.
+const bothLanguages = /\/components\/voice\/(text|catalog|answers|reach|talk|exact)\.ts$|\/platform\/router\.tsx$/;
 const shownKeys = new Set(["label", "title", "name", "description", "hint", "help", "off", "empty", "heading", "summary", "blurb"]);
 
 /** A name or sentence kept in a constant: { label: "Chime" }, ["brand_name", "Brand name"] or { off: "Not connected" }. */
@@ -143,7 +144,7 @@ function findBare(node, file) {
 
 for (const file of sources) {
   if (dictionaries.includes(file)) continue;
-  const screen = file.fileName.endsWith(".tsx") && !englishOnly.test(file.fileName);
+  const screen = file.fileName.endsWith(".tsx") && !englishOnly.test(file.fileName) && !bothLanguages.test(file.fileName);
   const action = /actions\.ts$|\/app\/help-chat\/route\.ts$/.test(file.fileName);
   (function visit(node) {
     if (ts.isCallExpression(node) && node.arguments[0]) {

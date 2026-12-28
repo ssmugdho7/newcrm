@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Download } from "lucide-react";
 import { AccountingTabs } from "@/components/accounting/accounting-tabs";
 import { ReportTables } from "@/components/accounting/report-tables";

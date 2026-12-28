@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/platform/link";
+import { usePathname } from "@/platform/router";
 import { Plus, Search, UsersRound } from "lucide-react";
 import { buttonClass } from "@/components/ui";
+import { askCrm } from "@/lib/ask-crm";
 import { chatChangedEvent, type ChatIndex, type ChatRoomSummary } from "@/lib/chat";
 import { initials } from "@/lib/crm";
 import { timeAgo } from "@/lib/work";
@@ -20,7 +21,7 @@ export function RoomList({ initial, now }: { initial: ChatRoomSummary[]; now: nu
     let live = true;
     const load = async () => {
       if (document.visibilityState !== "visible") return;
-      const response = await fetch("/chat-feed/rooms").catch(() => null);
+      const response = await askCrm("/chat/rooms").catch(() => null);
       if (!response?.ok || !live) return;
       const index = await response.json().catch(() => null) as ChatIndex | null;
       if (live && index) { setRooms(index.data); setClock(Date.now()); }

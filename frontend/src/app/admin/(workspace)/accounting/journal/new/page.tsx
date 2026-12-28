@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { JournalForm } from "@/components/accounting/journal-form";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { ChartOfAccounts } from "@/lib/accounting";

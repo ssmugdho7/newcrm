@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { MediaLibrary } from "@/components/media/media-library";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { MediaListing } from "@/lib/media";

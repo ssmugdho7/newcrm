@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { BankChange, Outcome, UndoSort } from "@/components/accounting/bank-list";
 import { BankSortForm } from "@/components/accounting/bank-sort-form";
 import { Panel, buttonClass } from "@/components/ui";

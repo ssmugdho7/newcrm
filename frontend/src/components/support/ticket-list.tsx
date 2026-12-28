@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { MessageSquare, Plus } from "lucide-react";
 import { Button, buttonClass, DataTable, Panel } from "@/components/ui";
 import { crmApi, getT, requireUser } from "@/lib/api";

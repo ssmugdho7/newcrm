@@ -1,6 +1,6 @@
 # Browser checks
 
-Playwright checks for the staff workspace and customer portal. They run against a throwaway stack: Laravel on SQLite with the synthetic `LocalDemoSeeder` users and a production build of the frontend. They never touch Bluehost, Netlify or a real database.
+Playwright checks for the staff workspace and customer portal. They run against a throwaway stack: Laravel on SQLite with the synthetic `LocalDemoSeeder` users, which serves a production build of the screens as on Bluehost. They never touch Bluehost or a real database.
 
 ```sh
 bash ops/e2e-local.sh                                  # build and run everything

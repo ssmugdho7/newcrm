@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { Plus, Receipt, Search, Tags, Upload } from "lucide-react";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { FilterPanel } from "@/components/filter-panel";

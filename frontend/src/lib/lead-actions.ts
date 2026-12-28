@@ -1,7 +1,7 @@
 "use server";
 
-import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { redirect } from "@/platform/navigation";
+import { revalidatePath } from "@/platform/cache";
 import { updateLeadStatus } from "./actions";
 import { ApiError, crmApi, getT, requireUser } from "./api";
 import { fromLocalInput } from "./follow-up";

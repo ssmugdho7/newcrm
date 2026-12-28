@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requireUser } from "./api";
 
 export type WorkLogState = { saved?: boolean; message?: string; fields?: Record<string, string[]>; stamp?: number };

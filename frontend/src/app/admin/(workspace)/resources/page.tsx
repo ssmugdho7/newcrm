@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { ExternalLink, FolderOpen } from "lucide-react";
 import styles from "@/components/addons/addon-card.module.css";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";

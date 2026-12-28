@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { Plus, Search, Settings, StickyNote, Upload } from "lucide-react";
 import { FilterPanel } from "@/components/filter-panel";
 import { ColorSelect } from "@/components/notes/note-parts";

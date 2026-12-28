@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Trash2 } from "lucide-react";
@@ -13,7 +13,7 @@ import { deleteAgreements } from "@/lib/agreement-actions";
 import type { Agreement, FieldColumn } from "@/lib/agreements";
 import { formatDate } from "@/lib/crm";
 import type { ListMeta, ListPrefs } from "@/lib/list-view";
-import { proposalParams, type ProposalFilters } from "@/lib/proposal-list";
+import { proposalParams, proposalQuery, type ProposalFilters } from "@/lib/proposal-list";
 import { formatDay, usd } from "@/lib/sales";
 
 type Props = { rows: Agreement[]; fields: FieldColumn[]; meta: ListMeta; per: number; filters: ProposalFilters; prefs: ListPrefs; canManage: boolean; search: ReactNode; empty: ReactNode };
@@ -46,7 +46,7 @@ export function ProposalsTable({ rows, fields, meta, per, filters, prefs, canMan
           {canManage && <><Link href={`${base}/${row.id}`}>{t("Edit")}<span className="visually-hidden"> {row.title}</span></Link>{row.status !== "accepted" && <button type="button" className="danger-text" onClick={() => setAsking({ rows: [row] })}>{t("Delete")}<span className="visually-hidden"> {row.title}</span></button>}</>}</span></> }}
       rowClass={(row) => row.expired ? "row-late" : undefined} rowTitle={(row) => row.title}
       bulk={canManage ? (chosen, clear) => <Button type="button" variant="danger" size="compact" onClick={() => setAsking({ rows: chosen, clear })}><Trash2 size={15} aria-hidden="true" />{t("Delete selected")}</Button> : undefined}
-      exportHref={`/proposal-export?${proposalParams(filters)}`} search={search} empty={empty} />
+      exportHref={`/proposal-export?${proposalQuery(filters)}`} search={search} empty={empty} />
     {asking && createPortal(<DeletePrompt title={asking.rows.length === 1 ? t("Delete “{title}”?", { title: asking.rows[0].title }) : t("Delete the {count} selected?", { count: asking.rows.length })} description={t("They move to Trash. An administrator can restore them. Signed ones stay.")}
       action={async (state, data) => { const result = await deleteAgreements(asking.rows.map(({ id, revision }) => ({ id, revision: revision ?? 1 })), state, data); asking.clear?.(); return result; }} onClose={() => setAsking(null)} />, document.body)}
   </>;

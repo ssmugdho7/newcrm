@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { portalPaths, TrainingArticleList } from "@/components/training/views";
 import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
 import { idPattern, type TrainingBookDetail } from "@/lib/training";

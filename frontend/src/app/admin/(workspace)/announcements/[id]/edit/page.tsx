@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { AnnouncementForm } from "@/components/announcements/announcement-form";
 import { ApiError, crmApi, getT, requireAdmin, translatedTitle } from "@/lib/api";
 import type { Announcement } from "@/lib/announcements";

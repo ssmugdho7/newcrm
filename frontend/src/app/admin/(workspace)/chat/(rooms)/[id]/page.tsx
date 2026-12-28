@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound } from "@/platform/navigation";
 import { Conversation } from "@/components/chat/conversation";
 import { ApiError, crmApi, requireUser, translatedTitle } from "@/lib/api";
 import { chatIdPattern, type ChatFeed } from "@/lib/chat";

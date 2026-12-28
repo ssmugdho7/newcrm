@@ -58,7 +58,6 @@ function Thumb({ file }: { file: File }) {
     return () => URL.revokeObjectURL(url);
   }, [file, picture]);
   return <span className="file-thumb" aria-hidden="true">{picture
-    // eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file
     ? <img ref={image} alt="" onError={() => setBroken(true)} /> : <FileText size={19} />}</span>;
 }
 
@@ -144,7 +143,6 @@ export function SavedPicture({ src, name, value = "on", label, wide }: { src: st
   const [removed, setRemoved] = useState(false);
   return <div className={`saved-picture${wide ? " wide" : ""}${removed ? " removed" : ""}`}>
     <span className="file-thumb">
-      {/* eslint-disable-next-line @next/next/no-img-element -- a small stored picture, not optimisable */}
       <img src={src} alt={label} /></span>
     <span className="file-name"><strong>{label}</strong><small role={removed ? "alert" : undefined}>{removed ? t("Goes away when you save.") : t("Saved")}</small></span>
     {removed ? <Button type="button" size="compact" onClick={() => setRemoved(false)}><RotateCcw size={14} aria-hidden="true" />{t("Undo")}</Button>

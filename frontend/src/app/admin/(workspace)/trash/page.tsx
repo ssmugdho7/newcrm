@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
+import Link from "@/platform/link";
+import { redirect } from "@/platform/navigation";
 import { Trash2 } from "lucide-react";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
 import { RestoreButton } from "@/components/restore-button";

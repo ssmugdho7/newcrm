@@ -2,12 +2,12 @@
 
 @AGENTS.md
 
-This repo rebuilds the legacy CRM at crm.justsmartchoice.com as a Laravel API (`backend/`, Bluehost, https://newcrm.justsmartchoice.com) and a Next.js app (`frontend/`, Netlify). Everything the legacy CRM does, including the staff workspace (`/admin`) and the customer portal (`/`), must survive in the rebuild. Check `docs/legacy-crm-map.md` and `docs/parity-status.md` before changing a migrated workflow.
+This repo rebuilds the legacy CRM at crm.justsmartchoice.com as one Laravel application on Bluehost (`backend/`, https://app.justsmartchoice.com). It also serves the React screens (`frontend/`), which are built into plain files. Everything the legacy CRM does, including the staff workspace (`/admin`) and the customer portal (`/`), must survive in the rebuild. Check `docs/legacy-crm-map.md` and `docs/parity-status.md` before changing a migrated workflow.
 
 ## Never
 
 - Never touch the legacy CRM: no requests that change data on crm.justsmartchoice.com, no edits to its files, database or document root. The team moved to the new CRM on 2026-12-21, so its database holds the real records: never run `crm:import-legacy` there again. The old CRM stays up as a reference.
-- Never deploy to production, push to `main`, or run `ops/deploy-bluehost.sh` / `netlify deploy --prod` without the owner's explicit go-ahead in the conversation. Use the `deploy` skill when they ask.
+- Never deploy to production, push to `main`, or run `ops/deploy-bluehost.sh` without the owner's explicit go-ahead in the conversation. Use the `deploy` skill when they ask.
 - Never read, print, commit or overwrite `.env` files, the server's `~/newcrm-api/.env`, private storage, SSH keys or tokens. Never ask for credentials in chat.
 - Never run `migrate:fresh`, `migrate:reset`, `migrate:rollback`, `db:wipe` or the demo seeder against Bluehost.
 - Never edit a migration that has shipped. Add a new migration.
@@ -16,7 +16,7 @@ This repo rebuilds the legacy CRM at crm.justsmartchoice.com as a Laravel API (`
 ## Always
 
 - Enforce access in Laravel. Hiding a button is not access control. Every new API route goes under `/api/v1`, behind `auth:sanctum` unless intentionally public, and gets an entry in `backend/tests/Feature/AccessMatrixTest.php` (the suite fails until it does).
-- Keep API calls, tokens and `CRM_API_ORIGIN` in server-only frontend code (`src/lib/api.ts`, Server Actions). Client components never import them.
+- Everything in `frontend/` is sent to the browser: no keys, secrets or settings in it. The session is an HttpOnly cookie that only Laravel reads. Pages and `*-actions.ts` use `src/lib/api.ts`; client components use an action or `src/lib/ask-crm.ts`.
 - Reuse `frontend/src/components/ui.tsx`, the tokens in `globals.css` and `DeleteDialog`. Destructive actions ask for typed confirmation.
 - Keep the form field `name` attributes (`email`, `password`, `name`, …). The browser checks in `e2e/` use them so redesigns don't break tests.
 - Design for phone width first (375px, no sideways scroll), keyboard focus, visible labels and clear error messages. The rebuild should feel modern and calm: motion supports understanding and respects `prefers-reduced-motion`.
@@ -39,4 +39,4 @@ CI runs the same checks on every pull request (`.github/workflows/ci.yml`). Work
 
 - `build-feature` — turn a change request (issue or prompt) into a tested pull request.
 - `qa` — quality, security and UX verification, with a written report.
-- `deploy` — release `main` to Bluehost (API) and Netlify (frontend), with backups and health checks.
+- `deploy` — release `main` to Bluehost, with backups and health checks.

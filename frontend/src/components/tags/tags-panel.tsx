@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, useTransition, type FormEvent } from "react";
 import { Pencil, Tag } from "lucide-react";
 import { Button, Panel } from "@/components/ui";

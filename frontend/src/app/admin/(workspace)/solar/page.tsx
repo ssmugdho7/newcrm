@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Search, Settings, Sun } from "lucide-react";
 import { SolarAnalysisForm } from "@/components/solar/analysis-form";
 import { DataTable, Panel, buttonClass } from "@/components/ui";

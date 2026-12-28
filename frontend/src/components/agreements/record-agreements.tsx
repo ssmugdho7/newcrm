@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { FilePenLine, FileSignature, FileText, Plus } from "lucide-react";
 import { AgreementStatusPill } from "./status-pill";
 import { StatusPills } from "@/components/sales/sales-view";

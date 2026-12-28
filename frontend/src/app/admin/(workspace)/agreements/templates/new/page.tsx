@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { TemplateForm } from "@/components/agreements/template-form";
 import { getT, requirePermission, translatedTitle } from "@/lib/api";
 

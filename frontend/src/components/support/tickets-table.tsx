@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/platform/link";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ListChecks } from "lucide-react";
@@ -18,7 +18,7 @@ import type { ListMeta, ListPrefs } from "@/lib/list-view";
 import { listChoices } from "@/lib/managed-lists";
 import { ticketPriorities, ticketStatuses, type DepartmentOption, type SupportService, type TicketRow } from "@/lib/support";
 import { changeTickets, deleteTickets, mergeTickets } from "@/lib/support-actions";
-import { ticketParams, type TicketFilters } from "@/lib/ticket-list";
+import { ticketParams, ticketQuery, type TicketFilters } from "@/lib/ticket-list";
 
 type Props = { rows: TicketRow[]; departments: DepartmentOption[]; services: SupportService[]; staff: StaffMember[]; tags: string[]; meta: ListMeta; per: number; filters: TicketFilters; prefs: ListPrefs; manage: boolean; customers: boolean; search: ReactNode; empty: ReactNode };
 type Asking = { what: "delete" | "change" | "merge"; rows: TicketRow[]; clear?: () => void };
@@ -55,9 +55,9 @@ export function TicketsTable({ rows, departments, services, staff, tags, meta, p
       rowTitle={(row) => row.subject}
       bulk={(chosen, clear) => <><Button type="button" size="compact" onClick={() => setAsking({ what: "change", rows: chosen, clear })}><ListChecks size={15} aria-hidden="true" />{t("Change selected")}</Button>
         <Menu label={t("More")} size="compact" align="start">{chosen.length > 1 && <button type="button" className="menu-item" onClick={() => setAsking({ what: "merge", rows: chosen, clear })}>{t("Merge selected")}</button>}
-          <a className="menu-item" href={`/ticket-export?${params}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
+          <a className="menu-item" href={`/ticket-export?${ticketQuery(filters)}&ids=${chosen.map(({ id }) => id).join(",")}`} download>{t("Export selected (CSV)")}</a>
           {manage && <button type="button" className="menu-item danger-text" onClick={() => setAsking({ what: "delete", rows: chosen, clear })}>{t("Delete selected")}</button>}</Menu></>}
-      exportHref={`/ticket-export?${params}`} search={search} empty={empty} />
+      exportHref={`/ticket-export?${ticketQuery(filters)}`} search={search} empty={empty} />
     {asking?.what === "delete" && createPortal(<DeletePrompt title={asking.rows.length === 1 ? t("Delete {name}?", { name: asking.rows[0].subject }) : t("Move the {count} selected to Trash?", { count: asking.rows.length })}
       description={t("The ticket and its conversation will move to Trash and can be restored by an administrator.")}
       action={async (state, data) => { const result = await deleteTickets(ids, state, data); if (result.saved) asking.clear?.(); return result; }} onClose={close} />, document.body)}

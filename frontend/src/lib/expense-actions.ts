@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { revalidatePath } from "@/platform/cache";
+import { redirect } from "@/platform/navigation";
 import { ApiError, crmApi, getT, requireAdmin, requirePermission } from "./api";
 import type { ImportResult, ImportState } from "./lead-import-actions";
 import { parseCents, type LineTax } from "./sales";

@@ -18,7 +18,7 @@ key_files="$(git ls-files | grep -E '\.(pem|key|p12|pfx|sqlite)$|id_(rsa|ed25519
 if [ -n "$key_files" ]; then fail "Key or database files are committed: $key_files"; else pass "No key or database files committed"; fi
 
 # 2. The legacy CRM is never a deploy or runtime target.
-legacy_refs="$(grep -rnE '(^|[^a-z0-9.-])crm\.justsmartchoice\.com' ops .github/workflows frontend/src frontend/netlify.toml frontend/next.config.ts backend/app backend/config backend/routes 2>/dev/null | grep -v 'check-guardrails.sh' || true)"
+legacy_refs="$(grep -rnE '(^|[^a-z0-9.-])crm\.justsmartchoice\.com' ops .github/workflows frontend/src frontend/vite.config.ts backend/app backend/config backend/routes 2>/dev/null | grep -v 'check-guardrails.sh' || true)"
 if [ -n "$legacy_refs" ]; then fail "Code or deploy config references the legacy crm.justsmartchoice.com:"; printf '%s\n' "$legacy_refs"; else pass "No code or deploy config targets the legacy CRM"; fi
 
 grep -q "scusawco_newcrm" ops/deploy-bluehost.sh && grep -q "https://newcrm.justsmartchoice.com/up" ops/deploy-bluehost.sh \
@@ -45,12 +45,17 @@ if [ -n "$debug_php" ]; then fail "Debug calls in backend code:"; printf '%s\n' 
 debug_js="$(grep -rnE 'console\.log\(|debugger;' frontend/src 2>/dev/null || true)"
 if [ -n "$debug_js" ]; then fail "Debug calls in frontend code:"; printf '%s\n' "$debug_js"; else pass "No console.log/debugger in frontend code"; fi
 
-# 5. API tokens and the API origin stay on the server.
-client_leaks="$(grep -rlE "^['\"]use client['\"]" frontend/src 2>/dev/null | xargs -r grep -lE "@/lib/api['\"]|process\.env\.CRM_|sessionCookie" || true)"
-if [ -n "$client_leaks" ]; then fail "Client components touch server-only API code or env: $client_leaks"; else pass "Client components never import the API client or server env"; fi
+# 5. Everything in frontend/ is sent to the browser. The session lives in an HttpOnly cookie that only Laravel reads.
+client_leaks="$(grep -rlE "^['\"]use client['\"]" frontend/src 2>/dev/null | xargs -r grep -lE "@/lib/api['\"]" || true)"
+if [ -n "$client_leaks" ]; then fail "Client components import the pages' API client (use @/lib/ask-crm or an action): $client_leaks"; else pass "Client components never import the pages' API client"; fi
 
-public_secrets="$(grep -rnE 'NEXT_PUBLIC_[A-Z_]*(TOKEN|SECRET|KEY|PASSWORD|API_ORIGIN)' frontend/src frontend/.env.example 2>/dev/null || true)"
-if [ -n "$public_secrets" ]; then fail "Secrets exposed through NEXT_PUBLIC_ variables:"; printf '%s\n' "$public_secrets"; else pass "No secrets in NEXT_PUBLIC_ variables"; fi
+settings_in_build="$(grep -rnE 'import\.meta\.env\.|process\.env' frontend/src 2>/dev/null | grep -vE 'import\.meta\.env\.(BASE_URL|DEV|PROD)\b' || true)"
+if [ -n "$settings_in_build" ]; then fail "The frontend reads settings while it is built, which visitors can then read too. Send them from Laravel:"; printf '%s\n' "$settings_in_build"; else pass "No settings or secrets are built into the frontend"; fi
+
+readable_session="$(grep -rnE 'smart_choice_(session|2fa|visit)\b|(local|session)Storage\.setItem\([^)]*[tT]oken' frontend/src 2>/dev/null || true)"
+if [ -n "$readable_session" ]; then fail "Frontend code handles the session itself:"; printf '%s\n' "$readable_session"; else pass "Frontend code never touches the session cookie"; fi
+
+if [ -n "$(git ls-files backend/public/frontend)" ]; then fail "The built frontend (backend/public/frontend) is committed"; else pass "The built frontend is not committed"; fi
 
 # 6. Shipped migrations are append-only.
 if [ -n "${BASE_REF:-}" ]; then

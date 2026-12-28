@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArticleForm } from "@/components/knowledge-base/article-form";
 import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { KbList } from "@/lib/knowledge-base";

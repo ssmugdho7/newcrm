@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { Panel } from "@/components/ui";
 import { NewTicketForm } from "@/components/support/forms";
 import { crmApi, getT, requirePortal, translatedTitle } from "@/lib/api";

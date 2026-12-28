@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
+import Link from "@/platform/link";
+import { cookies } from "@/platform/cookies";
 import { Banknote, Search } from "lucide-react";
 import { FilterPanel } from "@/components/filter-panel";
 import { PaymentsTable } from "@/components/sales/payments-table";

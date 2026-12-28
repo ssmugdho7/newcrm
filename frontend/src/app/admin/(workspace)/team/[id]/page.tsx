@@ -1,6 +1,6 @@
 import { CustomFields } from "@/components/custom-fields/custom-fields";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { EmployeeForm } from "@/components/team/employee-form";
 import { NotesPanel } from "@/components/follow-up/notes-panel";
 import type { RecordNote } from "@/lib/follow-up";

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/platform/cache";
 import { ApiError, crmApi, requirePortal, requireUser } from "./api";
 
 export type FieldState = { message?: string; saved?: boolean; fields?: Record<string, string[]> };

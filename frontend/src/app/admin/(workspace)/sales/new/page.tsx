@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import Link from "@/platform/link";
+import { notFound } from "@/platform/navigation";
 import { SalesForm } from "@/components/sales/sales-form";
 import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { Agreement, Milestone } from "@/lib/agreements";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/platform/link";
 import { ArrowRight, CalendarCheck2, FileCheck2, FolderKanban, Headphones, LockKeyhole, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
 import { Brand } from "./brand";
 import { SignInForm } from "./sign-in-form";
