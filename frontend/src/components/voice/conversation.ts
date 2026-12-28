@@ -7,7 +7,7 @@ import { hello, takePeriod, type Ask } from "./answers";
 import { fromPlan, question } from "./brain";
 import { canHear, Ears, type Take, type Trouble } from "./ears";
 import { isPronoun } from "./everyday";
-import { arrived, boxes, buttons, labels, lastSpot, openChoices, reach, readMenu, readScreen, until, wait, windowOnTop } from "./hands";
+import { arrived, boxes, buttons, labels, lastSpot, openChoices, pressable, reach, readMenu, readScreen, until, wait, windowOnTop } from "./hands";
 import { isHush, understand } from "./mend";
 import { firstPart, kept, Mouth, SPEEDS, store } from "./mouth";
 import { nameWords } from "./names";
@@ -41,7 +41,8 @@ const languages = (choice: Choice, speak: Lang): Lang[] => (choice !== "auto" ? 
 
 const page: Omit<Screen, "offered" | "asked" | "behind" | "here" | "record"> = {
   labels,
-  buttons: () => buttons(reach()).map((b) => words(b.text)),
+  // A person's card counts by the name on it, too.
+  buttons: () => pressable(reach()).flatMap((b) => (b.title ? [words(b.text), words(b.title)] : [words(b.text)])),
   submits: () =>
     buttons(reach())
       .filter((b) => b.el instanceof HTMLButtonElement && b.el.type === "submit" && b.el.form)

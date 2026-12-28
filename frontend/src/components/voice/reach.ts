@@ -22,7 +22,7 @@ const WAYS: Array<[Reach, string]> = [
 /** Everything there is. */
 const ALL = "contact (?:info|information|details|data)|(?:datos|informacion) de contacto";
 const TO_CALL =
-  "(?:(?:please )?(?:call|phone|ring|dial)(?: up)?|how (?:can|do|could|should) (?:i|we) (?:reach|call|contact|get (?:a )?hold of|get in touch with)|(?:por favor )?(?:llama|llamar|llamale|marca|marcale|marcar)|como (?:puedo |podemos )?(?:contactar|contacto|contactamos|llamar|llamo|ubicar|ubico|comunicarme con|me comunico con))";
+  "(?:(?:please )?(?:call|calling|called|phone|ring|dial)(?: up)?|(?:make|place|start) (?:a |the )?(?:phone ?)?call (?:to|with)|how (?:can|do|could|should) (?:i|we) (?:reach|call|contact|get (?:a )?hold of|get in touch with)|(?:por favor )?(?:llama|llamar|llamale|marca|marcale|marcar)|(?:haz|hacer|hazle) una llamada(?: a)?|como (?:puedo |podemos )?(?:contactar|contacto|contactamos|llamar|llamo|ubicar|ubico|comunicarme con|me comunico con))";
 const WHO = "(?:the |this |that |el |la |este |esta )?(?:customer|client|lead|prospect|vendor|person|one|cliente|clienta|prospecto|proveedor|persona)";
 /** Whoever the page or the last answer is about. "Show me email" is a page, "show me the email" a question. */
 const THEIR = "(?:(?:his|her|their|its|this|that|the|a|an|any|su|sus|el|la|los|las|un|una|algun) |(?:customer|client|lead|vendor)s? )";
@@ -50,6 +50,8 @@ const OF = [...WAYS, [undefined, ALL] as const].map(([what, words]) => ({
 /** Two words that are nothing else, also without "'s" and without "of". */
 const PLAIN = /(?:^| )(?:(?:phone|telephone|cell|mobile|contact) number|e?-?mail address|numero de (?:telefono|celular)|correo electronico)(?: |$)/;
 const CALL = whole(`${TO_CALL}(?: to| a| al| a la)? (.+)`);
+/** "Give Parker a call" */
+const RING = whole("give (.+) a (?:call|ring|buzz)|(?:dale|echale) (?:una llamada|un telefonazo|un timbrazo) a (.+)");
 const LIVES = whole("where (?:does|do|is) (.+?) (?:live|located)|donde (?:vive|viven|queda|esta ubicad[oa]|se ubica) (.+)");
 const THEM = /^(?:him|her|them|this|that|el|ella|ellos|(?:this|that|the|el|la|este|esta) (?:customer|client|lead|prospect|vendor|person|one|cliente|clienta|prospecto|proveedor|persona))$/;
 
@@ -106,7 +108,8 @@ export function readReach(said: Word[], other: (name: Word[]) => boolean, days: 
   const lives = LIVES.exec(text);
   const there = nameIn(lives?.[1] ?? lives?.[2]);
   if (there !== null) return done("address", there, true);
-  const call = nameIn(CALL.exec(text)?.[1]);
+  const ring = RING.exec(text);
+  const call = nameIn(ring?.[1] ?? ring?.[2] ?? CALL.exec(text)?.[1]);
   if (call === null) return null;
   // "Call Peter" can also be what a task is called.
   const how = /^(?:how|como) /.test(text);

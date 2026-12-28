@@ -190,7 +190,7 @@ class VoiceAnswersTest extends TestCase
         $robin = $this->ask('contact', null, 'robin lane')['rows'];
         $this->assertSame([1, '(813) 555-0166', 'robin@example.com'], [count($robin), $robin[0]['phone'], $robin[0]['email']]);
 
-        foreach (['', '&name=', '&name=Parker&id=1', '&name=Parker&id=1&kind=staff'] as $wrong) {
+        foreach (['', '&name=', '&name=Parker&id=1', '&name=Parker&id=1&kind=robot'] as $wrong) {
             $this->getJson("/api/v1/voice/answers?about=contact$wrong")->assertUnprocessable();
         }
     }
@@ -212,6 +212,39 @@ class VoiceAnswersTest extends TestCase
         $this->assertSame(['Parker Jones'], array_column($this->ask('contact', null, 'Parker')['who'], 'name'));
         $this->signIn(role: UserRole::Customer);
         $this->getJson('/api/v1/voice/answers?about=contact&name=Parker')->assertForbidden();
+    }
+
+    public function test_colleagues_are_found_by_name_and_their_own_phone_stays_private(): void
+    {
+        $colleague = fn (string $name, array $more = []): User => tap(User::factory()->create(['role' => UserRole::Staff, 'name' => $name, 'email' => str_replace(' ', '.', strtolower($name)).'@example.com']),
+            fn (User $user) => $user->forceFill($more)->save());
+        $nadia = $colleague('Nadia Ferdousi', ['direct_number' => '+18135550171', 'call_phone' => '+18135550199']);
+        $colleague('Bruno Castellanos', ['call_phone' => '+18135550198']);
+        $colleague('Nadia Former', ['direct_number' => '+18135550172', 'disabled_at' => now()]);
+
+        $this->signIn(role: UserRole::Admin);
+        $found = $this->ask('contact', null, 'nadia');
+        $this->assertSame([[$nadia->id, 'staff', 'Nadia Ferdousi']], array_map(fn (array $who): array => [$who['id'], $who['kind'], $who['name']], $found['who']));
+        $this->assertSame(['(813) 555-0171', 'nadia.ferdousi@example.com'], [$found['rows'][0]['phone'], $found['rows'][0]['email']]);
+        // As browsers write such a name down, with the words cut in other places.
+        foreach (['Nadia for dosey', 'nadi a ferdowsi', 'Nadya Ferdousi', 'Natalia Ferdousi'] as $heard) {
+            $this->assertSame(['Nadia Ferdousi'], array_column($this->ask('contact', null, $heard)['who'], 'name'), $heard);
+        }
+        // Without a direct line there is no number to give, also when they keep one of their own.
+        $this->assertSame([null, 'bruno.castellanos@example.com'], [$this->ask('contact', null, 'Bruno Castellanos')['rows'][0]['phone'], $this->ask('contact', null, 'Bruno Castellanos')['rows'][0]['email']]);
+
+        // A customer comes before a colleague with the same first name, but not before the colleague's whole name.
+        $colleague('Parker Stone', ['direct_number' => '+18135550173']);
+        $this->assertSame(['Parker Household'], array_column($this->ask('contact', null, 'Parker')['who'], 'name'));
+        $this->assertSame(['Parker Stone'], array_column($this->ask('contact', null, 'parker stone')['who'], 'name'));
+
+        // Others hear of a direct line when they may use the phone, and of nobody's address.
+        $this->signIn([Permissions::PHONE_USE]);
+        $line = $this->ask('contact', null, 'Nadia Ferdousi')['rows'];
+        $this->assertSame(['(813) 555-0171', null], [$line[0]['phone'], $line[0]['email']]);
+        $this->assertSame([], $this->ask('contact', null, 'Bruno Castellanos')['who']);
+        $this->signIn();
+        $this->assertSame([[], []], [$this->ask('contact', null, 'Nadia Ferdousi')['who'], $this->reach('staff', $nadia->id)['rows']]);
     }
 
     public function test_the_day_has_what_this_person_may_see(): void

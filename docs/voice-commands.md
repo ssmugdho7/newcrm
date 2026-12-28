@@ -16,6 +16,9 @@ It is free: no key, no account and no paid service. A company that wants more ca
 | "New lead John Smith, phone 305 555 0100, city Miami" | Opens the form and fills it in |
 | "New invoice for Morgan, title roof repair, item 1 shingles quantity 20 price 45, item 2 nails price 12" | The same with every line of the invoice. A line that isn't there yet is added |
 | "New task for this customer: call him back tomorrow" | The record for the customer, lead or project on the screen |
+| "Click on Maria Lopez", "the arrow next to Maria Lopez" | Opens the card or row of that name, also when the name was heard a little wrong; asks when two people share it |
+| "Click on the status dropdown", "open the account manager dropdown" | Shows the choices, also of filters that are folded away, and applies the one you say |
+| "Call Maria Lopez" | The number to tap: a customer, contact, lead, vendor or a colleague with a direct line. Without a number, their card opens when it is on the page |
 | "Add a note…", "add a reminder call him tomorrow at 3 pm" | Opens that tab of the record and fills it in |
 | "Change the phone to 305 555 0178", "mark the first one as won" | Opens the edit form, or changes the status in the list |
 | "What is their phone number?" | Reads it from the record on the screen |

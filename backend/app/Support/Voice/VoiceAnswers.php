@@ -137,7 +137,7 @@ final class VoiceAnswers
         return $close->isEmpty() ? new Collection : CustomerAccount::query()->whereKey($close->all())->orderBy('name')->orderBy('id')->get(['id', 'name', 'phone'])->toBase();
     }
 
-    /** How much a name sounds like the one that was said, from 0 to 100: every word that was said has to be in it. */
+    /** How much a name sounds like the one that was said, from 0 to 100: every word that was said has to be in it, or all of them together sound the same. */
     public static function sounds(string $said, string $name): float
     {
         $words = fn (string $text): array => preg_split('/[^a-z0-9]+/', Str::lower(Str::ascii($text)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
@@ -148,7 +148,15 @@ final class VoiceAnswers
             return max($percent, metaphone($word) !== '' && metaphone($word) === metaphone($part) ? 88 : 0);
         }, $parts)]), $words($said));
 
-        return $best === [] ? 0 : min($best);
+        // Where one word ends and the next begins is often heard wrong: "Janet all" for "Janetal".
+        [$whole, $called] = [implode('', $words($said)), implode('', $words($name))];
+        similar_text($whole, $called, $joined);
+        // In sounds alone a long name may be one off: "Sharin Chaudhry" for "Shirin Chowdhury".
+        [$heard, $written] = array_map(fn (string $name): string => str_replace(['TH', '0'], 'T', metaphone($name)), [$whole, $called]);
+        $longest = max(strlen($heard), strlen($written));
+        $sound = min(strlen($heard), strlen($written)) > 4 ? min(88, 95 * (1 - levenshtein($heard, $written) / $longest)) : 0;
+
+        return $best === [] ? 0 : max(min($best), $joined, $sound);
     }
 
     /** The customers this person may hear of when they ask about that. */

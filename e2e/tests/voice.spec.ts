@@ -522,3 +522,41 @@ test("customers have no voice commands", async ({ page }) => {
   await expect(page).toHaveURL(/\/portal/);
   await expect(page.getByRole("button", { name: "Speak a command" })).toHaveCount(0);
 });
+
+test("people, cards and dropdowns are found by the name on the screen, also when it is heard wrong", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/staff");
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const bar = page.locator("section[data-voice]");
+  const status = bar.getByRole("status");
+  await expect(status).toContainText("Listening");
+  const cards = page.locator("details.staff-card");
+  // Two names of the people who are there, whoever the demo data has.
+  const names = (await cards.locator("strong").allInnerTexts()).map((name) => name.replace(/\s*\(.*$/, "").trim());
+  const [one, two] = names.filter((name) => name.split(" ").length > 1 && names.filter((other) => other === name).length === 1) as [string, string];
+  const card = (name: string) => cards.filter({ has: page.locator("strong", { hasText: name }) });
+
+  await say(page, "en", `click on ${one.toLowerCase()}`);
+  await expect(card(one)).toHaveAttribute("open");
+  // Only the name is said, not everything on the card.
+  await expect.poll(async () => (await spoken(page)).at(-1) ?? "").not.toContain("@");
+  await say(page, "en", `click on the ${two.toLowerCase()} dropdown`);
+  await expect(card(two)).toHaveAttribute("open");
+  await page.reload();
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  await expect(status).toContainText("Listening");
+  // Nobody here has a number: the card is what there is.
+  await say(page, "en", `call ${two.toLowerCase().replace(" ", "")}`);
+  await expect(status).toContainText(`no phone number for ${two}`);
+  await expect(card(two)).toHaveAttribute("open");
+
+  // A filter that is folded away: opened, chosen and applied.
+  await say(page, "en", "open customers");
+  await expect(page).toHaveURL(/\/admin\/customers$/);
+  await say(page, "en", "click on the account manager dropdown");
+  await expect(status).toContainText("Account manager: say one of these");
+  await say(page, "en", "the first one");
+  await expect(page).toHaveURL(/manager=\d+/);
+});

@@ -369,6 +369,50 @@ export function matchName(spoken: string[], name: string[]): number {
   return (sum / a.length) * (0.7 + 0.3 * (a.length / b.length));
 }
 
+/* ------------------------------------------------------------------ names, by how they sound */
+
+/** What is left of a word when only the sounds count that browsers get right: "Ferdows" and "for dose" are the same. */
+const bones = (word: string) =>
+  word
+    .replace(/ph/g, "f")
+    .replace(/gh/g, "")
+    .replace(/[sc]h|j|g(?=[eiy])/g, "y")
+    .replace(/c(?=[eiy])/g, "s")
+    .replace(/ck|[cqg]/g, "k")
+    .replace(/x/g, "ks")
+    .replace(/z/g, "s")
+    .replace(/th|d/g, "t")
+    .replace(/[bvw]/g, "b")
+    .replace(/h/g, "")
+    .replace(/^y/, "j")
+    .replace(/y(?=[aeiou])/g, "j")
+    .replace(/[aeiouy]/g, "")
+    .replace(/(.)\1+/g, "$1");
+const likeness = (a: string, b: string) => {
+  const longest = Math.max(a.length, b.length, 1);
+  return 1 - distance(a, b, longest) / longest;
+};
+const asOne = (a: string, b: string) => {
+  if (a === b) return 1;
+  const [x, y] = [bones(a), bones(b)];
+  return 0.65 * (Math.min(x.length, y.length) < 2 ? likeness(a, b) : likeness(x, y)) + 0.35 * likeness(a, b);
+};
+/**
+ * How much the words sound like a name (0–1). Where a name's words begin and end is often heard wrong, so the spaces do not
+ * count, and a first or a last name alone is enough. Names that were meant come out above 0.6, other words below.
+ */
+export function soundsLike(spoken: string[], name: string[]): number {
+  const said = spoken.join("");
+  if (said.length < 3 || !name.length) return 0;
+  let top = asOne(said, name.join(""));
+  for (let many = 1; many < name.length; many++)
+    for (let from = 0; from + many <= name.length; from++) {
+      const part = name.slice(from, from + many).join("");
+      if (part.length > 3) top = Math.max(top, asOne(said, part) * 0.94);
+    }
+  return top;
+}
+
 /* ------------------------------------------------------------------ numbers */
 
 const UNITS: Record<string, number> = {
