@@ -68,8 +68,9 @@ Every answer is also spoken, in the language of the sentence: what was opened, f
 
 - **Speed, volume, voice and language** are under the button that shows the speed (`settings.tsx`), and by voice: "faster", "louder". They are kept in the browser (`voice:speed`, `voice:volume`, `voice:voice:en`, `voice:language`).
 - **Turning it off:** the switch in the same place, or "be quiet" / "cállate". "Talk to me" / "háblame" turns it on again (`voice:quiet`).
-- **Cutting in:** start to speak and it is silent at once. "Stop" right after cutting in only silences it. While it works, "stop" ends that. Otherwise it closes the voice.
-- **Its own voice:** the microphone hears the answer too. `echo.ts` takes those words out: it compares the words and when each of them was said and heard. So it never obeys itself, and people can talk over it, also with words it is just saying. "Yes, delete it" right after its own question is only taken when it surely came from a person. Safari doesn't listen while it speaks, because it can't do both.
+- **Taking turns:** it waits until the person has finished (half a second of quiet, a little longer while a form is filled in), then it speaks to the end, and then it listens again. While it speaks the ears are closed, so it never hears or obeys itself. In Chrome and Edge on a computer the recognisers run on with a silent track (`Ears.hold`), so not even the first word of a quick answer is lost. Elsewhere listening starts again after the answer. After its last word the ears wait for the loudspeaker: the meter learns how late it sounds, for example over Bluetooth.
+- **Cutting in:** press the ball, or Escape, and it is silent and listens. While it works, "stop" ends that. Otherwise "stop" closes the voice.
+- **A loud room:** where it is never quiet, only the words tell when a sentence is over. That takes about a second longer.
 - **The voice** is the best one on the computer for that language, the most natural first. A better one can be added for free: on a Mac under System Settings → Accessibility → Spoken Content (for example "Ava (Premium)"), and Edge has natural voices built in. Without a voice the answers are only written.
 
 ### Questions about the business
@@ -126,7 +127,7 @@ The CRM records and stores no sound or words. The answers are spoken by the comp
 ## Limits
 
 - Firefox has no speech recognition: there is a box to type the command, and the answer is spoken.
-- Talking over the voice with the very number it is just reading out can't be told apart from it. It asks again.
+- What is said while it speaks isn't heard. Press the ball first.
 - The microphone must be allowed for the site, and the internet must work.
 - Very short words said alone ("save") are sometimes missed. "Save it" works.
 

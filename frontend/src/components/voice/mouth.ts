@@ -1,7 +1,7 @@
 /**
  * Voice commands, part 12: the mouth. It says every answer out loud, with a voice the computer or
- * phone already has: free, and without a key. The microphone stays open meanwhile and hears that
- * voice too: echo.ts takes it out again.
+ * phone already has: free, and without a key. It waits until the person has finished, and then it
+ * has the word: the ears are closed until it is done.
  */
 import type { Lang } from "./words";
 
@@ -77,7 +77,7 @@ export function aloud(line: string, lang: Lang = "en"): string {
       .trim()
   );
 }
-const LONGEST = 300;
+const LONGEST = 220;
 const sentencesOf = (text: string) => {
   const all: string[] = [];
   for (const part of text.match(/[^.?!]+(?:[.?!]+(?=\s|$)|[.?!](?=\S)[^.?!]*)*[.?!]*/g) ?? []) {
@@ -115,17 +115,22 @@ const FRESH = 60_000;
 const LETTERS = 14.5;
 export type Saying = { text: string; lang: Lang };
 export type MouthEvents = {
-  /** Nobody is speaking. */ calm: () => boolean;
+  /** The person has finished, and it is quiet for so many ms. */ calm: (breath: number) => boolean;
   /** It starts to say this, or is done (null). */ on: (saying: Saying | null) => void;
+  /** Its voice can be heard from now on. */ begun?: () => void;
   /** How much has been said, 0 to 1. `sure`: the voice tells it word by word. `first`: only of a word before the answer. */ read?: (part: number, sure?: boolean, first?: boolean) => void;
   /** One word more: the light moves with it. */ beat?: (strength: number) => void;
 };
-type Job = Saying & { /** "Let me check": the answer waits until this is said. */ first: boolean };
+type Job = Saying & { /** "Let me check": the answer waits until this is said. */ first: boolean; /** How long it is quiet before this is said, in ms. */ breath: number };
+/** A breath in the middle of what somebody says is shorter than this. */
+const BREATH = 500;
 
 export class Mouth {
   /** Kept, because Chrome forgets to say that it is done when nobody holds on to it. */
   private now: SpeechSynthesisUtterance | null = null;
   private job: Job | null = null;
+  /** Waits until the person has finished. */
+  private due: Job | null = null;
   private after: Job | null = null;
   private next = 0;
   private guard = 0;
@@ -142,8 +147,9 @@ export class Mouth {
     if (canSpeak()) speechSynthesis.getVoices();
   }
 
+  /** It is speaking, or about to. */
   get speaking() {
-    return this.job !== null;
+    return this.job !== null || this.due !== null;
   }
 
   mute(quiet: boolean) {
@@ -180,16 +186,16 @@ export class Mouth {
 
   /**
    * Say this as soon as nobody is speaking. The newest answer replaces the one before. False: it will not be said.
-   * `first`: only a word before the answer. `whole`: also what was said a moment ago.
+   * `first`: only a word before the answer. `whole`: also what was said a moment ago. `breath`: how long it has to be quiet before.
    */
-  say(line: string, lang: Lang, { first = false, whole = false } = {}): boolean {
+  say(line: string, lang: Lang, { first = false, whole = false, breath = BREATH } = {}): boolean {
     const wait = this.job?.first && !first;
     if (!wait) this.hush();
     const all = sentencesOf(aloud(line, lang));
     if (!all.length || this.quiet || !canSpeak()) return false;
     const now = Date.now();
     const fresh = whole ? all : all.filter((s, i) => i === 0 || now - (this.said.get(s) ?? 0) > FRESH);
-    const job = { text: fresh.join(" "), lang, first };
+    const job = { text: fresh.join(" "), lang, first, breath };
     if (wait) this.after = job;
     else this.wait(job);
     return true;
@@ -197,10 +203,15 @@ export class Mouth {
 
   private wait(job: Job) {
     const since = performance.now();
+    this.due = job;
     const look = () => {
       // Whoever goes on speaking for so long does not wait for this answer any more.
-      if (performance.now() - since > 5000) return this.events.read?.(1);
-      if (!this.events.calm()) return void (this.next = window.setTimeout(look, 50));
+      if (performance.now() - since > 5000) {
+        this.due = null;
+        this.events.read?.(1);
+        return this.events.on(null);
+      }
+      if (!this.events.calm(job.breath)) return void (this.next = window.setTimeout(look, 50));
       this.start(job);
     };
     // Chrome loses a line that follows a cut-off one at once. And a second answer may come right after the first.
@@ -211,6 +222,7 @@ export class Mouth {
     const voice = this.voice(job.lang);
     // Online voices stop by themselves after a quarter of a minute: they get one sentence at a time.
     const pieces = voice && !voice.localService ? sentencesOf(job.text) : [job.text];
+    this.due = null;
     this.job = job;
     for (const s of sentencesOf(job.text)) this.said.set(s, Date.now());
     this.events.on({ text: job.text, lang: job.lang });
@@ -228,6 +240,8 @@ export class Mouth {
     let begun = 0;
     /** When the voice last told which word it is at. Some never do. */
     let told = 0;
+    /** How often in a row the browser said that it is not speaking any more. -1: it never said that it is. */
+    let silent = -1;
     const read = (letters: number) => this.events.read?.(Math.min(1, (before + letters) / Math.max(1, job.text.length)), told > 0, job.first);
     const over = () => {
       if (this.now !== line) return;
@@ -244,7 +258,10 @@ export class Mouth {
         this.now = null;
         window.clearInterval(this.pulse);
         speechSynthesis.cancel();
-        if (!online) return this.done();
+        if (!online) {
+          if (at + 1 >= pieces.length) return this.done();
+          return void (this.next = window.setTimeout(() => this.job === job && this.piece(job, pieces, at + 1, before + text.length + 1, voice), 80));
+        }
         // This voice comes over the internet and does not answer: one of the device's own takes over.
         this.deaf.add(voice.voiceURI);
         this.next = window.setTimeout(() => this.job === job && this.piece(job, pieces, at, before, this.voice(job.lang)), 80);
@@ -260,15 +277,23 @@ export class Mouth {
       told = performance.now();
       const word = /^\S*/.exec(text.slice(e.charIndex))![0].length;
       read(e.charIndex + word);
+      // The last word. The ears wait for the end of it, also when the browser forgets to tell: but "$5,995" takes a while.
+      if (e.charIndex + word >= text.length) cut(2500 + (word * 300) / this.speed);
       this.events.beat?.(0.45 + Math.min(0.45, word * 0.06));
     };
     line.onstart = () => {
       begun = performance.now();
-      cut(4000 + (text.length * 110) / this.speed);
+      if (!at) this.events.begun?.();
+      // Numbers are much longer when they are spoken.
+      cut(4000 + (text.length * 110 + (text.match(/\d/g)?.length ?? 0) * 250) / this.speed);
       let beats = 0;
       window.clearInterval(this.pulse);
       this.pulse = window.setInterval(() => {
-        if (this.now !== line || performance.now() - told < 1500) return;
+        if (this.now !== line) return;
+        // Some browsers forget to say that it is over.
+        silent = speechSynthesis.speaking ? 0 : silent < 0 ? -1 : silent + 1;
+        if (silent > 5) return over();
+        if (performance.now() - told < 1500) return;
         read(((performance.now() - begun) / 1000) * LETTERS * PACE * this.speed);
         if (beats++ % 2 === 0) this.events.beat?.(0.4 + 0.4 * Math.abs(Math.sin(beats * 1.9)));
       }, 95);
@@ -296,11 +321,12 @@ export class Mouth {
   /** Stop speaking, also what was about to be said. */
   hush() {
     window.clearTimeout(this.next);
-    this.after = null;
-    if (!this.job) return;
-    this.quietDown();
-    this.job = null;
-    speechSynthesis.cancel();
-    this.events.on(null);
+    const { job, speaking } = this;
+    this.after = this.due = this.job = null;
+    if (job) {
+      this.quietDown();
+      speechSynthesis.cancel();
+    }
+    if (speaking) this.events.on(null);
   }
 }

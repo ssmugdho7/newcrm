@@ -4,8 +4,10 @@
  * computer we also listen to the loudness: a short quiet moment after speech ends the sentence.
  * There the same sound also goes to two recognisers at once, English and Spanish, so nobody has to
  * say which language they speak. The words that make a command win.
+ *
+ * People and the CRM take turns. While it speaks the ears are closed, so it never hears itself, and
+ * they open as soon as it has finished. To cut in, people press the ball.
  */
-import { ALONE, Echo, pieces, spokenOver, withoutEcho, type Line } from "./echo";
 import { plain, type Lang } from "./words";
 
 type Alternative = { transcript: string; confidence: number };
@@ -40,8 +42,7 @@ export type Take = {
   texts: string[];
   sure: number;
   /** What it read a moment earlier, with as many words: sometimes that had the name right. */ before?: string[];
-  /** Heard while the CRM itself was speaking; its own words are taken out. */ echo?: boolean;
-  /** The CRM said these very words itself a moment ago, and this computer hears itself. */ mine?: boolean;
+  /** The CRM ended with these very words only a blink ago: it may still be the loudspeaker. */ mine?: boolean;
 };
 export type Trouble = "denied" | "no-mic" | "offline" | "unsupported";
 /** `of`: the sentence these words belong to. The next one can begin before the last one is over. */
@@ -51,10 +52,6 @@ export type EarEvents = {
   /** Words so far. `quiet` 1: a breath, it may already be the whole sentence; 2: most likely it is. */
   onWords: (take: Take, quiet: 0 | 1 | 2, of: object) => void;
   onSentence: (takes: Take[], of: object) => void;
-  /** Is this really a command? `strict`: it may also be the CRM's own voice, misheard. */
-  real: (text: string, lang: Lang, strict: boolean) => boolean;
-  /** Somebody speaks up while the CRM is speaking. */
-  onSpeakUp: () => void;
   onLevel?: (level: number) => void;
   onTrouble: (trouble: Trouble) => void;
 };
@@ -62,21 +59,16 @@ export type EarEvents = {
 /** Quiet time that ends a sentence, in ms. With the loudness meter we know it is quiet; without it we only see that no new words came. */
 const PAUSE = { meter: { peek: 160, rest: 400, whole: 300, open: 750, half: 1400 }, words: { peek: 420, rest: 750, whole: 750, open: 1700, half: 2500 } };
 
-/** Words come in at most this long after they were spoken, in ms. */
-const LAG = 1200;
-/** …and for something that cannot be undone. */
-const LONG_LAG = 4000;
-/** Words the CRM just said itself: after this much silence they are an answer, for of its own voice the rest would have come in, too. */
-const SETTLED = 500;
-/** Nobody answers sooner than this: words that come in so soon after the CRM's last one are its own. */
-const BLINK = 250;
-/** So long after its last word a loudspeaker is really silent. */
-const TAIL = 120;
 /** The last word of a sentence comes in about this long after it was spoken. */
 const LATE = 380;
-
-/** False when a whole line was spoken and nothing of it came back: headphones, or a browser that takes it out. It stays so on the next page. */
-let leaks = true;
+/** After its last word a loudspeaker needs a moment to be silent, in ms: on top of how late it sounds here, or where nobody can measure that. */
+const TAIL = { more: 60, unknown: 300, most: 900 };
+/** Nobody answers sooner than this after the CRM's last word: the last word comes in later than it is spoken. */
+const BLINK = 700;
+/** A loudspeaker this late, like a television over the air, is still speaking when the ears are open again. */
+const FAR = 800;
+/** Loud for this long, and no words: a fan or a radio, and nobody who talks to the CRM. In ms. */
+const NOISE = 1500;
 
 type Ear = {
   rec: Recognition;
@@ -85,15 +77,13 @@ type Ear = {
   sure: number[];
   words: string;
   read: string[];
-  /** When the first word came in, and every piece of the words since. */ since: number;
-  times: number[];
+  /** When the first word came in. */ since: number;
   changedAt: number;
   heardAt: number;
   over: boolean;
-  /** What the person said while the CRM was speaking, without its words. */ person?: string;
 };
 /** One sentence, heard by one or two recognisers. */
-type Turn = { ears: Ear[]; startedAt: number; peeked: string; rested: string; ending: number; done: boolean };
+type Turn = { ears: Ear[]; startedAt: number; peeked: string; rested: string; ending: number; done: boolean; /** It heard the CRM after all. */ spoiled?: boolean };
 
 const size = (text: string) => text.split(" ").length;
 const takeOf = (ear: Ear): Take => ({
@@ -108,6 +98,8 @@ export class Ears {
   /** Sentences that are over, waiting for their last word. */
   private closing = new Set<Turn>();
   private stream: MediaStream | null = null;
+  /** What the recognisers get of it. It can be silent while the loudness is still measured. */
+  private track: MediaStreamTrack | null = null;
   private audio: AudioContext | null = null;
   private meter: AnalyserNode | null = null;
   private timer = 0;
@@ -117,10 +109,18 @@ export class Ears {
   private loudAt = 0;
   private floor = 0.004;
   private fails = 0;
-  private echo = new Echo();
-  /** Safari gives the sound to one of them at a time: it does not listen while the CRM speaks. */
-  private readonly onePerTime = typeof navigator !== "undefined" && !/Chrom|Android|Firefox/.test(navigator.userAgent);
-  private judged = new Map<string, boolean>();
+  /** The room is never quiet: only the words tell when somebody has finished. */
+  private noisy = false;
+  /** When words came in last. */
+  private wordsAt = 0;
+  /** The CRM is speaking: nothing is listened to. */
+  private held = false;
+  private freeing: { timer: number; then: () => void } | null = null;
+  /** What it said last, and when that was over. */
+  private last: { lang: Lang; text: string; to: number } | null = null;
+  /** When its voice began, until the microphone hears it, and how much later that was the last times. */
+  private voiceAt = 0;
+  private late: number[] = [];
 
   /** Two languages: both at once where the browser can, else the first one. */
   constructor(
@@ -137,7 +137,6 @@ export class Ears {
     if (!maker()) return this.on.onTrouble("unsupported");
     this.open = true;
     this.fails = 0;
-    this.echo.clear();
     const mine = ++this.starts;
     // Phones give the microphone to one listener at a time, so there we go without the meter.
     const computer = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) && /Chrom/.test(navigator.userAgent);
@@ -147,6 +146,8 @@ export class Ears {
         // Paused while the browser was still asking for the microphone.
         if (!this.open || mine !== this.starts) return stream.getTracks().forEach((t) => t.stop());
         this.stream = stream;
+        this.track = stream.getAudioTracks()[0]?.clone() ?? null;
+        if (this.track) this.track.enabled = !this.held;
         this.audio = new AudioContext();
         this.meter = this.audio.createAnalyser();
         this.meter.fftSize = 1024;
@@ -171,8 +172,15 @@ export class Ears {
     this.turn = null;
     this.closing.clear();
     this.stream?.getTracks().forEach((t) => t.stop());
+    this.track?.stop();
     void this.audio?.close().catch(() => {});
-    this.stream = this.audio = this.meter = null;
+    this.stream = this.track = this.audio = this.meter = null;
+    const { freeing } = this;
+    if (!freeing) return;
+    window.clearTimeout(freeing.timer);
+    this.freeing = null;
+    this.held = false;
+    freeing.then();
   }
 
   /** Listen in these languages from the next word on. */
@@ -184,99 +192,73 @@ export class Ears {
     this.listen();
   }
 
-  /** The CRM starts to say this, or is done (null). */
-  saying(what: Line | null) {
-    const over = this.echo.saying(what);
-    // What counts as a command changes with what is on the page and with what it asks.
-    this.judged.clear();
-    const same = this.turn?.ears.filter((ear) => ear.lang === over?.lang) ?? [];
-    if (over && over.to - over.from > 2000 && same.length) leaks = same.some((ear) => withoutEcho(ear.words, over.words.join(" ")).hits > 1);
-    if (!this.onePerTime) return;
+  /** The CRM starts to say this. */
+  hold(said: { lang: Lang; text: string }) {
+    if (this.freeing) window.clearTimeout(this.freeing.timer);
+    this.freeing = null;
+    this.last = { ...said, to: 0 };
+    this.voiceAt = 0;
+    // "Let me check", and then the answer: still closed.
+    if (this.held) return;
+    this.held = true;
+    if (this.track) this.track.enabled = false;
     if (this.turn) drop(this.turn);
     this.turn = null;
-    if (!what) window.setTimeout(() => !this.echo.now && !this.turn && this.listen(), TAIL);
+    // Where we have the sound ourselves they already listen, to silence: then not even the first word of the answer is lost.
+    this.listen();
   }
-  reached(part: number, sure = false) {
-    this.echo.reached(part, sure);
+  /** Its voice can be heard from now on. */
+  sounding() {
+    const now = performance.now();
+    this.voiceAt = this.meter && now - this.loudAt > 200 ? now : 0;
   }
-  /** Nobody is speaking, and nothing that was said still waits. */
-  get calm() {
-    if (!this.open) return true;
-    return !this.closing.size && !(this.turn && this.takes(this.turn).some((t) => t.texts.length)) && (!this.meter || performance.now() - this.loudAt > 250);
+  /** It has finished. `then`: the ears are open again. */
+  release(then: () => void) {
+    if (this.freeing) window.clearTimeout(this.freeing.timer);
+    if (this.last && !this.last.to) this.last.to = performance.now();
+    // It said a whole answer and the microphone heard nothing: headphones.
+    if (this.voiceAt) this.late = [];
+    this.voiceAt = 0;
+    const free = () => {
+      this.freeing = null;
+      this.held = false;
+      if (this.track) this.track.enabled = true;
+      if (this.turn?.spoiled) {
+        drop(this.turn);
+        this.turn = null;
+      }
+      if (!this.turn) this.listen();
+      then();
+    };
+    if (!this.held) return then();
+    if (!this.open) return free();
+    const tail = this.meter ? Math.min(TAIL.most, this.lag + TAIL.more) : TAIL.unknown;
+    this.freeing = { timer: window.setTimeout(free, tail), then };
+  }
+  /** How late its loudspeaker sounds, in ms. A door that slams is no loudspeaker, so the shortest of the last times counts. */
+  private get lag() {
+    return this.late.length ? Math.min(...this.late) : 0;
   }
 
-  /** What the person said, without the CRM's own voice. */
+  /** The person has finished: nothing they said still waits, and it is quiet for this long. */
+  calm(breath: number) {
+    if (!this.open || this.held) return true;
+    if (this.closing.size || this.turn?.ears.some((ear) => ear.words)) return false;
+    const now = performance.now();
+    return now - Math.max(this.wordsAt, this.meter && !this.noisy ? this.loudAt : 0) > breath || now - this.wordsAt > NOISE + breath;
+  }
+
   private takes(turn: Turn): Take[] {
-    return turn.ears.map((ear) => {
-      const take = takeOf(ear);
-      const text = take.texts[0];
-      if (!text) return take;
-      // Who began to listen when the CRM was silent cannot hear it.
-      const own = this.echo.since(Math.max(ear.since - LAG, turn.startedAt - TAIL));
-      if (!own.length) return this.mine(text, ear, turn) ? { ...take, mine: true } : take;
-      const found = this.apart(take, ear, turn, own);
-      const said = found?.texts[0];
-      const clear = (t: string | undefined) => Boolean(t && this.real(t, ear.lang, true));
-      // "Thank you", and then the word it was just at: "gracias proyecto".
-      const { person = "" } = ear;
-      const more = said?.startsWith(`${person} `) && ALONE.test(plain(person)) ? said.slice(person.length + 1) : "";
-      const itself = own.filter((o) => o.lang === ear.lang).map((o) => o.text);
-      if (more && clear(person) && !withoutEcho(more, itself.join(" ")).rest) return { ...take, texts: [person], before: [], echo: true, mine: this.mine(person, ear, turn) };
-      // Somebody spoke up and it is silent now, but its last words still come in after theirs: "2 matches Parker for".
-      if (ear.person && !clear(said)) {
-        const at = ` ${text} `.lastIndexOf(` ${ear.person} `);
-        const kept = at < 0 ? undefined : [text.slice(at), ear.person].find(clear);
-        if (kept) return { ...take, texts: [kept], before: [], echo: true, mine: this.mine(kept, ear, turn) };
-      }
-      if (said && (clear(said) || !clear(ear.person))) ear.person = said;
-      return found ?? { ...take, texts: [], before: [] };
-    });
+    return turn.ears.map((ear) => (this.mine(ear) ? { ...takeOf(ear), mine: true } : takeOf(ear)));
   }
-  /** The person's words apart from what the CRM was saying, or null when they are all its own. */
-  private apart(take: Take, ear: Ear, turn: Turn, own: Line[]): Take | null {
-    const text = take.texts[0]!;
-    const same = own.filter((o) => o.lang === ear.lang);
-    const said = same.map((o) => o.text).join(" ");
-    const times = same.flatMap((o) => o.times ?? []);
-    if (!said) {
-      // In the other language the CRM's voice is heard as words that mean nothing. Much more than it said comes from a person.
-      const most = own.reduce((sum, o) => sum + o.text.length, 0) * 1.5 + 8;
-      return text.length > most || (size(text) > 1 && this.real(text, ear.lang, true)) ? { ...take, before: [], echo: true } : null;
-    }
-    const cut = take.texts.map((t) => withoutEcho(t, said, ear.times, times));
-    const { rest, doubt, whole, hits } = cut[0]!;
-    // "Customers owe you open the invoices are overdue": the words of both, mixed.
-    const over = spokenOver(text, said, ear.times, times).find((t) => this.real(t, ear.lang, true));
-    if (over && (!rest || over.endsWith(` ${rest}`) || !this.real(rest, ear.lang, true))) return { ...take, texts: [over], before: [], echo: true, mine: this.mine(over, ear, turn) };
-    if (!rest) {
-      if (hits > 2) leaks = true;
-      if (!leaks) return this.real(text, ear.lang, true) ? { ...take, before: [], echo: true, mine: false } : null;
-      // "Parker", right after "…or Parker Household?" What came in while it was speaking was its own voice, also when not all of it was heard.
-      const theirs = whole || this.echo.now || performance.now() - ear.changedAt < SETTLED ? "" : this.later(text, ear);
-      if (!theirs || size(theirs) > 4 || !this.real(theirs, ear.lang, true)) return null;
-      return { ...take, texts: theirs === text ? take.texts : [theirs], before: [], echo: true, mine: true };
-    }
-    if ((doubt || size(rest) === 1) && !this.real(rest, ear.lang, doubt)) return null;
-    return { ...take, texts: [...new Set(cut.map((c) => c.rest).filter(Boolean))], before: [], echo: true, mine: !whole && this.mine(rest, ear, turn) };
-  }
-  /** The words that came in after the CRM was silent again. */
-  private later(text: string, ear: Ear) {
-    const from = this.echo.over + BLINK;
-    const first = pieces(text).find((_, i) => (ear.times[Math.min(i, ear.times.length - 1)] ?? 0) > from);
-    return first ? text.split(/\s+/).slice(first.at).join(" ") : "";
-  }
-  private mine(text: string, ear: Ear, turn: Turn) {
-    return leaks && this.echo.since(Math.max(ear.since - LONG_LAG, turn.startedAt - TAIL)).some((own) => own.lang === ear.lang && !withoutEcho(text, own.text).rest);
-  }
-  private real(text: string, lang: Lang, strict: boolean) {
-    const key = `${lang}${strict}${text}`;
-    if (this.judged.size > 200) this.judged.clear();
-    if (!this.judged.has(key)) this.judged.set(key, this.on.real(text, lang, strict));
-    return this.judged.get(key)!;
+  private mine({ lang, words, since }: Ear) {
+    const { last, lag } = this;
+    if (!last?.to || last.lang !== lang || !words || since - last.to > (lag > FAR ? lag + 2 * BLINK : BLINK)) return false;
+    return ` ${plain(last.text)}`.endsWith(` ${plain(words)}`);
   }
 
   private listen() {
-    if (!this.open || (this.onePerTime && this.echo.now)) return;
+    if (!this.open || (this.held && !(this.both && this.track))) return;
     const now = performance.now();
     const turn: Turn = { ears: [], startedAt: now, peeked: "", rested: "", ending: 0, done: false };
     this.turn = turn;
@@ -285,7 +267,7 @@ export class Ears {
 
   private hear(turn: Turn, lang: Lang) {
     const rec = new (maker()!)();
-    const ear: Ear = { rec, lang, finals: [], sure: [], words: "", read: [], since: 0, times: [], changedAt: performance.now(), heardAt: 0, over: false };
+    const ear: Ear = { rec, lang, finals: [], sure: [], words: "", read: [], since: 0, changedAt: performance.now(), heardAt: 0, over: false };
     turn.ears.push(ear);
     rec.lang = LOCALE[lang];
     rec.continuous = true;
@@ -294,6 +276,7 @@ export class Ears {
     rec.onresult = (e) => {
       if (turn.done) return;
       this.fails = 0;
+      if (this.held) return void (turn.spoiled = true);
       let text = ear.finals.map((f) => f[0]).join(" ");
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i]!;
@@ -309,12 +292,8 @@ export class Ears {
       if (ear.words) ear.read = [...ear.read.slice(-7), ear.words];
       else ear.since = performance.now();
       ear.words = text;
-      ear.changedAt = performance.now();
-      const count = pieces(text).length;
-      ear.times = Array.from({ length: count }, (_, i) => ear.times[i] ?? ear.changedAt);
+      ear.changedAt = this.wordsAt = performance.now();
       const takes = this.takes(turn);
-      if (!takes.some((t) => t.texts.length)) return;
-      if (this.echo.now) this.on.onSpeakUp();
       const at = this.on.judge(takes, turn).at;
       if (!turn.ending && turn.ears[at] === ear) this.on.onWords(takes[at]!, 0, turn);
     };
@@ -343,7 +322,7 @@ export class Ears {
       window.setTimeout(() => !this.turn && this.listen(), performance.now() - turn.startedAt < 400 ? 500 : 0);
     };
     try {
-      const own = this.both ? this.stream!.getAudioTracks()[0] : undefined;
+      const own = this.both ? this.track : null;
       if (own) rec.start(own);
       else rec.start();
     } catch {
@@ -395,9 +374,16 @@ export class Ears {
       const level = Math.sqrt(sum / data.length);
       // Learn how loud the room is; speech is clearly above it.
       this.floor = level < this.floor ? this.floor * 0.9 + level * 0.1 : Math.min(0.02, this.floor * 1.002 + 0.000002);
-      if (level > Math.max(0.008, this.floor * 3)) this.loudAt = now;
-      this.on.onLevel?.(Math.min(1, level * 9));
+      if (level > Math.max(0.008, this.floor * 3)) {
+        this.loudAt = now;
+        if (this.voiceAt) this.late = [...this.late.slice(-2), now - this.voiceAt];
+        this.voiceAt = 0;
+      }
+      // The ball moves with the person's voice; the CRM's own has its beats.
+      this.on.onLevel?.(this.held ? 0 : Math.min(1, level * 9));
     }
+    if (this.held) return;
+    if (now - this.loudAt > 300) this.noisy = false;
     for (const turn of this.closing) {
       // One is ready and right: do not wait long for the other. And some browsers never answer stop().
       const right = turn.ears[this.on.judge(this.takes(turn), turn).at];
@@ -406,26 +392,16 @@ export class Ears {
     const turn = this.turn;
     if (!turn) return;
     const takes = this.takes(turn);
-    if (!takes.some((t) => t.texts.length)) {
-      // The CRM has spoken and nobody said anything: listen afresh, in both languages.
-      const ended = this.echo.over;
-      if (this.echo.now) return;
-      // Nothing was heard since: at once. Else what was heard may still become an answer.
-      const silent = this.meter && this.audio?.state === "running" && this.loudAt < ended + TAIL;
-      const heardAt = silent ? ended : Math.max(ended, this.meter ? this.loudAt : 0, ...turn.ears.map((x) => x.changedAt));
-      if (now - heardAt < (silent ? 2 * TAIL : this.both ? SETTLED + 150 : 2500)) return;
-      // Where only one listens at a time, it does not have to begin again for nothing.
-      if (!turn.ears.some((x) => x.words) && (!this.both || ended < turn.startedAt)) return;
-      drop(turn);
-      return this.listen();
-    }
+    if (!takes.some((t) => t.texts.length)) return;
     const { at, sounds } = this.on.judge(takes, turn);
     const ear = turn.ears[at]!;
     if (!takes[at]!.texts.length) return;
-    const pause = this.meter ? PAUSE.meter : PAUSE.words;
-    const quiet = this.meter ? Math.min(now - this.loudAt, (now - ear.changedAt) * 2 + 120) : now - ear.changedAt;
+    if (this.meter && now - this.loudAt < 300 && now - ear.heardAt > NOISE) this.noisy = true;
+    const meter = this.meter && !this.noisy;
+    const pause = meter ? PAUSE.meter : PAUSE.words;
+    const quiet = meter ? Math.min(now - this.loudAt, (now - ear.changedAt) * 2 + 120) : now - ear.changedAt;
     // "Open customer…" may still become "open customer Parker": the last word is on its way.
-    const more = this.meter && ear.changedAt < this.loudAt && now - this.loudAt < LATE;
+    const more = meter && ear.changedAt < this.loudAt && now - this.loudAt < LATE;
     if (quiet >= pause.peek && !more && turn.peeked !== ear.words) {
       turn.peeked = ear.words;
       this.on.onWords(takes[at]!, 1, turn);
@@ -435,7 +411,7 @@ export class Ears {
       this.on.onWords(takes[at]!, 2, turn);
     }
     // Without the meter, the same words coming in again are the only sign that somebody still speaks.
-    if (quiet >= pause[sounds] && (this.meter || now - ear.heardAt >= pause.peek)) this.finish(turn);
+    if (quiet >= pause[sounds] && (meter || now - ear.heardAt >= pause.peek)) this.finish(turn);
   };
 }
 

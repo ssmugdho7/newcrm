@@ -53,12 +53,13 @@ export function VoiceBar({ app, speak, from, colours, onClose }: { app: App; spe
       onTouch(() => {});
     };
   }, [talk]);
-  // Escape closes the card, and then the voice. An open window or list has it first.
+  // Escape ends what it is saying, then closes the card, and then the voice. An open window or list has it first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !e.isTrusted || e.defaultPrevented || windowOnTop() || openChoices()) return;
-      const { sheet, reply } = talk.get();
-      if (sheet || reply?.card || reply?.choices?.length) talk.dismiss();
+      const { sheet, reply, speaking, hearing } = talk.get();
+      if (speaking && !hearing) talk.press();
+      else if (sheet || reply?.card || reply?.choices?.length) talk.dismiss();
       else if (root.current?.contains(document.activeElement) || document.activeElement === document.body) close();
     };
     window.addEventListener("keydown", onKey);
@@ -70,7 +71,19 @@ export function VoiceBar({ app, speak, from, colours, onClose }: { app: App; spe
   const resting = power === "paused" || power === "asleep";
   // "Let me check" is said while it is still thinking.
   const phase: Phase =
-    view.working && !reply ? "thinking" : view.speaking ? "speaking" : view.working ? "thinking" : power === "on" ? (view.hearing ? "hearing" : "listening") : resting ? "paused" : power;
+    view.working && !reply
+      ? "thinking"
+      : view.hearing
+        ? "hearing"
+        : view.speaking
+          ? "speaking"
+          : view.working
+            ? "thinking"
+            : power === "on"
+              ? "listening"
+              : resting
+                ? "paused"
+                : power;
   const small = over || view.small || power === "asleep";
   const choices = reply?.choices?.length ? reply.choices : null;
   const card = sheet || choices || reply?.card;

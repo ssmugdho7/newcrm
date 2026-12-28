@@ -9,7 +9,7 @@ const TEXT = {
   bar: { en: "Voice commands", es: "Órdenes por voz" },
   listening: { en: "Listening. Tell me what you need.", es: "Te escucho. Dime qué necesitas." },
   hearing: { en: "I hear you…", es: "Te oigo…" },
-  speaking: { en: "Speaking. Talk over me any time, or say “stop”.", es: "Hablando. Interrúmpeme cuando quieras, o di «para»." },
+  speaking: { en: "Speaking. I listen as soon as I'm done. Press the ball to cut in.", es: "Hablando. Te escucho en cuanto termine. Toca la esfera para interrumpirme." },
   starting: { en: "Turning the microphone on…", es: "Encendiendo el micrófono…" },
   working: { en: "On it… say “stop” to end it.", es: "En eso estoy… di «para» si ya no." },
   paused: { en: "Paused, the microphone is off. Press the ball to go on.", es: "En pausa, el micrófono está apagado. Toca la esfera para seguir." },

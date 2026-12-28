@@ -3,18 +3,20 @@ import { accounts, demoPassword, signIn, watchForCrashes } from "./helpers";
 
 /**
  * A stand-in for the browser's speech recognition, microphone and speaking voice. `say` is what the recogniser of that
- * language hears. The microphone also hears the CRM's own answers, as it does on a real desk.
+ * language hears. The microphone also hears the CRM's own answers, as it does on a real desk, and nothing while its track is off.
  */
 async function fakeSpeech(page: Page) {
   await page.addInitScript(() => {
-    type Fake = { lang: string; words: string; onresult?: (event: unknown) => void; onend?: () => void };
+    type Track = { enabled: boolean };
+    type Fake = { lang: string; words: string; track?: Track; onresult?: (event: unknown) => void; onend?: () => void };
     const listening = new Set<Fake>();
     class Recognition {
       lang = "";
       words = "";
+      track?: Track;
       onresult?: (event: unknown) => void;
       onend?: () => void;
-      start() { this.words = ""; listening.add(this); }
+      start(track?: Track) { this.words = ""; this.track = track; listening.add(this); }
       abort() { listening.delete(this); }
       stop() {
         listening.delete(this);
@@ -25,13 +27,15 @@ async function fakeSpeech(page: Page) {
       }
     }
     const into = (language: string, words: string) => {
-      const ears = [...listening].filter((ear) => ear.lang.startsWith(language)) as (Recognition & Fake)[];
+      const ears = [...listening].filter((ear) => ear.lang.startsWith(language) && ear.track?.enabled !== false) as (Recognition & Fake)[];
       for (const ear of ears) { ear.words = `${ear.words} ${words}`.trim(); ear.tell(false); }
       return ears.length;
     };
     class Utterance { lang = ""; onstart?: () => void; onend?: () => void; onboundary?: (event: { name: string; charIndex: number }) => void; onerror?: (event: { error: string }) => void; constructor(public text: string) {} }
     const spoken: string[] = [];
     const interruptions: { during: string; language: string; words: string }[] = [];
+    /** Answers that did not get to their end, and what was heard while it was speaking. */
+    const cutOff: string[] = [], overheard: string[] = [];
     let now: Utterance | null = null, timers: number[] = [];
     const synthesis = {
       getVoices: () => ["en-US", "es-MX"].map((lang) => ({ name: lang, lang, localService: true, default: lang === "en-US" })),
@@ -40,6 +44,7 @@ async function fakeSpeech(page: Page) {
         now = null;
         timers.forEach(clearTimeout);
         timers = [];
+        if (last) cutOff.push(last.text);
         if (last) setTimeout(() => last.onerror?.({ error: "interrupted" }), 0);
       },
       speak(utterance: Utterance) {
@@ -54,8 +59,10 @@ async function fakeSpeech(page: Page) {
         at(20, () => utterance.onstart?.());
         words.forEach((word, index) => at(40 + index * 40, () => {
           utterance.onboundary?.({ name: "word", charIndex: word.index });
-          into(utterance.lang.slice(0, 2), word[0].toLowerCase().replace(/[.,?!()“”$]/g, ""));
-          if (cut && index > 1 && into(cut.language, cut.words)) cut = null;
+          if (into(utterance.lang.slice(0, 2), word[0].toLowerCase().replace(/[.,?!()“”$]/g, ""))) overheard.push(word[0]);
+          if (!cut || index < 2) return;
+          if (into(cut.language, cut.words)) overheard.push(cut.words);
+          cut = null;
         }));
         at(80 + words.length * 40, () => { now = null; utterance.onend?.(); });
       },
@@ -69,6 +76,8 @@ async function fakeSpeech(page: Page) {
       // Not while someone is in the middle of a sentence, or while the CRM is answering.
       hear: (language: string, words: string) => (now || [...listening].some((ear) => ear.words) ? 0 : into(language, words)),
       interruptions,
+      cutOff,
+      overheard,
     });
     // No sound device is needed: the loudness meter reads silence.
     class Audio {
@@ -79,7 +88,11 @@ async function fakeSpeech(page: Page) {
       async close() {}
     }
     Object.assign(window, { AudioContext: Audio });
-    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    navigator.mediaDevices.getUserMedia = async () => {
+      const track = (): object => ({ enabled: true, stop() {}, clone: track });
+      const one = track();
+      return { getTracks: () => [one], getAudioTracks: () => [one] } as unknown as MediaStream;
+    };
   });
 }
 
@@ -88,7 +101,7 @@ async function say(page: Page, language: "en" | "es", words: string) {
   await expect.poll(() => page.evaluate(([lang, text]) => (window as unknown as { hear: (lang: string, text: string) => number }).hear(lang, text), [language, words] as const)).toBeGreaterThan(0);
 }
 
-/** Somebody talks over the next answer that starts with these words, from its third word on. */
+/** Somebody talks over the next answer that starts with these words, at its third word. */
 async function talkOver(page: Page, during: string, words: string) {
   await page.evaluate(([start, text]) => { (window as unknown as { interruptions: object[] }).interruptions.push({ during: start, language: "en", words: text }); }, [during, words] as const);
 }
@@ -193,9 +206,23 @@ test("answers are spoken, can be cut short and turned off, and are not taken for
   await say(page, "es", "ver todas");
   await expect(page).toHaveURL(/\/admin\/invoices\?state=overdue$/);
 
-  // Speaking while it answers: the new command counts.
+  // It has the word until it has finished: whoever talks over it is not heard, and neither is its own voice.
   await talkOver(page, "", "open the calendar");
   await say(page, "en", "what can I say");
+  await expect.poll(async () => (await spoken(page)).at(-1)).toBe("en: Here are some things you can say.");
+  await say(page, "en", "close");
+  await expect(page).toHaveURL(/\/admin\/invoices\?state=overdue$/);
+  expect(await page.evaluate(() => { const { cutOff, overheard } = window as unknown as Record<string, string[]>; return { cutOff, overheard }; })).toEqual({ cutOff: [], overheard: [] });
+  // Pressing the ball cuts in, and it listens at once.
+  await say(page, "en", "who owes me money");
+  await page.waitForFunction(() => {
+    const ball = document.querySelector<HTMLButtonElement>("section[data-voice] [data-ball]")!;
+    if (!(window as unknown as { spoken: string[] }).spoken.at(-1)!.startsWith("en: Customers owe you") || ball.title !== "Stop speaking") return false;
+    ball.click();
+    return true;
+  });
+  expect(await page.evaluate(() => (window as unknown as { cutOff: string[] }).cutOff.length)).toBe(1);
+  await say(page, "en", "open the calendar");
   await expect(page).toHaveURL(/\/admin\/calendar$/);
 
   await say(page, "en", "be quiet");
@@ -239,13 +266,15 @@ test("questions about the business are answered with numbers, cards and follow-u
   await say(page, "en", "open the invoices");
   await expect(page).toHaveURL(/\/admin\/customers\/\d+\?tab=invoices$/);
 
-  // Talking over the answer, with words it is saying itself.
-  await talkOver(page, "Customers owe you", "open all the invoices");
+  // It answers to the end. Right after that its own words are a command like any other.
   await say(page, "en", "who owes me money");
+  await expect.poll(async () => (await spoken(page)).at(-1)).toMatch(/^en: Customers owe you/);
+  await say(page, "en", "open all the invoices");
   await expect(page).toHaveURL(/\/admin\/invoices$/);
-  // Two fit, and the name is said before the voice gets there.
-  await talkOver(page, "2 matches for household", "Parker");
+  // Two fit: it reads both out, and then the name is enough.
   await say(page, "en", "open customer household");
+  await expect.poll(async () => (await spoken(page)).at(-1)).toMatch(/^en: 2 matches for household/);
+  await say(page, "en", "Parker");
   await expect(page.getByRole("heading", { name: /^Parker Household/ })).toBeVisible();
 
   // About the voice itself: the answer before stays the one to repeat.
