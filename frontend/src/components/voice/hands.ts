@@ -20,11 +20,12 @@ export type Box = {
 };
 
 export const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+/** A page was opened and is not there yet: its placeholder stands there, or how it looked before. */
+const turning = () => document.querySelector(".page-progress[data-turning]") !== null;
 export async function until<T>(look: () => T | null | undefined | false, ms = 5000): Promise<T | null> {
   const end = performance.now() + ms;
   for (;;) {
-    // While a page only has its placeholder, or shows how it was before, it isn't there yet.
-    const found = !document.querySelector(".page-progress[data-turning]") && look();
+    const found = !turning() && look();
     if (found) return found;
     if (performance.now() > end) return null;
     await wait(40);
@@ -40,6 +41,14 @@ export function shown(el: Element): boolean {
 }
 
 export const main = () => document.querySelector<HTMLElement>("main") ?? document.body;
+/** Everything is there that a sentence can be about: its tabs, its buttons, its boxes. */
+export const pageThere = () => !turning() && ![...main().querySelectorAll("[data-part-waiting]")].some(shown);
+/** A sentence about a page that is still on its way waits for it. A part that takes long does not hold it up. */
+export async function untilThere() {
+  await until(() => true, 8000);
+  await until(pageThere, 2000);
+}
+
 /** The address changes in the same moment as the page, so then its boxes and rows are there. */
 export function arrived(href: string): boolean {
   const to = new URL(href, location.href);

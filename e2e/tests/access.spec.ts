@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { accounts, signIn, watchForCrashes } from "./helpers";
+import { accounts, demoPassword, signIn, watchForCrashes } from "./helpers";
 
 test.describe("signed-out visitors", () => {
   for (const [path, signInPath] of [["/admin", "/admin/sign-in"], ["/admin/leads", "/admin/sign-in"], ["/portal", "/sign-in"], ["/portal/files", "/sign-in"]]) {
@@ -20,6 +20,36 @@ test.describe("signed-out visitors", () => {
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(page).toHaveURL(/\/admin\/sign-in$/);
   });
+});
+
+for (const [who, area, account, home] of [["staff", "staff", accounts.admin, "/admin"], ["customers", "customer", accounts.customer, "/portal"]] as const) {
+  test(`${who} who tick "Keep me signed in" are still signed in when the browser is opened again, for 30 days`, async ({ page, browser }) => {
+    await page.goto(area === "staff" ? "/admin/sign-in" : "/sign-in");
+    await page.getByLabel("Keep me signed in for 30 days").check();
+    await page.locator('input[name="email"]').fill(account);
+    await page.locator('input[name="password"]').fill(demoPassword);
+    await page.locator('form button[type="submit"]').click();
+    await expect(page).toHaveURL(new RegExp(`${home}$`));
+    const cookies = await page.context().cookies();
+    const days = (name: string) => ((cookies.find((cookie) => cookie.name === name)?.expires ?? 0) - Date.now() / 1000) / 86_400;
+    for (const name of ["smart_choice_session", "smart_choice_signed_in"]) expect(Math.abs(days(name) - 30), name).toBeLessThan(0.1);
+
+    // Closing the browser takes everything along that has no date.
+    const later = await browser.newContext({ storageState: { cookies: cookies.filter((cookie) => cookie.expires > 0), origins: [] } });
+    const again = await later.newPage();
+    await again.goto(home);
+    await expect(again.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await expect(again).toHaveURL(new RegExp(`${home}$`));
+    await later.close();
+  });
+}
+
+test("the 30 days also count for Continue with Google", async ({ page }) => {
+  await page.goto("/admin/sign-in");
+  const google = page.getByRole("link", { name: "Continue with Google" });
+  await expect(google).toHaveAttribute("href", "/auth/google/start?area=staff");
+  await page.getByLabel("Keep me signed in for 30 days").check();
+  await expect(google).toHaveAttribute("href", "/auth/google/start?area=staff&remember=1");
 });
 
 test("staff members are kept out of administrator pages", async ({ page }) => {

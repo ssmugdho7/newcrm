@@ -1,15 +1,6 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
-import { accounts, signIn, watchForCrashes } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { accounts, hold, signIn, watchForCrashes } from "./helpers";
 
-/** Holds back the answers to some requests until they are let through. */
-async function hold(page: Page, url: RegExp) {
-  let open: () => void = () => undefined;
-  const opened = new Promise<void>((resolve) => { open = resolve; });
-  const waiting: string[] = [];
-  const handler = async (route: Route) => { waiting.push(route.request().url()); await opened; await route.continue().catch(() => undefined); };
-  await page.route(url, handler);
-  return { waiting, async release() { open(); await page.unroute(url, handler); } };
-}
 const menu = (page: Page, name: string) => page.locator(`nav a[href="/admin/${name}"]`).first();
 const start = async (page: Page) => { await signIn(page, "staff", accounts.admin); await expect(page.getByRole("heading", { level: 1, name: /^Welcome, / })).toBeVisible(); };
 

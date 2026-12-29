@@ -189,6 +189,11 @@ class BrowserTest extends TestCase
         $this->assertArrayNotHasKey('smart_choice_google', $this->cookies);
         $this->browse('GET', '/api/v1/auth/me', as: 'session')->assertJsonPath('data.email', 'boss@example.test');
 
+        // "Keep me signed in for 30 days" was ticked before the button was pressed.
+        parse_str(parse_url($this->browse('GET', '/auth/google/start?area=staff&remember=1')->headers->get('Location'), PHP_URL_QUERY), $sent);
+        $back = $this->browse('GET', '/auth/google/callback?code=abc&state='.$sent['state'])->assertRedirect('/admin');
+        $this->assertEqualsWithDelta(now()->addDays(30)->timestamp, $back->getCookie('smart_choice_session', false)->getExpiresTime(), 60);
+
         // Google is not set up: back to the sign-in page.
         config(['services.google.client_id' => '', 'services.google.client_secret' => '']);
         $this->browse('GET', '/auth/google/start?area=customer')->assertRedirect('/sign-in');
