@@ -1,7 +1,7 @@
 import Link from "@/platform/link";
 import { Button, Panel, buttonClass } from "@/components/ui";
 import { NewEntry, WorkLogDays } from "@/components/work-log/work-log";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { StaffMember } from "@/lib/crm";
 import { hours, type WorkLog } from "@/lib/work-log";
 
@@ -18,6 +18,7 @@ export default async function WorkLogPage({ searchParams }: { searchParams: Prom
   if (day(query.to)) params.set("to", day(query.to)!);
   if (query.person === "all") params.set("user_id", "");
   else if (typeof query.person === "string" && /^\d{1,9}$/.test(query.person)) params.set("user_id", query.person);
+  early("/staff");
   const log = await crmApi<WorkLog>(`/work-log?${params}`);
   const staff = log.meta.sees_everyone ? await crmApi<{ data: StaffMember[] }>("/staff").then((r) => r.data).catch(() => [] as StaffMember[]) : [];
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());

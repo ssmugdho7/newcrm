@@ -1,5 +1,5 @@
 import "server-only";
-import { cache, doubts, isSaving, revalidatePath } from "@/platform/cache";
+import { cache, doubts, forget, isSaving, revalidatePath } from "@/platform/cache";
 import { cookies } from "@/platform/cookies";
 import { redirect } from "@/platform/navigation";
 import { can, portalCan, type Area, type Permission, type PortalPermission, type User } from "./crm";
@@ -22,7 +22,33 @@ export class ApiError extends Error {
   }
 }
 
-export async function crmApi<T>(path: string, options: { method?: string; body?: unknown; authenticated?: boolean; timeoutMs?: number } = {}): Promise<T> {
+type Ask = { method?: string; body?: unknown; authenticated?: boolean; timeoutMs?: number };
+
+/** Several parts of a page read the same thing: it is asked for once. Everybody gets a copy of their own. Forgotten when a page is opened or something is saved. */
+const read = cache(async (path: string, authenticated?: boolean, timeoutMs?: number) => {
+  const response = await ask(path, { authenticated, timeoutMs });
+  return response.status === 204 ? "" : response.text();
+});
+
+/** Asks now for what parts further down the page will read, so they don't wait for one another. Only what this person may see. */
+export function early(...paths: (string | false | null | undefined)[]) {
+  for (const path of paths) if (path) read(path, undefined, undefined).catch(() => undefined);
+}
+
+export async function crmApi<T>(path: string, options: Ask = {}): Promise<T> {
+  if ((options.method ?? "GET") === "GET" && options.body === undefined) {
+    const known = startingAnswer(path);
+    if (known !== undefined) return known as T;
+    const text = await read(path, options.authenticated, options.timeoutMs);
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+  const response = await ask(path, options);
+  // What was read before may be different now.
+  forget();
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+async function ask(path: string, options: Ask): Promise<Response> {
   // Laravel takes the session cookie only together with this header, which other sites cannot send.
   const headers = new Headers({ Accept: "application/json", "X-CRM-Browser": options.authenticated === false ? "guest" : "session" });
   if (options.authenticated !== false && !(await cookies()).has(signedInCookie)) throw new ApiError(401);
@@ -32,9 +58,7 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
   if (typeof body === "string") headers.set("Content-Type", "application/json");
 
   const method = options.method ?? "GET";
-  const known = method === "GET" ? startingAnswer(path) : undefined;
-  if (known !== undefined) return known as T;
-  const ask = () => fetch(`/api/v1${path}`, {
+  const send = () => fetch(`/api/v1${path}`, {
     method,
     body,
     headers,
@@ -49,11 +73,11 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
     if (error instanceof Error && error.name === "TimeoutError") throw new ApiError(503);
     return null;
   });
-  let response = await ask();
+  let response = await send();
   // The server was busy or in the middle of an update. Reading can be asked once more; a change could be made twice.
   if (method === "GET" && (!response || [502, 503, 504].includes(response.status))) {
     await new Promise((resolve) => setTimeout(resolve, 500));
-    response = await ask();
+    response = await send();
   }
   if (!response) throw new ApiError(503);
   if (!response.ok) {
@@ -69,7 +93,7 @@ export async function crmApi<T>(path: string, options: { method?: string; body?:
   }
   // They changed their own name, language or sign-in.
   if (method !== "GET" && path.startsWith("/auth/")) lastUser = null;
-  return response.status === 204 ? (undefined as T) : response.json();
+  return response;
 }
 
 /** Who was signed in at the last answer, and when it was asked. */

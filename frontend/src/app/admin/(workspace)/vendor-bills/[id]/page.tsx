@@ -2,7 +2,7 @@ import Link from "@/platform/link";
 import { notFound } from "@/platform/navigation";
 import { BillControls, BillForm, BillPayments } from "@/components/purchasing/vendor-bill-forms";
 import { Panel } from "@/components/ui";
-import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { can } from "@/lib/crm";
 import { formatDay, usd } from "@/lib/sales";
 import { billStateLabels, billTone, type BillOptions, type VendorBill } from "@/lib/vendor-bills";
@@ -15,6 +15,7 @@ export default async function VendorBillPage({ params }: { params: Promise<{ id:
   const editable = can(user, "purchasing.manage");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
+  early(can(user, "purchasing.manage") && "/vendor-bills/options");
   const { data } = await crmApi<{ data: VendorBill }>(`/vendor-bills/${id}`).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;

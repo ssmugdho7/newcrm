@@ -23,7 +23,8 @@ export const wait = (ms: number) => new Promise<void>((resolve) => window.setTim
 export async function until<T>(look: () => T | null | undefined | false, ms = 5000): Promise<T | null> {
   const end = performance.now() + ms;
   for (;;) {
-    const found = look();
+    // While a page only has its placeholder, or shows how it was before, it isn't there yet.
+    const found = !document.querySelector(".page-progress[data-turning]") && look();
     if (found) return found;
     if (performance.now() > end) return null;
     await wait(40);

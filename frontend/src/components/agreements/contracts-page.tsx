@@ -6,7 +6,7 @@ import { ContractsTable } from "./contracts-table";
 import { FilterPanel } from "@/components/filter-panel";
 import { TagFilter } from "@/components/tags/tag-filter";
 import { Button, buttonClass, Panel } from "@/components/ui";
-import { crmApi, getT, requirePermission } from "@/lib/api";
+import { crmApi, early, getT, requirePermission } from "@/lib/api";
 import { agreementBase, type Agreement, type AgreementOptions, type ContractSummary, type FieldColumn } from "@/lib/agreements";
 import { contractQuery, contractStates, filterParams, filtersOn, listSorts, readFilters, signatureStates, type ListFilters } from "@/lib/contract-list";
 import { can, type Page } from "@/lib/crm";
@@ -27,6 +27,7 @@ export async function ContractsPage({ params }: { params: Params }) {
   const per = readPer(params, prefs), page = readPage(params);
   const query = contractQuery(filters);
   Object.entries({ kind: "contract", page: String(page), per_page: String(per), with_fields: "1" }).forEach(([name, value]) => query.set(name, value));
+  early("/record-tags?record_type=agreements");
   const [records, summary, types, staff] = await Promise.all([
     crmApi<Page<Agreement> & { fields?: FieldColumn[] }>(`/agreements?${query}`),
     crmApi<{ data: ContractSummary }>("/contracts/summary").then((result) => result.data),

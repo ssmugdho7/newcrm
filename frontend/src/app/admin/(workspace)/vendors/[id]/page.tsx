@@ -6,7 +6,7 @@ import { VendorFiles, VendorForm } from "@/components/purchasing/vendor-form";
 import { ApplicationReview } from "@/components/purchasing/vendor-application";
 import { VendorPortalPanel } from "@/components/purchasing/vendor-portal";
 import { DataTable, Panel, buttonClass } from "@/components/ui";
-import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { insuranceLabels, orderStatusLabels, vendorTypeLabels, type VendorDetail } from "@/lib/purchasing";
 import { formatDay, usd } from "@/lib/sales";
 import { vendorContractStatuses, type VendorContractSummary } from "@/lib/vendor-contracts";
@@ -20,6 +20,7 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
   const editable = can(user, "purchasing.manage");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
+  early(`/vendor-contracts?vendor_id=${Number(id)}`);
   const { data } = await crmApi<{ data: VendorDetail }>(`/vendors/${id}`).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;

@@ -7,6 +7,7 @@ import { ChevronRight, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search } fro
 import { WorkspaceNav } from "@/components/workspace-nav";
 import { CommandMenu, openCommandMenuEvent } from "./command-menu";
 import { ThemeToggle } from "./theme-toggle";
+import { PageName } from "./page-waiting";
 import { currentPlace, navEntries, settingSections, type AddonLink } from "./nav";
 import { useT } from "@/components/i18n-provider";
 import type { Permission } from "@/lib/crm";
@@ -103,7 +104,7 @@ export function WorkspaceFrame({ brand, locale, user, isAdmin, permissions, addo
           <ThemeToggle initial={theme} />
         </div>
       </header>
-      <main className="content" id="main-content">{children}</main>
+      <main className="content" id="main-content"><PageName value={place && place.link.href === path ? t(place.link.label) : ""}>{children}</PageName></main>
     </div>
     <CommandMenu entries={entries} sections={sections} access={access} />
   </div>;

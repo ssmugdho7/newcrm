@@ -1,3 +1,4 @@
+import { Later } from "@/platform/later";
 import Link from "@/platform/link";
 import { notFound } from "@/platform/navigation";
 import { ArrowLeft, Mail, MapPin, Phone, UserCheck } from "lucide-react";
@@ -13,11 +14,12 @@ import { LeadMenu } from "@/components/leads/lead-menu";
 import { PhonePanel } from "@/components/phone/phone-panel";
 import { RecordFiles } from "@/components/record-files";
 import { Panel, buttonClass } from "@/components/ui";
-import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import { can, formatDate, initials, type Lead, type StaffMember } from "@/lib/crm";
 import { dateTime, type CallLog, type Reminder } from "@/lib/follow-up";
 import { sourceName, statusName, statusPill, usdWhole, type LeadCatalog, type LeadNote } from "@/lib/leads";
 import { leadCatalog } from "@/lib/leads-server";
+import { rowsAhead } from "@/lib/record-rows";
 import { requestTime } from "@/lib/work";
 
 export const generateMetadata = translatedTitle("Lead");
@@ -28,22 +30,26 @@ const staffList = () => crmApi<{ data: StaffMember[] }>("/staff").then((result) 
 /** One lead, with the tabs of the legacy window at the side. Only the open one is read. */
 export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const t = await getT();
-  const [viewer, { id }, query, catalog] = await Promise.all([requireUser("staff"), params, searchParams, leadCatalog()]);
+  const [viewer, { id }, query] = await Promise.all([requireUser("staff"), params, searchParams]);
   if (!/^\d{1,15}$/.test(id)) notFound();
+  const names: [string, string][][] = [
+    [["profile", t("Profile")], ...(can(viewer, "sales.view") ? [["proposals", t("Proposals")] as [string, string]] : []), ["tasks", t("Tasks")], ["files", t("Files")]],
+    [["reminders", t("Reminders")], ["notes", t("Notes")], ["appointments", t("Appointments")], ["calls", t("Calls and texts")], ["activity", t("Activity")]],
+  ];
+  const open = names.flat().find(([name]) => name === query.tab)?.[0] ?? "profile";
+  const page = /^\d{1,5}$/.test(query.page ?? "") ? Math.max(1, Number(query.page)) : 1;
+  early("/lead-catalog", `/leads/${id}`, open === "files" ? `/records/lead/${Number(id)}/files` : rowsAhead(open, { lead: { id: Number(id) } }, page),
+    ...({ profile: ["/staff", `/custom-field-values?record_type=lead&record_id=${Number(id)}`], reminders: [`/reminders?subject_type=lead&subject_id=${Number(id)}`, "/staff"],
+      notes: [`/leads/${Number(id)}/notes`], calls: [`/call-logs?subject_type=lead&subject_id=${Number(id)}`] }[open] ?? []));
+  const catalog = await leadCatalog();
   const { data: lead, meta } = await crmApi<{ data: Lead; meta: { can_update: boolean; counts: Counts } }>(`/leads/${id}`).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;
   });
   const base = `/admin/leads/${lead.id}`, editable = meta.can_update;
-  const tab = (name: string, label: string): RecordTab => ({ id: name, label, count: meta.counts[name] });
-  const groups: RecordTab[][] = [
-    [tab("profile", t("Profile")), ...(can(viewer, "sales.view") ? [tab("proposals", t("Proposals"))] : []), tab("tasks", t("Tasks")), tab("files", t("Files"))],
-    [tab("reminders", t("Reminders")), tab("notes", t("Notes")), tab("appointments", t("Appointments")), tab("calls", t("Calls and texts")), tab("activity", t("Activity"))],
-  ];
-  const open = groups.flat().find(({ id: name }) => name === query.tab)?.id ?? "profile";
+  const groups: RecordTab[][] = names.map((group) => group.map(([name, label]) => ({ id: name, label, count: meta.counts[name] })));
   const lost = catalog.statuses.find(({ key }) => key === lead.status)?.outcome === "lost";
   const subject = { type: "lead" as const, id: lead.id }, now = requestTime();
-  const page = /^\d{1,5}$/.test(query.page ?? "") ? Math.max(1, Number(query.page)) : 1;
   const place = [lead.address, lead.city, [lead.state, lead.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return <>
     <Link className="back-link no-print" href="/admin/leads"><ArrowLeft size={16} /> {t("Back to leads")}</Link>
@@ -62,7 +68,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     </header>
     <div className="record-shell">
       <RecordNav label={t("Lead pages")} base={base} open={open} groups={groups} />
-      <div className="record-sections">
+      <div className="record-sections"><Later key={open} rows={6}>
         {open === "profile" && <ProfileTab lead={lead} catalog={catalog} editable={editable} edit={query.edit === "1"} />}
         {open === "proposals" && <AgreementsTab lead={lead} viewer={viewer} page={page} kind="proposal" tab="proposals" />}
         {open === "tasks" && <TasksTab lead={lead} page={page} />}
@@ -72,7 +78,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         {open === "appointments" && <AppointmentsTab lead={lead} viewer={viewer} page={page} />}
         {open === "calls" && <><CallLogPanel subject={subject} calls={(await crmApi<{ data: CallLog[] }>(`/call-logs?subject_type=lead&subject_id=${lead.id}`)).data} phone={lead.phone} now={now} /><PhonePanel subject={subject} phone={lead.phone} /></>}
         {open === "activity" && <>{editable && <LeadActivityForm leadId={lead.id} />}<RecordHistory type="lead" id={lead.id} page={query.history} href={`${base}?tab=activity`} /></>}
-      </div>
+      </Later></div>
     </div>
   </>;
 }

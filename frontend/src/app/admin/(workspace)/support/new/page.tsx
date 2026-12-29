@@ -2,7 +2,7 @@ import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
 import { NewStaffTicketForm } from "@/components/support/forms";
 import { Panel } from "@/components/ui";
-import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { can, type StaffMember } from "@/lib/crm";
 import type { Project } from "@/lib/delivery";
 import type { TagUse } from "@/lib/record-tags";
@@ -16,6 +16,7 @@ export default async function NewStaffTicket({ searchParams }: { searchParams: P
   const user = await requirePermission("support.manage");
   const params = await searchParams;
   const given = (name: string) => typeof params[name] === "string" && /^\d{1,15}$/.test(params[name]) ? params[name] : undefined;
+  early("/staff", "/support/departments", "/support/services", "/record-tags?record_type=ticket");
   const project = given("project") ? await crmApi<{ data: Project }>(`/projects/${given("project")}`).then((result) => result.data).catch(() => null) : null;
   const contact = given("contact"), customer = given("customer") ?? project?.customer_account.id;
   const [contacts, staff, departments, services, tags] = await Promise.all([

@@ -1292,6 +1292,8 @@ export const esStaff: Record<string, string> = {
   "Field saved.": "Campo guardado.",
   "Fields are filled in from the customer and this {kind} when you send it. Initials are filled in when the customer signs. An administrator can add more under Custom fields.": "Los campos se llenan con los datos del cliente y del documento ({kind}) cuando lo envía. Las iniciales se llenan cuando el cliente firma. Un administrador puede agregar más en Campos personalizados.",
   "Fields could not be loaded. Try again.": "No se pudieron cargar los campos. Intente de nuevo.",
+  "This part could not be loaded.": "No se pudo cargar esta parte.",
+  "Try again": "Intentar de nuevo",
   "Fields to ask for": "Campos que se piden",
   "Fields you can use": "Campos que puede usar",
   "Fields: {fields}": "Campos: {fields}",

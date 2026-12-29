@@ -24,7 +24,7 @@ export function WorkspaceNav({ entries, collapsed, currentHref, currentGroup, on
 
   function item({ href, label, icon: Icon }: NavLink) {
     const active = href === currentHref;
-    return <Link key={href} href={href} className={active ? "active" : ""} aria-current={active ? "page" : undefined}
+    return <Link key={href} href={href} ahead className={active ? "active" : ""} aria-current={active ? "page" : undefined}
       title={collapsed ? label : undefined} aria-label={collapsed ? label : undefined}>
       <Icon size={18} aria-hidden="true" /> <span className="nav-label">{label}</span>
     </Link>;

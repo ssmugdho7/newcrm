@@ -6,7 +6,7 @@ import { leadCard } from "@/components/leads/lead-card";
 import { LeadsTable } from "@/components/leads/leads-table";
 import { StatusBoard } from "@/components/status-board";
 import { Button, Panel, buttonClass } from "@/components/ui";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import { can, type Lead, type Page, type StaffMember } from "@/lib/crm";
 import { leadFiltersOn, leadParams, leadQuery, leadSorts, leadStates, readLeadFilters, type LeadFields, type LeadFilters, type LeadState, type LeadSummary } from "@/lib/lead-list";
 import { moveLead } from "@/lib/lead-actions";
@@ -22,7 +22,7 @@ const boardCards = 25;
 /** Leads, laid out like the legacy page: how many are in each status, then the full table or the board. */
 export default async function Leads({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const t = await getT();
-  const [user, catalog, params] = await Promise.all([requireUser("staff"), leadCatalog(), searchParams]);
+  const [user, params] = await Promise.all([requireUser("staff"), searchParams]);
   const board = params.view === "board";
   const prefs = readPrefs((await cookies()).get(prefsCookie("lead"))?.value, leadSorts);
   const asked = readLeadFilters(params);
@@ -31,6 +31,8 @@ export default async function Leads({ searchParams }: { searchParams: Promise<Re
   const per = readPer(params, prefs);
   const list = leadQuery(filters);
   Object.entries({ page: String(readPage(params)), per_page: String(per) }).forEach(([name, value]) => list.set(name, value));
+  early("/lead-catalog", !board && `/leads?${list}`, "/leads/summary", "/staff");
+  const catalog = await leadCatalog();
   const filtersOnBoard: LeadFilters = { ...asked, status: "" };
   const [summary, staff, records, columns] = await Promise.all([
     crmApi<{ data: LeadSummary }>("/leads/summary").then((result) => result.data),

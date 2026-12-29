@@ -1,3 +1,4 @@
+import { Later } from "@/platform/later";
 import Link from "@/platform/link";
 import { ArrowLeft, FilePlus2, FileText, Mail, MapPin, Pencil, Phone, Plus } from "lucide-react";
 import { CustomFields } from "@/components/custom-fields/custom-fields";
@@ -11,10 +12,11 @@ import { RemindersPanel } from "@/components/follow-up/reminders-panel";
 import { PhonePanel } from "@/components/phone/phone-panel";
 import { RecordTags } from "@/components/tags/record-tags";
 import { buttonClass, Panel } from "@/components/ui";
-import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { can, formatDate, initials, type StaffMember, type User } from "@/lib/crm";
 import { customerKinds, type ContactRow, type CustomerOverview } from "@/lib/customer-list";
 import type { CallLog, RecordNote, Reminder } from "@/lib/follow-up";
+import { rowsAhead } from "@/lib/record-rows";
 import { usd } from "@/lib/sales";
 import { requestTime } from "@/lib/work";
 import { AccountForm } from "../_components/forms";
@@ -35,6 +37,19 @@ export default async function CustomerPage({ params, searchParams }: {
   const id = validId((await params).id);
   const query = await searchParams;
   const base = `/admin/customers/${id}`;
+  const sales = can(viewer, "sales.view"), sell = can(viewer, "sales.manage");
+  const names: [string, string][][] = [
+    [["profile", t("Profile")], ["contacts", t("Contacts")], ["notes", t("Notes")], ...(sales ? [["statement", t("Statement")] as [string, string]] : [])],
+    sales ? [["invoices", t("Invoices")], ["payments", t("Payments")], ["proposals", t("Proposals")], ["credit_notes", t("Credit notes")], ["estimates", t("Estimates")], ["expenses", t("Expenses")], ["contracts", t("Contracts")]] : [],
+    [["projects", t("Projects")], ["tasks", t("Tasks")], ["tickets", t("Support tickets")], ...(can(viewer, "files.manage") ? [["files", t("Files")] as [string, string]] : [])],
+    [["appointments", t("Appointments")], ["reminders", t("Reminders")], ["calls", t("Calls and texts")], ["map", t("Map")]],
+  ];
+  const open = names.flat().find(([name]) => name === query.tab)?.[0] ?? "profile";
+  const about = `subject_type=customer&subject_id=${id}`, record = `record_type=customer&record_id=${id}`;
+  if (query.edit === "1") early("/customer-groups");
+  else early(`/customers/${id}`, `/customers/${id}/overview`, viewer.role === "admin" && `/contacts?customer=${id}&state=active&per_page=100`, rowsAhead(open, { customer: { id } }, pageNumber(query.page)),
+    ...({ profile: ["/staff", "/customer-groups", `/record-tags/record?${record}`, `/custom-field-values?${record}`, "/record-tags?record_type=customer"],
+      notes: [`/record-notes?${about}`], reminders: [`/reminders?${about}`, "/staff"], calls: [`/call-logs?${about}`] }[open] ?? []));
   const account = await fetchAccount(id);
   if (query.edit === "1") return <>
     <Link className="back-link" href={base}><ArrowLeft size={16} /> {t("Back to customer")}</Link>
@@ -46,15 +61,7 @@ export default async function CustomerPage({ params, searchParams }: {
     crmApi<{ data: CustomerOverview }>(`/customers/${id}/overview`).then((result) => result.data),
     viewer.role === "admin" && account.active ? crmApi<{ data: ContactRow[] }>(`/contacts?customer=${id}&state=active&per_page=100`).then(({ data }) => (data.find(({ primary }) => primary) ?? data[0])?.id ?? null) : null,
   ]);
-  const sales = can(viewer, "sales.view"), sell = can(viewer, "sales.manage");
-  const tab = (name: string, label: string): RecordTab => ({ id: name, label, count: counts[name] });
-  const groups: RecordTab[][] = [
-    [tab("profile", t("Profile")), tab("contacts", t("Contacts")), tab("notes", t("Notes")), tab("statement", t("Statement"))].filter(({ id: name }) => sales || name !== "statement"),
-    sales ? [tab("invoices", t("Invoices")), tab("payments", t("Payments")), tab("proposals", t("Proposals")), tab("credit_notes", t("Credit notes")), tab("estimates", t("Estimates")), tab("expenses", t("Expenses")), tab("contracts", t("Contracts"))] : [],
-    [tab("projects", t("Projects")), tab("tasks", t("Tasks")), tab("tickets", t("Support tickets")), ...(can(viewer, "files.manage") ? [tab("files", t("Files"))] : [])],
-    [tab("appointments", t("Appointments")), tab("reminders", t("Reminders")), tab("calls", t("Calls and texts")), tab("map", t("Map"))],
-  ];
-  const open = groups.flat().find(({ id: name }) => name === query.tab)?.id ?? "profile";
+  const groups: RecordTab[][] = names.map((group) => group.map(([name, label]) => ({ id: name, label, count: counts[name] })));
   const person = account.primary_contact, phone = account.phone ?? person?.phone;
   const shared = { customer: account, viewer, page: pageNumber(query.page) };
   const notice = query.saved && notices[query.saved];
@@ -80,7 +87,7 @@ export default async function CustomerPage({ params, searchParams }: {
     </dl>
     <div className="record-shell">
       <RecordNav label={t("Customer pages")} base={base} open={open} groups={groups} />
-      <div className={styles.sections}>
+      <div className={styles.sections}><Later key={open} rows={6}>
         {open === "profile" && <Profile account={account} />}
         {open === "contacts" && <ContactsTab {...shared} />}
         {open === "invoices" && <DocumentsTab {...shared} kind="invoice" tab="invoices" />}
@@ -98,7 +105,7 @@ export default async function CustomerPage({ params, searchParams }: {
         {open === "statement" && <StatementTab {...shared} asked={query} />}
         {open === "map" && <MapTab {...shared} />}
         {["notes", "reminders", "calls"].includes(open) && <FollowUp account={account} viewer={viewer} tab={open} />}
-      </div>
+      </Later></div>
     </div>
   </>;
 }

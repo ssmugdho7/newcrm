@@ -1,7 +1,7 @@
 import Link from "@/platform/link";
 import { TaskForm } from "@/components/delivery/forms";
 import { Panel } from "@/components/ui";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import { agreementHref, type Agreement } from "@/lib/agreements";
 import { can, type StaffMember } from "@/lib/crm";
 import type { Project } from "@/lib/delivery";
@@ -17,6 +17,7 @@ export default async function NewTask({ searchParams }: { searchParams: Promise<
   const user = await requireUser("staff");
   const params = await searchParams;
   const load = <Row,>(path: string, id?: string) => /^\d{1,15}$/.test(id ?? "") ? crmApi<{ data: Row }>(`${path}/${id}`).then((result) => result.data).catch(() => null) : null;
+  early(can(user, "projects.manage") && /^\d{1,15}$/.test(params.project ?? "") && `/projects/${Number(params.project)}/gantt`);
   const [project, saved] = await Promise.all([can(user, "projects.manage") ? load<Project>("/projects", params.project) : null, crmApi<{ data: { id: number; body: string }[] }>("/checklist-templates").then((result) => result.data).catch(() => [])]);
   if (project) {
     const { data: { milestones } } = await crmApi<{ data: { milestones: StaffMember[] } }>(`/projects/${project.id}/gantt`);

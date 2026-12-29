@@ -1,7 +1,7 @@
 import Link from "@/platform/link";
 import { ProjectForm, type ProjectSource } from "@/components/delivery/forms";
 import { DeliveryPanel } from "@/components/delivery/list";
-import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { deliveryRecord } from "@/lib/delivery-api";
 import { agreementHref, type Agreement } from "@/lib/agreements";
 import { can, type StaffMember } from "@/lib/crm";
@@ -14,6 +14,7 @@ export default async function NewProjectPage({ searchParams }: { searchParams: P
   const user = await requirePermission("projects.manage");
   const params = await searchParams;
   const load = <Row,>(path: string, id?: string) => /^\d{1,15}$/.test(id ?? "") && can(user, "sales.manage") ? crmApi<{ data: Row }>(`${path}/${id}`).then((result) => result.data).catch(() => null) : null;
+  early("/staff", "/project-account-options", "/project-statuses");
   // "Convert to project" on a contract, proposal, estimate or invoice fills in what it already says.
   const [agreement, document] = await Promise.all([load<Agreement>("/agreements", params.agreement), load<SalesDocument>("/sales/documents", params.document)]);
   const work = document?.items?.filter((item) => !leftOut(item)) ?? [];

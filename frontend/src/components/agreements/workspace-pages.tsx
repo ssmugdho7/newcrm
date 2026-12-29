@@ -1,3 +1,4 @@
+import { Later } from "@/platform/later";
 import Link from "@/platform/link";
 import { notFound, redirect } from "@/platform/navigation";
 import { Eye, FileText, Lock, Mail, Pencil, UserRound } from "lucide-react";
@@ -18,8 +19,8 @@ import { CustomerViews } from "@/components/views/customer-views";
 import { buttonClass, Panel } from "@/components/ui";
 import { addAgreementComment, previewAnswer, type Party } from "@/lib/agreement-actions";
 import { agreementBase, agreementKinds, type Agreement, type AgreementComment, type AgreementKind, type AgreementOptions, type AgreementRenewal, type ContractDocuments, type Milestone, type NamedRef } from "@/lib/agreements";
-import { ApiError, crmApi, getT, requirePermission } from "@/lib/api";
-import { can, formatDate, type StaffMember } from "@/lib/crm";
+import { ApiError, crmApi, early, getT, requirePermission } from "@/lib/api";
+import { can, formatDate, type StaffMember, type User } from "@/lib/crm";
 import type { CustomFieldValue } from "@/lib/custom-fields";
 import type { RecordNote, Reminder } from "@/lib/follow-up";
 import { todayInNewYork, type SalesSettings } from "@/lib/sales";
@@ -37,6 +38,7 @@ export async function NewAgreementPage({ kind, searchParams }: { kind: Agreement
   const t = await getT();
   await requirePermission("sales.manage");
   const { customer, lead, project } = await searchParams;
+  early(`/contracts/options?${new URLSearchParams({ kind, ...(isId(customer) ? { customer: String(Number(customer)) } : kind === "proposal" && isId(lead) ? { lead: String(Number(lead)) } : {}) })}`, `/custom-field-values?record_type=${kind}`, kind === "proposal" && "/sales/settings");
   const load = (path: string) => crmApi<{ data: NamedRef }>(path).then((result) => result.data).catch(orMissing);
   const party: Party | null = isId(customer) ? { type: "customer", ...pick(await load(`/customers/${customer}`)) }
     : kind === "proposal" && isId(lead) ? { type: "lead", ...pick(await load(`/leads/${lead}`)) } : null;
@@ -80,17 +82,51 @@ const pick = ({ id, name }: NamedRef) => ({ id, name });
 export async function AgreementDetailPage({ kind, params, searchParams }: { kind: AgreementKind; params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const t = await getT();
   const user = await requirePermission("sales.view");
-  const editable = can(user, "sales.manage");
   const { id } = await params;
   const { tab } = await searchParams;
   if (!isId(id)) notFound();
+  const contract = kind === "contract", about = `subject_type=agreement&subject_id=${Number(id)}`, record = `record_type=${kind}&record_id=${Number(id)}`;
+  early(`/agreements/${id}`, `/record-tags/record?${record}`, `/custom-field-values?${record}`, `/agreements/${Number(id)}/comments`, `/records/agreement/${Number(id)}/files`, `/agreements/${Number(id)}/tasks`, `/record-notes?${about}`, `/reminders?${about}`, "/staff", "/record-tags?record_type=agreements");
   const { data } = await crmApi<{ data: Agreement }>(`/agreements/${id}`).catch(orMissing);
   if (data.kind !== kind) redirect(`${agreementBase[data.kind]}/${data.id}`);
-  const contract = kind === "contract";
-  const about = `subject_type=agreement&subject_id=${data.id}`;
+  return <>
+    <Link href={agreementBase[kind]} className="back-link no-print">{contract ? t("Back to contracts") : t("Back to proposals")}</Link>
+    <div className="page-heading contract-heading">
+      <div><p className="eyebrow">{contract ? t("Contract") : t("Proposal")} {data.number}</p><h1>{data.title}</h1>
+        <p className="contract-meta"><AgreementStatusPill agreement={data} />{data.hidden_from_customer && <span className="pill pill-closed">{t("Hidden from the customer")}</span>}
+          {data.customer ? <Link href={`/admin/customers/${data.customer.id}`}>{data.customer.name}</Link> : data.lead && <span><Link href={`/admin/leads/${data.lead.id}`}>{data.lead.name}</Link> {t("(lead)")}</span>}
+          {data.project && <Link href={`/admin/projects/${data.project.id}`}>{data.project.name}</Link>}
+          {data.restricted && <span className="pill pill-closed"><Lock size={12} aria-hidden="true" /> {t("Only assigned staff")}</span>}
+          {data.assignees && data.assignees.length > 0 && <span><UserRound size={14} aria-hidden="true" /> <span className="visually-hidden">{t("Assigned to")} </span>{data.assignees.map(({ name }) => name).join(", ")}</span>}
+          {data.document && <Link href={`/admin/sales/${data.document.id}`}>{data.document.kind === "estimate" ? t("Estimate {number}", { number: data.document.number }) : t("Invoice {number}", { number: data.document.number })}</Link>}</p></div>
+      <Later waiting={<div className="contract-actions no-print"><i className="waiting-chip" /><i className="waiting-chip" /></div>}><Actions agreement={data} viewer={user} /></Later>
+    </div>
+    <Later rows={9}><AgreementWork agreement={data} viewer={user} tab={tab} /></Later>
+    <Later rows={1}><RecordTags type={kind} id={data.id} /></Later>
+  </>;
+}
+
+/** What can be chosen in it. Somebody who may only read it sees what is chosen. */
+const optionsFor = (data: Agreement, viewer: User): Promise<AgreementOptions> | AgreementOptions => can(viewer, "sales.manage")
+  ? crmApi<{ data: AgreementOptions }>(`/contracts/options?${new URLSearchParams({ kind: data.kind, ...(data.customer ? { customer: String(data.customer.id) } : data.lead ? { lead: String(data.lead.id) } : {}) })}`).then((result) => result.data)
+  : { ...noOptions, types: data.type ? [data.type] : [], projects: data.project ? [data.project] : [] };
+/** The names in the text that get a value when it is sent. */
+const missingFrom = (data: Agreement, viewer: User) => can(viewer, "sales.manage") && data.editable
+  ? crmApi<{ data: { label: string; value: string }[]; meta: { unknown: string[]; outdated: boolean } }>(`/agreements/${data.id}/fields`) : null;
+
+async function Actions({ agreement: data, viewer: user }: { agreement: Agreement; viewer: User }) {
+  const t = await getT();
+  const [options, used] = await Promise.all([optionsFor(data, user), missingFrom(data, user)]);
+  return <AgreementActions agreement={data} contacts={options.contacts} editable={can(user, "sales.manage")} admin={user.role === "admin"} canMakeProject={can(user, "projects.manage")} gaps={[...(used?.data ?? []).filter(({ value }) => !value).map(({ label }) => t(label)), ...(used?.meta.unknown ?? []).map((name) => `{${name}}`)]} />;
+}
+
+/** The form with everything about it in tabs. */
+async function AgreementWork({ agreement: data, viewer: user, tab }: { agreement: Agreement; viewer: User; tab?: string }) {
+  const t = await getT();
+  const { kind } = data;
+  const editable = can(user, "sales.manage"), contract = kind === "contract", about = `subject_type=agreement&subject_id=${data.id}`;
   const [options, fields, comments, files, renewals, tasks, notes, reminders, staff, used, milestones, documents, taxes] = await Promise.all([
-    editable ? crmApi<{ data: AgreementOptions }>(`/contracts/options?${new URLSearchParams({ kind, ...(data.customer ? { customer: String(data.customer.id) } : data.lead ? { lead: String(data.lead.id) } : {}) })}`).then((result) => result.data)
-      : { ...noOptions, types: data.type ? [data.type] : [], projects: data.project ? [data.project] : [] },
+    optionsFor(data, user),
     crmApi<{ data: CustomFieldValue[] }>(`/custom-field-values?record_type=${kind}&record_id=${data.id}`).then((result) => result.data),
     crmApi<{ data: AgreementComment[] }>(`/agreements/${data.id}/comments`).then((result) => result.data),
     crmApi<{ data: unknown[] }>(`/records/agreement/${data.id}/files`).then((result) => result.data.length),
@@ -99,7 +135,7 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
     crmApi<{ data: RecordNote[] }>(`/record-notes?${about}`).then((result) => result.data),
     crmApi<{ data: Reminder[] }>(`/reminders?${about}`).then((result) => result.data),
     crmApi<{ data: StaffMember[] }>("/staff").then((result) => result.data).catch(() => []),
-    editable && data.editable ? crmApi<{ data: { label: string; value: string }[]; meta: { unknown: string[]; outdated: boolean } }>(`/agreements/${data.id}/fields`) : null,
+    missingFrom(data, user),
     contract ? crmApi<{ data: Milestone[] }>(`/agreements/${data.id}/milestones`).then((result) => result.data) : [],
     contract ? crmApi<ContractDocuments>(`/agreements/${data.id}/documents`) : null,
     editable && data.editable ? taxRates(kind) : [],
@@ -120,23 +156,9 @@ export async function AgreementDetailPage({ kind, params, searchParams }: { kind
       <dl>{data.created_by && <div><dt>{t("Written by")}</dt><dd>{data.created_by}</dd></div>}
         <div><dt>{t("Ready to sign since")}</dt><dd>{data.sent_at ? formatDate(data.sent_at, t.locale) : t("Not yet")}</dd></div>
         <div><dt>{t("Last emailed")}</dt><dd>{data.last_emailed_at ? formatDate(data.last_emailed_at, t.locale) : t("Never")}</dd></div></dl>
-      {data.status !== "draft" && <CustomerViews type={kind} id={data.id} />}</Panel> },
+      {data.status !== "draft" && <Later rows={2}><CustomerViews type={kind} id={data.id} /></Later>}</Panel> },
   ];
-  return <>
-    <Link href={agreementBase[kind]} className="back-link no-print">{contract ? t("Back to contracts") : t("Back to proposals")}</Link>
-    <div className="page-heading contract-heading">
-      <div><p className="eyebrow">{contract ? t("Contract") : t("Proposal")} {data.number}</p><h1>{data.title}</h1>
-        <p className="contract-meta"><AgreementStatusPill agreement={data} />{data.hidden_from_customer && <span className="pill pill-closed">{t("Hidden from the customer")}</span>}
-          {data.customer ? <Link href={`/admin/customers/${data.customer.id}`}>{data.customer.name}</Link> : data.lead && <span><Link href={`/admin/leads/${data.lead.id}`}>{data.lead.name}</Link> {t("(lead)")}</span>}
-          {data.project && <Link href={`/admin/projects/${data.project.id}`}>{data.project.name}</Link>}
-          {data.restricted && <span className="pill pill-closed"><Lock size={12} aria-hidden="true" /> {t("Only assigned staff")}</span>}
-          {data.assignees && data.assignees.length > 0 && <span><UserRound size={14} aria-hidden="true" /> <span className="visually-hidden">{t("Assigned to")} </span>{data.assignees.map(({ name }) => name).join(", ")}</span>}
-          {data.document && <Link href={`/admin/sales/${data.document.id}`}>{data.document.kind === "estimate" ? t("Estimate {number}", { number: data.document.number }) : t("Invoice {number}", { number: data.document.number })}</Link>}</p></div>
-      <AgreementActions agreement={data} contacts={options.contacts} editable={editable} admin={user.role === "admin"} canMakeProject={can(user, "projects.manage")} gaps={[...(used?.data ?? []).filter(({ value }) => !value).map(({ label }) => t(label)), ...(used?.meta.unknown ?? []).map((name) => `{${name}}`)]} />
-    </div>
-    <AgreementForm kind={kind} agreement={data} party={party} options={options} fields={fields} taxes={taxes} editable={editable} today={todayInNewYork()} tabs={tabs} startTab={tab}
+  return <AgreementForm kind={kind} agreement={data} party={party} options={options} fields={fields} taxes={taxes} editable={editable} today={todayInNewYork()} tabs={tabs} startTab={tab}
       letterhead={<AgreementLogo />} signedText={<AgreementBody agreement={data} />}
-      notice={signed ? <p className="notice info no-print"><Lock size={16} aria-hidden="true" /> {contract ? t("This contract is signed, so not everything can be edited until the signature is removed.") : t("This proposal is signed, so not everything can be edited until the signature is removed.")}</p> : used?.meta.outdated ? <p className="notice warning no-print">{t("The customer's details changed after this was sent. Save it to show them the new ones.")}</p> : null} />
-    <RecordTags type={kind} id={data.id} />
-  </>;
+      notice={signed ? <p className="notice info no-print"><Lock size={16} aria-hidden="true" /> {contract ? t("This contract is signed, so not everything can be edited until the signature is removed.") : t("This proposal is signed, so not everything can be edited until the signature is removed.")}</p> : used?.meta.outdated ? <p className="notice warning no-print">{t("The customer's details changed after this was sent. Save it to show them the new ones.")}</p> : null} />;
 }

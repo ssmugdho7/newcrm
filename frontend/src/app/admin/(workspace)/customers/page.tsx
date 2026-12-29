@@ -6,7 +6,7 @@ import type { CustomerGroup } from "@/components/customers/assignments";
 import { FilterPanel } from "@/components/filter-panel";
 import { TagFilter } from "@/components/tags/tag-filter";
 import { Button, buttonClass, Panel } from "@/components/ui";
-import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { can, type Page, type StaffMember } from "@/lib/crm";
 import { customerFiltersOn, customerHas, customerHasSales, customerParams, customerQuery, customerSorts, customerStates, moneyStates, readCustomerFilters, type CustomerFields, type CustomerFilters, type CustomerRow, type CustomerState, type CustomerSummary } from "@/lib/customer-list";
 import { prefsCookie, readPage, readPer, readPrefs } from "@/lib/list-view";
@@ -29,6 +29,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const per = readPer(params, prefs);
   const list = customerQuery(filters);
   Object.entries({ page: String(readPage(params)), per_page: String(per), details: "1" }).forEach(([name, value]) => list.set(name, value));
+  early("/record-tags?record_type=customer");
   const [summary, records, groups, staff] = await Promise.all([
     crmApi<{ data: CustomerSummary }>("/customers/summary").then((result) => result.data),
     crmApi<Page<CustomerRow> & { fields?: CustomerFields }>(`/customers?${list}`),

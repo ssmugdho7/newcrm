@@ -9,7 +9,7 @@ import { RecordFiles } from "@/components/record-files";
 import { openTasks, RecordTasks, type RecordTask } from "@/components/record-tasks";
 import { Tabs, type Tab } from "@/components/tabs";
 import { DataTable, Panel } from "@/components/ui";
-import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { can, type StaffMember } from "@/lib/crm";
 import { repeatSummary, type DeliveryPage } from "@/lib/delivery";
 import { readExpense } from "@/lib/expenses-server";
@@ -26,6 +26,7 @@ export default async function ExpensePage({ params, searchParams }: { params: Pr
   const t = await getT();
   const user = await requirePermission("sales.view");
   const [{ id }, { saved, tab }] = await Promise.all([params, searchParams]);
+  if (/^\d{1,15}$/.test(id)) early(`/tasks?expense=${Number(id)}&per_page=100`, `/reminders?subject_type=expense&subject_id=${Number(id)}`, "/staff");
   const expense = await readExpense(id);
   const editable = can(user, "sales.manage"), subject = { type: "expense" as const, id: expense.id };
   const [tasks, reminders, staff, copies] = await Promise.all([

@@ -6,7 +6,7 @@ import { Gantt } from "@/components/projects/gantt";
 import { ProjectsTable } from "@/components/projects/projects-table";
 import { TagFilter } from "@/components/tags/tag-filter";
 import { Button, buttonClass, Panel } from "@/components/ui";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import { can, type StaffMember } from "@/lib/crm";
 import { prefsCookie, readPage, readPer, readPrefs } from "@/lib/list-view";
 import { billingTypes, projectFiltersOn, projectParams, projectPhases, projectQuery, projectSorts, projectStates, readProjectFilters, type ProjectFields, type ProjectFilters, type ProjectRow, type ProjectState, type ProjectSummary, type ProjectTimeline } from "@/lib/project-list";
@@ -31,6 +31,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const per = readPer(params, prefs);
   const list = projectQuery(filters);
   Object.entries({ page: String(readPage(params)), per_page: String(per) }).forEach(([name, value]) => list.set(name, value));
+  early("/record-tags?record_type=project");
   const [summary, records, chart, staff] = await Promise.all([
     crmApi<{ data: ProjectSummary }>("/projects/summary").then((result) => result.data),
     timeline ? null : crmApi<DeliveryPage<ProjectRow> & { fields: ProjectFields; per_page: number }>(`/projects?${list}`),

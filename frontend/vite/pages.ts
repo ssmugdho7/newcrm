@@ -94,10 +94,10 @@ function finish(out: string, working: string, base: string, root: string) {
   const { clientReferenceDeps, clientEntryDeps } = new Function(readFileSync(path.join(working, listName), "utf8").replace("export default", "return"))() as
     { clientReferenceDeps: Record<string, { js: string[] }>; clientEntryDeps: { js: string[] } };
   // The tool's list is only for a server. One request less.
-  const main = path.join(working, "index.js");
-  const withList = readFileSync(main, "utf8");
-  const without = withList.replace(`import"./${listName}";`, "");
-  if (without === withList) throw new Error("index.js no longer names the tool's list of files the way this expects");
+  const wantsList = `import"./${listName}";`;
+  const wanting = readdirSync(working).filter((file) => file.endsWith(".js") && readFileSync(path.join(working, file), "utf8").includes(wantsList));
+  if (!wanting.length) throw new Error("The pages no longer name the tool's list of files the way this expects");
+  for (const file of wanting) writeFileSync(path.join(working, file), readFileSync(path.join(working, file), "utf8").replace(wantsList, ""));
   rmSync(path.join(working, listName));
   const always = new Set(clientEntryDeps.js);
   const partsOf = (chunk: Chunk) => Object.entries(clientReferenceDeps).flatMap(([id, { js }]) => (chunk.code.includes(id) ? js.filter((file) => !always.has(file)) : []));
@@ -107,8 +107,10 @@ function finish(out: string, working: string, base: string, root: string) {
     const section = chunk.facades.map(sectionOf).find(Boolean);
     if (section) drawn[section] = [...new Set([...(drawn[section] ?? []), ...partsOf(chunk)])];
   }
-  const filled = without.replace(/(["'`])CRM_DRAWN\1/, () => JSON.stringify(JSON.stringify(drawn)));
-  if (filled === without) throw new Error("index.js has no place for the list of what is drawn");
+  const main = path.join(working, "index.js");
+  const unfilled = readFileSync(main, "utf8");
+  const filled = unfilled.replace(/(["'`])CRM_DRAWN\1/, () => JSON.stringify(JSON.stringify(drawn)));
+  if (filled === unfilled) throw new Error("index.js has no place for the list of what is drawn");
   writeFileSync(main, filled);
 
   const hash = createHash("sha256");

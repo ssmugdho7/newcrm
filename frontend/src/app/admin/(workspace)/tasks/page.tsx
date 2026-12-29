@@ -7,7 +7,7 @@ import { TagFilter } from "@/components/tags/tag-filter";
 import { taskCard } from "@/components/tasks/task-card";
 import { TasksTable } from "@/components/tasks/tasks-table";
 import { Button, Panel, buttonClass } from "@/components/ui";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import { can, type StaffMember } from "@/lib/crm";
 import { taskPriorities, taskStatuses, type DeliveryPage, type Task } from "@/lib/delivery";
 import { prefsCookie, readPage, readPer, readPrefs } from "@/lib/list-view";
@@ -33,6 +33,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const list = taskQuery(filters);
   Object.entries({ page: String(readPage(params)), per_page: String(per) }).forEach(([name, value]) => list.set(name, value));
   const filtersOnBoard: TaskFilters = { ...asked, status: "" };
+  early("/record-tags?record_type=task");
   const [summary, staff, timer, records, columns] = await Promise.all([
     crmApi<{ data: TaskSummary }>("/tasks/summary").then((result) => result.data),
     crmApi<{ data: StaffMember[] }>("/staff").then((result) => result.data).catch(() => []),

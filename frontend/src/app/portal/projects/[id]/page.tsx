@@ -4,7 +4,7 @@ import { notFound } from "@/platform/navigation";
 import { DeliveryPagination, DeliveryPanel, Status } from "@/components/delivery/list";
 import { ProgressBar } from "@/components/projects/status-pill";
 import { DataTable, Panel } from "@/components/ui";
-import { ApiError, crmApi, getT, requirePortal, translatedTitle } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requirePortal, translatedTitle } from "@/lib/api";
 import { recordId } from "@/lib/delivery-api";
 import { pageNumber, type DeliveryPage, type PortalProject } from "@/lib/delivery";
 import { ProjectMilestones } from "@/components/delivery/milestones";
@@ -25,6 +25,7 @@ export default async function PortalProjectPage({ params, searchParams }: {
   const page = pageNumber(query.page);
   const milestonePage = pageNumber(query.milestone_page);
   const href = `/portal/projects/${id}`;
+  early(`/portal/projects/${id}?page=${page}`, `/portal/projects/${id}/milestones?milestone_page=${milestonePage}`, `/portal/projects/${id}/field`, `/portal/custom-fields?record_type=project&record_id=${id}`);
   const { data: project, task_meta } = await crmApi<{
     data: PortalProject; task_meta: { current_page: number; last_page: number };
   }>(`/portal/projects/${id}?page=${page}`).catch((error: unknown) => {
