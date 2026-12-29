@@ -4,6 +4,7 @@ import { cookies } from "@/platform/cookies";
 import { redirect } from "@/platform/navigation";
 import { can, portalCan, type Area, type Permission, type PortalPermission, type User } from "./crm";
 import { english, type Locale, type T } from "./i18n";
+import { brought, change, get, isForAll, noteRead, noteRefused } from "./reads";
 import { startingAnswer } from "./start";
 
 /**
@@ -26,20 +27,26 @@ type Ask = { method?: string; body?: unknown; authenticated?: boolean; timeoutMs
 
 /** Several parts of a page read the same thing: it is asked for once. Everybody gets a copy of their own. Forgotten when a page is opened or something is saved. */
 const read = cache(async (path: string, authenticated?: boolean, timeoutMs?: number) => {
+  // It came with the page, or with what was saved just now.
+  let known = startingAnswer(path);
+  if (known === undefined) known = brought(path);
+  if (known !== undefined) return JSON.stringify(known);
   const response = await ask(path, { authenticated, timeoutMs });
   return response.status === 204 ? "" : response.text();
 });
+function readFor(path: string, authenticated?: boolean, timeoutMs?: number) {
+  if (authenticated !== false || isForAll(path)) noteRead(path);
+  return read(path, isForAll(path) ? false : authenticated, timeoutMs);
+}
 
 /** Asks now for what parts further down the page will read, so they don't wait for one another. Only what this person may see. */
 export function early(...paths: (string | false | null | undefined)[]) {
-  for (const path of paths) if (path) read(path, undefined, undefined).catch(() => undefined);
+  for (const path of paths) if (path) readFor(path).catch(() => undefined);
 }
 
 export async function crmApi<T>(path: string, options: Ask = {}): Promise<T> {
   if ((options.method ?? "GET") === "GET" && options.body === undefined) {
-    const known = startingAnswer(path);
-    if (known !== undefined) return known as T;
-    const text = await read(path, options.authenticated, options.timeoutMs);
+    const text = await readFor(path, options.authenticated, options.timeoutMs);
     return (text ? JSON.parse(text) : undefined) as T;
   }
   const response = await ask(path, options);
@@ -50,18 +57,20 @@ export async function crmApi<T>(path: string, options: Ask = {}): Promise<T> {
 
 async function ask(path: string, options: Ask): Promise<Response> {
   // Laravel takes the session cookie only together with this header, which other sites cannot send.
-  const headers = new Headers({ Accept: "application/json", "X-CRM-Browser": options.authenticated === false ? "guest" : "session" });
-  if (options.authenticated !== false && !(await cookies()).has(signedInCookie)) throw new ApiError(401);
+  const signedIn = (await cookies()).has(signedInCookie);
+  if (options.authenticated !== false && !signedIn) throw new ApiError(401);
+  const withOthers = options.authenticated !== false || (signedIn && isForAll(path));
+  const headers = new Headers({ Accept: "application/json", "X-CRM-Browser": withOthers ? "session" : "guest" });
   const body = options.body instanceof FormData
     ? options.body
     : options.body === undefined ? undefined : JSON.stringify(options.body);
   if (typeof body === "string") headers.set("Content-Type", "application/json");
 
   const method = options.method ?? "GET";
-  const send = () => fetch(`/api/v1${path}`, {
+  const send = (to = path, more: Record<string, string> = {}) => fetch(`/api/v1${to}`, {
     method,
     body,
-    headers,
+    headers: { ...Object.fromEntries(headers), ...more },
     cache: "no-store",
     credentials: "same-origin",
     redirect: "error",
@@ -73,14 +82,17 @@ async function ask(path: string, options: Ask): Promise<Response> {
     if (error instanceof Error && error.name === "TimeoutError") throw new ApiError(503);
     return null;
   });
-  let response = await send();
+  // Reads that start together travel in one request, and a save brings along what the page reads again (lib/reads.ts).
+  const once = () => method !== "GET" ? change((more) => send(path, more)) : withOthers && !options.timeoutMs ? get(path, send) : send();
+  let response = await once();
   // The server was busy or in the middle of an update. Reading can be asked once more; a change could be made twice.
   if (method === "GET" && (!response || [502, 503, 504].includes(response.status))) {
     await new Promise((resolve) => setTimeout(resolve, 500));
-    response = await send();
+    response = await once();
   }
   if (!response) throw new ApiError(503);
   if (!response.ok) {
+    if (method === "GET") noteRefused(path);
     if ([401, 403].includes(response.status) && options.authenticated !== false && path !== "/auth/me") {
       // Their session is over, or a right is gone. Pages find out who they are and try again.
       if (response.status === 401 || method === "GET") lastUser = null;

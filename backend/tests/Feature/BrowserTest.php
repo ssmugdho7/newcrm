@@ -309,7 +309,7 @@ class BrowserTest extends TestCase
     /** @return array<string, mixed> */
     private function answersIn(TestResponse $page): array
     {
-        $this->assertSame(1, preg_match('#<script type="application/json" id="crm-start">(.*?)</script>#s', $page->getContent(), $match));
+        $this->assertSame(1, preg_match('#<script type="application/json" id="crm-start" data-known="[^"]*">(.*?)</script>#s', $page->getContent(), $match));
 
         return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
     }

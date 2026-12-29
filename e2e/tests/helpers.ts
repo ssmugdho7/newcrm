@@ -59,12 +59,47 @@ export async function assertNoHorizontalScroll(page: Page) {
   expect(overflow, "page scrolls sideways").toBeLessThanOrEqual(1);
 }
 
-/** Holds back the answers to some requests until they are let through. */
-export async function hold(page: Page, url: RegExp) {
+/** The addresses behind a request of the API. Reads that start together travel in one: GET /together?r[]=…&r[]=… (frontend/src/lib/reads.ts). */
+export function addressesOf(url: string): string[] {
+  const { origin, pathname, searchParams } = new URL(url);
+  return pathname === "/api/v1/together" ? searchParams.getAll("r[]").map((path) => `${origin}/api/v1${path}`) : [url];
+}
+
+/**
+ * Holds back the answers to some requests until they are let through. `apart`: the server says that this one has to be asked
+ * for on its own, as it does with files, so the others don't wait for it.
+ */
+export async function hold(page: Page, url: RegExp, apart = false) {
   let open: () => void = () => undefined;
   const opened = new Promise<void>((resolve) => { open = resolve; });
   const waiting: string[] = [];
-  const handler = async (route: Route) => { waiting.push(route.request().url()); await opened; await route.continue().catch(() => undefined); };
-  await page.route(url, handler);
-  return { waiting, async release() { open(); await page.unroute(url, handler); } };
+  const concerned = (address: URL) => addressesOf(address.href).some((path) => url.test(path));
+  const handler = async (route: Route) => {
+    if (apart && route.request().url().includes("/together?")) {
+      const paths = addressesOf(route.request().url());
+      const response = await route.fetch();
+      const { r } = await response.json() as { r: object[] };
+      return route.fulfill({ response, json: { r: r.map((part, number) => (url.test(paths[number]) ? { s: 0, t: 0, b: null } : part)) } });
+    }
+    waiting.push(route.request().url());
+    await opened;
+    await route.continue().catch(() => undefined);
+  };
+  await page.route(concerned, handler);
+  return { waiting, async release() { open(); await page.unroute(concerned, handler); } };
+}
+
+/** Answers one address differently, also when the page asks for it together with others. */
+export async function answer(page: Page, url: RegExp, status: number, change: (body: unknown) => unknown = (body) => body) {
+  const concerned = (address: URL) => addressesOf(address.href).some((path) => url.test(path));
+  const handler = async (route: Route) => {
+    const response = await route.fetch();
+    const paths = addressesOf(route.request().url());
+    const body = await response.json();
+    if (!route.request().url().includes("/together?")) return route.fulfill({ response, status, json: change(body) });
+    for (const [number, part] of (body as { r: { s: number; b: unknown }[] }).r.entries()) if (url.test(paths[number])) { part.s = status; part.b = change(part.b); }
+    return route.fulfill({ response, json: body });
+  };
+  await page.route(concerned, handler);
+  return () => page.unroute(concerned, handler);
 }

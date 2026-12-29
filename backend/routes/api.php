@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\LeadWorkspaceController;
 use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\StaffMemberController;
+use App\Http\Controllers\Api\V1\TogetherController;
 use App\Http\Controllers\Api\V1\TrashController;
 use App\Http\Controllers\Api\V1\TwoFactorController;
 use App\Http\Middleware\EnsureAccountActive;
@@ -20,6 +21,8 @@ use App\Http\Middleware\SpeakTheReadersLanguage;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
+    // Several reads in one request. Each of them goes through the checks of its own route.
+    Route::get('together', [TogetherController::class, 'read'])->middleware('cache.headers:private;no_store');
     require __DIR__.'/features/public-appearance.php';
     require __DIR__.'/features/solar-public.php';
     // A note somebody shared by its private link.
@@ -36,6 +39,7 @@ Route::prefix('v1')->group(function (): void {
     Route::post('auth/register', [CustomerSignupController::class, 'store'])->middleware('throttle:crm-signup');
 
     Route::middleware(['auth:sanctum', EnsureAccountActive::class, SpeakTheReadersLanguage::class, 'cache.headers:private;no_store'])->group(function (): void {
+        Route::put('page-reads', [TogetherController::class, 'learn']);
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::patch('auth/profile', [AuthController::class, 'updateProfile']);

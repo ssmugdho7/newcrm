@@ -22,7 +22,9 @@ export type Outcome =
   | { kind: "missing" }
   | { kind: "failed"; error: unknown };
 
-export type ActionResult = { value?: unknown; failed?: { error: unknown }; to?: string; changed: boolean };
+export type ActionResult = { value?: unknown; failed?: { error: unknown }; to?: string; changed: boolean; /** Tells what the page read after it, so that it comes along with the answer the next time (lib/reads.ts). */ followed: (reads: Set<string>) => void };
+/** The page an action was used on, and what it reads. */
+export type Used = { place: string; reads: Iterable<string> };
 
 /** What the part with the pages (entry.pages.tsx) does for the part that shows them (entry.browser.tsx). */
 export type Pages = {
@@ -34,7 +36,11 @@ export type Pages = {
   /** The number of the last part that was started. */
   lastPart: () => number;
   metadata: (match: Match, search: string) => Promise<Metadata>;
-  act: (id: string, args: unknown[]) => Promise<ActionResult>;
+  act: (id: string, args: unknown[], used: Used) => Promise<ActionResult>;
   /** Everything read from the API so far is asked for again. */
   forget: () => void;
+  /** Begins a list of what is read from now on. */
+  listReads: () => Set<string>;
+  /** Tells Laravel what this page reads. */
+  teach: (place: string, reads: Set<string>) => void;
 };

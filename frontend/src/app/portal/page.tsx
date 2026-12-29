@@ -3,7 +3,8 @@ import { ArrowRight, CalendarDays, FileText, FolderOpen, HardHat, Headphones, Me
 import { CountUp } from "@/components/count-up";
 import { AnnouncementFeed } from "@/components/announcements/feed";
 import { Panel, buttonClass } from "@/components/ui";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
+import { storeOpen } from "@/lib/store-server";
 import type { T } from "@/lib/i18n";
 import { intlLocale } from "@/lib/i18n";
 import { formatDate, portalCan, portalPermissions, type PortalPermission, type Project, type Page } from "@/lib/crm";
@@ -18,6 +19,7 @@ export const generateMetadata = translatedTitle("Customer portal");
 const projectStatuses: Record<string, string> = { planning: "Planning", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
 
 export default async function Portal({ searchParams }: { searchParams: Promise<{ page?: string; unavailable?: string }> }) {
+  early("/announcements?unread=1", "/portal/appointments");
   const [user, t] = await Promise.all([requireUser("customer"), getT()]);
   const { page, unavailable } = await searchParams;
   const may = (right: PortalPermission) => portalCan(user, right);
@@ -25,12 +27,12 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   const pageNumber = page && /^\d{1,6}$/.test(page) ? Math.max(1, Number(page)) : 1;
   const total = (path: string) => crmApi<{ meta?: { total: number } }>(path).then((result) => result.meta?.total ?? 0).catch(() => null);
   const noProjects: { data: Project[]; meta?: Page<Project>["meta"] } = { data: [] };
-  const [{ data, meta }, documents, waiting, appointments, storeOpen] = await Promise.all([
+  const [{ data, meta }, documents, waiting, appointments, storeIsOpen] = await Promise.all([
     may("projects") ? crmApi<{ data: Project[]; meta?: Page<Project>["meta"] }>(`/portal/projects?page=${pageNumber}`) : noProjects,
     may("invoices") || may("estimates") ? total("/portal/documents?page=1") : null,
     may("support") ? total("/support/tickets?page=1&status=awaiting_customer") : null,
     crmApi<{ data: PortalAppointment[] }>("/portal/appointments").then((result) => result.data).catch(() => []),
-    may("invoices") ? crmApi("/public/store?summary=1", { authenticated: false }).then(() => true, () => false) : false,
+    may("invoices") ? storeOpen() : false,
   ]);
   const today = dayKey(new Date(requestTime()));
   const upcoming = appointments.filter((a) => a.status === "scheduled" && dayKey(a.ends_at) >= today).slice(0, 4);
@@ -63,7 +65,7 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
         {may("support") && <p className="portal-visit-hint">{t("Need to change a time?")} <Link href="/portal/support/new">{t("Send us a message")}</Link>.</p>}
       </Panel>}
       {may("projects") ? <>
-      <div className="page-heading"><div><h2>{t("Your projects")}</h2><p>{t("Open a project to see its progress, milestones and updates.")}</p></div>{(may("support") || storeOpen) && <nav aria-label={t("Quick links")} className="portal-actions">{storeOpen && <Link href="/portal/store" className={buttonClass()}><ShoppingBag size={16} />{t("Order services")}</Link>}{may("support") && <Link href="/portal/support/new" className={buttonClass({ variant: "primary" })}><Headphones size={16} />{t("Get help")}</Link>}</nav>}</div>
+      <div className="page-heading"><div><h2>{t("Your projects")}</h2><p>{t("Open a project to see its progress, milestones and updates.")}</p></div>{(may("support") || storeIsOpen) && <nav aria-label={t("Quick links")} className="portal-actions">{storeIsOpen && <Link href="/portal/store" className={buttonClass()}><ShoppingBag size={16} />{t("Order services")}</Link>}{may("support") && <Link href="/portal/support/new" className={buttonClass({ variant: "primary" })}><Headphones size={16} />{t("Get help")}</Link>}</nav>}</div>
       {data.length ? <div className="project-grid">{data.map((project) => <article className="panel project-card" key={project.id}>
         <div className="project-top"><span className="metric-icon blue"><FolderOpen size={19} /></span>
           <span className={`pill pill-${project.status}`}>{projectStatuses[project.status] ? t(projectStatuses[project.status]) : project.status}</span></div>

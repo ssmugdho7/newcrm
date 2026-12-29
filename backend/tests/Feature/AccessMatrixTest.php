@@ -25,6 +25,8 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Routes that intentionally work without a session. */
     private const PUBLIC = [
+        // Several reads in one request: each of them goes through the checks of its own route (ReadTogetherTest).
+        'GET api/v1/together',
         'GET api/v1/public/appearance',
         'GET api/v1/public/appearance/media/{id}',
         'GET api/v1/public/documents/{kind}/{document}/{hash}',
@@ -98,6 +100,8 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes a customer contact may reach. */
     private const CUSTOMER = [
+        // What this person's own pages read, kept for them alone.
+        'PUT api/v1/page-reads',
         'GET api/v1/portal/documents/{document}/payment',
         'POST api/v1/portal/documents/{document}/payment',
         'POST api/v1/portal/store/orders',
@@ -150,6 +154,7 @@ class AccessMatrixTest extends TestCase
 
     /** @var list<string> Protected routes a non-administrator staff member may reach. */
     private const STAFF = [
+        'PUT api/v1/page-reads',
         // Team chat: every staff member; rooms someone isn't in answer 404.
         'GET api/v1/chat/rooms',
         'POST api/v1/chat/rooms',

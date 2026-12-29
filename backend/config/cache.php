@@ -133,4 +133,7 @@ return [
 
     'serializable_classes' => false,
 
+    // Where sign-in and other limits are counted. Empty: with everything else.
+    'limiter' => env('CACHE_LIMITER'),
+
 ];

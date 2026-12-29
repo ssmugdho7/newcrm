@@ -3,6 +3,7 @@
 use App\Http\Middleware\BrowserSession;
 use App\Http\Middleware\EnsureModuleOpen;
 use App\Http\Middleware\ResolveClientIp;
+use App\Http\Middleware\SendFreshReads;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -20,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Runs first so rate limits and logs see the visitor's address, not that of a server in between.
         $middleware->prepend(ResolveClientIp::class);
-        $middleware->api(prepend: [BrowserSession::class]);
+        $middleware->api(prepend: [BrowserSession::class], append: [SendFreshReads::class]);
         $middleware->alias(['module-open' => EnsureModuleOpen::class]);
         $middleware->trimStrings(except: ['confirmation', 'contact.password']);
         // API only: unauthenticated requests get a JSON 401 instead of a redirect to a login route.

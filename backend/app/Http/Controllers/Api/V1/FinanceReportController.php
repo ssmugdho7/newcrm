@@ -33,18 +33,22 @@ class FinanceReportController extends Controller
         $start = CarbonImmutable::create($year)->startOfYear()->toDateString();
         $end = CarbonImmutable::create($year)->endOfYear()->toDateString();
 
+        // Added up by day in the database: a year can have thousands of rows.
         $months = array_fill(1, 12, ['invoiced_cents' => 0, 'collected_cents' => 0, 'expenses_cents' => 0]);
         $invoices = SalesDocument::query()->where('kind', 'invoice')->where('status', 'published')
-            ->whereBetween('issue_date', [$start, $end])->get(['issue_date', 'total_cents']);
+            ->whereBetween('issue_date', [$start, $end])
+            ->selectRaw('issue_date, sum(total_cents) as total_cents')->groupBy('issue_date')->get();
         foreach ($invoices as $invoice) {
             $months[$invoice->issue_date->month]['invoiced_cents'] += $invoice->total_cents;
         }
         // Credit notes applied to invoices are not money received.
-        $payments = SalesPayment::query()->where('method', '!=', SalesPayment::CREDIT)->whereBetween('paid_on', [$start, $end])->get(['paid_on', 'amount_cents']);
+        $payments = SalesPayment::query()->where('method', '!=', SalesPayment::CREDIT)->whereBetween('paid_on', [$start, $end])
+            ->selectRaw('paid_on, sum(amount_cents) as amount_cents')->groupBy('paid_on')->get();
         foreach ($payments as $payment) {
             $months[$payment->paid_on->month]['collected_cents'] += $payment->amount_cents;
         }
-        $expenses = Expense::query()->whereBetween('spent_on', [$start, $end])->get(['spent_on', 'amount_cents', 'category']);
+        $expenses = Expense::query()->whereBetween('spent_on', [$start, $end])
+            ->selectRaw('spent_on, category, sum(amount_cents) as amount_cents')->groupBy('spent_on', 'category')->orderByRaw('min(id)')->get();
         $categories = [];
         foreach ($expenses as $expense) {
             $months[$expense->spent_on->month]['expenses_cents'] += $expense->amount_cents;

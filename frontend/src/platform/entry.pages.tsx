@@ -3,13 +3,14 @@ import type { ComponentType, ReactNode } from "react";
 import { loadServerAction } from "@vitejs/plugin-rsc/rsc";
 import { forget, saving, takeChanged } from "./cache";
 import * as rootLayout from "@/app/layout";
+import { beginWork, forgetBrought, listReads, teach } from "@/lib/reads";
 import { draw } from "./draw";
 import { lastPart, partOf } from "./later";
 import { matcher } from "./match";
 import { Redirect } from "./navigation";
 import { Outlet } from "./router";
 import { sectionOf } from "./section";
-import type { ActionResult, Match, Metadata, Outcome, Pages, Params, Search } from "./types";
+import type { ActionResult, Match, Metadata, Outcome, Pages, Params, Search, Used } from "./types";
 
 /**
  * The pages and layouts of src/app. Each one is loaded when it is first needed and works out in the browser what it
@@ -50,14 +51,21 @@ async function metadata(at: Match, search: string): Promise<Metadata> {
   return page.generateMetadata ? page.generateMetadata(propsFor(at, search)).catch(() => ({})) : page.metadata ?? {};
 }
 
-/** Saves and other work a page asks for. One after the other, in the order people pressed. */
+/** The page is about to be left or loaded again. */
+let leaving: Promise<void>;
+(function untilLeft() {
+  leaving = new Promise((left) => window.addEventListener("beforeunload", () => { left(); untilLeft(); }, { once: true }));
+})();
+
+/** Saves and other work a page asks for. One after the other, in the order people pressed. What still waits when the page is left is sent at once: it would be lost. */
 let line: Promise<unknown> = Promise.resolve();
-function act(id: string, args: unknown[]): Promise<ActionResult> {
-  const job = line.then(async (): Promise<ActionResult> => {
+function act(id: string, args: unknown[], used: Used): Promise<ActionResult> {
+  const job = Promise.race([line, leaving]).then(async (): Promise<ActionResult> => {
     takeChanged();
     forget();
     saving(true);
-    const result: ActionResult = { changed: false };
+    const work = beginWork(id, used.place, used.reads);
+    const result: ActionResult = { changed: false, followed: work.followed };
     try {
       const action = await loadServerAction(id) as (...given: unknown[]) => Promise<unknown>;
       result.value = await action(...args);
@@ -66,6 +74,7 @@ function act(id: string, args: unknown[]): Promise<ActionResult> {
       else result.failed = { error };
     } finally {
       saving(false);
+      work.end();
     }
     result.changed = takeChanged();
     forget();
@@ -83,5 +92,7 @@ export default {
   lastPart,
   metadata,
   act,
-  forget,
+  forget: () => { forget(); forgetBrought(); },
+  listReads,
+  teach,
 } satisfies Pages;

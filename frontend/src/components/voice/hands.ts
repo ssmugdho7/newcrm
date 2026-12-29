@@ -1268,7 +1268,8 @@ export const menus = () =>
 const openMenu = () => [...document.querySelectorAll<HTMLElement>(`${MENU}[aria-expanded=true]`)].findLast(shown) ?? null;
 
 /** Is a form still being saved? Its button waits as long. */
-const pending = (form: Element) => [...form.querySelectorAll<HTMLButtonElement>("button:not([type=button])")].some((b) => shown(b) && b.disabled);
+const SAVES = "button:not([type=button])";
+const pending = (form: Element) => [...form.querySelectorAll<HTMLButtonElement>(SAVES)].some((b) => shown(b) && b.disabled);
 const WRONG = ":user-invalid:not(form,fieldset),[aria-invalid=true],.field-error,.notice.error";
 /** Wait for the answer after "save": saved, or the first thing that is wrong. "late" when it takes too long. */
 export async function settled(form: Element | null, from: string): Promise<{ is: "saved" | "late" } | { is: "wrong"; box: HTMLElement | null; why: string }> {
@@ -1277,6 +1278,9 @@ export async function settled(form: Element | null, from: string): Promise<{ is:
   const empty = form instanceof HTMLFormElement ? [...form.elements].find((x) => x instanceof HTMLElement && "validity" in x && !(x as HTMLInputElement).validity.valid) : undefined;
   if (empty) return { is: "wrong", box: empty as HTMLElement, why: "" };
   let busy = false;
+  // A save can be over sooner than anybody looks: the button itself tells that it waited.
+  const watch = new MutationObserver((changes) => { busy ||= changes.some(({ target }) => (target as Element).matches(SAVES)); });
+  if (form) watch.observe(form, { attributes: true, attributeFilter: ["disabled"], subtree: true });
   // A note that was added: its box is empty again, and the button waits for the next one.
   const texts = form ? [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea,input:not([type])")].filter((x) => x.value.trim() && shown(x)) : [];
   const end = await until(() => {
@@ -1292,6 +1296,7 @@ export async function settled(form: Element | null, from: string): Promise<{ is:
     if (busy || !shown(form) || form.querySelector(".notice.success")) return "saved";
     return performance.now() - began > 3500 ? "late" : null;
   }, 12_000);
+  watch.disconnect();
   if (end === "wrong") {
     const note = [...form!.querySelectorAll<HTMLElement>(WRONG)].filter(shown);
     const why = note.find((x) => x.matches(".field-error")) ?? note.find((x) => x.matches(".notice"));

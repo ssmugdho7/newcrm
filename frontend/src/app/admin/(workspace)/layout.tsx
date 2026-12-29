@@ -11,7 +11,7 @@ import type { RingingAlarm } from "@/lib/alarms";
 import { requestTime, type TimeEntry } from "@/lib/work";
 import { ViewerProvider } from "@/components/viewer-context";
 import { ActivityTracker } from "@/components/views/activity-tracker";
-import { crmApi, getT, requireUser } from "@/lib/api";
+import { crmApi, early, getT, requireUser } from "@/lib/api";
 import { signOut } from "@/lib/actions";
 import { initials } from "@/lib/crm";
 import { currentTheme, sidebarCollapsed } from "@/lib/theme-server";
@@ -19,6 +19,8 @@ import { UploadTypesProvider } from "@/components/upload-types-context";
 import { getUploadTypes } from "@/lib/upload-types-server";
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
+  // Right after signing in nobody knows yet who this is. These don't wait for the answer to that.
+  early("/addons/navigation", "/timer", "/notifications", "/settings/upload-types");
   const t = await getT();
   const user = await requireUser("staff");
   const [{ data: addons, open = [] }, theme, collapsed, timer, notices, uploads] = await Promise.all([

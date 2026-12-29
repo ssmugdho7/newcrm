@@ -38,7 +38,7 @@ export async function NewAgreementPage({ kind, searchParams }: { kind: Agreement
   const t = await getT();
   await requirePermission("sales.manage");
   const { customer, lead, project } = await searchParams;
-  early(`/contracts/options?${new URLSearchParams({ kind, ...(isId(customer) ? { customer: String(Number(customer)) } : kind === "proposal" && isId(lead) ? { lead: String(Number(lead)) } : {}) })}`, `/custom-field-values?record_type=${kind}`, kind === "proposal" && "/sales/settings");
+  early(`/contracts/options?${new URLSearchParams({ kind, ...(isId(customer) ? { customer: String(Number(customer)) } : kind === "proposal" && isId(lead) ? { lead: String(Number(lead)) } : {}) })}`, `/custom-field-values?record_type=${kind}`, "/public/appearance", kind === "proposal" && "/sales/settings");
   const load = (path: string) => crmApi<{ data: NamedRef }>(path).then((result) => result.data).catch(orMissing);
   const party: Party | null = isId(customer) ? { type: "customer", ...pick(await load(`/customers/${customer}`)) }
     : kind === "proposal" && isId(lead) ? { type: "lead", ...pick(await load(`/leads/${lead}`)) } : null;

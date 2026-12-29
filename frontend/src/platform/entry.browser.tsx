@@ -6,11 +6,13 @@ import { addressChanged, Moved, navigator, parts, type Part } from "./engine";
 import { loadPages } from "./load-pages";
 import { Outlet, ViewContext, waitingPage, type Node, type View } from "./router";
 import type { Match, Metadata, Outcome, Pages } from "./types";
+import { stayConnected } from "./warm";
 
 /** A view on its way to the screen, and what becomes of the browser's address and scroll position then. */
 type Arrival = View & { title: string; metadata: Metadata; entry: "push" | "replace" | "stay"; hash: string; scroll: "top" | "stay" | number; trip?: number;
   /** Stands in until the page is there: its placeholder, or how it looked before. */ waiting?: boolean;
-  /** Something stood in for it, so it doesn't make an entrance of its own. */ waited?: boolean };
+  /** Something stood in for it, so it doesn't make an entrance of its own. */ waited?: boolean;
+  /** What it asked the server for. */ reads?: Set<string> };
 type Trip = { entry: Arrival["entry"]; scroll: Arrival["scroll"]; /** Reads the layouts again too. */ fresh?: boolean; /** The page starts afresh, with empty forms. */ anew?: boolean; /** Worked out before anybody pressed: nothing may leave this page. */ ahead?: boolean };
 
 const pages: Pages = await loadPages();
@@ -88,6 +90,7 @@ async function arrive(to: URL, trip: Trip, hops = 0): Promise<Arrival> {
   let outcomes: (Outcome | null)[];
   let metadata: Metadata;
   const before = pages.lastPart();
+  const reads = pages.listReads();
   try {
     [metadata, ...outcomes] = await Promise.all([pages.metadata(at, search), ...at.segments.map((_, level) => stays(level) ? null : pages.render(at, level, search))]);
   } catch (error) {
@@ -116,7 +119,7 @@ async function arrive(to: URL, trip: Trip, hops = 0): Promise<Arrival> {
   const { title } = metadata;
   return {
     match: at, pathname: to.pathname, search, hash: to.hash, nodes, metadata, turn: trip.anew || !from ? turn : from.turn,
-    title: typeof title === "object" ? title.absolute : [title, document.documentElement.dataset.site].filter(Boolean).join(" | "), entry: trip.entry, scroll: trip.scroll,
+    title: typeof title === "object" ? title.absolute : [title, document.documentElement.dataset.site].filter(Boolean).join(" | "), entry: trip.entry, scroll: trip.scroll, reads,
   };
 }
 
@@ -327,12 +330,14 @@ setServerCallback((id: string, args: unknown[]) => {
 });
 async function save(id: string, args: unknown[]): Promise<unknown> {
   const chosen = choices;
-  const { value, failed, to, changed } = await pages.act(id, args);
+  const { value, failed, to, changed, followed } = await pages.act(id, args, { place: location.pathname, reads: current?.reads ?? [] });
   if (to !== undefined || changed) {
     forgetPages();
     // Somebody who went elsewhere meanwhile stays there.
     const next = await (to !== undefined && chosen === choices ? setOut(new URL(to, location.href), { entry: "push", scroll: "top", fresh: true, anew: true }) : readAgain());
     if (next.trip === newest) startTransition(() => show(next));
+    // Its lower parts may still be asking.
+    setTimeout(() => { if (next.reads) followed(next.reads); }, 500);
   }
   if (failed) throw failed.error;
   if (to === undefined) return value;
@@ -426,8 +431,13 @@ function Announcer({ title, path, waiting }: { title: string; path: string; wait
   return <div className="visually-hidden" aria-live="assertive" aria-atomic="true" data-announcer="">{said}</div>;
 }
 
+stayConnected();
 const start = here();
 const first = arrive(start, { entry: "replace", scroll: scrollBeforeReload(), fresh: true });
 // As a transition: what index.html shows stays until the page is complete. React would hold it back for a moment after a placeholder of its own.
 const root = createRoot(document.getElementById("crm")!, { onRecoverableError: (error) => reportError((error as Error).cause ?? error) });
 startTransition(() => root.render(<Crm first={first} />));
+// Once it is complete: what this page reads, so that it comes along with it the next time. With a filter it reads something else.
+if (!start.search) first.then((view) => setTimeout(() => {
+  if (view.reads && current?.pathname === view.pathname && view.nodes.every(({ tree }) => tree !== undefined) && !location.search) pages.teach(view.pathname, view.reads);
+}, 1500), () => undefined);

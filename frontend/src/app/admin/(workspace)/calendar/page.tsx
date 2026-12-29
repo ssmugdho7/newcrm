@@ -1,7 +1,7 @@
 import Link from "@/platform/link";
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock3, Eye, Globe, Lock, Mail, MapPin, Pencil, Plus, UserRound, UsersRound, Video, Wrench } from "lucide-react";
 import { Panel, buttonClass } from "@/components/ui";
-import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import { appointmentStatuses, dateTime, dayKey, longDay, monthGrid, shiftMonth, shortTime, timeRange, type Appointment } from "@/lib/follow-up";
 import { requestTime } from "@/lib/work";
 import { can } from "@/lib/crm";
@@ -22,6 +22,10 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
   const query = await searchParams;
   const today = dayKey(new Date(requestTime()));
   const selectedId = query.appointment && /^\d{1,15}$/.test(query.appointment) ? Number(query.appointment) : null;
+  const mine = query.mine === "1";
+  const rangeOf = (cells: string[]) => new URLSearchParams({ from: cells[0], to: cells[cells.length - 1], ...(mine ? { mine: "1" } : {}) });
+  const chosen = query.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month) ? query.month : null;
+  if (chosen) early(`/appointments?${rangeOf(monthGrid(chosen))}`, `/calendar-events?${rangeOf(monthGrid(chosen))}`);
   const selected = selectedId ? await crmApi<{ data: Appointment }>(`/appointments/${selectedId}`).then((r) => r.data).catch((error) => {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
@@ -32,11 +36,10 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
     throw error;
   }) : null;
   const focusDay = query.day && /^\d{4}-\d{2}-\d{2}$/.test(query.day) ? query.day : selected ? dayKey(selected.starts_at) : selectedEvent ? dayKey(selectedEvent.starts_at) : null;
-  const month = query.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month) ? query.month : (focusDay ?? today).slice(0, 7);
+  const month = chosen ?? (focusDay ?? today).slice(0, 7);
   const day = focusDay && focusDay.startsWith(month) ? focusDay : today.startsWith(month) ? today : `${month}-01`;
-  const mine = query.mine === "1";
   const cells = monthGrid(month);
-  const range = new URLSearchParams({ from: cells[0], to: cells[cells.length - 1], ...(mine ? { mine: "1" } : {}) });
+  const range = rangeOf(cells);
   const [{ data: appointments }, { data: events }] = await Promise.all([
     crmApi<{ data: Appointment[] }>(`/appointments?${range}`),
     crmApi<{ data: CalendarEvent[] }>(`/calendar-events?${range}`),
