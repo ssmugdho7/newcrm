@@ -1,7 +1,7 @@
 import Link from "@/platform/link";
 import { notFound } from "@/platform/navigation";
 import { SalesForm } from "@/components/sales/sales-form";
-import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import type { Agreement, Milestone } from "@/lib/agreements";
 import { salesBase, salesKinds, type SalesOptions, type SalesSettings } from "@/lib/sales";
 
@@ -14,6 +14,7 @@ export default async function NewSalesDocument({ searchParams }: { searchParams:
   await requirePermission("sales.manage");
   const { customer: rawCustomer, kind: rawKind, project, agreement, milestone } = await searchParams;
   const kind = salesKinds.find((name) => name === rawKind) ?? "estimate";
+  early("/sales/settings", `/sales/options${isId(rawCustomer) ? `?customer=${Number(rawCustomer)}` : ""}`);
   const customer = isId(rawCustomer) ? await crmApi<{ data: { id: number; name: string } }>(`/customers/${rawCustomer}`).then(({ data }) => ({ id: data.id, name: data.name })).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;

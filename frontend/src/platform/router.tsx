@@ -4,7 +4,7 @@ import { Moved, navigator } from "./engine";
 import type { Match } from "./types";
 
 /** One layout or page on the screen. */
-export type Node = { key: string; dir: string; tree?: PromiseLike<ReactNode>; missing?: boolean; failed?: { error: unknown } };
+export type Node = { key: string; dir: string; tree?: PromiseLike<ReactNode>; missing?: boolean; failed?: { error: unknown }; /** Still on its way: the placeholder of this file stands there. */ waiting?: string };
 export type View = { match: Match; pathname: string; search: string; nodes: Node[]; /** Another number makes the page start afresh. */ turn: number };
 
 export const ViewContext = createContext<View | null>(null);
@@ -18,6 +18,12 @@ function errorPage(dir: string) {
     if (page) return page.default;
   }
   return errorPages["/src/app/error.tsx"].default;
+}
+
+const waitingPages = import.meta.glob<{ default: ComponentType }>("/src/app/**/loading.tsx", { eager: true });
+/** What stands in a layout while the page in it is on its way: the closest loading.tsx in the layout's folder or above it. */
+export function waitingPage(dir: string): string | undefined {
+  for (let at = dir; at.startsWith("/src/app"); at = at.slice(0, at.lastIndexOf("/"))) if (waitingPages[`${at}/loading.tsx`]) return `${at}/loading.tsx`;
 }
 
 /** A problem in one part stays in that part: the menu around it goes on working. */
@@ -51,7 +57,8 @@ export function Outlet() {
   const node = view?.nodes[level];
   if (!node) return null;
   const isPage = level === view.nodes.length - 1;
-  const part = <Boundary key={isPage ? `${node.key}#${view.turn}` : node.key} dir={node.dir}><Part node={node} /></Boundary>;
+  const Waiting = node.waiting ? waitingPages[node.waiting].default : undefined;
+  const part = Waiting ? <Waiting key={node.key} /> : <Boundary key={isPage ? `${node.key}#${view.turn}` : node.key} dir={node.dir}><Part node={node} /></Boundary>;
   const Template = level ? templates[`${view.nodes[level - 1].dir}/template.tsx`]?.default : undefined;
   return <LevelContext value={level + 1}>{Template ? <Template>{part}</Template> : part}</LevelContext>;
 }

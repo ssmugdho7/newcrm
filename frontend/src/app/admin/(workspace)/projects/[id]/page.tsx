@@ -1,3 +1,5 @@
+import { Later } from "@/platform/later";
+import type { ComponentProps } from "react";
 import Link from "@/platform/link";
 import { ArrowLeft, FolderOpen, Pencil, Pin, ReceiptText } from "lucide-react";
 import { AgreementsTab, AppointmentsTab, DocumentsTab, ExpensesTab, TicketsTab } from "@/components/customers/customer-tabs";
@@ -12,7 +14,7 @@ import { ProjectMenu } from "@/components/projects/project-menu";
 import { ActivityTab, OverviewTab, ProjectNotesTab, ProjectRemindersTab, ProjectTasksTab, TimesheetsTab, VendorsTab } from "@/components/projects/project-tabs";
 import { ProjectStatusPill } from "@/components/projects/status-pill";
 import { buttonClass, Panel } from "@/components/ui";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import { can, type User } from "@/lib/crm";
 import type { ContactRow } from "@/lib/customer-list";
 import { pageNumber, type ChangeOrders, type DeliveryPage, type Project, type ProjectPermits as Permits } from "@/lib/delivery";
@@ -20,6 +22,7 @@ import { deliveryRecord, recordId } from "@/lib/delivery-api";
 import type { FieldRecords, ProjectFile } from "@/lib/field";
 import type { Milestone } from "@/lib/milestones";
 import type { ProjectGantt as GanttData, ProjectOverview, ProjectStatusOption } from "@/lib/project-list";
+import { rowsAhead } from "@/lib/record-rows";
 import { todayInNewYork, usd } from "@/lib/sales";
 
 export const generateMetadata = translatedTitle("Project details");
@@ -33,21 +36,25 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const id = recordId((await params).id);
   const query = await searchParams;
   const base = `/admin/projects/${id}`;
+  const names: [string, string][][] = [
+    [["overview", t("Overview")], ["tasks", t("Tasks")], ["time", t("Timesheets")], ["milestones", t("Milestones")], ["timeline", t("Timeline")]],
+    [["permits", t("Permits")], ["changes", t("Change orders")], ["files", t("Files and photos")], ...(can(viewer, "purchasing.view") ? [["vendors", t("Subcontractors")] as [string, string]] : [])],
+    sales ? [["proposals", t("Proposals")], ["estimates", t("Estimates")], ["invoices", t("Invoices")], ["expenses", t("Expenses")], ["credit_notes", t("Credit notes")], ["contracts", t("Contracts")]] : [],
+    [["tickets", t("Support tickets")], ["appointments", t("Appointments")], ["reminders", t("Reminders")], ["notes", t("Notes")], ["activity", t("Activity")]],
+  ];
+  const open = names.flat().find(([name]) => name === query.tab)?.[0] ?? "overview";
+  const record = `record_type=project&record_id=${id}`;
+  early(`/projects/${id}`, `/projects/${id}/overview`, manage && "/project-statuses", open !== "tasks" && rowsAhead(open, { customer: { id: 0 }, project: { id } }, pageNumber(query.page)),
+    ...({ overview: [`/projects/${id}/scope`, `/custom-field-values?${record}`, `/record-tags/record?${record}`, "/record-tags?record_type=project"], time: [`/projects/${id}/time`], timeline: [`/projects/${id}/gantt`],
+      permits: [`/projects/${id}/permits`], changes: [`/projects/${id}/change-orders`], files: [`/projects/${id}/field`, `/projects/${id}/files`], vendors: [`/projects/${id}/vendors`],
+      notes: [`/record-notes?subject_type=project&subject_id=${id}`], reminders: [`/reminders?subject_type=project&subject_id=${id}`] }[open] ?? []));
   const project = await deliveryRecord<Project>(`/projects/${id}`);
-  const [overview, statuses, visit] = await Promise.all([
+  const [overview, statuses] = await Promise.all([
     crmApi<{ data: ProjectOverview }>(`/projects/${id}/overview`).then((result) => result.data),
     manage ? crmApi<{ data: ProjectStatusOption[] }>("/project-statuses").then((result) => result.data) : [],
-    viewer.role === "admin" && project.client_visible ? crmApi<{ data: ContactRow[] }>(`/contacts?customer=${project.customer_account.id}&state=active&per_page=100`).then(({ data }) => (data.find(({ primary }) => primary) ?? data[0])?.id ?? null).catch(() => null) : null,
   ]);
   const { counts, money, progress } = overview;
-  const tab = (name: string, label: string): RecordTab => ({ id: name, label, count: counts[name] });
-  const groups: RecordTab[][] = [
-    [tab("overview", t("Overview")), tab("tasks", t("Tasks")), tab("time", t("Timesheets")), tab("milestones", t("Milestones")), tab("timeline", t("Timeline"))],
-    [tab("permits", t("Permits")), tab("changes", t("Change orders")), tab("files", t("Files and photos")), ...(can(viewer, "purchasing.view") ? [tab("vendors", t("Subcontractors"))] : [])],
-    sales ? [tab("proposals", t("Proposals")), tab("estimates", t("Estimates")), tab("invoices", t("Invoices")), tab("expenses", t("Expenses")), tab("credit_notes", t("Credit notes")), tab("contracts", t("Contracts"))] : [],
-    [tab("tickets", t("Support tickets")), tab("appointments", t("Appointments")), tab("reminders", t("Reminders")), tab("notes", t("Notes")), tab("activity", t("Activity"))],
-  ];
-  const open = groups.flat().find(({ id: name }) => name === query.tab)?.id ?? "overview";
+  const groups: RecordTab[][] = names.map((group) => group.map(([name, label]) => ({ id: name, label, count: counts[name] })));
   const shared = { project, viewer }, linked = { customer: project.customer_account, project, viewer, page: pageNumber(query.page) };
   const notice = query.saved && notices[query.saved];
   return <>
@@ -60,8 +67,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div className="heading-actions no-print">
         {can(viewer, "sales.manage") && <Link href={`${base}/invoice`} className={buttonClass({ variant: "primary" })}><ReceiptText size={16} aria-hidden="true" />{t("Invoice project")}</Link>}
         {manage && <Link href={`${base}/edit`} className={buttonClass()}><Pencil size={16} aria-hidden="true" />{t("Edit project")}</Link>}
-        <ProjectMenu project={{ id, name: project.name, customer: project.customer_account.id, status: project.project_status?.id ?? null, starts_on: project.starts_on ?? null, deadline_on: project.deadline_on, client_visible: project.client_visible }}
-          statuses={statuses} pinned={overview.pinned} openTasks={progress.tasks - progress.done} manage={manage} visit={visit} /></div>
+        <Later waiting={<i className="waiting-chip" />}><Menu project={{ id, name: project.name, customer: project.customer_account.id, status: project.project_status?.id ?? null, starts_on: project.starts_on ?? null, deadline_on: project.deadline_on, client_visible: project.client_visible }}
+          statuses={statuses} pinned={overview.pinned} openTasks={progress.tasks - progress.done} manage={manage} visits={viewer.role === "admin" && project.client_visible} /></Later></div>
     </header>
     {notice && <p className="notice success" role="status">{t(notice)}</p>}
     {money && <dl className="contract-counters record-money">
@@ -71,7 +78,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     </dl>}
     <div className="record-shell">
       <RecordNav label={t("Project pages")} base={base} open={open} groups={groups} />
-      <div className="record-sections">
+      <div className="record-sections"><Later key={open} rows={6}>
         {open === "overview" && <OverviewTab {...shared} overview={overview} manage={manage} />}
         {open === "tasks" && <ProjectTasksTab {...shared} page={pageNumber(query.page)} status={query.status ?? ""} />}
         {open === "time" && <TimesheetsTab {...shared} />}
@@ -92,9 +99,15 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         {open === "reminders" && <ProjectRemindersTab {...shared} />}
         {open === "notes" && <ProjectNotesTab {...shared} />}
         {open === "activity" && <ActivityTab {...shared} limit={Math.min(100, Math.max(25, Number(/^\d{1,3}$/.test(query.activity ?? "") ? query.activity : 25)))} />}
-      </div>
+      </Later></div>
     </div>
   </>;
+}
+
+/** For an administrator, with the contact whose portal they may look at. */
+async function Menu({ visits, ...menu }: Omit<ComponentProps<typeof ProjectMenu>, "visit"> & { visits: boolean }) {
+  const visit = visits ? await crmApi<{ data: ContactRow[] }>(`/contacts?customer=${menu.project.customer}&state=active&per_page=100`).then(({ data }) => (data.find(({ primary }) => primary) ?? data[0])?.id ?? null).catch(() => null) : null;
+  return <ProjectMenu {...menu} visit={visit} />;
 }
 
 async function FilesTab({ project, viewer, manage }: { project: Project; viewer: User; manage: boolean }) {

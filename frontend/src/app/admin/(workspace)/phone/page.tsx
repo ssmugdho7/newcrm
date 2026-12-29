@@ -5,7 +5,7 @@ import { CallResultForm } from "@/components/phone/call-result-form";
 import { MyPhoneForm } from "@/components/phone/my-phone-form";
 import { TextThread } from "@/components/phone/text-thread";
 import { Panel, buttonClass } from "@/components/ui";
-import { crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { callOutcomes, type CallOutcome } from "@/lib/follow-up";
 import { clock, phoneParam, type Conversation, type PhoneCall as Call, type PhoneOverview, type TextThread as Thread } from "@/lib/phone";
 import { requestTime, timeAgo } from "@/lib/work";
@@ -23,6 +23,7 @@ export default async function PhonePage({ searchParams }: { searchParams: Promis
   const opened = view === "texts" ? phoneParam(query.phone) : null;
   // Opening a conversation marks its texts read (before the unread count is fetched).
   if (opened) await crmApi("/phone/texts/read", { method: "POST", body: { phone: opened } }).catch(() => null);
+  early(view === "texts" ? `/phone/conversations?page=${pageOf(query.page)}` : `/phone/calls?page=${pageOf(query.page)}`, view === "texts" && opened && `/phone/texts?phone=${encodeURIComponent(opened)}`);
   const overview = (await crmApi<{ data: PhoneOverview }>("/phone/overview")).data;
   const now = requestTime();
   return <>

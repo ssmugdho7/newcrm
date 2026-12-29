@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 
 // Synthetic demo accounts from backend/database/seeders/LocalDemoSeeder.php. Never real users.
 export const demoPassword = process.env.E2E_PASSWORD ?? "SmartChoice-demo-2026!";
@@ -57,4 +57,14 @@ export function watchForCrashes(page: Page) {
 export async function assertNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "page scrolls sideways").toBeLessThanOrEqual(1);
+}
+
+/** Holds back the answers to some requests until they are let through. */
+export async function hold(page: Page, url: RegExp) {
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => { open = resolve; });
+  const waiting: string[] = [];
+  const handler = async (route: Route) => { waiting.push(route.request().url()); await opened; await route.continue().catch(() => undefined); };
+  await page.route(url, handler);
+  return { waiting, async release() { open(); await page.unroute(url, handler); } };
 }

@@ -12,7 +12,7 @@ import { OtherTickets, TicketMenu, TicketSelects } from "@/components/support/ti
 import { Tabs, type Tab } from "@/components/tabs";
 import { RecordTags } from "@/components/tags/record-tags";
 import { Panel } from "@/components/ui";
-import { ApiError, crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import { can, formatDate, type StaffMember } from "@/lib/crm";
 import type { DeliveryPage } from "@/lib/delivery";
 import type { RecordNote, Reminder } from "@/lib/follow-up";
@@ -29,6 +29,9 @@ export default async function SupportTicket({ params, searchParams }: { params: 
   const [{ id: param }, query] = await Promise.all([params, searchParams]);
   const id = ticketId(param);
   if (id === null) notFound();
+  const about = `subject_type=ticket&subject_id=${id}`, record = `record_type=ticket&record_id=${id}`;
+  early(`/support/tickets/${id}?page=${ticketPage(query)}`, `/record-notes?${about}`, `/reminders?${about}`, `/tasks?ticket=${id}&per_page=100`, "/staff", can(user, "support.manage") && "/support/departments", "/support/services",
+    `/record-tags/record?${record}`, `/custom-field-values?${record}`, "/record-tags?record_type=ticket");
   const { data: ticket, replies, meta } = await crmApi<Omit<TicketDetail, "data"> & { data: StaffTicket }>(`/support/tickets/${id}?page=${ticketPage(query)}`).catch((error: unknown) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;

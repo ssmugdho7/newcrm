@@ -7,7 +7,7 @@ import { AnnouncementFeed } from "@/components/announcements/feed";
 import { DashboardCustomizer } from "@/components/dashboard/customize";
 import { ComingUpWidget, InvoicesWidget, TasksWidget, TodosWidget } from "@/components/dashboard/widgets";
 import { WorldClocksWidget } from "@/components/dashboard/world-clocks";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { Dashboard, DashboardWidget } from "@/lib/crm";
 import { leadCatalog } from "@/lib/leads-server";
 import { useT } from "#use-t";
@@ -25,6 +25,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const user = await requireUser("staff");
   const { denied, customize } = await searchParams;
   const deniedArea = denied && Object.hasOwn(areas, denied) ? areas[denied] : null;
+  early("/announcements?unread=1");
   const [{ data }, { data: notice }, catalog] = await Promise.all([
     crmApi<{ data: Dashboard }>("/dashboard"),
     crmApi<{ data: { title: string; message: string; tone: "info" | "success" | "warning" } | null }>("/addons/workspace-notice"),

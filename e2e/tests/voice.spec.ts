@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { accounts, demoPassword, signIn, watchForCrashes } from "./helpers";
+import { accounts, demoPassword, hold, signIn, watchForCrashes } from "./helpers";
 
 /**
  * A stand-in for the browser's speech recognition, microphone and speaking voice. `say` is what the recogniser of that
@@ -357,6 +357,37 @@ test("questions about the business are answered with numbers, cards and follow-u
   await say(page, "en", "goodbye");
   await expect(bar).toHaveCount(0);
   await crashes.assertHealthy();
+});
+
+test("a sentence about a page that is still on its way waits for it", async ({ page }) => {
+  await fakeSpeech(page);
+  await signIn(page, "staff", accounts.admin);
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("button", { name: "Speak a command" }).click();
+  const status = page.locator("section[data-voice]").getByRole("status");
+  const waiting = page.locator("[data-page-waiting]");
+
+  const list = await hold(page, /\/api\/v1\/customers\?/);
+  await say(page, "en", "open customers");
+  await expect(waiting).toBeVisible();
+  await say(page, "en", "click on the account manager dropdown");
+  // Long enough to have been answered, if it had not waited.
+  await page.waitForTimeout(2000);
+  await expect(waiting).toBeVisible();
+  await list.release();
+  await expect(status).toContainText("Account manager: say one of these");
+  await say(page, "en", "cancel");
+
+  await say(page, "en", "who owes me money");
+  await expect.poll(async () => (await spoken(page)).at(-1)).toMatch(/^en: Customers owe you/);
+  const record = await hold(page, /\/api\/v1\/customers\/\d+/);
+  await say(page, "en", "the first one");
+  await expect(waiting).toBeVisible();
+  await say(page, "en", "open the invoices");
+  await page.waitForTimeout(2000);
+  await expect(page).toHaveURL(/\/admin\/customers\/\d+$/);
+  await record.release();
+  await expect(page).toHaveURL(/\/admin\/customers\/\d+\?tab=invoices$/);
 });
 
 test("an answer that takes long begins with a word that is not taken for a command", async ({ page }) => {

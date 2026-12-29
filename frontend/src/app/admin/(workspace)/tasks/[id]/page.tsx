@@ -1,5 +1,6 @@
 import { RecordTags } from "@/components/tags/record-tags";
 import { CustomFields } from "@/components/custom-fields/custom-fields";
+import { Later } from "@/platform/later";
 import Link from "@/platform/link";
 import { Bell, CalendarDays, FolderOpen, Repeat, UsersRound } from "lucide-react";
 import { TaskForm } from "@/components/delivery/forms";
@@ -11,9 +12,9 @@ import { FollowTask } from "@/components/delivery/follow-task";
 import { DeliveryPanel } from "@/components/delivery/list";
 import { ChecklistPanel, CommentsPanel, TimePanel } from "@/components/delivery/task-work";
 import { RemindersPanel } from "@/components/follow-up/reminders-panel";
-import { crmApi, getT, requireUser, translatedTitle } from "@/lib/api";
+import { crmApi, early, getT, requireUser, translatedTitle } from "@/lib/api";
 import type { Reminder } from "@/lib/follow-up";
-import { can, formatDate, initials, type StaffMember } from "@/lib/crm";
+import { can, formatDate, initials, type StaffMember, type User } from "@/lib/crm";
 import { deliveryRecord, recordId } from "@/lib/delivery-api";
 import { repeatSummary, type Project, type Task } from "@/lib/delivery";
 import { mayRelate } from "@/lib/task-list";
@@ -30,18 +31,14 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const canManage = can(user, "projects.manage");
   const id = recordId((await params).id);
   const query = await searchParams;
-  const [task, timer, reminders, staff, saved] = await Promise.all([
+  const record = `record_type=task&record_id=${id}`;
+  early(`/tasks/${id}`, "/timer", "/staff", "/checklist-templates", `/reminders?subject_type=task&subject_id=${id}`, `/record-tags/record?${record}`, `/custom-field-values?${record}`, `/records/task/${id}/files`, "/record-tags?record_type=task");
+  const [task, timer] = await Promise.all([
     deliveryRecord<Task & TaskWork>(`/tasks/${id}`),
     crmApi<{ data: TimeEntry | null }>("/timer").then((result) => result.data).catch(() => null),
-    crmApi<{ data: Reminder[] }>(`/reminders?subject_type=task&subject_id=${id}`).then((result) => result.data).catch(() => []),
-    crmApi<{ data: StaffMember[] }>("/staff").then((result) => result.data).catch(() => []),
-    crmApi<{ data: { id: number; body: string; can_delete: boolean }[] }>("/checklist-templates").then((result) => result.data).catch(() => []),
   ]);
   const standalone = task.project_id === null;
-  const project = canManage && !standalone ? await deliveryRecord<Project>(`/projects/${task.project_id}`) : null;
   const canEdit = Boolean(task.can_edit);
-  const staffOptions = standalone ? staff : project?.members ?? [];
-  const milestones = project ? (await crmApi<{ data: { milestones: { id: number; name: string }[] } }>(`/projects/${project.id}/gantt`)).data.milestones : [];
   const followers = task.followers ?? [];
   const following = followers.some(({ id: follower }) => follower === user.id);
   const now = requestTime();
@@ -55,10 +52,12 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     <div className="task-layout">
       <div className="task-main">
         {task.description && <DeliveryPanel><h2>{t("Description")}</h2><p className="delivery-text">{task.description}</p></DeliveryPanel>}
-        <RecordTags type="task" id={id} />
-        <CustomFields type="task" id={id} />
-        <ChecklistPanel taskId={id} projectId={task.project_id} items={task.checklist} canManage={canManage} viewerId={user.id} people={staff} saved={saved} />
-        <RecordFiles type="task" id={id} shareable={false} editable />
+        <Later rows={2}>
+          <RecordTags type="task" id={id} />
+          <CustomFields type="task" id={id} />
+          <Checklist task={task} canManage={canManage} viewer={user} />
+          <RecordFiles type="task" id={id} shareable={false} editable />
+        </Later>
         <CommentsPanel taskId={id} projectId={task.project_id} comments={task.comments} now={now} />
       </div>
       <aside className="task-side">
@@ -84,9 +83,34 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           <p className="task-visibility">{task.client_visible ? t("Visible to the customer in their portal") : task.is_public ? t("Public: every staff member can see it") : standalone ? t("Seen by its creator, assignees, followers and project managers") : t("Staff only")}</p>
         </section>
         <TimePanel taskId={id} projectId={task.project_id} entries={task.time.entries} total={task.time.total_minutes} running={timer} now={now} />
-        <RemindersPanel subject={{ type: "task", id }} reminders={reminders} staff={task.assignees} viewerId={user.id} now={now} />
+        <Later rows={2}><Reminders task={task} viewer={user} now={now} /></Later>
       </aside>
     </div>
-    {canEdit && (project || standalone) && <DeliveryPanel><details id="edit" className="no-print" open={query.edit === "1"}><summary>{t("Edit task")}</summary><TaskForm task={task} projectId={project?.id ?? null} staff={staffOptions} related={task.about} relatedKinds={mayRelate(user, false)} milestones={milestones} money={canManage || can(user, "sales.view")} /></details></DeliveryPanel>}
+    {canEdit && (canManage || standalone) && <DeliveryPanel><details id="edit" className="no-print" open={query.edit === "1"}><summary>{t("Edit task")}</summary><Later rows={4}><EditTask task={task} viewer={user} /></Later></details></DeliveryPanel>}
   </div>;
+}
+
+const staffList = () => crmApi<{ data: StaffMember[] }>("/staff").then((result) => result.data).catch(() => []);
+
+async function Checklist({ task, canManage, viewer }: { task: Task & TaskWork; canManage: boolean; viewer: User }) {
+  const [staff, saved] = await Promise.all([
+    staffList(),
+    crmApi<{ data: { id: number; body: string; can_delete: boolean }[] }>("/checklist-templates").then((result) => result.data).catch(() => []),
+  ]);
+  return <ChecklistPanel taskId={task.id} projectId={task.project_id} items={task.checklist} canManage={canManage} viewerId={viewer.id} people={staff} saved={saved} />;
+}
+
+async function Reminders({ task, viewer, now }: { task: Task; viewer: User; now: number }) {
+  const reminders = await crmApi<{ data: Reminder[] }>(`/reminders?subject_type=task&subject_id=${task.id}`).then((result) => result.data).catch(() => []);
+  return <RemindersPanel subject={{ type: "task", id: task.id }} reminders={reminders} staff={task.assignees} viewerId={viewer.id} now={now} />;
+}
+
+/** The team and the milestones come from the task's project. */
+async function EditTask({ task, viewer }: { task: Task & TaskWork; viewer: User }) {
+  const [project, plan] = task.project_id === null ? [null, null] : await Promise.all([
+    deliveryRecord<Project>(`/projects/${task.project_id}`),
+    crmApi<{ data: { milestones: { id: number; name: string }[] } }>(`/projects/${task.project_id}/gantt`),
+  ]);
+  return <TaskForm task={task} projectId={project?.id ?? null} staff={project ? project.members ?? [] : await staffList()} related={task.about} relatedKinds={mayRelate(viewer, false)}
+    milestones={plan?.data.milestones ?? []} money={can(viewer, "projects.manage") || can(viewer, "sales.view")} />;
 }

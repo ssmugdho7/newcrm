@@ -21,6 +21,7 @@ import type { CustomerFile } from "@/lib/customer-files";
 import type { DeliveryPage, Project, Task } from "@/lib/delivery";
 import type { Expense } from "@/lib/finance";
 import { appointmentStatuses, timeRange, longDay, dayKey, type Appointment } from "@/lib/follow-up";
+import { only, rowsOf, search } from "@/lib/record-rows";
 import { formatDay, paymentMethodLabels, salesBase, salesPlural, todayInNewYork, usd, type SalesDocument, type SalesKind } from "@/lib/sales";
 import type { PaymentRow } from "@/lib/sales-list";
 import { statementRange, type Statement } from "@/lib/statements";
@@ -32,10 +33,8 @@ type Named = { id: number; name: string };
 type Of = { customer: Named; project?: Named; lead?: undefined } | { lead: Named; customer?: undefined; project?: undefined };
 type Linked = Of & { viewer: User; page: number };
 type Billed = { customer: Named; project?: Named; viewer: User; page: number };
-const only = ({ customer, project, lead }: Of): Record<string, string> => lead ? { lead: String(lead.id) } : project ? { project: String(project.id) } : { customer: String(customer!.id) };
 const filled = (of: Of): Record<string, string> => ({ ...(of.customer ? { customer: String(of.customer.id) } : {}), ...only(of) });
 const home = ({ customer, project, lead }: Of) => lead ? `/admin/leads/${lead.id}` : project ? `/admin/projects/${project.id}` : `/admin/customers/${customer!.id}`;
-const search = (values: Record<string, string | number>) => new URLSearchParams(Object.entries(values).map(([name, value]) => [name, String(value)]));
 const dash = <span className="muted">—</span>;
 
 /** One tab: what it is, the button for the next one, the rows and a way to the full list. */
@@ -48,7 +47,7 @@ const Pages = ({ meta, tab, ...of }: Of & { meta: { current_page: number; last_p
 
 export async function ContactsTab({ customer, viewer }: Shared) {
   const t = await getT();
-  const { data } = await crmApi<Page<ContactRow & { portal_permissions: string[] }>>(`/contacts?customer=${customer.id}&per_page=500`);
+  const { data } = await crmApi<Page<ContactRow & { portal_permissions: string[] }>>(rowsOf("contacts", { customer }));
   return <Shelf title={t("Contacts")} actions={<Add href={`/admin/customers/${customer.id}/contacts/new`}>{t("Add contact")}</Add>}>
     {data.length ? <DataTable label={t("Customer contacts")} className="rows-on-phone">
       <thead><tr><th scope="col">{t("Contact")}</th><th scope="col">{t("Email")}</th><th scope="col">{t("Job title")}</th><th scope="col">{t("Phone")}</th><th scope="col">{t("Portal access")}</th><th scope="col">{t("Last sign-in")}</th><th scope="col"><span className="visually-hidden">{t("Actions")}</span></th></tr></thead>
@@ -64,10 +63,10 @@ export async function ContactsTab({ customer, viewer }: Shared) {
   </Shelf>;
 }
 
-export async function DocumentsTab({ customer, project, viewer, page, kind, tab }: Billed & { kind: SalesKind; tab: string }) {
+export async function DocumentsTab({ customer, project, viewer, page, kind, tab }: Billed & { kind: SalesKind; tab: "invoices" | "estimates" | "credit_notes" }) {
   const t = await getT();
   const of = { customer, project };
-  const { data, meta } = await crmApi<Page<SalesDocument>>(`/sales/documents?${new URLSearchParams({ kind, ...only(of), page: String(page), per_page: "25" })}`);
+  const { data, meta } = await crmApi<Page<SalesDocument>>(rowsOf(tab, of, page));
   const add = { invoice: t("New invoice"), estimate: t("New estimate"), credit_note: t("New credit note") }[kind];
   return <Shelf title={t(salesPlural[kind])} actions={can(viewer, "sales.manage") && <Add href={`/admin/sales/new?${search({ kind, ...filled(of) })}`}>{add}</Add>}
     more={meta.total > 0 && <Link href={`${salesBase[kind]}?${search(only(of))}`}>{t("Open in the full list, with filters and export")}</Link>}>
@@ -83,11 +82,11 @@ export async function DocumentsTab({ customer, project, viewer, page, kind, tab 
   </Shelf>;
 }
 
-export async function AgreementsTab({ viewer, page, kind, tab, ...of }: Linked & { kind: AgreementKind; tab: string }) {
+export async function AgreementsTab({ viewer, page, kind, tab, ...of }: Linked & { kind: AgreementKind; tab: "proposals" | "contracts" }) {
   const t = await getT();
   const { project, lead } = of;
   const contract = kind === "contract";
-  const { data, meta } = await crmApi<Page<Agreement>>(`/agreements?${new URLSearchParams({ kind, ...only(of), page: String(page), per_page: "25" })}`);
+  const { data, meta } = await crmApi<Page<Agreement>>(rowsOf(tab, of, page));
   const title = contract ? t("Contracts") : t("Proposals"), until = contract ? t("End date") : t("Open until");
   return <Shelf title={title} actions={can(viewer, "sales.manage") && <Add href={`${agreementBase[kind]}/new?${search(filled(of))}`}>{contract ? t("New contract") : t("New proposal")}</Add>}
     more={meta.total > 0 && <Link href={`${agreementBase[kind]}?${search(only(of))}`}>{t("Open in the full list, with filters and export")}</Link>}>
@@ -103,7 +102,7 @@ export async function AgreementsTab({ viewer, page, kind, tab, ...of }: Linked &
 
 export async function PaymentsTab({ customer, page }: Shared) {
   const t = await getT();
-  const { data, meta } = await crmApi<Page<PaymentRow>>(`/sales/payments?${new URLSearchParams({ customer: String(customer.id), page: String(page), per_page: "25" })}`);
+  const { data, meta } = await crmApi<Page<PaymentRow>>(rowsOf("payments", { customer }, page));
   return <Shelf title={t("Payments")} more={meta.total > 0 && <Link href={`/admin/payments?customer=${customer.id}`}>{t("Open in the full list, with filters and export")}</Link>}>
     {data.length ? <DataTable label={t("Payments")} className="rows-on-phone">
       <thead><tr><th scope="col">{t("Payment #")}</th><th scope="col">{t("Invoice")}</th><th scope="col">{t("Method")}</th><th scope="col">{t("Reference")}</th><th scope="col" className="numeric">{t("Amount")}</th><th scope="col">{t("Date")}</th><th scope="col">{t("Receipt")}</th></tr></thead>
@@ -117,7 +116,7 @@ export async function PaymentsTab({ customer, page }: Shared) {
 export async function ExpensesTab({ customer, project, viewer, page }: Billed) {
   const t = await getT();
   const of = { customer, project };
-  const { data, meta } = await crmApi<{ data: Expense[]; meta: { current_page: number; last_page: number; total: number; total_cents: number } }>(`/expenses?${search({ ...only(of), page })}`);
+  const { data, meta } = await crmApi<{ data: Expense[]; meta: { current_page: number; last_page: number; total: number; total_cents: number } }>(rowsOf("expenses", of, page));
   return <Shelf title={t("Expenses")} actions={can(viewer, "sales.manage") && <Add href={`/admin/expenses/new?${search(filled(of))}`}>{t("Add expense")}</Add>} more={meta.total > 0 && t("Total: {amount}", { amount: usd(meta.total_cents) })}>
     {data.length ? <DataTable label={t("Expenses")} className="rows-on-phone">
       <thead><tr><th scope="col">{t("Expense")}</th><th scope="col">{t("Category")}</th>{!project && <th scope="col">{t("Project")}</th>}<th scope="col">{t("Date")}</th><th scope="col" className="numeric">{t("Amount")}</th></tr></thead>
@@ -129,7 +128,7 @@ export async function ExpensesTab({ customer, project, viewer, page }: Billed) {
 
 export async function ProjectsTab({ customer, viewer, page }: Shared) {
   const t = await getT();
-  const result = await crmApi<DeliveryPage<Project>>(`/projects?customer=${customer.id}&page=${page}`);
+  const result = await crmApi<DeliveryPage<Project>>(rowsOf("projects", { customer }, page));
   return <Shelf title={t("Projects")} actions={can(viewer, "projects.manage") && <Add href={`/admin/projects/new?customer=${customer.id}`}>{t("New project")}</Add>}>
     {result.data.length ? <DataTable label={t("Projects")} className="rows-on-phone">
       <thead><tr><th scope="col">{t("Project")}</th><th scope="col">{t("Start date")}</th><th scope="col">{t("Deadline")}</th><th scope="col">{t("Members")}</th><th scope="col">{t("Tasks")}</th><th scope="col">{t("Status")}</th></tr></thead>
@@ -142,7 +141,7 @@ export async function ProjectsTab({ customer, viewer, page }: Shared) {
 
 export async function TasksTab({ page, ...of }: Of & { page: number }) {
   const t = await getT();
-  const result = await crmApi<DeliveryPage<Task>>(`/tasks?${search({ ...only(of), page })}`);
+  const result = await crmApi<DeliveryPage<Task>>(rowsOf("tasks", of, page));
   return <Shelf title={t("Tasks")} actions={<Add href={`/admin/tasks/new?${search(only(of))}`}>{t("New task")}</Add>} more={of.lead ? undefined : t("Includes the tasks of this customer's projects, contracts and invoices.")}>
     <TaskTable tasks={result.data} empty={of.lead ? t("No tasks for this lead yet.") : t("No tasks for this customer yet.")} />
     <DeliveryPagination result={result} href={home(of)} query={{ tab: "tasks" }} />
@@ -151,14 +150,14 @@ export async function TasksTab({ page, ...of }: Of & { page: number }) {
 
 export async function FilesTab({ customer, page }: Shared) {
   const t = await getT();
-  const files = await crmApi<Page<CustomerFile>>(`/files?customer_account_id=${customer.id}&page=${page}`);
+  const files = await crmApi<Page<CustomerFile>>(rowsOf("files", { customer }, page));
   return <><Panel className={fileStyles.block}><h2>{t("Add a file or link")}</h2><UploadFileForm accountId={customer.id} /><AddLinkForm accountId={customer.id} /></Panel>
     <Shelf title={t("Files")}><FileTable rows={files.data} admin /><Pages meta={files.meta} customer={customer} tab="files" /></Shelf></>;
 }
 
 export async function TicketsTab({ customer, project, viewer, page }: Billed) {
   const t = await getT();
-  const { data, meta } = await crmApi<Page<Ticket>>(`/support/tickets?${search({ ...only({ customer, project }), page })}`);
+  const { data, meta } = await crmApi<Page<Ticket>>(rowsOf("tickets", { customer, project }, page));
   return <Shelf title={t("Support tickets")} actions={can(viewer, "support.manage") && <Add href={`/admin/support/new?${search(only({ customer, project }))}`}>{t("New ticket")}</Add>}
     more={meta.total > 0 && <Link href={`/admin/support?${search(only({ customer, project }))}`}>{t("Open in the full list, with filters and export")}</Link>}>
     {data.length ? <DataTable label={t("Support tickets")} className="rows-on-phone">
@@ -171,7 +170,7 @@ export async function TicketsTab({ customer, project, viewer, page }: Billed) {
 
 export async function AppointmentsTab(of: Linked) {
   const t = await getT();
-  const { data } = await crmApi<{ data: Appointment[] }>(`/appointments?${search(only(of))}`);
+  const { data } = await crmApi<{ data: Appointment[] }>(rowsOf("appointments", of));
   return <Shelf title={t("Appointments")} actions={<Link href={`/admin/calendar/new?${search(filled(of))}`} className={buttonClass({ variant: "primary", size: "compact" })}><CalendarPlus size={15} aria-hidden="true" />{t("Book appointment")}</Link>}>
     {data.length ? <DataTable label={t("Appointments")} className="rows-on-phone">
       <thead><tr><th scope="col">{t("Appointment")}</th><th scope="col">{t("When")}</th><th scope="col">{t("Where")}</th><th scope="col">{t("Staff")}</th><th scope="col">{t("Status")}</th></tr></thead>

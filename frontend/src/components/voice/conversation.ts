@@ -7,7 +7,7 @@ import { hello, takePeriod, type Ask } from "./answers";
 import { fromPlan, question } from "./brain";
 import { canHear, Ears, type Take, type Trouble } from "./ears";
 import { isPronoun } from "./everyday";
-import { arrived, boxes, buttons, labels, lastSpot, openChoices, pressable, reach, readMenu, readScreen, until, wait, windowOnTop, nameOf, tabs } from "./hands";
+import { arrived, boxes, buttons, labels, lastSpot, openChoices, pageThere, pressable, reach, readMenu, readScreen, until, untilThere, wait, windowOnTop, nameOf, tabs } from "./hands";
 import { dayBegun } from "./form";
 import { isHush, understand } from "./mend";
 import { firstPart, kept, Mouth, SPEEDS, store } from "./mouth";
@@ -633,10 +633,11 @@ export class Conversation {
     this.run({ command: { do: "all" }, lang: this.view.lang, quick: false, free: false, sure: true });
   }
   /** Typed, or a tap on an idea. */
-  command(said: string) {
+  async command(said: string) {
     const { lang } = this.view;
     this.set({ heard: said });
     this.turn++;
+    if (!pageThere()) await untilThere();
     const h = this.know(said, lang);
     if (h && (h.sure || !this.app.think)) return this.run(h);
     void this.think([said], lang).then((done) => {
@@ -719,8 +720,8 @@ export class Conversation {
     const h = quiet ? this.know(said, take.lang) : null;
     // The numbers can be on their way before the sentence is over.
     if (h?.command.do === "answer" && h.sure) void this.app.figures?.(h.command.ask).catch(() => null);
-    // While a form is opening its boxes are not known yet.
-    if (this.busy || (did.early && quiet === 1)) return;
+    // While a page or a form is opening it is not known yet what is on it.
+    if (this.busy || !pageThere() || (did.early && quiet === 1)) return;
     // Opening a page or scrolling is harmless: do it at the first short pause.
     // A guess waits for the whole sentence, and "no, I said…" too.
     if (!h || !h.sure || h.weak || h.undo || h.drop || isHush(said)) return;
@@ -749,10 +750,10 @@ export class Conversation {
     const { h } = this.judged(takes, sentence);
     // "Stop" is for what is at work now, so it does not wait for that.
     if (h?.command.do === "halt" && this.halt(h.lang)) return;
-    // Said while the last command is still at work, like "first name John" before the form is there.
-    if (this.busy && !early && !form) {
+    // Said while the last command is still at work or its page on its way, like "first name John" before the form is there.
+    if ((this.busy || !pageThere()) && !early && !form) {
       const { halts } = this;
-      this.queue = this.queue.then(() => {
+      this.queue = this.queue.then(untilThere).then(() => {
         this.judgedLast = null;
         if (halts === this.halts) this.sentence(takes);
       });

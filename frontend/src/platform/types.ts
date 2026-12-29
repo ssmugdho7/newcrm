@@ -29,6 +29,10 @@ export type Pages = {
   match: (pathname: string) => Match | null;
   preload: (match: Match) => Promise<unknown>;
   render: (match: Match, level: number, search: string) => Promise<Outcome>;
+  /** A part that comes after its page (later.tsx), by its number. */
+  part: (id: number) => Promise<Outcome> | undefined;
+  /** The number of the last part that was started. */
+  lastPart: () => number;
   metadata: (match: Match, search: string) => Promise<Metadata>;
   act: (id: string, args: unknown[]) => Promise<ActionResult>;
   /** Everything read from the API so far is asked for again. */

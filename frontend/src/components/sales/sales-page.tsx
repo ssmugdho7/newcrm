@@ -5,7 +5,7 @@ import { SalesTable } from "./sales-table";
 import { FilterPanel } from "@/components/filter-panel";
 import { TagFilter } from "@/components/tags/tag-filter";
 import { Button, buttonClass, Panel } from "@/components/ui";
-import { crmApi, getT, requirePermission } from "@/lib/api";
+import { crmApi, early, getT, requirePermission } from "@/lib/api";
 import { can, type Page, type StaffMember } from "@/lib/crm";
 import { prefsCookie, readPage, readPer, readPrefs } from "@/lib/list-view";
 import { salesBase, salesPlural, usd, type SalesDocument, type SalesKind } from "@/lib/sales";
@@ -28,6 +28,7 @@ export async function SalesPage({ kind, params }: { kind: SalesKind; params: Rec
   const query = salesQuery(kind, filters);
   query.set("page", String(readPage(params)));
   query.set("per_page", String(per));
+  early("/record-tags?record_type=sales");
   const [records, summary, team] = await Promise.all([
     crmApi<Page<SalesDocument>>(`/sales/documents?${query}`),
     crmApi<{ data: SalesSummary }>(`/sales/summary?kind=${kind}${asked.year ? `&year=${asked.year}` : ""}`).then((result) => result.data),

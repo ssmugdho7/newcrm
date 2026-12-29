@@ -2,14 +2,16 @@ import { startTransition, use, useLayoutEffect, useState, useTransition } from "
 import { createRoot } from "react-dom/client";
 import { createFromReadableStream, setServerCallback } from "@vitejs/plugin-rsc/browser";
 import "./styles";
-import { addressChanged, Moved, navigator } from "./engine";
+import { addressChanged, Moved, navigator, parts, type Part } from "./engine";
 import { loadPages } from "./load-pages";
-import { Outlet, ViewContext, type Node, type View } from "./router";
+import { Outlet, ViewContext, waitingPage, type Node, type View } from "./router";
 import type { Match, Metadata, Outcome, Pages } from "./types";
 
 /** A view on its way to the screen, and what becomes of the browser's address and scroll position then. */
-type Arrival = View & { title: string; metadata: Metadata; entry: "push" | "replace" | "stay"; hash: string; scroll: "top" | "stay" | number; trip?: number };
-type Trip = { entry: Arrival["entry"]; scroll: Arrival["scroll"]; /** Reads the layouts again too. */ fresh?: boolean; /** The page starts afresh, with empty forms. */ anew?: boolean };
+type Arrival = View & { title: string; metadata: Metadata; entry: "push" | "replace" | "stay"; hash: string; scroll: "top" | "stay" | number; trip?: number;
+  /** Stands in until the page is there: its placeholder, or how it looked before. */ waiting?: boolean;
+  /** Something stood in for it, so it doesn't make an entrance of its own. */ waited?: boolean };
+type Trip = { entry: Arrival["entry"]; scroll: Arrival["scroll"]; /** Reads the layouts again too. */ fresh?: boolean; /** The page starts afresh, with empty forms. */ anew?: boolean; /** Worked out before anybody pressed: nothing may leave this page. */ ahead?: boolean };
 
 const pages: Pages = await loadPages();
 let current: Arrival | null = null;
@@ -21,6 +23,19 @@ let turn = 0;
 /** Every place in the history has a number. Going back shows what was there, at once and where it was scrolled to. */
 type Place = { place: number };
 const seen = new Map<number, Arrival>();
+/** How pages looked the last time, by address. They are on the screen at once when somebody comes back, and are read again behind it. */
+const kept = new Map<string, { view: Arrival; at: number }>();
+const keepFor = 10 * 60_000;
+/** A page that is worked out because somebody is about to open it. */
+let prepared: { address: string; at: number; view: Promise<Arrival> } | null = null;
+const preparedFor = 8_000;
+const isPrepared = (to: URL) => prepared?.address === addressOf(to) && Date.now() - prepared.at < preparedFor;
+/** Something changed: nothing from before is shown any more. */
+function forgetPages() {
+  seen.clear();
+  kept.clear();
+  prepared = null;
+}
 const scrolled = new Map<number, number>();
 const numberOf = (state: unknown) => (state as Place | null)?.place;
 let last = Math.max(0, numberOf(history.state) ?? 0);
@@ -62,18 +77,22 @@ async function arrive(to: URL, trip: Trip, hops = 0): Promise<Arrival> {
   const match = to.origin === location.origin ? pages.match(to.pathname) : null;
   const from = current;
   // Laravel knows other addresses too. And what a browser may do on a page is settled when it loads (PagePolicy.php).
-  if (from ? !match || rulesOf(to.pathname) !== rulesOf(from.pathname) : !match && hops) return leave(to.href, trip.entry !== "push");
+  if (from ? !match || rulesOf(to.pathname) !== rulesOf(from.pathname) : !match && hops) {
+    if (trip.ahead) throw new Error("Only when somebody goes there");
+    return leave(to.href, trip.entry !== "push");
+  }
   const at: Match = match ?? { segments: [], params: {} };
   const search = to.search;
   // Layouts that are on the screen already stay, with the timer and the menu in them.
   const stays = (level: number) => !trip.fresh && level < at.segments.length - 1 && at.segments[level].key === from?.nodes[level]?.key && from.nodes[level].dir === at.segments[level].dir && from.nodes[level].tree !== undefined;
   let outcomes: (Outcome | null)[];
   let metadata: Metadata;
+  const before = pages.lastPart();
   try {
     [metadata, ...outcomes] = await Promise.all([pages.metadata(at, search), ...at.segments.map((_, level) => stays(level) ? null : pages.render(at, level, search))]);
   } catch (error) {
     // Its file is gone: the CRM was updated while this tab was open. Loading the page brings the new version.
-    if (from) return leave(to.href, trip.entry !== "push");
+    if (from && !trip.ahead) return leave(to.href, trip.entry !== "push");
     throw error;
   }
   const redirect = outcomes.find((outcome) => outcome?.kind === "redirect");
@@ -90,6 +109,9 @@ async function arrive(to: URL, trip: Trip, hops = 0): Promise<Arrival> {
         : outcome.kind === "missing" ? { key: `${key}!`, dir, missing: true } : { key: `${key}!`, dir, failed: { error: outcome.kind === "failed" ? outcome.error : null } });
     if (outcome && outcome.kind !== "ready") break;
   }
+  // The same page again, after a save or with another filter: all of it changes at once. Another page is shown as soon as its upper part is there.
+  const samePage = Boolean(from) && nodes.at(-1)?.key === from!.nodes.at(-1)?.key;
+  await (samePage ? partsAfter(before) : Promise.race([partsAfter(before), new Promise((then) => setTimeout(then, 40))]));
   if (trip.anew) turn++;
   const { title } = metadata;
   return {
@@ -99,6 +121,7 @@ async function arrive(to: URL, trip: Trip, hops = 0): Promise<Arrival> {
 }
 
 const here = () => new URL(location.href);
+const addressOf = ({ pathname, search }: { pathname: string; search: string }) => pathname + search;
 
 /** The last trip that was started, and where it goes until it is on the screen. Whatever arrives after a later one started is not shown. */
 let newest = 0;
@@ -111,34 +134,101 @@ async function setOut(to: URL, trip: Trip): Promise<Arrival> {
   // After a save the menu is read again too, also when the way leads elsewhere by now.
   if (goal?.trip.fresh) trip = { ...trip, fresh: true };
   goal = { to, trip };
-  try { return { ...await arrive(to, trip), trip: number }; }
+  const ready = prepared;
+  prepared = null;
+  try {
+    const known = ready && !trip.fresh && !trip.anew && ready.address === addressOf(to) && Date.now() - ready.at < preparedFor + 100 ? await ready.view.catch(() => null) : null;
+    return { ...known ?? await arrive(to, trip), entry: trip.entry, scroll: trip.scroll, trip: number };
+  }
   catch (error) { if (number === newest) goal = null; throw error; }
 }
 /** Reads the page again: the one on the screen, or the one somebody is on the way to. */
 const readAgain = () => setOut(goal?.to ?? here(), { ...(goal?.trip ?? { entry: "stay", scroll: "stay" }), fresh: true });
 
+/** Forms and what somebody makes start from what the server says now. */
+const alwaysNew = /\/(new|edit|import|copy|convert|create)(\/|$)|[?&](edit|new|saved|created)=/;
+
+/** What can be on the screen before the page itself is: how it looked the last time, else its placeholder. Null when the page on the screen stays until then. */
+function standIn(to: URL, trip: Trip): { view: Arrival; atOnce: boolean } | null {
+  const from = current;
+  const match = pages.match(to.pathname);
+  const page = match?.segments.at(-1);
+  // The same page with another filter keeps its rows until the new ones are there.
+  if (!from || !match || !page || trip.anew || trip.fresh || rulesOf(to.pathname) !== rulesOf(from.pathname) || page.key === from.nodes.at(-1)?.key) return null;
+  const nodes: Node[] = [];
+  for (const [level, { key, dir }] of match.segments.entries()) {
+    const there = from.nodes[level];
+    if (level < match.segments.length - 1 && there?.key === key && there.dir === dir && there.tree !== undefined) nodes.push(there);
+    else break;
+  }
+  const base = { entry: trip.entry, scroll: trip.scroll, hash: to.hash, waiting: true };
+  const known = kept.get(addressOf(to));
+  // The menu around it is the one that is on the screen now.
+  if (known && Date.now() - known.at < keepFor && document.cookie.includes("smart_choice_signed_in=") && known.view.nodes.length === match.segments.length && nodes.length === match.segments.length - 1)
+    return { view: { ...known.view, ...base, nodes: [...nodes, known.view.nodes.at(-1)!], turn: from.turn }, atOnce: true };
+  const waiting = nodes.length ? waitingPage(nodes.at(-1)!.dir) : undefined;
+  if (!waiting) return null;
+  nodes.push({ key: `${page.key}~`, dir: page.dir, waiting });
+  return { view: { match, pathname: to.pathname, search: to.search, nodes, metadata: {}, title: from.title, turn: from.turn, ...base }, atOnce: false };
+}
+
+/** Goes to a page. When it takes longer than nobody would notice, something stands in for it. */
+function go(to: URL, trip: Trip) {
+  const instead = standIn(to, trip);
+  const coming = setOut(to, trip);
+  // React shows that something is on its way, and lists dim their rows.
+  if (!instead) return show(coming);
+  const number = newest;
+  const meanwhile = () => { if (number === newest) show({ ...instead.view, trip: number }); };
+  const timer = setTimeout(meanwhile, instead.atOnce ? 0 : 50);
+  coming.then((view) => {
+    clearTimeout(timer);
+    if (number !== newest) return;
+    const stoodIn = current?.waiting && current.trip === number;
+    show(!stoodIn ? view : { ...view, waited: true, entry: addressOf(view) === addressOf(to) ? "stay" : "replace", scroll: typeof trip.scroll === "number" ? trip.scroll : to.hash ? "top" : "stay" });
+  }, (error: unknown) => { clearTimeout(timer); if (number === newest) show(Promise.reject(error)); });
+}
+
 const travel = (to: string, trip: Trip) => {
   const next = new URL(to, location.href);
   // A file or another site: the browser opens that itself. So it does as long as there is nothing on the screen yet.
   if (!current || next.origin !== location.origin || !pages.match(next.pathname)) { location[trip.entry === "replace" ? "replace" : "assign"](next.href); return; }
-  pages.forget();
+  // A second press on the same link.
+  if (current.waiting && goal && addressOf(goal.to) === addressOf(next) && next.hash === goal.to.hash) return;
+  // A page that is being worked out already goes on with what it asked for a moment ago.
+  if (!isPrepared(next)) pages.forget();
   choices++;
-  show(setOut(next, trip));
+  // What stands in for the next page may be shorter: where this one was scrolled to is only known now.
+  if (trip.entry === "push") leftAt = scrollY;
+  go(next, trip);
 };
+let leftAt: number | null = null;
 
 Object.assign(navigator, {
   push: (to, { scroll = true } = {}) => travel(to, { entry: "push", scroll: scroll ? "top" : "stay" }),
   replace: (to, { scroll = true } = {}) => travel(to, { entry: "replace", scroll: scroll ? "top" : "stay" }),
-  refresh: () => { seen.clear(); pages.forget(); show(readAgain()); },
+  refresh: () => { forgetPages(); pages.forget(); show(readAgain()); },
   prefetch: (to) => {
     const at = new URL(to, location.href);
     const match = at.origin === location.origin && pages.match(at.pathname);
     if (match) pages.preload(match).catch(() => undefined);
   },
+  prepare: (to) => {
+    const next = new URL(to, location.href);
+    const address = addressOf(next);
+    if (!current || current.waiting || goal || address === location.pathname + location.search || next.origin !== location.origin || !pages.match(next.pathname)) return;
+    if (isPrepared(next)) return;
+    // Asked now, like on a click: also who is signed in, which may be somebody else since.
+    pages.forget();
+    const view = arrive(next, { entry: "push", scroll: "top", ahead: true });
+    view.catch(() => undefined);
+    prepared = { address, at: Date.now(), view };
+  },
 } satisfies Partial<typeof navigator>);
 
 addEventListener("popstate", (event) => {
   scrolled.set(place, scrollY);
+  leftAt = null;
   place = numberOf(event.state) ?? ++last;
   if (numberOf(event.state) === undefined) replaceState({ place }, "");
   addressChanged();
@@ -149,7 +239,7 @@ addEventListener("popstate", (event) => {
   const scroll = scrolled.get(place) ?? "top";
   choices++;
   if (known && known.pathname === to.pathname) { goal = null; show({ ...known, search: to.search, entry: "stay", scroll, trip: ++newest }); }
-  else { pages.forget(); show(setOut(to, { entry: "stay", scroll })); }
+  else { pages.forget(); go(to, { entry: "stay", scroll }); }
 });
 
 /** Searches and filters are plain forms: their fields go into the address. The page starts afresh, as after a full load. */
@@ -166,19 +256,62 @@ document.addEventListener("submit", (event) => {
 /** Something about the signed-in person is different: a right, their language, or they signed out in another tab (lib/api.ts). */
 addEventListener("crm:person", () => navigator.refresh());
 
-/** When there is nothing else to do: the code of the pages in the menu, one after the other. Then they open without waiting for it. */
+/** The parts of a page that follow it (later.tsx). */
+const arrivedParts = new Map<number, { part: Promise<Part>; now?: Part; /** It is clear what became of it. */ known: Promise<void> }>();
+function partAt(id: number) {
+  const there = arrivedParts.get(id);
+  if (there) return there;
+  const outcome = pages.part(id);
+  const entry: { part: Promise<Part>; now?: Part; known: Promise<void> } = { part: read(), known: Promise.resolve() };
+  entry.known = Promise.race([entry.part, outcome?.then((is) => is.kind === "ready" ? entry.part : null)]).then(() => undefined);
+  async function read(): Promise<Part> {
+    const is = await outcome;
+    if (is?.kind === "ready") return { id, content: await treeOf(is.flight) };
+    if (is?.kind === "missing") return { id, content: null };
+    if (is?.kind === "redirect") navigator.replace(is.to);
+    // Forgotten long ago, or nobody is signed in any more: the page finds that out.
+    else if (!is || (is.error as { status?: number } | null)?.status === 401) navigator.refresh();
+    else { reportError(is.error); return { id, failed: true }; }
+    return new Promise<never>(() => undefined);
+  }
+  void entry.part.then((part) => { entry.now = part; });
+  arrivedParts.set(id, entry);
+  if (arrivedParts.size > 400) arrivedParts.delete(arrivedParts.keys().next().value!);
+  return entry;
+}
+parts.of = (id) => partAt(id).part;
+parts.now = (id) => arrivedParts.get(id)?.now;
+/** When every part is there that was started after this one, with the parts in them. */
+async function partsAfter(number: number) {
+  while (number < pages.lastPart()) {
+    const started: Promise<void>[] = [];
+    while (number < pages.lastPart()) started.push(partAt(++number).known);
+    await Promise.all(started);
+  }
+}
+
+/** When there is nothing else to do: the code of the pages in the menu, a few at a time. Then they open without waiting for it. */
+const warm = new Set<string>();
+let warmSoon: ReturnType<typeof setTimeout> | undefined;
 async function warmUp() {
   if ((window.navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-  const done = new Set<string>();
+  const wanted: Match[] = [];
   for (const { origin, pathname } of document.querySelectorAll<HTMLAnchorElement>("nav a[href]")) {
     const match = origin === location.origin ? pages.match(pathname) : null;
     const file = match?.segments.at(-1)?.file;
-    if (!match || !file || done.has(file)) continue;
-    done.add(file);
-    await new Promise<void>((next) => { if ("requestIdleCallback" in window) requestIdleCallback(() => next(), { timeout: 3000 }); else setTimeout(next, 100); });
-    // A file of an older version may be gone. The page itself deals with that.
-    await pages.preload(match).catch(() => undefined);
+    if (match && file && !warm.has(file)) { warm.add(file); wanted.push(match); }
   }
+  const worker = async () => {
+    for (let match = wanted.shift(); match; match = wanted.shift()) {
+      // A page somebody is waiting for goes first.
+      while (goal) await new Promise((next) => setTimeout(next, 150));
+      await new Promise<void>((next) => { if ("requestIdleCallback" in window) requestIdleCallback(() => next(), { timeout: 3000 }); else setTimeout(next, 100); });
+      // A file of an older version may be gone. The page itself deals with that.
+      await pages.preload(match).catch(() => undefined);
+    }
+  };
+  // The browser has six connections: enough are left for whoever presses something.
+  await Promise.all([worker(), worker(), worker()]);
 }
 
 /* ------------------------------------------------------------------ saving */
@@ -196,7 +329,7 @@ async function save(id: string, args: unknown[]): Promise<unknown> {
   const chosen = choices;
   const { value, failed, to, changed } = await pages.act(id, args);
   if (to !== undefined || changed) {
-    seen.clear();
+    forgetPages();
     // Somebody who went elsewhere meanwhile stays there.
     const next = await (to !== undefined && chosen === choices ? setOut(new URL(to, location.href), { entry: "push", scroll: "top", fresh: true, anew: true }) : readAgain());
     if (next.trip === newest) startTransition(() => show(next));
@@ -224,23 +357,52 @@ function say(title: string) {
 
 function settle(view: Arrival) {
   if (current === view) return;
-  if (current && view.entry === "push") scrolled.set(place, scrollY);
+  if (current && view.entry === "push") scrolled.set(place, leftAt ?? scrollY);
+  leftAt = null;
   const address = view.pathname + view.search + view.hash;
   current = view;
-  if (view.trip === newest) goal = null;
+  prepared = null;
+  // The address is in the history now, also when the page itself is only on its way.
+  if (view.trip === newest) goal = view.waiting && goal ? { ...goal, trip: { ...goal.trip, entry: "stay", scroll: "stay" } } : null;
   if (view.entry === "push" && address !== location.pathname + location.search + location.hash) { place = ++last; pushState({ place }, "", address); }
   else if (view.entry !== "stay") replaceState({ place }, "", address);
-  seen.set(place, view);
+  if (!view.waiting) {
+    seen.set(place, view);
+    if (!alwaysNew.test(addressOf(view)) && view.nodes.every(({ tree }) => tree !== undefined)) {
+      kept.delete(addressOf(view));
+      kept.set(addressOf(view), { view, at: Date.now() });
+      if (kept.size > 30) kept.delete(kept.keys().next().value!);
+    }
+  }
   // Enough to go back through; more would only fill the memory.
   if (seen.size > 30) seen.delete(seen.keys().next().value!);
   addressChanged();
-  say(view.title);
-  if (typeof view.scroll === "number") scrollTo({ top: view.scroll, behavior: "instant" });
-  else if (view.scroll === "top") {
-    const target = view.hash && document.getElementById(decodeURIComponent(view.hash.slice(1)));
-    if (target) target.scrollIntoView(); else scrollTo({ top: 0, behavior: "instant" });
+  if (!view.waiting) {
+    say(view.title);
+    // Another menu may have come with it, as after signing in.
+    clearTimeout(warmSoon);
+    warmSoon = setTimeout(warmUp, 600);
   }
+  if (view.scroll === "stay") return;
+  aim = typeof view.scroll === "number" ? { y: view.scroll } : view.hash ? { id: decodeURIComponent(view.hash.slice(1)) } : null;
+  if (view.scroll === "top") scrollTo({ top: 0, behavior: "instant" });
+  reach();
 }
+
+/** Where to scroll to. A part of the page that arrives later may have it, or make the page long enough. Whoever scrolls themselves is left alone. */
+let aim: { y: number } | { id: string } | null = null;
+function reach() {
+  if (!aim) return;
+  if ("y" in aim) {
+    scrollTo({ top: aim.y, behavior: "instant" });
+    if (scrollY >= aim.y - 1) aim = null;
+    return;
+  }
+  const target = document.getElementById(aim.id);
+  if (target) { target.scrollIntoView(); aim = null; }
+}
+parts.shown = reach;
+for (const own of ["wheel", "touchmove", "keydown", "pointerdown"]) addEventListener(own, () => { aim = null; }, { passive: true, capture: true });
 
 function Crm({ first }: { first: Promise<Arrival> }) {
   const [next, setNext] = useState<Arrival | Promise<Arrival>>(first);
@@ -249,18 +411,19 @@ function Crm({ first }: { first: Promise<Arrival> }) {
   const view = next instanceof Promise ? use(next) : next;
   useLayoutEffect(() => settle(view), [view]);
   return <ViewContext value={view}>
-    <div className="page-progress" data-busy={busy || undefined} aria-hidden="true" />
+    <div className="page-progress" data-busy={busy || view.waiting || undefined} data-turning={view.waiting || undefined} data-waited={view.waited || undefined} aria-hidden="true" />
     {view.nodes.length ? <Outlet /> : null}
-    <Announcer title={view.title} path={view.pathname} />
+    <Announcer title={view.title} path={view.pathname} waiting={view.waiting} />
   </ViewContext>;
 }
 
 /** Tells people who listen to the page that another one opened. */
-function Announcer({ title, path }: { title: string; path: string }) {
+function Announcer({ title, path, waiting }: { title: string; path: string; waiting?: boolean }) {
   const [from] = useState(path);
-  const [moved, setMoved] = useState(false);
-  if (!moved && path !== from) setMoved(true);
-  return <div className="visually-hidden" aria-live="assertive" aria-atomic="true" data-announcer="">{moved ? title : ""}</div>;
+  const [said, say] = useState("");
+  // Not while something only stands in for it.
+  if (!waiting && (said || path !== from) && said !== title) say(title);
+  return <div className="visually-hidden" aria-live="assertive" aria-atomic="true" data-announcer="">{said}</div>;
 }
 
 const start = here();
@@ -268,4 +431,3 @@ const first = arrive(start, { entry: "replace", scroll: scrollBeforeReload(), fr
 // As a transition: what index.html shows stays until the page is complete. React would hold it back for a moment after a placeholder of its own.
 const root = createRoot(document.getElementById("crm")!, { onRecoverableError: (error) => reportError((error as Error).cause ?? error) });
 startTransition(() => root.render(<Crm first={first} />));
-first.then(() => setTimeout(warmUp, 1500), () => undefined);

@@ -7,6 +7,7 @@ React and TypeScript, built with Vite into plain files that Laravel serves (`bac
 - `src/lib/*-actions.ts` (`"use server"`) hold what saves something. The name must end in `actions.ts`; the build stops otherwise. Laravel validates and enforces permissions.
 - An interactive part that needs data itself uses `src/lib/ask-crm.ts`.
 - `src/platform/` is the small engine under it: addresses, links, going back, saving. Import `Link`, `redirect`, `useRouter`, `cache` and `revalidatePath` from there.
+- A page reacts to a click at once: `loading.tsx` in a folder is what stands in for its pages until they are there. Wrap what is further down in `<Later>` (`src/platform/later.tsx`), so the top doesn't wait for it, and start its requests with `early(...)` at the top of the page (`src/lib/api.ts`), so nothing waits for something else. A `Link` with `ahead` works out its page while the pointer rests on it.
 - `vite/pages.ts` decides which code goes into which file, and writes down for Laravel which files each address needs.
 
 ```sh

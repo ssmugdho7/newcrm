@@ -11,6 +11,7 @@ export function SignInForm({ area, google = false, twoStep = false }: { area: Ar
   const [restarted, setRestarted] = useState<SignInState | null>(null);
   const [visible, setVisible] = useState(false);
   const [email, setEmail] = useState("");
+  const [remember, setRemember] = useState(false);
   if (state.twoFactor && restarted !== state) return <TwoFactorForm onRestart={() => { void cancelTwoFactor(); setRestarted(state); }} />;
   return <form action={action} className="form-stack">
     <label className="field">Email address<input name="email" type="email" autoComplete="username" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" autoFocus /></label>
@@ -22,14 +23,14 @@ export function SignInForm({ area, google = false, twoStep = false }: { area: Ar
       </div>
     </div>
     <div className="sign-in-options">
-      <label className="checkbox-row"><input type="checkbox" name="remember" /> Keep me signed in for 30 days</label>
+      <label className="checkbox-row"><input type="checkbox" name="remember" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> Keep me signed in for 30 days</label>
       <Link href={area === "staff" ? "/admin/forgot-password" : "/forgot-password"}>Forgot password?</Link>
     </div>
     {state.message && !state.twoFactor && <p className="notice error" role="alert">{state.message}</p>}
     <Button type="submit" variant="primary" className="sign-in-button" disabled={pending} aria-busy={pending}>
       {pending ? <><span className="spinner" aria-hidden="true" />Signing in…</> : <>Sign in<ArrowRight size={17} aria-hidden="true" /></>}
     </Button>
-    {google && <a className={buttonClass({ className: "sign-in-button google-button" })} href={`/auth/google/start?area=${area}`}><GoogleMark />Continue with Google</a>}
+    {google && <a className={buttonClass({ className: "sign-in-button google-button" })} href={`/auth/google/start?area=${area}${remember ? "&remember=1" : ""}`}><GoogleMark />Continue with Google</a>}
   </form>;
 }
 

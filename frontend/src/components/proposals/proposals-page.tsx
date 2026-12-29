@@ -7,7 +7,7 @@ import { FilterPanel } from "@/components/filter-panel";
 import { TagFilter } from "@/components/tags/tag-filter";
 import { Button, buttonClass, Panel } from "@/components/ui";
 import type { Agreement, FieldColumn } from "@/lib/agreements";
-import { crmApi, getT, requirePermission } from "@/lib/api";
+import { crmApi, early, getT, requirePermission } from "@/lib/api";
 import { can, type Page } from "@/lib/crm";
 import { prefsCookie, readPage, readPer, readPrefs } from "@/lib/list-view";
 import { proposalFiltersOn, proposalInk, proposalParams, proposalQuery, proposalSorts, proposalStates, readProposalFilters, type ProposalColumn, type ProposalFilters, type ProposalSummary } from "@/lib/proposal-list";
@@ -27,6 +27,7 @@ export async function ProposalsPage({ params }: { params: Record<string, string 
   const per = readPer(params, prefs);
   const list = proposalQuery(filters);
   Object.entries({ page: String(readPage(params)), per_page: String(per), with_fields: "1" }).forEach(([name, value]) => list.set(name, value));
+  early("/record-tags?record_type=agreements");
   const [summary, records, columns] = await Promise.all([
     crmApi<{ data: ProposalSummary }>(`/proposals/summary${asked.year ? `?year=${asked.year}` : ""}`).then((result) => result.data),
     board ? null : crmApi<Page<Agreement> & { fields?: FieldColumn[] }>(`/proposals?${list}`),
