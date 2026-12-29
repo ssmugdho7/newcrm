@@ -4,17 +4,20 @@ import { Brand } from "@/components/brand";
 import { PortalNav, type PortalLink } from "@/components/shell/portal-nav";
 import { Button } from "@/components/ui";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
-import { crmApi, requireUser } from "@/lib/api";
+import { early, requireUser } from "@/lib/api";
 import { I18nProvider } from "@/components/i18n-provider";
 import { translatorFor } from "@/lib/api";
 import { signOut } from "@/lib/actions";
 import { leavePortal } from "@/lib/customer-actions";
 import { initials, portalCan } from "@/lib/crm";
 import { currentTheme } from "@/lib/theme-server";
+import { storeOpen } from "@/lib/store-server";
 import { UploadTypesProvider } from "@/components/upload-types-context";
 import { getUploadTypes } from "@/lib/upload-types-server";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
+  early("/settings/upload-types");
+  void storeOpen();
   const [user, theme, uploads] = await Promise.all([requireUser("customer"), currentTheme(), getUploadTypes()]);
   const locale = user.locale === "es" ? "es" : "en";
   const t = await translatorFor(locale);
@@ -23,7 +26,7 @@ export default async function PortalLayout({ children }: { children: React.React
   if (portalCan(user, "contracts") || portalCan(user, "proposals")) allowed.splice(allowed.indexOf("/portal/files"), 0, "/portal/agreements");
   if (portalCan(user, "support")) allowed.push("/portal/support");
   // The store tab shows while the online store is open and the contact may see invoices.
-  if (portalCan(user, "invoices") && await crmApi("/public/store?summary=1", { authenticated: false }).then(() => true, () => false)) allowed.push("/portal/store");
+  if (portalCan(user, "invoices") && await storeOpen()) allowed.push("/portal/store");
   allowed.push("/portal/help");
   return <I18nProvider locale={locale}><div className="portal" lang={locale}>
     {user.portal_visit && <div className="portal-visit" role="status"><Eye size={17} aria-hidden="true" /><span>{t("You see the portal as {name} does. You can look around, but nothing can be changed or signed.", { name: user.name })}</span>

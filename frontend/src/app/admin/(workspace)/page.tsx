@@ -21,11 +21,11 @@ const areas: Record<string, string> = {
 };
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ denied?: string; customize?: string }> }) {
+  early("/announcements?unread=1", "/dashboard", "/addons/workspace-notice", "/lead-catalog");
   const t = await getT();
   const user = await requireUser("staff");
   const { denied, customize } = await searchParams;
   const deniedArea = denied && Object.hasOwn(areas, denied) ? areas[denied] : null;
-  early("/announcements?unread=1");
   const [{ data }, { data: notice }, catalog] = await Promise.all([
     crmApi<{ data: Dashboard }>("/dashboard"),
     crmApi<{ data: { title: string; message: string; tone: "info" | "success" | "warning" } | null }>("/addons/workspace-notice"),

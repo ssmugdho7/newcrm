@@ -9,7 +9,7 @@ import { PrintButton } from "@/components/print-button";
 import { PaymentsPanel } from "@/components/sales/payments";
 import { PdfButton } from "@/components/sales/pdf-button";
 import { SalesDetail, SalesFacts, StatusPills } from "@/components/sales/sales-view";
-import { ApiError, crmApi, getT, requirePortal } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requirePortal } from "@/lib/api";
 import { answerPortalEstimate } from "@/lib/sales-actions";
 import { salesLabels, type SalesDocument } from "@/lib/sales";
 
@@ -19,6 +19,7 @@ export default async function CustomerDocument({ params, searchParams }: { param
   const { id } = await params;
   const ordered = (await searchParams).ordered === "1";
   if (!/^\d{1,15}$/.test(id)) notFound();
+  early(`/portal/documents/${id}`, `/portal/documents/${id}/payment`);
   const { data } = await crmApi<{ data: SalesDocument }>(`/portal/documents/${id}`).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;

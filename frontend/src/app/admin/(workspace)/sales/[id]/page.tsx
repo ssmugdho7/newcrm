@@ -78,7 +78,7 @@ async function About({ document: data, viewer: user, history, tab }: { document:
   const t = await getT();
   const editable = can(user, "sales.manage");
   const about = `subject_type=sales_document&subject_id=${data.id}`, record = `record_type=${data.kind}&record_id=${data.id}`;
-  early(`/custom-field-values?${record}`, `/record-tags/record?${record}`);
+  early(`/custom-field-values?${record}`, `/record-tags/record?${record}`, `/record-activity?${record}&page=1`);
   const [options, files, tasks, notes, reminders, staff] = await Promise.all([
     optionsFor(data, user),
     crmApi<{ data: unknown[] }>(`/records/sales-document/${data.id}/files`).then((result) => result.data.length),

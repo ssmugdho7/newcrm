@@ -1,7 +1,7 @@
 import { CustomFields } from "@/components/custom-fields/custom-fields";
 import Link from "@/platform/link";
 import { ArrowLeft } from "lucide-react";
-import { getT, requirePermission, translatedTitle } from "@/lib/api";
+import { early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { ContactForm } from "../../../_components/forms";
 import { fetchAccount, fetchContact, validId } from "../../../_components/server";
 
@@ -11,6 +11,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   await requirePermission("customers.manage");
   const { id, contactId } = await params;
   const customerId = validId(id);
+  early(`/custom-field-values?record_type=contact&record_id=${validId(contactId)}`);
   const [account, contact] = await Promise.all([fetchAccount(customerId), fetchContact(customerId, validId(contactId))]);
   return <>
     <Link className="back-link" href={`/admin/customers/${customerId}?tab=contacts`}><ArrowLeft size={16} /> {t("Back to customer")}</Link>

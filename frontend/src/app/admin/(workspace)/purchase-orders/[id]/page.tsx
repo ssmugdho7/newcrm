@@ -2,7 +2,7 @@ import Link from "@/platform/link";
 import { notFound } from "@/platform/navigation";
 import { OrderControls, OrderEmail, OrderForm } from "@/components/purchasing/order-form";
 import { DataTable, Panel } from "@/components/ui";
-import { ApiError, crmApi, getT, requirePermission, translatedTitle } from "@/lib/api";
+import { ApiError, crmApi, early, getT, requirePermission, translatedTitle } from "@/lib/api";
 import { can } from "@/lib/crm";
 import { orderStatusLabels, orderTone, type OrderOptions, type PurchaseOrder } from "@/lib/purchasing";
 import { formatDay, usd } from "@/lib/sales";
@@ -15,6 +15,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
   const editable = can(user, "purchasing.manage");
   const { id } = await params;
   if (!/^\d{1,15}$/.test(id)) notFound();
+  early(editable && "/purchase-orders/options");
   const { data } = await crmApi<{ data: PurchaseOrder }>(`/purchase-orders/${id}`).catch((error) => {
     if (error instanceof ApiError && error.status === 404) notFound();
     throw error;

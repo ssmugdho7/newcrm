@@ -2,8 +2,10 @@
 
 namespace App\Support\Browser;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response as Answer;
 
 /**
@@ -26,6 +28,9 @@ final class PageShell
         '#\A/knowledge-base/article/([A-Za-z0-9-]{1,191})\z#' => '/public/knowledge-base/articles/$1',
     ];
 
+    /** So many milliseconds the page waits for its own answers. What is missing then, it asks for itself. */
+    private const PATIENCE = 250;
+
     public static function show(Request $request): Answer
     {
         $path = '/'.ltrim($request->path(), '/');
@@ -35,7 +40,7 @@ final class PageShell
         }
         $files = self::filesOf($path);
         $token = SessionCookies::token($request);
-        [$answers, $found, $signedIn] = self::answers($request, $path, $token);
+        [$answers, $found, $signedIn, $known] = self::answers($request, $path, $token);
 
         $look = json_decode($answers['/public/appearance'] ?? '', true)['data'] ?? [];
         $brand = is_string($look['brand_name'] ?? null) ? $look['brand_name'] : 'Smart Choice';
@@ -46,7 +51,7 @@ final class PageShell
             .'<meta name="description" content="'.e("The {$brand} workspace and customer portal.").'">'
             .($icon ? '<link rel="icon" href="'.e($icon).'"><link rel="apple-touch-icon" href="'.e($icon).'">' : '')
             .implode('', array_map(fn (string $file): string => '<link rel="modulepreload" href="'.e($file).'">', $files ?? []))
-            .'<script type="application/json" id="crm-start">'.self::json($answers).'</script>';
+            .'<script type="application/json" id="crm-start" data-known="'.e((string) json_encode($known, JSON_UNESCAPED_SLASHES)).'">'.self::json($answers).'</script>';
         $page = '<html lang="en" data-site="'.e($site).'" data-rules="'.e((string) json_encode(PagePolicy::RULES, JSON_UNESCAPED_SLASHES)).'"'
             .(in_array($theme, ['light', 'dark'], true) ? ' data-theme="'.$theme.'"' : '').'>';
 
@@ -78,12 +83,14 @@ final class PageShell
         return null;
     }
 
-    /** @return array{array<string, string>, bool, bool} the answers by address, whether the record exists, whether somebody is signed in */
+    /** @return array{array<string, string>, bool, bool, list<string>} the answers by address, whether the record exists, whether somebody is signed in, and what this page is known to read */
     private static function answers(Request $request, string $path, ?string $token): array
     {
         $answers = [];
-        $ask = function (string $address, ?string $token = null) use ($request, &$answers): int {
-            $answer = InternalApi::ask($request, $address, [], $token);
+        $asked = false;
+        $ask = function (string $address, ?string $token = null) use ($request, &$answers, &$asked): int {
+            $answer = InternalApi::ask($request, $address, [], $token, samePerson: $token !== null && $asked);
+            $asked = $token !== null;
             if ($answer->getStatusCode() === 200) {
                 $answers[$address] = (string) $answer->getContent();
             }
@@ -93,15 +100,37 @@ final class PageShell
         $ask('/public/appearance');
         $signedIn = $token !== null && $ask('/auth/me', $token) !== 401;
         $found = true;
+        $known = [];
         if ($signedIn && str_starts_with($path, '/admin')) {
             foreach (['/addons/navigation', '/timer', '/notifications', '/settings/upload-types'] as $address) {
                 $ask($address, $token);
             }
         } elseif ($signedIn && str_starts_with($path, '/portal')) {
+            if ($ask('/public/store?summary=1') === 404) {
+                // It is closed (frontend/src/lib/store-server.ts).
+                $answers['/public/store?summary=1'] = 'null';
+            }
             $ask('/settings/upload-types', $token);
         } elseif (in_array($path, ['/sign-in', '/admin/sign-in'], true)) {
             $ask('/public/google-sign-in');
             $ask('/public/customer-signup');
+        }
+        // With a search or another filter the page reads something else.
+        $user = $signedIn && $request->getQueryString() === null ? Auth::guard('sanctum')->user() : null;
+        if ($user instanceof User) {
+            $known = PageReads::of($user, $path);
+            $slow = [];
+            foreach (ReadTogether::answer($request, $known, $token, self::PATIENCE, samePerson: true) as $i => $part) {
+                if ($part['status'] === 200) {
+                    $answers[$known[$i]] = $part['json'];
+                }
+                if ($part['ms'] > self::PATIENCE) {
+                    $slow[] = $i;
+                }
+            }
+            if ($slow !== []) {
+                PageReads::leaveOut($user, $path, $slow);
+            }
         }
         foreach (self::RECORDS as $pattern => $address) {
             if (preg_match($pattern, $path)) {
@@ -109,7 +138,7 @@ final class PageShell
             }
         }
 
-        return [$answers, $found, $signedIn];
+        return [$answers, $found, $signedIn, $known];
     }
 
     /** @param  array<string, string>  $answers  each one JSON already */
