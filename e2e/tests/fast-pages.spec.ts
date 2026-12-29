@@ -190,9 +190,15 @@ test("a save that comes with old answers from a second change is not believed", 
   expect(await page.getByRole("main").getByRole("checkbox").count()).toBe(before);
 });
 
-test("somebody whose session is over is led to the sign-in", async ({ page, context }) => {
+for (const [when, slow] of [["at once", false], ["when its placeholder is already there", true]] as const) test(`somebody whose session is over is led to the sign-in, ${when}`, async ({ page, context }) => {
   await start(page);
   await context.clearCookies({ name: "smart_choice_session" });
+  const customers = slow ? await hold(page, /\/api\/v1\/customers\?/) : null;
   await menu(page, "customers").click();
+  if (customers) {
+    await expect(page.locator("[data-page-waiting]")).toBeVisible();
+    await customers.release();
+  }
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/sign-in/);
 });

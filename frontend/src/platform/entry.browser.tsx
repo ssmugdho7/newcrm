@@ -141,7 +141,10 @@ async function setOut(to: URL, trip: Trip): Promise<Arrival> {
   prepared = null;
   try {
     const known = ready && !trip.fresh && !trip.anew && ready.address === addressOf(to) && Date.now() - ready.at < preparedFor + 100 ? await ready.view.catch(() => null) : null;
-    return { ...known ?? await arrive(to, trip), entry: trip.entry, scroll: trip.scroll, trip: number };
+    const view = known ?? await arrive(to, trip);
+    // Reading the page again led elsewhere, like to the sign-in: the address goes along.
+    const elsewhere = trip.entry === "stay" && addressOf(view) !== addressOf(to);
+    return { ...view, entry: elsewhere ? "replace" : trip.entry, scroll: elsewhere ? "top" : trip.scroll, trip: number };
   }
   catch (error) { if (number === newest) goal = null; throw error; }
 }
